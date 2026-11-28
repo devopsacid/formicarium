@@ -33,7 +33,6 @@ import { replayInWorker } from './client/replay-client.ts';
 import { capacityFor } from './client/scenario-table.ts';
 import { SimClient, type WorkerLike } from './client/sim-client.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
-import { hasWebGL } from './client/webgl.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
 import './style.css';
 
@@ -166,11 +165,6 @@ async function boot(): Promise<void> {
     await replayMode(store, params.replay);
     return;
   }
-  if (!hasWebGL()) {
-    store.set({ problem: { kind: 'noWebgl', detail: '' } });
-    return;
-  }
-
   try {
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     const c = await SimClient.create({
@@ -182,7 +176,9 @@ async function boot(): Promise<void> {
     });
     client = c;
     const world = await c.whenWorld();
-    let r: Renderer;
+    // A renderer that cannot start (no WebGL) must not take the HUD, the worker or the clock
+    // with it: the sim keeps running and the message is shown over the canvas area only.
+    let r: Renderer | null = null;
     try {
       r = await Renderer.create(view, {
         worldWidthCm: world.widthPu / PU_PER_CM,
@@ -191,25 +187,22 @@ async function boot(): Promise<void> {
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       });
     } catch (error) {
-      c.dispose();
-      client = null;
       store.set({
         problem: {
           kind: 'noWebgl',
           detail: error instanceof Error ? error.message : String(error),
         },
       });
-      return;
     }
     renderer = r;
-    r.setWorld(world);
-    makeCanvasReachable(view, r.canvas);
+    r?.setWorld(world);
+    if (r) makeCanvasReachable(view, r.canvas);
     const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0 };
     Object.assign(globalThis, { __formicarium: { client: c, renderer: r, stats, store } });
 
-    store.set({ bridge: c.mode, zoom: r.camera.zoom });
-    let shownZoom = r.camera.zoom;
-    r.setViewListener((cam) => {
+    store.set(r ? { bridge: c.mode, zoom: r.camera.zoom } : { bridge: c.mode });
+    let shownZoom = r?.camera.zoom ?? 1;
+    r?.setViewListener((cam) => {
       if (Math.abs(cam.zoom - shownZoom) > shownZoom * 0.01) {
         shownZoom = cam.zoom;
         store.set({ zoom: cam.zoom });
@@ -238,20 +231,20 @@ async function boot(): Promise<void> {
     c.onError((code, message) => {
       store.set({ error: `${code}: ${message}` });
       if (code === 'bad_intent') {
-        if (message.startsWith('brush:')) r.rejectStrokePreview();
+        if (message.startsWith('brush:')) r?.rejectStrokePreview();
         return; // one refused intent does not stop the run
       }
       store.set({ problem: { kind: 'worker', detail: message } });
     });
-    c.onWorld((w) => r.setWorld(w));
+    c.onWorld((w) => r?.setWorld(w));
     c.onFields((tick, entries) => {
-      r.applyFields(entries);
-      r.fieldsApplied(tick);
+      r?.applyFields(entries);
+      r?.fieldsApplied(tick);
     });
     c.onIntentAck((_seq, tick, kind) => {
       if (kind !== 'brush') return;
       stats.brushAcks++;
-      r.ackStrokePreview(tick);
+      r?.ackStrokePreview(tick);
     });
 
     // Overlay types: the renderer draws them, the worker streams them.
@@ -259,36 +252,39 @@ async function boot(): Promise<void> {
     const syncOverlays = (next: number[]): void => {
       if (next.length === overlays.length && next.every((t, i) => t === overlays[i])) return;
       overlays = next;
-      r.setOverlayTypes(next);
+      r?.setOverlayTypes(next);
       c.setOverlay(COLONY, next as PheromoneType[]);
     };
     syncOverlays(store.get().overlays);
     store.subscribe((s) => syncOverlays(s.overlays));
 
-    const controls = attachControls({
-      target: r.canvas,
-      renderer: r,
-      getTool: () => store.get().tool,
-      getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
-      onStroke: (points) => {
-        const s = store.get();
-        const intent: IntentPayload = {
-          kind: 'brush',
-          pheromone: s.brushType,
-          colony: COLONY,
-          layer: 0,
-          strength: s.brushStrength,
-          radiusCells: s.brushRadius,
-          points,
-        };
-        c.send(intent);
-        // Show the stroke at once: it only reaches the field when its tick runs (never, while
-        // paused). The preview fades out when the real field has caught up.
-        r.addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
-        stats.brushIntents++;
-      },
-      onSpaceTap: () => c.setPaused(!store.get().paused),
-    });
+    const controls =
+      r === null
+        ? null
+        : attachControls({
+            target: (r as Renderer).canvas,
+            renderer: r as Renderer,
+            getTool: () => store.get().tool,
+            getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
+            onStroke: (points) => {
+              const s = store.get();
+              const intent: IntentPayload = {
+                kind: 'brush',
+                pheromone: s.brushType,
+                colony: COLONY,
+                layer: 0,
+                strength: s.brushStrength,
+                radiusCells: s.brushRadius,
+                points,
+              };
+              c.send(intent);
+              // Show the stroke at once: it only reaches the field when its tick runs (never, while
+              // paused). The preview fades out when the real field has caught up.
+              (r as Renderer).addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
+              stats.brushIntents++;
+            },
+            onSpaceTap: () => c.setPaused(!store.get().paused),
+          });
 
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
@@ -297,12 +293,13 @@ async function boot(): Promise<void> {
       if (action === null) return;
       if (action.kind === 'overlay') {
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
-      } else if (action.kind === 'view') r.resetView();
+      } else if (action.kind === 'view') r?.resetView();
       else store.set({ tool: action.tool });
     });
 
     const focus = new FocusThrottle();
     const sendFocus = (now: number): void => {
+      if (r === null) return;
       const cam = r.camera;
       const rect = visibleRectCm(cam);
       const fr = focusRectForViewCm(rect.x0, rect.y0, rect.x1, rect.y1, cam.worldW, cam.worldH);
@@ -318,10 +315,10 @@ async function boot(): Promise<void> {
     let prev = windowStart;
     createFrameLoop({
       acquire: () => c.reader.acquire(),
-      render: (frame, now) => r.render(frame, now),
+      render: (frame, now) => r?.render(frame, now),
       release: () => c.reader.release(),
       before: (now) => {
-        controls.frame(now - prev);
+        controls?.frame(now - prev);
         prev = now;
       },
       after: (now, frame) => {

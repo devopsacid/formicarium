@@ -7,7 +7,7 @@ import {
 } from '@formicarium/protocol';
 
 export type ToolId = 'pan' | 'brush';
-/** What the visible error panel is about. `noWebgl` and `unknownScenario` mean nothing runs. */
+/** What the visible error panel is about. `unknownScenario` means nothing runs; `noWebgl` only means nothing is drawn (the sim, HUD and time bar keep working). */
 export type ProblemKind = 'noWebgl' | 'unknownScenario' | 'worker' | 'render';
 export interface Problem {
   kind: ProblemKind;
@@ -15,7 +15,7 @@ export interface Problem {
   detail: string;
 }
 /** The run is not shown at all for these. */
-export const FATAL_PROBLEMS: readonly ProblemKind[] = ['noWebgl', 'unknownScenario'];
+export const FATAL_PROBLEMS: readonly ProblemKind[] = ['unknownScenario'];
 /** Brush types available in M0 (ADR-004 section 7). */
 export type BrushType = typeof PheromoneType.FoodTrail | typeof PheromoneType.NoEntry;
 /** Overlay types the toggles control, in key order 1, 2, 3. */

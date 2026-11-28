@@ -257,7 +257,7 @@ export function ProblemPanel(props: { state: HudState; store: HudStore; handlers
             {t('problem.reload')}
           </button>
         )}
-        {!fatal && (
+        {!fatal && p.kind !== 'noWebgl' && (
           <button
             type="button"
             id="problem-dismiss"
@@ -652,15 +652,6 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers }) {
   const { store, handlers } = props;
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
   const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
-  if (state.problem?.kind === 'noWebgl') {
-    return (
-      <div class="hud-layout">
-        <div class="hud-top">
-          <ProblemPanel state={state} store={store} handlers={handlers} />
-        </div>
-      </div>
-    );
-  }
   // DOM order is the tab order: tools, debug, messages, then the bottom dock.
   return (
     <div class="hud-layout">

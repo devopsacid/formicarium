@@ -297,17 +297,15 @@ test.describe('keyboard', () => {
 });
 
 test.describe('failure states', () => {
-  test('without WebGL the page says so instead of drawing half a world', async ({ page }) => {
+  test('when the renderer cannot start the page says so over the canvas and keeps running', async ({
+    page,
+  }) => {
+    // Pixi falls back to its canvas renderer when only WebGL is missing, so refuse every
+    // context type: the renderer then genuinely fails to initialise.
     await page.addInitScript(() => {
-      const real = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (
-        this: HTMLCanvasElement,
-        id: string,
-        ...rest: unknown[]
-      ) {
-        if (id === 'webgl' || id === 'webgl2' || id === 'experimental-webgl') return null;
-        return (real as (...a: unknown[]) => unknown).call(this, id, ...rest);
-      } as typeof real;
+      HTMLCanvasElement.prototype.getContext = function () {
+        return null;
+      } as typeof HTMLCanvasElement.prototype.getContext;
     });
     await page.goto('/');
     const problem = page.locator('#problem');
@@ -315,7 +313,13 @@ test.describe('failure states', () => {
     await expect(problem).toHaveAttribute('data-kind', 'noWebgl');
     await expect(problem).toContainText('WebGL');
     await expect(page.locator('#view canvas')).toHaveCount(0);
-    await expect(page.locator('.time-bar')).toHaveCount(0);
+    // only the drawing is lost: the HUD, tools and clock still work and the sim keeps running
+    await expect(page.locator('.time-bar')).toBeVisible();
+    await expect(page.locator('.tool-panel')).toBeVisible();
+    await expect(page.locator('#hud-bridge')).toHaveAttribute('data-value', /shared|copy/);
+    await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(5);
+    await page.locator('#btn-pause').click();
+    await expect(page.locator('#btn-pause')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('an unknown scenario shows a friendly error with a way back to the default', async ({

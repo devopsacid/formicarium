@@ -327,7 +327,8 @@ kbd {
   top: 8px;
   border-color: #ff9d8a;
 }
-.hud-top > .problem:only-child {
+.hud-top > .problem:only-child,
+.problem[data-kind='noWebgl'] {
   top: 50%;
   transform: translate(-50%, -50%);
 }

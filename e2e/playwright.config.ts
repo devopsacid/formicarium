@@ -12,6 +12,8 @@ export default defineConfig({
   workers: 2,
   timeout: 90_000,
   expect: { timeout: 10_000 },
+  // A broken build fails fast on CI instead of burning the job's time limit on retries.
+  maxFailures: process.env['CI'] ? 10 : 0,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['github'], ['html', { open: 'never' }]] : 'list',
