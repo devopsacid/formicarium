@@ -1,5 +1,5 @@
 /**
- * World objects message (protocol 2): world size, nest entrances and food piles. They are rows
+ * World objects message: world size, nest entrances and food piles. They are rows
  * of sim tables (ADR-003 section 3), not entities, so they travel outside the snapshot. The
  * worker sends the message after `ready` and again whenever its content changes (checked at
  * the status rate, 4 Hz), so pile amounts shrink on screen as ants carry food away.

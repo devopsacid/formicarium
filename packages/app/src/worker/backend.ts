@@ -35,7 +35,7 @@ export interface SimBackend {
   /** Write aggregate words 0 to 199 (ADR-004 section 6) into `out`, which has 256 words. */
   writeAggregates(out: Int32Array): void;
   /**
-   * World size, nest entrances and food piles as they are now (protocol 2 `world` message).
+   * World size, nest entrances and food piles as they are now (`world` message).
    * Called at most at the status rate (4 Hz) and once after init; may allocate.
    */
   readWorldObjects(): WorldObjects;

@@ -47,7 +47,7 @@ export type FromWorker =
     }
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }
-  | { type: 'world'; tick: number; buffer: ArrayBuffer } // world-objects.ts, protocol 2
+  | { type: 'world'; tick: number; buffer: ArrayBuffer } // world-objects.ts
   | { type: 'intentAck'; seq: number; tick: number; kind: IntentKind }
   | {
       type: 'status';

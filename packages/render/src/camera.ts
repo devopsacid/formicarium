@@ -90,10 +90,7 @@ export function panByPx(c: CameraState, dx: number, dy: number): CameraState {
 /** Multiply the zoom by `factor` keeping the world point under screen (sx, sy) fixed. */
 export function zoomAbout(c: CameraState, factor: number, sx: number, sy: number): CameraState {
   const anchor = screenToWorld(c, sx, sy);
-  const zoom = Math.min(
-    Math.max(c.zoom * factor, minZoom(c)),
-    Math.max(MAX_ZOOM, minZoom(c)),
-  );
+  const zoom = Math.min(Math.max(c.zoom * factor, minZoom(c)), Math.max(MAX_ZOOM, minZoom(c)));
   return clampCamera({
     ...c,
     zoom,

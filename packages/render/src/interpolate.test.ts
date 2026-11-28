@@ -6,7 +6,12 @@ import {
   type SlotViews,
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
-import { computeAlpha, headingDelta, interpolateAnts, interpolatePositions } from './interpolate.ts';
+import {
+  computeAlpha,
+  headingDelta,
+  interpolateAnts,
+  interpolatePositions,
+} from './interpolate.ts';
 
 const C = 8;
 function slot(): SlotViews {

@@ -137,7 +137,7 @@ describe('FieldStreamer', () => {
     for (const cx of [0, 3, 8]) f.chunks.set(K(0, cx), 10);
     s.setOverlay(0, [0]);
     s.poll(0, f.nextTick, f); // initial: everything
-    s.setFocus({ layer: 0, cx0: 3, cy0: 0, cx1: 3, cy1: 0 });
+    s.setFocus({ kind: 'focus', layer: 0, cx0: 3, cy0: 0, cx1: 3, cy1: 0 });
     let got: number[] = [];
     for (let t = 200; t <= 2000; t += 200) {
       got = keysOf(s.poll(t, f.nextTick, f)).map((e) => e.key);

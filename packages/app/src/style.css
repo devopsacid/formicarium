@@ -1,12 +1,33 @@
+:root {
+  --bg: #0f0c08;
+  --panel: rgb(22 18 13 / 88%);
+  --panel-border: #4a3e28;
+  --text: #e8d9b5;
+  --dim: #a8997a;
+  --btn: #2b2418;
+  --btn-on: #6b5a3a;
+  --btn-border: #6b5a3a;
+  --focus: #fff;
+  --ph-food: #f0e442;
+  --ph-home: #56b4e9;
+  --ph-noentry: #cc79a7;
+  --target: 40px;
+}
+@media (pointer: coarse) {
+  :root {
+    --target: 48px;
+  }
+}
 html,
 body {
   margin: 0;
   height: 100%;
-  background: #16120d;
-  color: #e8d9b5;
+  background: var(--bg);
+  color: var(--text);
   font:
     14px/1.4 system-ui,
     sans-serif;
+  overflow: hidden;
 }
 #view {
   position: fixed;
@@ -14,6 +35,7 @@ body {
 }
 #view canvas {
   display: block;
+  touch-action: none;
 }
 #hud {
   position: fixed;
@@ -23,16 +45,80 @@ body {
 #hud > * {
   pointer-events: auto;
 }
+[hidden] {
+  display: none !important;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 12px;
+  background: var(--btn);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+button[aria-pressed='true'] {
+  background: var(--btn-on);
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+kbd {
+  font:
+    11px/1 ui-monospace,
+    monospace;
+  opacity: 0.7;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+@media (pointer: coarse) {
+  kbd {
+    display: none;
+  }
+}
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #000;
+  flex: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* debug HUD: top left */
 .debug-readout {
   position: absolute;
   top: 8px;
   left: 8px;
-  padding: 4px 8px;
-  background: rgb(0 0 0 / 55%);
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
   font-variant-numeric: tabular-nums;
 }
+.debug-readout .panel-toggle {
+  min-height: 32px;
+  border: 0;
+  background: none;
+}
 .debug-readout dl {
-  margin: 0;
+  margin: 4px 8px 6px;
   display: grid;
   grid-template-columns: auto auto;
   gap: 0 12px;
@@ -47,29 +133,102 @@ body {
   margin: 0;
   text-align: right;
 }
-.time-controls {
+.debug-readout p {
+  margin: 4px 8px;
+  color: #ff9d8a;
+}
+
+/* tool panel: left edge, below the debug HUD */
+.tool-panel {
+  position: absolute;
+  top: 56px;
+  left: 8px;
+  width: 232px;
+  max-height: calc(100vh - 56px - 84px);
+  max-height: calc(100dvh - 56px - 84px);
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+.tool-panel .panel-toggle {
+  min-height: 32px;
+  border: 0;
+  background: none;
+}
+#tool-panel-body {
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+}
+.tool-panel .row button {
+  flex: 1 1 0;
+}
+.tool-panel fieldset {
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  display: grid;
+  gap: 6px;
+}
+.tool-panel legend {
+  padding: 0 4px;
+  color: var(--dim);
+}
+.slider {
+  display: grid;
+  grid-template-columns: 64px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+}
+.slider input {
+  min-height: var(--target);
+  margin: 0;
+  width: 100%;
+  accent-color: var(--btn-on);
+}
+.slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* time bar: bottom centre */
+.time-bar {
   position: absolute;
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+}
+.time-controls {
+  display: flex;
   gap: 6px;
 }
 .time-controls button {
-  min-width: 48px;
-  min-height: 44px;
-  padding: 0 12px;
-  font: inherit;
-  color: inherit;
-  background: #2b2418;
-  border: 1px solid #6b5a3a;
-  border-radius: 6px;
-  cursor: pointer;
+  min-width: calc(var(--target) + 8px);
 }
-.time-controls button[aria-pressed='true'] {
-  background: #6b5a3a;
+.clock {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.time-controls button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
+.clock .dim {
+  color: var(--dim);
+}
+@media (max-width: 760px) {
+  .clock .dim {
+    display: none;
+  }
 }
