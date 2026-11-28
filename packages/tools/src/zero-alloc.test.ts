@@ -7,7 +7,12 @@ import { createScenarioSim, SystemId } from '@formicarium/sim';
 const SAMPLER_BYTES = 600;
 
 /** Median and 90th percentile of extra heap bytes per tick (JIT code objects cause rare spikes). */
-function allocatedPerTick(reduced: boolean, ticks: number): { median: number; p90: number } {
+function allocatedPerTick(
+  reduced: boolean,
+  windowTicks: number,
+  windows: number,
+  leak = 0,
+): { median: number; p90: number } {
   const c = createScenarioSim({ seed: 1, scenario: 'bench-20k', antCount: 5000 });
   if (reduced) {
     c.sim.applyIntent({
@@ -23,8 +28,18 @@ function allocatedPerTick(reduced: boolean, ticks: number): { median: number; p9
     c.sim.applyIntent({ kind: 'speed', level: 10, tick: 50, seq: 2 });
   }
   let last = 0;
-  const samples: number[] = [];
+  let samples: number[] = [];
   let sampling = false;
+  const sink: object[] = [];
+  // the mutant of the probe: `leak` small objects per tick, one per entity, kept reachable briefly
+  if (leak > 0)
+    c.sim.register('publish', {
+      id: SystemId.SPAWN,
+      run: () => {
+        sink.length = 0;
+        for (let k = 0; k < leak; k++) sink.push({ k });
+      },
+    });
   c.sim.register('publish', {
     id: SystemId.SPAWN,
     run: () => {
@@ -35,20 +50,31 @@ function allocatedPerTick(reduced: boolean, ticks: number): { median: number; p9
   });
   c.sim.run(900); // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes
   sampling = true;
-  c.sim.run(ticks);
-  samples.sort((a, b) => a - b);
-  return {
-    median: samples[samples.length >> 1] as number,
-    p90: samples[Math.floor(samples.length * 0.9)] as number,
-  };
+  // Several windows, the quietest one is reported: a concurrent GC or JIT burst under machine load
+  // lands in one window, a per-entity allocation lands in every window.
+  let best = { median: Infinity, p90: Infinity };
+  for (let w = 0; w < windows; w++) {
+    samples = [];
+    c.sim.run(windowTicks);
+    samples.sort((a, b) => a - b);
+    const median = samples[samples.length >> 1] as number;
+    if (median < best.median)
+      best = { median, p90: samples[Math.floor(samples.length * 0.9)] as number };
+  }
+  return best;
 }
 
 describe('zero allocation in the agent tick path', () => {
   it('allocates (almost) nothing per tick for 5,000 ants, at 1x and at 10x', () => {
     for (const reduced of [false, true]) {
-      const r = allocatedPerTick(reduced, 400);
+      const r = allocatedPerTick(reduced, 150, 5);
       expect(r.median).toBeLessThan(300);
       expect(r.p90).toBeLessThan(3000); // the odd JIT or GC tick may spike; steady ticks do not
     }
+  }, 120_000);
+
+  it('the probe catches a per-entity allocation (mutant)', () => {
+    const r = allocatedPerTick(false, 150, 3, 5000);
+    expect(r.median).toBeGreaterThan(300);
   }, 120_000);
 });
