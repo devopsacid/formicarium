@@ -326,8 +326,9 @@ test.describe('inspect', () => {
     expect(answers).toBeGreaterThanOrEqual(3);
     expect(answers).toBeLessThanOrEqual(8);
     // a later answer that says "not alive" turns the card into a notice over the last state
+    await page.evaluate(() => g().client.stopInspect()); // so that no live answer overwrites it
+    await page.waitForTimeout(700); // an answer already on its way arrives (and is dropped) first
     await page.evaluate(() => {
-      g().client.stopInspect(); // so that no live answer overwrites the one set below
       const s = g().inspect;
       s.set({ answer: { ...(s.get().answer as object), alive: false } });
     });
