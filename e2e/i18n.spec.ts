@@ -90,6 +90,8 @@ test.describe('Slovak version', () => {
     await expect(page.locator('#colony-sugar-mass')).toHaveText(/^2,40\s+mg$/);
     await expect(page.locator('#colony-brood h3')).toHaveText('Plod');
     await expect(page.locator('#colony-tasks')).toContainText('Zberačky');
+    await expect(page.locator('#policy-title')).toHaveText('Riadenie kolónie');
+    await expect(page.locator('#tool-inspect')).toContainText('Preskúmať');
 
     // nest view: the canvas labels are Slovak, and flip back live
     await page.locator('#btn-colony-toggle').click();
