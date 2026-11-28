@@ -209,6 +209,24 @@ export const en = {
   'colony.cause.15': 'Other',
   'colony.table.count': 'Count',
   'colony.table.share': 'Share',
+  'view.nest': 'Nest',
+  'view.surface': 'Surface',
+  'view.toNest': 'Show nest view',
+  'view.toSurface': 'Show surface view',
+  'view.toggleHint':
+    'Tab switches the view while the map has focus; Escape or Shift+Tab leaves the map',
+  'app.canvasHelpNest':
+    'Tab switches between the surface and the nest cross-section. Escape or Shift+Tab leaves the view for the other controls.',
+  'nest.zone.queen': 'Queen',
+  'nest.zone.brood': 'Brood',
+  'nest.zone.store': 'Store',
+  'nest.zone.midden': 'Midden',
+  'nest.zone.entry': 'Entry',
+  'nest.zone.pupa': 'Pupae',
+  'nest.zone.guard': 'Guard',
+  'nest.surface': 'Surface',
+  'nest.sugar': 'Sugar',
+  'nest.prey': 'Prey',
 } as const;
 
 export type MessageKey = keyof typeof en;

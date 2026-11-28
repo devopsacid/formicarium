@@ -67,6 +67,9 @@ export interface HudState {
   confirmNew: NewWorldChoice | null;
   /** Camera zoom in px per cm (scale bar). */
   zoom: number;
+  /** Layer of the colony's nest (null: no nest view, as in the toy scenarios) and the layer shown. */
+  nestLayer: number | null;
+  viewLayer: number;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -110,6 +113,8 @@ export const initialHudState: HudState = {
   introOpen: false,
   confirmNew: null,
   zoom: 1,
+  nestLayer: null,
+  viewLayer: 0,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',

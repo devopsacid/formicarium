@@ -27,6 +27,8 @@ export type {
   ShortcutAction,
   ToolId,
 } from './hud-store.ts';
+export { ViewToggle, isViewToggleKey, viewToggleLabel } from './view-toggle.tsx';
+export type { KeyLike } from './view-toggle.tsx';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
 export { ColonyDrawer } from './panel/colony-panel.tsx';

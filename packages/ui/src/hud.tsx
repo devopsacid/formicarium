@@ -18,6 +18,7 @@ import {
   type HudStore,
   type NewWorldChoice,
 } from './hud-store.ts';
+import { ViewToggle } from './view-toggle.tsx';
 
 export interface TimeHandlers {
   onPause(paused: boolean): void;
@@ -33,6 +34,8 @@ export interface HudHandlers extends TimeHandlers {
   onNewWorld(choice: NewWorldChoice): void;
   /** Fit the whole world in the view. */
   onResetView(): void;
+  /** Switch between the surface and the nest view (the button is shown when a nest exists). */
+  onToggleView?(): void;
   /** The intro card was dismissed (the page remembers it). */
   onDismissIntro(): void;
   onReload(): void;
@@ -170,6 +173,13 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
           </button>
         ))}
       </div>
+      <ViewToggle
+        state={state}
+        onToggle={(e) => {
+          releaseFocus(e, handlers);
+          handlers.onToggleView?.();
+        }}
+      />
       <button
         type="button"
         id="btn-reset-view"
