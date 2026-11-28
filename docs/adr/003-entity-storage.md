@@ -160,3 +160,62 @@ never the store object in hot loops.
    addition bumps the layout version and the recorded fixtures (plan §8).
 6. Brood as rows in the ant store wastes motion columns for brood (~30 bytes each). Accepted;
    revisit if brood counts exceed 50 % of capacity.
+
+## Addendum 2026-11-28: as built, and M1 changes
+
+Checked against main `5436f27`. The original text above is not changed; where the two disagree,
+this addendum wins.
+
+1. **Task ids as built.** The M0 `task` column (`packages/sim/src/tasks.ts`) holds:
+
+   | Id | Name | Meaning |
+   | --- | --- | --- |
+   | 0 | IDLE | inside, at the entrance; the value after spawn |
+   | 1 | EXPLORE | `taskState` SEARCH 0 or FOLLOW 1 |
+   | 2 | RETURN_FOOD | |
+   | 3 | RETURN_EMPTY | |
+
+   Section 2's "1 explore, 2 return-with-food, 3 return-empty" omitted IDLE. In entity layout 2,
+   ADR-008 §e.1 makes these the states of the FORAGE task (task id = threshold lane + 1).
+2. **Spawn queue.** `createScenarioSim` sizes the spawn queue as `max(4096, antCount)`, so a
+   20,000-ant scenario commits all its initial ants in the first tick (commit `80378b2`). The
+   store default stays 4,096.
+3. **Commit placement.** `Sim.step` calls `ants.commit(t)` at the start of phase 10 (`commit`),
+   before any system registered there runs. This is as specified.
+4. **Food piles.**
+   - `WorldTables` piles have an extra `qualityQ8` column (Uint8, 0..255). It scales the food
+     trail laid by carriers, and is hashed in WORLD (6 words per pile: x, y, layer, radius,
+     amount, quality).
+   - Amounts are Int32 "units" in M0.
+   - ADR-008 §a.5 adds `nutrient`, `food`, Amount64 stock, cap and renewal.
+5. **Spatial hash.**
+   - `rebuild` leaves out ants with `task === IDLE`, which sit inside the nest at the entrance.
+   - The counting sort is split into a count pass and a lazy `order()` that runs only when a
+     query needs it.
+   - ADR-008 §b.3 replaces it with a layered hash that keeps the M0 inclusion rule only for toy
+     scenarios.
+6. **Agent behaviour added during M0** (no other ADR covers M0.6). All values are tunables in
+   `tuning.json`:
+   - The home marker is laid only within `homeDepositRangeCm` of the nest.
+   - A follower whose heading points toward the nest turns around (`followHomewardLimitBam`). A
+     follower that reaches the nest at least `nestReenterAfterS` after leaving goes inside.
+   - No-entry repels carriers as well as foragers: a carrier turns away and stops steering home
+     on that tick.
+   - An explorer that finds a pile empty lays no-entry (`emptyPileNoEntryUnits` per tick) and
+     goes home.
+7. **Reduced detail.** The emergence gate (`pnpm test:emergence`) runs at 1× only, with no
+   `speed` intents. The 10× path is covered by the scheduler and replay tests (Consequence 3), so
+   no emergence result is claimed at 10×.
+8. **Consequence 6 revisited (brood).** The numbers file gives about 1.3 brood per worker
+   (`docs/design/m1-colony-numbers.md` §4.1), which is over the 50 % threshold set above.
+   ADR-008 §c.1 nevertheless keeps brood as entities, for these reasons:
+   - individual feeding, cannibalism order, eclosion in place, raids and inspect all need them;
+   - living scenarios set capacity to about 2.5 × the target adults (65,536 for 20,000 adults);
+   - if the benchmark fails, eggs alone fall back to a cohort table.
+9. **Layout 2** (ADR-008 §i.4):
+   - columns 37 `deathCause` (Uint8) and 38 `deathTick` (Uint32) are appended;
+   - scratch column S2 `contactTick` is added;
+   - `Kind.CORPSE = 6` is added;
+   - workers' `birthTick` is read as a uint32 modular age, `(tick − birthTick) >>> 0`, so founders
+     can be "born" before tick 0;
+   - brood, queens and corpses reuse existing columns per kind (ADR-008 §c.2).

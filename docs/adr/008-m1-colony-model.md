@@ -1,0 +1,1186 @@
+# ADR-008: M1 colony model
+
+- Status: Accepted (working decisions, 2026-11-28). The coordinator settled the points the owner
+  has not been asked about yet; they are listed in §m and remain open to owner review.
+- Date: 2026-11-28
+- Numbering: 006 (layers and navigation) and 007 (save format) are reserved for M2 (plan §5).
+- Governs: plan M1.1–M1.9 (`packages/sim`, `data`, `protocol`, `app`, `render`, `ui`, `tools`).
+- Sources:
+  - `docs/spec.md` §2 (policy lever); §4 (life cycle, castes, two-nutrient economy, bodies and
+    stomachs, polyethism, task allocation, death and hygiene); §5 (chambers, pheromone table);
+    §11 (nest view, colony panel); §13 (tick order, trophallaxis, task allocation, components,
+    testing).
+  - `docs/implementation-plan.md` M1 table and exit gate, §3 items 5–6, §7, §8.
+  - ADR-001…005 and their 2026-11-28 addenda.
+  - Code as of main `5436f27`, in `packages/sim/src/`: `store`, `sim`, `scheduler`, `ants`,
+    `tasks`, `spatial-hash`, `fields`, `world`, `scenario`, `tuning`, `aggregates`, `rng`,
+    `validate-intent`, `input-log`, `replay` (`.ts`); in `packages/protocol/src/`:
+    `snapshot-layout`, `intents`, `messages`, `input-log`, `world-objects`, `versions` (`.ts`).
+- Values: `docs/design/m1-colony-numbers.md` (cited as N§x) and `docs/design/bibliography.md`.
+  This ADR gives formulas, formats and where each value is read from. Every number in it is
+  either quoted from the numbers file with its N§ reference or marked *tuning* (a model parameter
+  in `tuning.colony`).
+
+## Summary of decisions
+
+| # | Decision |
+| --- | --- |
+| a | Carbohydrate is integer ng of sucrose equivalent, protein is integer ng of dry prey (ADR-005). Metabolism is a daily rate: per real day = per game day (ADR-001). Crop and reserve are game-unit stocks, so a colony takes 2–8 game days to starve. Brood food totals are life-history totals (× 28/365). **The per-trip load is the real load × a tuning multiplier k ∈ [1, 120], default 1.** The ×120 compression shows as foragers that work continuously, not as larger loads. Loads go to a per-nest store, and crops spread the food by trophallaxis. |
+| b | The nest is one flat rectangular chamber on its own layer (`layer = 2 + nestIndex`), in side-view coordinates. Zones: queen, brood, store, entry. One portal links it to the surface entrance; ants cross by a deterministic teleport. The midden is outside, at a fixed offset from the entrance (N§7). One layered spatial hash covers all layers. Fields stay surface-only in M1. The M1 view is a Tab toggle between surface and nest. |
+| c | Brood, the queen and corpses are **entities** in the ant store, told apart by `kind`, and change in place (egg → larva → pupa → worker; worker → corpse). Living scenarios set capacity to about 2.5 × the target adults (≈ 1.3 brood per worker, N§4.1), with egg cohorts as the fallback if the benchmark fails. Laying follows the N§2 rule with a satiety window. |
+| d | Trophallaxis is by contact through the spatial hash, nest layer only. An initiator searches its own bucket every 10 ticks (staggered). The giver passes `fraction × difference / 2` (N§6). Pairs resolve in ascending (min, max) slot order, at most one per ant per tick. Panel totals are sums. |
+| e | Response thresholds (N§8) use 8 lanes, with task id = lane + 1. The `thresholds` column holds base + a fixed individual offset. At evaluation the absolute-age bias (callow; nurse up to about 30 real days; forager from about 60) and the colony policy bias are added. Engagement probability is `s²/(s²+θ²)`, re-evaluated every 10 ticks (staggered), with a quit probability and hysteresis. The M0 forager becomes the FORAGE task's state machine. Idleness emerges and is never targeted. |
+| f | Death causes are an enum. Dead adults become corpse entities. The death cue switches on 60 sim s after death (N§7) as a property of the corpse, not a field, and undertakers sense it in the 3 × 3 buckets around them. Undertakers carry corpses out to the midden. Every corpse is gone after 2 game days. Deaths are counted per cause, including the M1 outside hazard. |
+| g | One keyed `policy` intent covers the forage, nurse, dig and guard bias, two caste stubs and a risk stub. Every worker's effective bias approaches the target exponentially with a 1-game-day time constant (N§8). |
+| h | Costs are given per system across the 12 phases: 20,000 adults plus their brood ≤ 10 ms mean in Node on an idle machine (≈ 25 ms in a browser worker). |
+| i | Version bumps: protocol 3, snapshot layout 2 (aggregates v2, visual codes), entity layout 2, input log 3, world objects format 2; new `inspect` messages. |
+| j | New hash sections NESTS 6 and EVENTS 7; COLONY 5 extended; no save compatibility before M2. |
+| k | Exit tests use the N§10 bands (B1–B10, S1–S4, P1–P4, Q1–Q4), with scenarios, windows and seeds. |
+| l | Twelve work packages in three lanes; the protocol contract (F0) lands first. |
+
+---
+
+## a. Energy model
+
+### a.1 Nutrients, holders and units
+
+| Holder | Sugar (ng) | Prey (ng) | Where |
+| --- | --- | --- | --- |
+| Worker crop (social stomach) | `crop` Int32, cap `cropCapacityUgSugar` = 100 µg (N§1.3) | — | entity column 16 |
+| Worker private reserve | `reserve` Int32, cap `reserveCapacityUgSugar` = 10 µg (N§1.3) | — | column 17 |
+| Carried load or portion | `carriedAmount`, `carriedType` SUGAR_LOAD (1) | `carriedAmount`, `carriedType` PREY_LOAD (2) or PREY_PORTION (3) | columns 18–19 |
+| Queen | `crop`, `reserve` with queen caps (§c.3) | protein buffer in `broodFed` | columns 16, 17, 35 |
+| Larva | sugar received, in `crop` | protein received, in `broodFed` | columns 16, 35 |
+| Nest store (one per nest) | `storeSugar` Amount64 | `storePrey` Amount64 | `NestTable` (§b), hash NESTS |
+| Food pile | `pileStock` Amount64, `pileCap`, `pileRenewQ8` | idem | `WorldTables`, hash WORLD |
+
+- Adults burn sugar only.
+- Larvae need prey protein to grow (spec §4; N§0.1 C6).
+- Larval sugar is kept (N§3.2; coordinator decision 8).
+- Prey never turns into energy in M1.
+
+`carriedType` values: 0 NONE, 1 SUGAR_LOAD, 2 PREY_LOAD, 3 PREY_PORTION, 4 CORPSE, 5 BROOD (M2),
+6 SOIL (M2). The M0 value 1 (FOOD) becomes SUGAR_LOAD.
+
+### a.2 Metabolism, reserve and starvation
+
+Inputs: `metabolismRestUgSugarPerRealDay` (20 µg, dailyRate) and the activity ratios
+1 / 3 / 5 / 8 (N§1.3, spec §4). At runtime:
+
+```
+restQ8      = round(20 × 1000 × 256 / 7200) = 711        // ng per tick, Q8 (2.78 ng per tick)
+factorQ4[a] = ratio[a] × 16                             // rest 16, walk 48, carry 80, fight 128
+costQ12     = restQ8 × factorQ4[a] × PHYSIO_PERIOD      // Q12 ng; < 2^31 checked at load
+costNg      = (costQ12 >> 12) + (((rand(seed, PHYSIO, tick, id, 0) >>> 20) < (costQ12 & 4095)) ? 1 : 0)
+```
+
+- **Stochastic rounding.** The rest cost per visit is 27.8 ng, and truncating it would bias the
+  cost by 3 %. Rounding up with a probability equal to the remainder keeps the expected cost
+  exact and stays deterministic.
+- **Period.** `PHYSIO_PERIOD = 10` ticks. Each worker is visited once per period, staggered by
+  `due` (§h).
+- **Activity class**, read at the visit:
+  - FIGHT: M4.
+  - CARRY: `carriedType ≠ 0`, or the ant is moving with its crop above `offerAbove` × cap (N§1.3:
+    "moving with a load or full crop").
+  - WALK: the ant moved this tick.
+  - REST: otherwise.
+- **Brood** has no metabolism. Larval sugar is a growth demand (§c.4).
+- **The queen** costs `queenMetabolismRestUgSugarPerRealDay` (130 µg, N§2) at rest.
+
+**Reserve and starvation**, in the same visit (N§1.3):
+
+1. `reserve −= costNg`.
+2. If `reserve < reserveRefillThresholdFraction × cap` (0.5) and `crop > 0`, move
+   `min(crop, cap − reserve)` from crop to reserve.
+3. **Slow:** with an empty crop and `reserve < slowBelowReserveFraction × cap` (0.2), set
+   `speed = base × 0.5` (*tuning* `starveSpeedQ8` = 128, written on the visit) and the STARVING
+   flag.
+4. **Death:** `reserve ≤ 0` with an empty crop → `die(STARVATION)`.
+
+There are no starvation hit points. Time to death follows from crop and reserve over the burn
+rate. A resting worker with a full crop lasts (100 + 10) / 20 = 5.5 game days. A forager walking
+at ×3 with an empty crop lasts about 0.17 game days (N§9.3). Coordinator decision 6 sets
+colony starvation at 2–8 game days, not life-history scaled. `hp` stays reserved for combat (M4).
+
+### a.3 Load value (coordinator decision 1)
+
+```
+loadNg[foodType] = round(realLoadUg × 1000 × loadMultiplier[foodType])     // multiplier 1..120, default 1 (ADR-005 §6.3)
+realLoadUg       = sugarLoadUgSugar (100, N§1.4) for sugar foods, preyLoadUgPrey (100) for prey
+```
+
+**Why not ×120** (N§5.2). Literally, ADR-001's "×120 on the value of a carried load" means:
+
+- 12 mg of sugar per trip, about 12 × the ant's body mass;
+- about 4 trips per game day for a 1,000-worker colony;
+- no traffic to form or hold a food trail, which with a 240 s half-life needs tens of passes per
+  game day.
+
+The stock argument agrees, independent of any biology. A ×120 load stands to a game-unit crop as
+120 : 1, so one trip would fill 120 crops and a handful of trips would satiate a colony.
+
+**Where the compression goes.** The 120 : 1 compression becomes **forager duty cycle**: game
+foragers work nonstop at real speed, while real foragers spend most of the day resting or waiting
+(N§5.2).
+
+- Still daily-rate (×120 against per-second): metabolism; in M3, plant production and honeydew.
+- Visible to the player: protein. A game worker costs 76.7 µg of dry prey (1,000 µg × 28/365), so
+  one prey item raises about one worker (N§5.2).
+- When to raise k: for source types far from the nest (M3 aphids 5 m away, k ≈ 5–10, N§5.2). Give
+  that food type its own multiplier rather than raising all loads. `fm budget` reports k.
+
+This supersedes the "intake per load, transfers" part of ADR-001 Consequence 1 (see the ADR-001
+addendum).
+
+### a.4 Worked budget (scenario `m1-colony`, values from N§5.1 and N§5.3)
+
+**Trip time at the M1 geometry**, with sources 60–150 cm out:
+
+- 2 × 100 cm at 3 cm/s × 1.4 tortuosity ≈ 95 s;
+- plus 30 s at the source;
+- plus about 60 s unloading;
+- plus search losses.
+
+That is **about 200 s, or 3.5 trips per forager per game day**.
+
+**Demand per game day:**
+
+- sugar = workers × 35 µg + queen 130 µg + larvae × 27.8 µg;
+- prey = larvae × 55.6 µg + eggs laid × 3.07 µg.
+
+| Colony | Sugar per game day | Prey per game day | Sugar trips (100 µg) | Prey trips (100 µg) | Foragers needed at 3.5 trips | Share |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 workers | 0.76 mg | 0.61 mg | 8 | 6 | 3.9 | 39 % |
+| 100 workers | 5.35 mg | 3.63 mg | 53 | 36 | 25.7 | 26 % |
+| 1,000 workers | 49.2 mg | 29.8 mg | 492 | 298 | 225.6 | 23 % |
+| 1,000 workers, literal ×120 | 49.2 mg | 29.8 mg | 4.1 | 2.5 | 1.9 | 0.2 % (no trail) |
+
+**Balance condition**, checked by `fm budget`; CI fails if it does not hold:
+
+```
+foragersNeeded / workers ≤ share of workers past forageBiasStart that are not idle
+```
+
+- At 1,000 workers, about 42 % are older than 60 real days (N§4.2). With the 0.38 idle target,
+  0.26 is available against 0.23 needed.
+- The 10-worker start needs 39 %. This is why the forager bias can be overridden by need (§e.3),
+  and why the start includes brood that ecloses within the first game day (N§12.1 item 6).
+
+**After a sugar cut**, store, crops and reserves drain at 35 µg per worker per game day. Take a
+store target of `storeBufferGameDays` × demand (*tuning*, default 1 game day = 49 mg) and crops
+about 60 % full (60 µg per worker). A 1,000-worker colony then holds about 110 mg, which is 2.2
+game days of demand. Foragers outside walk at ×3–5 with no access to the store, so they die
+first. This matches N§10 S1 (first death at t = 0.5–2.5) and S3 (≤ 50 % alive at t = 5).
+
+**Renewable supply** (N§5.3): 3 sugar sources renewing 25 mg per game day each, capped at 50 mg,
+and 3 prey patches of 15 mg per game day each. The colony plateaus at 1,500–2,000 workers (B10).
+
+### a.5 Food piles
+
+`WorldTables` gains:
+
+- `pileNutrient` (Uint8: 0 sugar, 1 prey) and `pileFood` (food type index);
+- `pileStock` (Amount64), which replaces `pileAmount`;
+- `pileCap` (Amount64) and `pileRenewQ8` (ng per tick, Q8, from `renewPerGameDayUg`, design
+  class).
+
+Pile behaviour:
+
+- **Renewal** in the env phase, every 10 ticks: `stock = min(cap, stock + renew × 10 >> 8)`.
+- **Pickup** takes `min(loadNg[food], stock)`.
+- **Drinking at the source.** At a sugar source the forager also fills its own crop
+  (`cap − crop`, from the pile), as real foragers drink at the source. It waits `sourceFeedS`
+  (30 s, N§5.1) in a FEED_AT_SOURCE pause before turning home. Without this, a sugar cut would
+  still feed foragers through the store.
+- **Need-weighted trail.** The deposit becomes `foodDeposit × quality × fade × needQ8[nutrient] / 255`,
+  so ants lay stronger trails to the nutrient the colony lacks (N§8, `portha2002`). This is one
+  multiply in `#move`.
+
+### a.6 Stores and unloading
+
+Each nest has `storeSugar` and `storePrey` (Amount64) in its STORE zone. There is no hard cap:
+the store target only drives the forage stimulus (§e.2).
+
+| Event | Rule |
+| --- | --- |
+| Forager returns with a load | After the portal, UNLOAD steers to the store zone. Inside it: `store += load`, `carriedType = 0`, `loadsDelivered[nutrient]++`, then IDLE. Unloading time comes from the walk, about 60 s (N§5.1) |
+| Nurse needs a portion | In the store zone, take `min(larvaFeedPortionUgPrey` (10 µg, N§3.2)`, storePrey)` as PREY_PORTION, and top up its own crop |
+| Self-feeding | An IDLE ant with an empty crop and `reserve < 0.5 × cap` walks to the store (IDLE FEED) and takes `min(cap − crop, storeSugar)` |
+
+---
+
+## b. The nest in M1
+
+### b.1 Representation
+
+- **Table.** One nest per colony in M1, in a fixed table `NestTable`
+  (`packages/sim/src/nest.ts`, at most `MAX_COLONIES` rows).
+- **Layer id** = `2 + nestIndex` (ADR-003 column 7: layers 2..255 are nest cross-sections). Layer
+  1 stays reserved for indoor.
+- **Coordinates.** pu, as on the surface, in the side-view frame of the future cross-section:
+  x to the right, y down (= depth), origin at the nest's top-left. M1 has no depth physics, but
+  positions already use the M2 underground grid's frame, so nest code survives the swap (plan M1
+  note, ADR-006).
+- **Chamber.** The rectangle `[0, wPu) × [0, hPu)`, from the scenario's `nest.chamberWidthCm` and
+  `nest.chamberHeightCm`. Sizing rule for scenarios: area ≥ (peak adults + peak brood) ×
+  `nestAreaPerEntityCm2` (*tuning*, 0.05).
+- **Zones.** Up to 8 axis-aligned, non-overlapping rectangles inside the chamber, of kind QUEEN 1,
+  BROOD 2, STORE 3, ENTRY 5, PUPA 6 (treated as BROOD in M1) or GUARD 7 (treated as ENTRY in M1).
+  The rest of the chamber is "general" (0). At load, a `zoneOfBucket` Uint8 grid over the
+  chamber's 4 cm buckets is precomputed, so a zone lookup is a single array read.
+- **Midden (kind 4)** is a surface point at `entrance + nest.middenOffsetCm`. The scenario
+  validator requires an offset of at least `middenMinDistanceFromEntranceCm` (30 cm, N§7).
+  Reasons: the numbers file's design default is refuse outside near the entrance; the M1 nest is
+  one chamber (N§7); spec §5 allows "or outside".
+- **Temperature.** `m1TemperatureC` is a constant 25 °C (N§1.1), so the development factor is 1.
+  The Q10 curve comes in M3.1.
+
+### b.2 Portal and crossings
+
+`NestTable` row:
+
+| Field | Meaning |
+| --- | --- |
+| `layer`, `colony` | layer id and owning colony |
+| `entrance` | index into the `WorldTables` entrances |
+| `portalX`, `portalY` | portal point on the top edge of the chamber |
+| `w`, `h` | chamber size |
+| `zones[8]` | kind and rectangle of each zone |
+| `middenX`, `middenY` | midden point, surface pu |
+| `storeSugar`, `storePrey` | Amount64 |
+
+Crossings happen in the interactions phase:
+
+| From → to | Who | Rule |
+| --- | --- | --- |
+| Surface → nest | A living-mode ant on layer 0 within `entranceRadiusPu` of its colony's entrance, in a homeward state: RETURN_LOAD, RETURN_EMPTY, a follower re-entering (as in M0's `#enterNest`), or an undertaker back from the midden | `layer = nest.layer`; `pos = portal + (0, entranceRadiusPu)`; `heading = 16384` (down); `homeX/Y = portal − pos`. Then UNLOAD if carrying, else IDLE |
+| Nest → surface | A FORAGE ant in LEAVE, or an undertaker in CARRY, within `entranceRadiusPu` of the portal | `layer = 0`; `pos = entrance`; `homeX/Y = 0`. A forager then runs the M0 exit decision at once: it samples the food-trail ring (M0 `#idle` ring code, `recruitMin`) and FOLLOWs toward the strongest direction, or else SEARCHes with a random heading. An undertaker goes to TO_MIDDEN. A carried corpse follows its carrier's layer and position (§f.3) |
+
+**Home vector per layer.** `homeX/Y` is relative to the entrance on the surface and to the portal
+on the nest layer. It resets at every crossing. M0 path integration in `#move` keeps it current
+on both layers, and LEAVE steers by it just as RETURN does.
+
+**Steering to a target point** uses the bounded turn of `#goHome` toward `target − pos`. Targets:
+store, larva, queen, corpse, a random chamber point, and on the surface the midden at
+`homeVector + middenOffset`. The colony owns its nest, so direct steering is a fair stand-in for
+the flow field that ADR-006 will add.
+
+**Walls.** On a nest layer `#move` clamps to the chamber and reflects the heading, as the world
+edge does on the surface. Crowding slowdown is off on nest layers (*tuning*
+`nestCrowdSlowdown = false`), because brood piles would otherwise jam every zone.
+
+### b.3 Spatial hash with layers
+
+`SpatialHash` (`packages/sim/src/spatial-hash.ts`) becomes `LayeredSpatialHash`:
+
+- one bucket grid per active layer (the surface covers the world; each nest covers its chamber),
+  concatenated into one bucket index space (`bucketBase[layerSlot]`; a 256-entry Int8 maps layer
+  to slot);
+- one counting-sort pass over `[0, hwm)` puts each entity in its own layer's grid;
+- queries: `countAt(layer, x, y)`, and `query3x3(layer, x, y)`, which writes up to 9 bucket
+  ranges into scratch arrays (no closures, no allocation); a scan stops after `queryScanMax`
+  (*tuning*, 16) entries.
+
+Inclusion:
+
+| Mode | Surface | Nest |
+| --- | --- | --- |
+| `toy` (M0 scenarios) | the M0 rule, bit for bit: alive, not DYING, `task ≠ IDLE` | — |
+| `living` | every alive, non-DYING entity on layer 0 (foragers, undertakers, corpses) | every alive, non-DYING entity, including resting workers, brood, queen and corpses |
+
+### b.4 Fields on the nest layer
+
+None in M1:
+
+- Brood hunger and the death cue are stimuli and corpse properties (§e, §f).
+- The queen signal is reduced to a colony flag (§k Q4).
+- `FieldSet` stays surface-only. `applyBrush` already ignores `layer ≠ 0`, and the UI disables
+  brushes in the nest view.
+
+ADR-006 adds a layer dimension to the field index once nest pheromones and the dig field arrive.
+
+### b.5 Reduced detail and focus
+
+`isFar` already treats `layer ≠ focus.layer` as far (ADR-003 §4). The nest-view toggle sends a
+`focus` intent for the nest layer. At 10×, the layer the player is not watching steps at dt = 5.
+The scheduler needs no change.
+
+### b.6 What the renderer needs (minimal M1 view)
+
+A toggle, not a split screen (that is M2.10):
+
+- **Switching.** `Tab`, a click on the entrance sprite, or a HUD button switches the main viewport
+  between "surface" and "nest of colony 0" (spec §11). Each view keeps its own camera.
+- **The nest view draws:**
+  - the chamber and the labelled zone rectangles (world objects format 2, §i);
+  - only entities with `layer === nest.layer`, through the visual codes of §i.3: queen, eggs,
+    larvae, pupae, corpses, and workers by activity;
+  - store bars from aggregates 70–71 against the targets in 78–79.
+- **The surface view** draws `layer === 0` plus the midden marker.
+- **The entrance badge** "N in nest / M outside" reads aggregates 32 and 30.
+- An inset (picture in picture) is optional polish for ui-designer.
+
+### b.7 Colony model switch
+
+The scenario field `colonyModel` is `"toy"` or `"living"`. It defaults to `"toy"`, so every M0
+scenario is unchanged.
+
+- **Toy:** the M0 systems only.
+- **Living:** registers the M1 systems. It needs the `nest`, `species` and `founders` blocks.
+
+`pnpm test:emergence` keeps running on toy scenarios with unchanged pass rates. The M0 RNG draw
+order inside the forager code is kept.
+
+---
+
+## c. Brood and queen
+
+### c.1 Entities, not cohorts (coordinator decision 7)
+
+Brood (eggs, larvae, pupae), queens and corpses are rows of the ant store. `Kind`: 1 WORKER,
+2 QUEEN, 3 MALE, 4 GYNE, 5 BROOD (exists), **6 CORPSE (new)**.
+
+**Why entities.** Each of these needs the individual:
+
+- nurses feed individual larvae through spatial queries;
+- cannibalism takes individual eggs and young larvae in order (N§3.3);
+- pupae eclose into workers in place (same slot, no spawn, the sprite survives);
+- raids (M4) steal brood, and slave-raid pupae eclose in the raider's nest, which needs position,
+  colony and carry state;
+- the inspect tool picks brood.
+
+Cohorts would duplicate all of this as group operations.
+
+**Cost.** At about 1.3 brood per worker (N§4.1, B6), 20,000 adults come with about 26,000 brood.
+
+| Item | Cost |
+| --- | --- |
+| Store memory | about 92 bytes per slot (ADR-003 §2 plus §i.4): 6 MB at 65,536 slots |
+| Snapshots | 16 bytes × 65,536 × 5 slots = 5.2 MB |
+| Tick time | brood enters only the hash rebuild and a physiology visit every 10 ticks (§h): about 0.5 ms in total |
+
+**Capacity.** The spec's 20,000-ant budget counts adults (N§12.1 item 5).
+
+- Living scenarios set `capacityAnts ≥ 2.5 × target adults`: `m1-colony` 8,192,
+  `bench-20k-living` 65,536 (within ADR-003's maximum of 262,144).
+- The queen does not lay while `liveCount ≥ capacity − spawnReserve` (*tuning*, 256).
+- Rejected spawns are counted (aggregate 6).
+
+**Fallback.** If `bench-20k-living` misses its §h target, eggs move to a cohort table: one row per
+nest per 600-tick laying bin. Eggs are about 34 % of the brood (B7), are never fed and need only
+a timer. Larvae and pupae stay entities.
+
+### c.2 Columns per kind (no new columns beyond §i.4)
+
+| Column | Worker | Queen | Brood | Corpse |
+| --- | --- | --- | --- | --- |
+| `birthTick` | eclosion tick (uint32 modular, below) | spawn tick | laying tick | unchanged |
+| `lifespanTicks` | drawn at eclosion | drawn at spawn | current stage length, with jitter | — |
+| `broodStage` | — | — | 0 egg, 1 larva, 2 pupa | — |
+| `broodProgress` (Uint16 Q16) | — | laying accumulator | fraction of the current stage | — |
+| `broodFed` (Int32) | — | protein buffer, ng | protein received, ng | — |
+| `crop` | crop | crop | larval sugar received, ng | — |
+| `destinedCaste` | — | — | set at pupation | — |
+| `taskTarget` | task target | claiming nurse | claiming nurse | carrier or claiming undertaker |
+| `taskTimer` | task timer or bout | — | ticks stalled (larva) | — |
+| `taskState` | task state | — | — | 0 fresh, 1 cue active, 2 at midden |
+| `deathCause`, `deathTick` (new) | — | — | — | set at death |
+
+**Age** is `(tick − birthTick) >>> 0`, a uint32 modular difference.
+
+- A founder that is already old at tick 0 gets `birthTick = (−ageTicks) >>> 0`.
+- This needs no extra column and holds while `tick + ageTicks < 2^32` (ADR-001: no wrap within
+  13.6 years).
+- Code must never compare `birthTick` to `tick` directly.
+
+### c.3 Queen and laying (N§2)
+
+- **Placement.** She is spawned in the QUEEN zone with speed 0 and is never re-evaluated.
+- **Eating.** She eats like a worker (crop → reserve). Queen crop and reserve caps are *tuning*
+  (`queenCropCapacityUgSugar`, `queenReserveCapacityUgSugar`). The numbers file gives none, so
+  the default is one game day of her need, 130 µg each (§m).
+- **Sugar** reaches her crop by trophallaxis. She only receives, and initiators prefer her when
+  she is in their bucket (§d).
+- **Protein** comes only from nurses, as PREY_PORTION into `broodFed`. Nurses feed her when
+  `broodFed < 2 × proteinPerEgg × eggsPerWindow`.
+- **Laying** runs every tick in physiology, for one entity per colony:
+
+  ```
+  eggsPerGameDay = min(eggMax, eggBase + eggsPerWorker × workers) × satiety   // rates already × 365/28 at load (N§9.3)
+  satiety        = min(1, protRecvEma / protNeedEma, sugarRecvEma / sugarNeedEma)                       // Q16
+  acc           += eggsPerGameDay × satiety / 7200        // Q16 per tick; the rate is recomputed every 10 ticks in the colony phase
+  if (acc ≥ 65536 && broodFed ≥ proteinPerEggNg && liveCount < capacity − spawnReserve) {
+      acc −= 65536; broodFed −= proteinPerEggNg; spawn egg }
+  ```
+
+- **Satiety EMAs** are per-colony accumulators (hash COLONY), updated every 10 ticks:
+  - time constant `queenLayingSatietyWindowGameDays` = 0.5 game days = 3,600 ticks;
+  - update `ema += (x − ema) × 10 / 3600` in Q16, truncated toward zero, minimum step 1;
+  - `protNeed` = current laying target × `proteinPerEggNg`; `sugarNeed` = her metabolism;
+  - `…Recv` = what nurses and trophallaxis delivered in the window.
+
+  A protein cut therefore drops laying within about one window (N§10 P1: ≤ 20 % within one game
+  day).
+- `acc` is kept in `broodProgress`, with its carry in `taskTimer`.
+- **Egg position:** a deterministic random point in the BROOD zone, from draws 0–1 of
+  `rand(seed, QUEEN, tick, queenId, k)`.
+- **Queen death** (age, starvation, or the scenario event `removeQueen`) ends laying. There is no
+  replacement (`queens: "single"`).
+
+### c.4 Development (physiology, staggered every 10 ticks)
+
+**Stage lengths.** Stage durations come from `egg/larva/pupaDurationRealDays` 12/18/18 (N§3.1,
+lifeHistory class): 6,628 / 9,942 / 9,942 ticks. On entering a stage, an entity draws its own
+length, `stageTicks × (1 + jitter × u)`, where `stageJitterFraction` = 0.1 and u is uniform in
+[−1, 1] from the BROOD draw. The length is stored in `lifespanTicks`. Progress per visit is
+`pQ16 = round(65536 × 10 / lifespanTicks)`.
+
+| Stage | Rule |
+| --- | --- |
+| Egg | `progress += pQ16`. At 65,536 it becomes a larva |
+| Larva | See the larva rules below |
+| Pupa | `progress += pQ16`. At 65,536 it ecloses in place (below) |
+
+**Larva rules:**
+
+- **Gating by protein** (N§3.2):
+  - `allowed = broodFed × 65536 / proteinPerWorkerNg + portionLeadQ16`, where
+    `proteinPerWorkerNg` = 76,700 and the lead is one portion;
+  - progress advances only while `progress + pQ16 ≤ allowed`; otherwise `taskTimer += 10`
+    (stalled).
+- **Hungry** when `progress × need >> 16` runs more than one portion ahead of `broodFed`. This is
+  the N§3.3 brood-hunger rule.
+- **Stalled** when `taskTimer ≥ larvaStallLimitTicks` (3 real days = 1,657 ticks). A stalled larva
+  becomes a cannibalism candidate; it does not die on its own.
+- **Sugar.** A feeding nurse also passes `min(nurseCrop, larvaSugarPortionNg)` into the larva's
+  `crop`. The total is `larvaSugarPerWorkerRaised` × 28/365 = 38.4 µg. Sugar does not gate
+  progress (N§3.2).
+- **Pupation.** At 65,536 with `broodFed ≥ need`: set `destinedCaste = chooseCaste(…)`, then the
+  larva becomes a pupa.
+
+**Eclosion in place** sets:
+
+- `kind = WORKER`, `caste = destinedCaste`, `birthTick = tick`;
+- `lifespanTicks = round(lifespanPotentialTicks × (1 + 0.2 × u))` (N§1.2 jitter, SPAWN draw);
+- `reserve = cap`, `crop = 0`;
+- `thresholds` = base + individual offsets (§e.3);
+- `task = IDLE`, `speed = speedUnits`;
+- `eclosedCum++`.
+
+**Caste hook.** `chooseCaste(species, broodFedNg, colonyWorkers, policy)` returns the minor-worker
+index for *L. niger*, which has a single caste. It is the hook for majors (release 1.1) and for
+gynes and males (M5; males come from unfertilised eggs, decided at laying). Nanitics are M2.
+
+### c.5 Famine cannibalism (colony phase, every 10 ticks; N§3.3)
+
+- **Trigger:** `storePrey == 0` and at least one stalled larva (`cannibalismStartStoreUgPrey`
+  = 0).
+- **While it holds:** eat up to `cannibalPerEval` brood (*tuning*, 4).
+- **Order** (`cannibalismOrder`): eggs, then young larvae (lowest progress first), then old
+  larvae; ties broken by ascending slot. Pupae are never eaten.
+- **Recovery:** each item eaten returns `cannibalismRecoveryFraction` (0.5) of its invested
+  protein (`proteinPerEgg` for an egg, `broodFed` for a larva) to the store.
+- The death cause is CANNIBALISED, and the slot is freed.
+
+Sugar famine causes no cannibalism in M1, because prey cannot feed adults.
+
+---
+
+## d. Trophallaxis
+
+Scope: nest layers only in M1. The panel and the tests need the nest network, and sharing on the
+surface would add cost on the busiest layer.
+
+**Rule** (interactions phase, after the store interactions):
+
+1. **Initiators.** Every worker on a nest layer that is due (`due(i, tick, dt, 10)`), not
+   carrying, not in a bout, and whose crop fill is either ≥
+   `trophallaxisOfferAboveFillFraction` (0.6) or ≤ `trophallaxisSolicitBelowFillFraction` (0.3)
+   (N§6).
+2. **Partner search.**
+   - Scan the initiator's own bucket, starting at offset `rand(seed, TROPH, tick, id, 0) % count`
+     and wrapping, for at most `queryScanMax` entries.
+   - **Eligible:** an alive worker or the queen of the same colony; not DYING;
+     `contactTick[j] ≠ tick`; not in a bout; squared distance ≤ `contactRadiusPu²` (*tuning*,
+     0.6 cm); a fill gap that gives a transfer of at least `trophallaxisMinTransferUgSugar`
+     (2 µg).
+   - **Queen priority:** an eligible queen hungrier than the initiator beats the first worker
+     found.
+3. **Collect.** Append `(min(i, j), max(i, j))` to a fixed pair buffer (capacity `capacity / 2`)
+   and mark `contactTick[i] = contactTick[j] = tick`. A slot thus appears in at most one pair per
+   tick. Initiators run in ascending slot order, so the marks are deterministic.
+4. **Resolve**, in buffer order (ascending by initiator, ADR-002 §6):
+   - The giver is the ant with the higher crop **fill**. The queen never gives.
+   - `amount = min((fillG − fillR) × fractionQ8 × capR >> 17, capR − cropR, cropG)`, where fills
+     are Q8 and `fractionQ8` = 128 means 0.5. This transfers `fraction × (fillG − fillR) / 2` of
+     capacity (N§6); a fraction of 0.5 closes half the gap.
+   - Giver −= amount, receiver += amount.
+   - Both start a bout: `taskTimer = trophallaxisBoutS` (10 s = 100 ticks, behaviour class),
+     during which they do not move.
+   - For the B9 spread test only, a scratch counter in the pair buffer marks "received from a
+     forager pulse" (test harness).
+
+**Rate limits:**
+
+- one initiation per ant per 10 ticks;
+- one pair per ant per tick;
+- a busy bout of 100 ticks;
+- the transfer cap above.
+
+**No global counter.** Totals are sums from the physiology census plus the stores, published as
+aggregates 70–79 (plan §3 item 5).
+
+**Cost at 20,000 adults**, worst case with all of them in the nest:
+
+- 2,000 due ants per tick;
+- about 40 % pass the offer/solicit filter, giving about 800 initiators;
+- × ≤ 16 scans = 12,800 cheap checks;
+- target ≤ 0.3 ms (§h).
+
+---
+
+## e. Task allocation (N§8)
+
+### e.1 Lanes, tasks, states
+
+Task id = lane + 1; task 0 is IDLE. The ids are fixed forever, like `PheromoneType`.
+
+| Lane | Task id | Task | States (`taskState`) | M1 |
+| --- | --- | --- | --- | --- |
+| — | 0 | IDLE | 0 REST, 1 MILL (walk to a random chamber point), 2 FEED (walk to the store) | yes |
+| 0 | 1 | FORAGE (sugar and prey) | 0 LEAVE, 1 SEARCH, 2 FOLLOW, 3 FEED_AT_SOURCE, 4 RETURN_LOAD, 5 RETURN_EMPTY, 6 UNLOAD | yes |
+| 1 | 2 | NURSE (larvae and queen care) | 0 FETCH (portion at the store), 1 SEEK (brood zone), 2 GO (to the claimed larva or queen), 3 RETURN_PORTION | yes |
+| 2 | 3 | UNDERTAKE | 0 SEEK, 1 GO, 2 CARRY (to the portal), 3 TO_MIDDEN (surface), 4 RETURN (home vector) | yes |
+| 3 | 4 | GUARD | 0 POST (rest in the ENTRY zone) | stimulus 0 (M4) |
+| 4 | 5 | DIG | — | stimulus 0 (M2) |
+| 5 | 6 | STORE / handle food | — | reserved |
+| 6 | 7 | SCOUT | — | reserved; scouting is FORAGE SEARCH in M1 |
+| 7 | 8 | reserved (fight) | — | M4 |
+
+The M0 `Task` constants (`packages/sim/src/tasks.ts`: IDLE 0, EXPLORE 1, RETURN_FOOD 2,
+RETURN_EMPTY 3) become FORAGE states. Toy mode keeps the M0 behaviour and RNG draws. Only the
+stored ids change, which changes the hash once (layout 2).
+
+The numbers file splits foraging into sugar and protein (N§8). M1 uses one FORAGE lane whose
+stimulus is the larger of the two needs. Nutrient regulation comes from need-weighted trail
+deposits (§a.5): ants take what the trail leads to and lay more trail to the nutrient in deficit.
+M2 may split the lane once nest fields can carry per-nutrient signals.
+
+### e.2 Stimuli (Q8, per colony = per chamber in M1, colony phase every 10 ticks)
+
+| Lane | Formula (integers, `clamp255`) | Source in N§8 |
+| --- | --- | --- |
+| FORAGE | `max(sugarNeed, preyNeed) + recruit`, with `sugarNeed = 255 × max(0, 1 − meanNestCropFill / 0.6)`; `preyNeed = 255 × min(1, hungryLarvae / (storePreyUg / 100 + 1))`; `recruit = min(255, deliveriesLastWindow × recruitPerDeliveryQ8) × need / 255` | "Forage sugar" (crop fill, here as a chamber mean instead of the last 8 contacts) and "Forage protein" |
+| NURSE | `255 × min(1, (hungryLarvae + queenHungry × queenWeight) / ((nursesEngaged + 1) × larvaePerNurse))` | brood hunger and queen care, here as a chamber count instead of a field |
+| UNDERTAKE | `255 × min(1, cueCorpsesInNest / ((undertakers + 1) × corpsesPerUndertaker))` | death cue |
+| GUARD, DIG | 0 | M4, M2 |
+
+- All inputs are window sums from the physiology census, or stores.
+- Engaging more workers lowers the stimulus, which closes each loop.
+- Stimuli and accumulators are state, so they are hashed (§j).
+- `storeBufferGameDays` (*tuning*, 1) sets the store level at which the forage need falls to 0,
+  through `meanNestCropFill`: the stores keep crops topped up through FEED.
+
+### e.3 Thresholds and age bias
+
+Each ant's `thresholds` lanes (Uint8 × 8, column 24) hold **θ_ind = clamp(1, 255,
+`thresholdBaseQ8` (128) + offset_k)**. The offset is uniform in ±`thresholdIndividualSpreadQ8`
+(32), drawn at eclosion from `rand(seed, SPAWN, birthTick, id, 8 + k)` and fixed for life (N§8).
+
+At evaluation:
+
+```
+θ_k = clamp(1, 255, θ_ind[k] + ageBias_k(age) + biasEff[colony][k])
+```
+
+`ageBias` is piecewise linear in absolute age (coordinator decision 3; N§0.1 C1; N§8). The ages
+are lifeHistory class:
+
+- A_c = `callowRealDays`: 5 real days = 2,762 ticks;
+- A_n = `nurseBiasEndRealDays`: 30 real days = 16,570 ticks;
+- A_f = `forageBiasStartRealDays`: 60 real days = 33,140 ticks.
+
+The bias size is B = `thresholdAgeBiasQ8` = 48.
+
+| Lane class | age < A_n | A_n ≤ age < A_f | age ≥ A_f |
+| --- | --- | --- | --- |
+| NURSE | −B | linear −B → +B | +B |
+| FORAGE (and SCOUT) | +B | linear +B → −B | −B |
+| Middle: UNDERTAKE, GUARD, DIG, STORE | +B/2 | −B/2 | +B/2 |
+
+A callow ant (age < A_c) gets an extra +96 on every lane except NURSE.
+
+**Need can override age.** A high stimulus still beats a +48 bias: at s = 255, θ = 176,
+`P = s²/(s² + θ²)` = 0.68. So small colonies send young workers out (N§4.2, §a.4).
+
+### e.4 Evaluation (decision phase, `due(i, tick, dt, 10)`, system TASKS = 13)
+
+**Evaluable ants:** workers on a nest layer that are IDLE, in GUARD POST, in NURSE FETCH or SEEK
+without a portion or claim, or in UNDERTAKE SEEK. Foragers outside, carriers and claimants are
+never interrupted.
+
+Draws: `u_j = rand(seed, TASKS, tick, id, j)`.
+
+1. **Engaged in lane k.**
+   - Quit if `(u_0 >>> 16) < quitQ16`, with `taskQuitProbPerEvaluation` = 0.008 (N§8), or if
+     `s_k + hysteresisQ8 < θ_k` (*tuning*, 16).
+   - Foragers decide instead on return, at the end of UNLOAD: quit with probability
+     `forageQuitProbPerTrip` = 0.1 (N§8), or when the stimulus is below threshold.
+2. **IDLE.**
+   - For `m = 0..7`, take lane `k = (start + m) & 7`, with `start = u_0 & 7`.
+   - Compute `P_k = floor(s_k² × 65536 / (s_k² + θ_k²))` in doubles that hold exact integers below
+     2^53 (ADR-002 §1).
+   - Engage the first lane with `s_k > 0` and `(u_{1+k} >>> 16) < P_k`. The rotating start
+     removes any lane-order bias.
+   - A FORAGE engagement starts in LEAVE.
+3. **Still IDLE.** FEED if hungry (§a.6). Otherwise MILL with probability `millQ16` (*tuning*),
+   which mixes contacts for trophallaxis. Otherwise REST.
+
+**Hysteresis** is the asymmetry between engaging (probabilistic, `s²/(s²+θ²)`) and staying
+(only the quit draw, or a stimulus far below θ).
+
+**Idle reserve.** No code reads an idle-share constant (a review rule). The 30–45 % idle share
+(N§0.1 C7, B4) emerges, and M1.9 tunes it.
+
+### e.5 Fixed-point formats
+
+| Quantity | Format |
+| --- | --- |
+| Stimulus, threshold, age bias | Q8 (Uint8 or Int16) |
+| Effective policy bias | Int32 Q16 (§g.2) |
+| Probabilities | Q16; Q32 for per-tick hazards |
+| Ages | uint32 ticks |
+
+---
+
+## f. Death and hygiene
+
+### f.1 Causes
+
+`DeathCause` is a Uint8; its ids are fixed forever.
+
+| Id | Cause |
+| --- | --- |
+| 0 | NONE |
+| 1 | STARVATION |
+| 2 | AGE |
+| 3 | PREDATION (M3) |
+| 4 | COMBAT (M4) |
+| 5 | DROWNING (M3) |
+| 6 | HEAT (M3) |
+| 7 | COLD (M3) |
+| 8 | DISEASE (M2) |
+| 9 | CANNIBALISED |
+| 10 | TOXIN (M5) |
+| 11 | REMOVED (scenario event) |
+| 12 | OUTSIDE (M1 abstract outside hazard, N§1.2) |
+| 13–15 | reserved |
+
+**Outside hazard** (coordinator decision 8):
+
+- On each physiology visit, a worker on layer 0 dies with probability
+  `foragerHazardPerRealDay` × 10 ticks. The hazard is 0.02 per real day, lifeHistoryRate class:
+  0.2607 per game day, 3.621 × 10⁻⁵ per tick (N§9.3).
+- The draw is a Q32 comparison.
+- The *tuning* switch `colony.outsideHazardEnabled` (default true) turns it off. Growth to 1,000
+  workers then takes 18 game days (N§4.1).
+- `insideHazardPerRealDay` = 0.
+- M3 lowers the outside hazard to a residual once real predators exist.
+
+**Counters**, per colony and hashed: cumulative and previous-game-day counts per cause, split into
+adults and brood, plus starvation deaths on the surface (for S2).
+
+### f.2 `die(i, cause)`, the single death path (`packages/sim/src/death.ts`)
+
+- **Adult (worker, queen):** becomes a corpse in place.
+  - `kind = CORPSE`, `deathCause`, `deathTick = tick`, `speed = 0`, `task = 0`,
+    `taskState = 0` (fresh), `taskTarget = 0`.
+  - A carried load is lost and counted as "food lost in deaths". A carried corpse is released.
+  - Crop and reserve are zeroed and counted.
+  - Claims that point at the dead ant fail their `isAlive` and kind checks at their next use.
+- **Brood:** `store.kill(i)`, freed at commit. Dead brood is eaten, so no corpse remains.
+- **Age:** on the physiology visit, `age ≥ lifespanTicks` → AGE.
+
+### f.3 Corpses, death cue, undertakers, midden
+
+**Cue.** A nest corpse becomes cue-active (`taskState = 1`) once
+`tick − deathTick ≥ deathCueDelayTicks`. The delay is `deathCueDelaySec` = 60 sim s = 600 ticks, a
+design value that is not converted (coordinator decision 4; N§0.1 C5). The corpse stays
+cue-active until it is carried (spec §5: "until removed").
+
+The cue is a **property of the corpse**, not a `PheromoneType.DeathCue` field (id 7 stays
+reserved), because:
+
+- a non-decaying float32 field cannot be un-deposited exactly once corpses share a cell;
+- a non-diffusing field gives no gradient;
+- local sensing produces the same behaviour in a single chamber.
+
+`deathCueStrengthUnits` (N§7) waits for the nest fields of ADR-006.
+
+**Sensing.** An undertaker in SEEK checks the 3 × 3 buckets around it (about 6 cm) for a
+cue-active, unclaimed corpse on its layer. With none in range it walks a correlated random walk
+in the chamber.
+
+**Claim, carry and drop:**
+
+1. **Claim:** the corpse's `taskTarget` = undertaker id.
+2. **GO:** steer to the corpse.
+3. **Pick up:** after `undertakerPickupS` (3 s = 30 ticks, N§7) within contact radius. The corpse
+   gets `CARRIED`; the undertaker gets `carriedType = CORPSE` and `taskTarget` = corpse id.
+4. **CARRY:** steer to the portal and cross to the surface (§b.2).
+5. **TO_MIDDEN:** steer to `homeVector + middenOffset`.
+6. **Drop:** within `entranceRadiusPu` of the midden point. The corpse gets `taskState = 2`,
+   `CARRIED` is cleared, and its position becomes the drop point.
+7. **RETURN:** follow the home vector back to the entrance and re-enter.
+
+A carried corpse copies its carrier's `layer`, `posX` and `posY` in a follow pass at the end of
+the movement phase. The corpse slot reads the carrier's columns and writes only its own
+(ADR-002 §6).
+
+**Decay.** Every corpse is freed once `tick − deathTick ≥ corpseDecayToGoneGameDays`, which is
+2 game days = 14,400 ticks (design value, N§7), wherever it lies. Surface corpses (outside deaths)
+are not retrieved in M1.
+
+**Stimulus.** `cueCorpsesInNest` is a window sum. Disease from unremoved corpses is M2.7; the
+counts are already published (aggregates 152–154), so M2 only adds the infection rule.
+
+---
+
+## g. Player policy intents
+
+### g.1 Intent
+
+```ts
+export const PolicyKey = { FORAGE_BIAS: 0, NURSE_BIAS: 1, DIG_BIAS: 2, GUARD_BIAS: 3,
+  CASTE_MAJOR_PCT: 4, CASTE_REPRO_PCT: 5, RISK: 6 } as const;     // ids fixed forever
+export interface PolicyIntent { kind: 'policy'; colony: number; key: PolicyKey; value: number }
+```
+
+| Key | Range | Effect in M1 |
+| --- | --- | --- |
+| FORAGE / NURSE / DIG / GUARD_BIAS | −100..100 (integer) | Target bias for the matching lane: `targetQ8 = −value × policyTaskBiasMaxShiftQ8 / 100`, with a maximum shift of 40 (N§8). A positive slider lowers the threshold, so more workers take the task |
+| CASTE_MAJOR_PCT | 0..100 | Stored; read by `chooseCaste` for species with majors (none in M1) |
+| CASTE_REPRO_PCT | 0..100 | Stored; M5 |
+| RISK | −100..100 | Stored; M4 |
+
+- **Validation** in `validateIntent`, shared by the host, the log reader and replay: colony <
+  `bounds.colonyCount`, a known key, and an integer value within the key's range.
+- **Order:** validate, then log, then apply (the existing `applyAndLogIntent`). The intent is
+  logged as record kind 5 (§i.5) and applied in phase 1 by setting `policyTarget[colony][key]`.
+
+### g.2 Ramp (coordinator decision 5)
+
+In the colony phase, every 10 ticks, for each bias lane (Q16):
+
+```
+diff    = (targetQ8 << 8) − biasEffQ16
+step    = trunc(diff × 10 / policyRampTicks)          // policyRampGameDays = 1 → 7,200 ticks (N§8)
+biasEff += step !== 0 ? step : sign(diff)
+```
+
+- This is an exponential approach with a time constant of 1 game day: 63 % of a change shows
+  after 12 min at 1×.
+- It acts on **every worker** at evaluation (§e.3).
+- Caste sliders act on eggs laid after the change, so they lag by a brood cycle without any ramp.
+
+**Against the spec.** Spec §2 says sliders "shift response thresholds of every worker; change
+takes a brood cycle to show". The options:
+
+- Latching thresholds at eclosion contradicts "every worker" and takes a worker generation.
+- An immediate change contradicts the stated delay.
+- The ramp keeps "every worker". It replaces "a brood cycle" (3.7 game days) with 1 game day so
+  that the player can see the effect (N§8; the owner may revise).
+
+---
+
+## h. Systems by phase and cost
+
+**Budget.**
+
+- Spec §13: ≤ 25 ms per tick at 1×.
+- M0 baseline: about 6 ms mean in Node with 20,000 scattered foragers on an idle machine; a
+  browser worker is about 2.5× slower.
+- **M1 target: ≤ 10 ms mean in Node, on an idle machine**, for `bench-20k-living`: 20,000 adults
+  (about 23 % outside), brood about 1.3 per worker, capacity 65,536. That is ≈ 25 ms in the
+  browser, and the plan §8 trigger.
+- A measurement on 2026-11-28 under load from other agents gave 22.6 ms mean in Node for M0
+  `bench-20k`, with decision at 61 % of the tick. CLAUDE.md warns that benchmarks vary 3–10×
+  under load, so gates must run on an idle runner.
+
+| Phase | System (file) | Work | Stagger | Target (Node, 20k adults + 26k brood) |
+| --- | --- | --- | --- | --- |
+| 1 intents | intents incl. `policy` (sim.ts); scenario events (events.ts); step pre-pass | per intent; per event; O(hwm) | — | 0.35 ms |
+| 2 env | pile renewal (world.ts); nest temperature stub | per pile | every 10 | ~0 |
+| 3 fields | FieldSet (surface) | unchanged | diffusion every 5 | 0.3 ms |
+| 4 sensing | `LayeredSpatialHash` rebuild | O(hwm), one pass | — | 0.7 ms |
+| 5 decision | allocation (allocation.ts) | 1/10 of nest workers | every 10 | 0.3 ms |
+| 5 decision | forage state machine (ants.ts) | about 4,600 surface foragers per tick | M0 rules | 1.5 ms |
+| 5 decision | nest behaviours (nurse.ts, undertaker.ts, idle in ants.ts) | movers only; resting ants exit early | target search on transitions | 0.8 ms |
+| 6 movement | displacement, walls, path integration, deposits, carried follow (ants.ts) | ants with `speed > 0` and no bout | — | 1.2 ms |
+| 7 interactions | piles, portals, store, feeding, corpse pickup and drop | per mover | — | 0.8 ms |
+| 7 interactions | trophallaxis (trophallaxis.ts) | about 800 initiators × ≤ 16 scans | every 10 | 0.3 ms |
+| 8 physiology | metabolism, starvation, outside hazard, ageing, census sums (physiology.ts) | 1/10 of slots | every 10 | 0.5 ms |
+| 8 physiology | brood development, corpse cue and decay (brood.ts, death.ts) | 1/10 of brood and corpses | every 10 | 0.3 ms |
+| 8 physiology | queen laying (queen.ts) | 1 per colony | every tick | ~0 |
+| 9 colony | window close, stimuli, satiety EMAs, policy ramp, famine, day rollover (colony.ts) | per colony | every 10; rollover at `tick % 7200 = 7199` | 0.05 ms |
+| 10 population | none | — | — | 0 |
+| 11 commit | frees and spawns (store.ts; `onSpawn` initialises eggs) | per event | — | 0.1 ms |
+| 12 publish | aggregates copy (aggregates.ts); **no entity scan** (the M0 carrying scan moves into the census) | 200 words | every publish | 0.05 ms |
+| — | state hash | O(state), larger with brood | every 100 ticks | 0.3 ms amortised |
+| | **Total** | | | **≈ 7.5 ms** (headroom to 10) |
+
+**Window semantics.** At dt = 1, each slot is visited exactly once in any 10 consecutive ticks,
+and the colony phase closes a window at every `tick % 10 === 9`, so the census sums cover every
+entity exactly once. At 10×, far agents (dt = 5) can be counted 0 or 2 times in one window. The
+published counts may then flicker. This is accepted for display, and the stimuli use the same
+sums.
+
+**If the target is missed:** first the egg-cohort fallback (§c.1), then the plan §8 response
+(Rust/WebAssembly for fields and the agent step). The M1 exit includes the final WebAssembly
+decision, measured against this table.
+
+---
+
+## i. Protocol, snapshot, aggregates, intents
+
+The client lane owns this (CLAUDE.md). The contract is fixed here and lands first, as F0 (§l).
+
+### i.1 Versions
+
+| Constant | Old | New | Why |
+| --- | --- | --- | --- |
+| `PROTOCOL_VERSION` | 2 | 3 | `policy` intent, `inspect` messages, world objects format 2 |
+| `SNAPSHOT_LAYOUT_VERSION` | 1 | 2 | aggregates v2 meanings, visual codes, entity flag bit 3 |
+| `ENTITY_LAYOUT_VERSION` | 1 | 2 | columns `deathCause` and `deathTick`, scratch `contactTick`; `Kind.CORPSE`; task ids (§e.1) |
+| `INPUT_LOG_VERSION` | 2 | 3 | record kind 5 `policy`; the header is unchanged from v2 |
+| `WORLD_OBJECTS_FORMAT` | 1 | 2 | piles carry nutrient and cap; a nests block with the midden point |
+
+Fixtures go in `packages/protocol/fixtures/snapshot-v2/` (ADR-004 Consequence 5).
+
+### i.2 Aggregates, layout 2
+
+All words are Int32. The sim writes words 0–199; the bridge's words 200–216 are unchanged. Every
+value is instantaneous or cumulative. The blocks describe `PANEL_COLONY` (word 27; colony 0 in
+M1). "Ug" means µg (1,000 ng).
+
+| Words | Name | Meaning |
+| --- | --- | --- |
+| 0–2, 4–7, 24–26 | as v1 | word 2 = loads delivered (count, both nutrients) |
+| 3 | FOOD_REMAINING_UG | sum over piles, µg |
+| 8–23 | PILE_STOCK_UG | per pile, µg |
+| 27 | PANEL_COLONY | colony index of the block |
+| 28 | COLONY_FLAGS | bit0 living model, bit1 queen alive, bit2 famine, bit3 queen absent (orphan, Q4) |
+| 29 | GAME_DAY | `floor(nextTick / 7200)` |
+| 30 | WORKERS_OUTSIDE | workers on layer 0 |
+| 32 | WORKERS | adult workers |
+| 33 | QUEENS | |
+| 34 | BROOD | |
+| 35 | CORPSES | |
+| 36–39 | AGE_CALLOW, AGE_NURSE, AGE_MIDDLE, AGE_FORAGER | workers by absolute age band (< A_c, < A_n, < A_f, ≥ A_f) |
+| 40–47 | TASK_COUNT[0..7] | workers per task id 0..7 (0 idle, 1 forage, 2 nurse, 3 undertake, 4 guard, 5 dig) |
+| 48–57 | AGE_DECILE[0..9] | workers per tenth of the potential lifespan (population pyramid) |
+| 58 | WORKERS_STARVING | |
+| 59 | MEAN_CROP_FILL_Q8 | nest workers |
+| 60–62 | EGGS, LARVAE, PUPAE | |
+| 63 | LARVAE_HUNGRY | |
+| 64 | LARVAE_STALLED | |
+| 70 | STORE_SUGAR_UG | |
+| 71 | STORE_PREY_UG | |
+| 72 | CROPS_SUGAR_UG | |
+| 73 | RESERVES_SUGAR_UG | |
+| 74 | CARRIED_SUGAR_UG | |
+| 75 | CARRIED_PREY_UG | |
+| 76 | BROOD_PREY_UG | sum of `broodFed` in living larvae |
+| 77 | QUEEN_PREY_UG | |
+| 78 | TARGET_SUGAR_UG | |
+| 79 | TARGET_PREY_UG | |
+| 80 | EGGS_LAID_CUM | |
+| 81 | ECLOSED_CUM | |
+| 82 | ADULT_DEATHS_CUM | |
+| 83 | BROOD_DEATHS_CUM | |
+| 84–99 | DEATHS_CUM[cause 0..15] | |
+| 100–103 | PREV_DAY: eggs laid, eclosed, adult deaths, brood deaths | the last completed game day |
+| 104–119 | PREV_DAY_DEATHS[cause 0..15] | |
+| 120 | QUEEN_STATE | 0 none, 1 alive, 2 dead |
+| 121 | QUEEN_RESERVE_Q8 | |
+| 122 | QUEEN_SATIETY_Q8 | |
+| 123 | QUEEN_LAY_RATE_PER_GAME_DAY | current target × satiety |
+| 124 | QUEEN_AGE_GAME_DAYS | |
+| 128–135 | STIMULUS_Q8[lane] | |
+| 136–142 | POLICY_TARGET[key 0..6] | |
+| 144–151 | POLICY_BIAS_EFF_Q8[lane] | |
+| 152 | CORPSES_CUE | in the nest |
+| 153 | CORPSES_MIDDEN | |
+| 154 | CORPSES_SURFACE | outside the midden |
+| 155 | STARVE_DEATHS_SURFACE_CUM | |
+| 156 | LOADS_SUGAR_CUM | |
+| 157 | LOADS_PREY_CUM | |
+| 158 | LOAD_MULTIPLIER_SUGAR | k, shown for transparency |
+| 159 | LOAD_MULTIPLIER_PREY | |
+| 31, 65–69, 125–127, 143, 160–199 | reserved | 0 |
+
+Per-day rates are the PREV_DAY words; the main thread does not compute differences. The curves
+come from the cumulative words.
+
+### i.3 Entity snapshot (16 bytes per entity, size unchanged)
+
+- `flags`: bit0 alive, bit1 carrying, bit2 far, **bit3 starving** (new).
+- `visual` = `kindCode << 4 | detail`, from the sim helper `visualCode(i)`, which the real backend
+  uses (`packages/app/src/worker/real-backend.ts`):
+
+| kindCode | Kind | detail |
+| --- | --- | --- |
+| 0 | worker | 0 idle, 1 forage outbound, 2 carrying sugar, 3 carrying prey, 4 returning empty, 5 nurse, 6 nurse with portion, 7 undertaker, 8 undertaker with corpse, 9 guard, 10 dig, 11 in a trophallaxis bout, 12 callow |
+| 1 | queen | 0 |
+| 2 | egg | 0 |
+| 3 | larva | bit0 hungry, bit1 stalled |
+| 4 | pupa | 0 |
+| 5 | corpse | 0 fresh, 1 cue, 2 carried, 3 at midden |
+| 6–7 | male, gyne | M5 |
+
+### i.4 Entity columns, layout 2 (appended after column 36)
+
+| # | Column | Type | Meaning |
+| --- | --- | --- | --- |
+| 37 | `deathCause` | Uint8 | §f.1; 0 while alive |
+| 38 | `deathTick` | Uint32 | tick of death |
+| S2 | `contactTick` | Uint32, scratch | last tick in a trophallaxis pair; not hashed, not saved |
+
+### i.5 Messages, intents, log
+
+```ts
+// ToWorker additions
+| { type: 'inspect'; id: number }   // 0 = stop; read-only, not logged, not an intent
+// FromWorker additions
+| { type: 'inspect'; tick: number; id: number; alive: boolean; words: Int32Array }  // 4 Hz while set
+// IntentPayload addition
+| PolicyIntent
+```
+
+**Inspect words**, Int32, in this order:
+
+1. kind, caste, colony, layer, posX, posY;
+2. task, taskState, ageTicks, lifespanTicks;
+3. crop, cropCap, reserve, reserveCap, carriedType, carriedAmount;
+4. broodStage, broodProgressQ16, broodFed, broodNeed, destinedCaste, deathCause;
+5. θ_ind[0..7], θ_eff[0..7].
+
+The sim exports `inspectWords(i, out)`. The inspect panel shows crop fill as a bar, not in µg
+(N§5.2).
+
+**World objects format 2:**
+
+- header word 5 = nest count;
+- piles, 7 words each: `x, y, layer, radiusPu, stockUg, nutrient, capUg`;
+- nests, 51 words each: `layer, colony, entrance, w, h, portalX, portalY, middenX, middenY,
+  zoneCount, reserved`, then 8 zones × `kind, x0, y0, x1, y1` (pu, nest frame).
+
+**FLG1 version 3**, record kind 5 `Policy`: a 4-byte payload, `u8 colony, u8 key, i8 value,
+u8 0`. Readers decode it in `packages/sim/src/input-log.ts`; the constants go in protocol
+`LogKind` and `LogPayloadBytes`.
+
+### i.6 Panel needs → aggregate words
+
+| Spec §11 panel item | Words |
+| --- | --- |
+| Population pyramid by age and caste | 48–57, 36–39 (M1 has the worker caste only) |
+| Workers by task | 40–47 |
+| Food stores (carbohydrate, protein) | 70–79 |
+| Brood pipeline | 60–64, 80–81 |
+| Births and deaths per day by cause | 100–119; curves from 80–99 |
+| Queen status | 120–124 |
+| Policy sliders | 136–151 |
+
+---
+
+## j. Hash sections and input log
+
+| Tag | Section | Content, in order | New in M1 |
+| --- | --- | --- | --- |
+| 1 | HEADER | unchanged (the ENTITY_LAYOUT_VERSION word is 2) | — |
+| 2 | ENTITIES | all hashed columns, including 37–38 | columns |
+| 3 | WORLD | as in M0, plus per pile `nutrient`, `food`, stock, cap (2 words each) and renew | extended |
+| 4 | FIELDS | unchanged | — |
+| 5 | COLONY | per colony: loads delivered per nutrient; cumulative and previous-day counters (§i.2); window accumulators; stimuli; satiety EMAs; policy targets and effective biases; famine and orphan flags; queen id; event-trigger latches | extended |
+| 6 | NESTS | per nest: static geometry (layer, entrance, portal, chamber, zones, midden); `storeSugar` and `storePrey` (2 words each) | new |
+| 7 | EVENTS | index of the next scenario event | new |
+
+**Not hashed:**
+
+- the layered spatial hash;
+- the trophallaxis pair buffer (emptied within the tick);
+- the scratch `contactTick`;
+- the zone grid (derived from NESTS).
+
+**Input log:** version 3 (§i.5). Scenario events are data covered by the data hash
+(ADR-005 §8), not log records.
+
+**Saves:** compatibility is not required before M2 (ADR-007). An M1 log replays only on an M1
+build with the same data hash.
+
+**Scenario events** come from `scenario.events[]`. They are applied in phase 1, after intents, in
+array order. Each event has one trigger:
+
+- `atGameDays`: a design-class time, `round(× 7200)` ticks;
+- `whenWorkersAtLeast`: checked when the colony window closes; its latch is hashed.
+
+Event kinds:
+
+| Kind | Effect |
+| --- | --- |
+| `cutNutrient {nutrient}` | stock and renewal of every pile of that nutrient set to 0; for prey, the nest prey store is emptied too (N§10 P) |
+| `removeQueen {colony}` | `die(queen, REMOVED)` |
+| `addPile {pile}` | adds a pile |
+
+These events make the exit tests replayable without test-only intents.
+
+---
+
+## k. M1 exit tests (headless, `packages/tools`, `fm colony <test>`)
+
+The criteria are the N§10 bands (coordinator decision 9).
+
+**Scenarios** (`colonyModel: "living"`):
+
+- **`m1-colony`**, the N§10 default setup:
+  - founders: a queen, 10 workers with ages spread evenly, 10 eggs, 10 larvae and 5 pupae with
+    progress spread evenly;
+  - the rich renewable supply of N§5.3;
+  - 25 °C, no night;
+  - capacity 8,192.
+- **`m1-colony-lean`**: one third of that supply (plateau check).
+- **`m1-sugar-cut`**, **`m1-protein-cut`**, **`m1-queen-removed`**: `m1-colony` plus one event
+  triggered by `whenWorkersAtLeast: 1000`.
+- **`bench-20k-living`**: §h.
+
+**Seeds.** Nightly runs use 20 seeds per test, 8 jobs in parallel. A target passes when the seed
+median is inside the band **and** at least 18 of 20 seeds are inside the wide band (N§10). Each
+branch runs one seed of a smoke version: 2 game days, checking only that the pipeline flows and
+that food is conserved.
+
+**Measurement.** Counts are read from the aggregates, the same numbers the panel shows, after
+each tick. `t` is game days after the event.
+
+| Id | Test | Band (median) | Wide band (18/20) |
+| --- | --- | --- | --- |
+| B1 | game days to 100 workers | 6.5–10.5 | 5.5–12 |
+| B2 | game days to 1,000 workers | 17–25 | 15–28 |
+| B3 | doubling time between 100 and 1,000 | 3.0–4.6 gd | 2.6–5.5 |
+| B4 | idle share in a fed colony (≥ 300 workers, 1-gd window, sampled every 600 ticks) | 0.30–0.45 | 0.25–0.50 |
+| B5 | forager share at 1,000 (task FORAGE, or on layer 0) | 0.15–0.30 | 0.12–0.35 |
+| B6 | brood : worker at 1,000 | 1.0–1.6 | 0.8–1.9 |
+| B7 | egg : larva : pupa shares at 1,000 | 0.34 / 0.38 / 0.27, each ±0.06 | each ±0.10 |
+| B8 | sugar : dry-prey intake at 1,000 (aggregates 156–157 × load) | 1.2–2.2 | 1.0–2.8 |
+| B9 | trophallaxis spread of a marked pulse | 0.25 gd: ≥ 50 %; 1 gd: ≥ 80 % | ≥ 40 %; ≥ 70 % |
+| B10 | plateau with rich supply (`m1-colony` run to 40 gd) | 1,300–2,300 | 1,100–2,600 |
+| S1 | sugar cut: first starvation death | t = 0.5–2.5 | — |
+| S2 | sugar cut: share of starvation deaths on the surface or among foragers, in the 2 gd after the first | ≥ 50 % | — |
+| S3 | sugar cut: workers alive | ≤ 50 % at t = 5; ≤ 10 % at t = 9 | — |
+| S4 | sugar cut: eclosions in t = 0–2 | ≥ 70 % of the pre-cut rate | — |
+| P1 | protein cut: queen laying rate (word 123) | ≤ 20 % of pre-cut within t = 1 | — |
+| P2 | protein cut: eclosions | < 10 % of pre-cut by t = 3; ≤ 2 % after t = 4.5 | — |
+| P3 | protein cut: brood count | down by ≥ 50 % at t = 2 | — |
+| P4 | protein cut: workforce | starvation deaths < 1 % of workers over t = 0–5; worker count within ±10 % of the background-mortality expectation | — |
+| Q1 | queen removed: eggs laid after t = 0 | 0 | — |
+| Q2 | queen removed: last eclosion | t ≤ 4.05; none after t = 4.1 | — |
+| Q3 | queen removed: workers at t = 10 | 50–80 % of peak | — |
+| Q4 | queen removed: orphan flag (word 28 bit 3; set after 3,000 ticks, the 5-min queen-signal half-life) | by t = 0.5 | — |
+| X1 | performance | `fm bench bench-20k-living --gate --max-ms 10` on an idle runner (Node); browser perf e2e reported | — |
+| X2 | M0 regression | `pnpm test:emergence` on toy scenarios with unchanged thresholds; golden replay regenerated once and identical in three browsers and Node | — |
+
+**Mapping to the plan's M1 exit gate:**
+
+| Plan exit criterion | Tests |
+| --- | --- |
+| "grows 10 → 1,000" | B2 |
+| "starves correctly when either nutrient is cut" | S1–S4, P1–P4 |
+| "queen removed: no new workers after one brood cycle" | Q1–Q2 |
+| idle reserve | B4 |
+
+---
+
+## l. Lane split
+
+Package ownership follows CLAUDE.md:
+
+- sim lanes own `sim`, `tools`, `data`, `eslint.config.js` and `config`;
+- client lanes own `app`, `render`, `ui`, `protocol` and `e2e`.
+
+S1 and S2 are the two sim developers, F is the frontend developer. Each work package (WP) is one
+worktree and branch, is written test-first, and is fast-forward merged after review.
+
+**Order:**
+
+1. F0 lands first (the contract).
+2. Then S1-A, S2-A and F1, in parallel.
+3. Then S1-B, S2-B, F2 and F3.
+4. Then S1-C, S2-C and F4.
+5. Then S1-D and S2-D.
+6. Then S1-E / S2-E.
+7. Last, the M1.9 balance pass (game-designer with S1).
+
+| WP | Owner | Scope | Files owned (exclusive while open) | Needs | Done when |
+| --- | --- | --- | --- | --- | --- |
+| **F0** Protocol contract | F | Versions (§i.1); `PolicyIntent` + `PolicyKey`; `LogKind.Policy` and its payload size; `Agg` v2 indices; `EntityFlag.STARVING`; `Visual` codes and decoder; world objects format 2 codec; `inspect` message types; fixtures `snapshot-v2/` | `packages/protocol/**` | this ADR | protocol tests green; app still builds against a v2-tolerant stub |
+| **S1-A** Data and runtime loader (M1.1) | S1 | ADR-005: schemas, `schema-check.ts`, `rules.ts`, `gen-data-types.ts`, generated types; `species/lasius_niger.json` transcribed from the numbers file; `foods.json`; `bibliography.json` from `docs/design/bibliography.md`; tuning additions (`colony.*`, load multipliers); scenario v2 fields (`colonyModel`, `species`, `nest`, `founders`, `events`, renewable piles); per-run `dataHashFor`; `packages/sim/src/runtime/*` (`loadRuntime`, absorbs `tuning.ts`); `fm budget`, `fm data-report` | `packages/data/**`, `packages/sim/src/runtime/**`, `packages/sim/src/tuning.ts`, `packages/tools/src/{gen-data-types,budget,data-report}.ts` | F0 | the CI data gates pass (ADR-005 §10); toy scenarios load unchanged |
+| **S2-A** Kernel and nest (M1.2 base) | S2 | Store layout 2 (columns 37–38, scratch, `Kind.CORPSE`); `LayeredSpatialHash`; `nest.ts` (`NestTable`, zones, zone grid, midden point, portal crossing and in-nest steering helpers); `world.ts` (pile nutrient, food, Amount64, renewal); `events.ts`; the NESTS and EVENTS hash sections and the WORLD extension; `scenario.ts` (colony-model switch, founder spawn with modular `birthTick`, uses `loadRuntime`); `rng.ts` SystemIds 13–17 | `packages/sim/src/{store,spatial-hash,nest,world,events,scenario,rng,sim}.ts` and their tests | F0; the `loadRuntime` signature from S1-A (stubbed until merged) | toy hash differs only by layout; emergence gate unchanged; nest spawn and crossing tests |
+| **F1** Client against fixtures | F | Real backend writes `visual` through the sim helper (stub until S2-B); world objects v2 consumer; stub backend producing v2 aggregates and a fake nest for UI work | `packages/app/**` | F0 | e2e green in both bridge modes |
+| **S1-B** Physiology and energy (M1.2, M1.3) | S1 | `physiology.ts` (metabolism with stochastic rounding, crop → reserve, slowing, starvation death, outside hazard, ageing, census window sums); `stores.ts` (store operations, unload, withdraw, self-feed); pile pickup with nutrient, crop drinking and FEED_AT_SOURCE (only the pile branch of `#interact` in `ants.ts`, after S2-B merges) | `packages/sim/src/{physiology,stores}.ts` | S1-A, S2-A | unit tests per rule; starvation timing within the S1 band of `fm budget` |
+| **S2-B** Forage as a task (M1.6 part 1) | S2 | `tasks.ts` ids (§e.1); `ants.ts` refactor (FORAGE states, LEAVE and UNLOAD, portal crossings, nest walls, follow pass for carried entities, need-weighted deposit); `visualCode()` | `packages/sim/src/{tasks,ants}.ts`, except the pile branch | S2-A | toy emergence rates identical; a living forager completes nest → pile → store |
+| **F2** Colony panel (M1.8) | F (+ ui-designer) | Right drawer: pyramid, workers by task, stores, brood pipeline, births and deaths per day by cause, queen status; i18n keys (D4); crop shown as fill, not µg (N§5.2) | `packages/ui/src/panel/**`, `packages/ui/src/i18n/**` | F0, F1 | tester-ui pass on the stub; real data after S1-D |
+| **F3** Nest view toggle | F | Tab / entrance click / button toggle; nest camera; chamber, zone and midden drawing; layer filter; visual codes; focus intent on toggle; brushes disabled in the nest view | `packages/render/**`, `packages/ui/src/hud.tsx` | F0, F1 | e2e: toggle, layer filter, focus intent logged |
+| **S1-C** Brood and queen (M1.5) | S1 | `queen.ts` (N§2 laying rule, satiety EMAs); `brood.ts` (stage jitter, protein gating, larval sugar, stall, eclosion in place, caste hook); a cannibalism function that `colony.ts` calls | `packages/sim/src/{queen,brood}.ts` | S1-B | pipeline unit tests; protein-gating test; P1 timing on a tiny colony |
+| **S2-C** Allocation and nest tasks (M1.6 part 2, M1.7) | S2 | `allocation.ts` (θ_ind, age bias, evaluation, policy handler and ramp); `nurse.ts`; `undertaker.ts` (including the trip to the midden); `death.ts` (`die`, corpses, cue, decay); idle REST, MILL and FEED | `packages/sim/src/{allocation,nurse,undertaker,death}.ts` | S2-B, S1-B (store API) | task tests on tiny worlds; policy intent replay test |
+| **F4** Policy sliders and inspect | F | Sliders send `policy` intents (integers, one per change); inspect click and side panel fed by `inspect` messages | `packages/ui/src/policy/**`, `packages/ui/src/inspect/**`, `packages/app/src/worker/sim-host.ts` (inspect handler) | F0; S2-C for real data | intents logged and replayed; inspect e2e |
+| **S1-D** Colony bookkeeping and aggregates (M1.4, publish part) | S1 | `colony.ts` (window close, stimuli, day rollover, famine, orphan flag, event-trigger latches); `aggregates.ts` v2; COLONY hash extension | `packages/sim/src/{colony,aggregates}.ts` | S1-C, S2-C | aggregates fixture test against the protocol's `Agg` |
+| **S2-D** Trophallaxis (M1.4) | S2 | `trophallaxis.ts` (§d) | `packages/sim/src/trophallaxis.ts` | S2-C | pair-order determinism; conservation (Σ before = Σ after); B9 spread test; cost probe |
+| **S1-E / S2-E** Scenarios, exit tests, bench, golden | S1 (tests), S2 (bench) | §k scenarios in `scenarios.json`; `fm colony`; nightly CI job (workflow change via devops); `bench-20k-living`; `pnpm golden:update` once | `packages/tools/src/colony*.ts`, `packages/tools/src/bench.ts`, `packages/data/src/scenarios.json` | all S WPs | §k green; owner sees the report |
+
+**Conflict notes:**
+
+1. `ants.ts` is the hot spot. S2-B owns it. S1-B touches only the pile branch of `#interact`, and
+   rebases onto S2-B first.
+2. S2-A owns the registration order in `sim.ts`. Later WPs register through the living-mode
+   installer in `scenario.ts`, appended in phase order. S2 owns that function: S1 sends a
+   two-line patch request, or S2 adds the call when merging.
+3. `scenarios.json` belongs to S1-A until it merges, then to S1-E.
+4. Protocol changes after F0 go through the architect (plan §7).
+
+---
+
+## m. Working decisions, simplifications and open questions
+
+**Coordinator calls (2026-11-28)**, recorded as working decisions for owner review:
+
+| # | Decision | Here |
+| --- | --- | --- |
+| W1 | Per-trip load = real load × k, with k ∈ [1, 120] as a tuning value, default 1; metabolism stays per game day | §a.3; ADR-001 addendum |
+| W2 | Units: µg of sucrose equivalent and µg of dry prey (ng at runtime); rest 20 µg per game day, colony average 35; 76.7 µg of prey per worker; laying `min(100, 1 + 0.04 · workers)` eggs per real day × satiety | §a, §c.3 |
+| W3 | Age bands by absolute age (callow to 5, nurse to 30, forager from 60 real days), overridable by need | §e.3 |
+| W4 | Death-cue delay 60 sim s, not converted | §f.3 |
+| W5 | Policy ramp with a 1-game-day time constant, not a brood cycle | §g.2 |
+| W6 | Starvation pace: game-unit stocks, colony starvation over 2–8 game days | §a.2 |
+| W7 | Brood as entities, capacity 2.5 × adults, egg-cohort fallback | §c.1 |
+| W8 | Outside hazard kept (behind a tuning switch); larval sugar kept | §f.1, §c.4 |
+| W9 | Exit targets are the N§10 bands | §k |
+
+**Architect decisions in this ADR** (the owner may revise):
+
+- The midden is outside, at an offset from the entrance (as the numbers file proposes).
+- One FORAGE lane with need-weighted trails, not separate sugar and protein lanes.
+- The death cue is a property of the corpse, not a field.
+- No trophallaxis on the surface, and no retrieval of surface corpses, in M1.
+- The queen gets protein directly from nurses. N§0.1 C6 softens the wording "only larvae digest
+  solid protein".
+
+**Open, for the game-designer:**
+
+1. Queen crop and reserve capacities have no row in the numbers file. The default is 130 µg each,
+   one game day of her need.
+2. `storeBufferGameDays` (default 1) and the stimulus constants `larvaePerNurse`,
+   `corpsesPerUndertaker`, `recruitPerDeliveryQ8` and `millQ16`. M1.9 tunes them against B4, B5
+   and S1.
+3. The larva/pupa split: 18/18 or 12/22/14 (N§3.1); on the review list.
+4. Whether the 10-worker start can supply its 39 % forager need from young workers, or whether B1
+   needs the "nest of 100" start (N§12.1 item 6).

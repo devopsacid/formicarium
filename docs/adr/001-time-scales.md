@@ -145,3 +145,55 @@ Do not fit, with the resolution adopted here:
    M5.14 data pass, not this ADR.
 4. Temperature-dependent development (§4, Q10 ≈ 2) scales life-history progress per tick by a
    table factor (ADR-002 rules); M3.1.
+
+## Addendum 2026-11-28: as built, and M1 amendments
+
+Checked against main `5436f27`. The original text above is not changed; where the two disagree,
+this addendum wins.
+
+1. **Where the constants live.** The canonical time constants are in
+   `packages/protocol/src/time.ts`. `packages/sim/src/time.ts` re-exports them and adds the
+   load-time helpers `behaviourTicks`, `dielTicks`, `lifeHistoryTicks`, `daysPerYear`,
+   `ticksPerYear` and `dayClock`. This reverses the ownership the Decision section gave ("sim,
+   re-exported by protocol"). The reason: `render`, `ui` and the worker need the constants
+   without importing `sim`, and the main thread must never import `sim` (CLAUDE.md, lint rule).
+2. **Clock face.** One game day (7,200 ticks) is shown as 24 clock hours by `dayClock` (sim) and
+   `worldClock` (`packages/ui/src/clock.ts`). At 1× the clock therefore runs 120 times faster
+   than real time: one real minute is 600 ticks, which is two clock hours. This is by design
+   (diel class), not a bug.
+   - The HUD reads "Day N, hh:mm, season" (`packages/ui/src/i18n/en.ts`, key `clock.label`).
+   - The season comes from `DEFAULT_DAYS_PER_SEASON`, not from tuning. It must read the loaded
+     season length once tuning carries one (M3.1).
+3. **Consequence 1 amended (energy).** These are working decisions of 2026-11-28, made by the
+   coordinator for the owner. The details are in ADR-008 §a and ADR-005 §5.
+   - **Metabolism** stays a daily rate, as written: per real day = per game day, so ×120 against
+     per-second rates.
+   - **Load value.** The value of a carried load is **not** ×120. A load is the real load × a
+     tuning multiplier k ∈ [1, 120], default 1.
+     - Read literally, ×120 means 12 mg of sugar per trip, about 12 × the ant's body mass.
+     - A 1,000-worker colony would then need about 4 trips per game day, and no trail could form
+       (`docs/design/m1-colony-numbers.md` §5.2).
+     - The compression shows instead as foragers working continuously at real speed (duty
+       cycle), and in protein: one prey item raises about one worker.
+   - **Trophallaxis transfers** are movements between stocks (a fraction of the crop-fill gap per
+     contact). They are not per-second flows ×120.
+   - **Stocks** (crop and reserve capacities) are game-unit balance targets and are not
+     time-scaled. A colony therefore starves over 2–8 game days, not the strict life-history
+     0.54 game days. This makes concrete the sentence "stocks … are a balance target, not
+     derived".
+   - **Life-history totals** (protein per worker raised, protein per egg, larval sugar) are
+     × Y/365, as written.
+   - **Life-history rates.** A new class. Counts and hazards given per real day (egg laying,
+     outside mortality) are × 365/Y per game day; read as daily rates they would make colonies
+     13× too small. ADR-005 §5 adds this class, and the `stock` and `design` classes, to the
+     table in this ADR.
+4. **Point 4 superseded (death cue).** The death-cue delay is a design value of 60 sim seconds,
+   not converted (ADR-008 §f.3; numbers file C5). The real delay, one hour to two days, would in
+   the behaviour class be up to 5 game days or more. The cue is a property of the corpse, not a
+   field; `PheromoneType.DeathCue` stays reserved.
+5. **Data suffixes.** Data files use `RealDays`, `RealYears` and `PerRealDay` for real-world
+   inputs, as in the numbers file. The spec's `eggDays` and `lifespanDays` are renamed
+   accordingly (ADR-005 §3).
+6. **Age bands.** The spec §4 bands (first 20 % and last 40 % of lifespan) are replaced by
+   absolute ages in the life-history class: callow to 5, nurse bias to 30, forager bias from 60
+   real days (ADR-008 §e.3). The duration class of age is unchanged.

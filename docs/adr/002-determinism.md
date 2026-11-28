@@ -172,3 +172,56 @@ order. Structural changes (spawn, free) are deferred to the end of the tick (ADR
 4. Sensing reads `value · K_SMALL[Δt]` without writing back. Chunks are flushed only at deposit
    and diffusion, so the touch pattern is deterministic.
 5. 32-bit seeds suffice for M0. Daily seeds (1.2) may need 64 bits: add a word to the key then.
+
+## Addendum 2026-11-28: as built
+
+Checked against main `5436f27`. The original text above is not changed; where the two disagree,
+this addendum wins.
+
+1. **Lint.** `eslint.config.js` enforces the §2 allow-list. Commit `f07e720` added three bans:
+   bare `sort()` (no comparator), computed `sort`, and `toString(radix)` on non-integers.
+   CLAUDE.md lists the full set. Per Consequence 1, the rule also covers the pure part of
+   `packages/protocol`. The Atomics code lives in the separate subpath
+   `@formicarium/protocol/bridge` (`snapshot-bridge.ts`), which `sim` never imports.
+2. **`Map` and `Set` wording relaxed.** ECMA-262 specifies insertion order for `Map` and `Set`
+   iteration, so that order is deterministic in every engine. The ban in §2 therefore stays only
+   for **tick paths in `sim`**, for two reasons that are not about engines:
+   - they allocate;
+   - their insertion order would be hidden state that saves (ADR-007) would have to reproduce.
+
+   They are allowed in init code, in hosts and in tools. Example: the worker's field streamer
+   uses a `Map` and a `Set` for its "last sent" bookkeeping, which is not sim state. Sim tick code
+   uses neither today.
+3. **Heading convention verified.** 0 = +x (east) and 16,384 = +y (south). Positive turns are
+   therefore clockwise on screen. `packages/sim/src/detmath/angle.ts` and the Pixi rotation test
+   in `packages/app/src/worker/real-backend.test.ts` (+y = π/2) confirm it.
+4. **Diffusion details** (`packages/sim/src/fields.ts`):
+   - **No mass lost at chunk edges.** Before each pass, `#allocateBorderNeighbours` allocates a
+     missing W/E/N/S neighbour chunk wherever a border cell holds at least `floor / D`. So mass
+     is not lost at chunk edges, except when the chunk cap is reached; growth then stops without
+     being counted.
+   - **Two floors.** The cell floor (`floorUnits`: values below it become exactly 0) and the
+     chunk-free floor (`chunkFreeSumUnits`: a chunk whose sum falls below it is freed) are
+     separate tunables.
+   - **Row extents.** Each pass diffuses only the non-zero extent of each row. This was proven
+     identical to the full stencil (commit `bca1a31`; a non-dyadic reference test in `2b00d68`).
+   - **Deferred deposits.** Agent deposits are queued (`queueDeposit`; the chunk is allocated at
+     queue time, so allocation order follows slot order) and applied at the next diffusion tick
+     (`tick % 5 === 0`). Sensing therefore sees an agent's deposit up to 4 ticks late. The
+     pending queue is part of the hash. Brush deposits are applied immediately.
+5. **State hash as built.**
+   - Sections (`HashTag`): HEADER 1 (10 words, as in §7 item 1), ENTITIES 2, WORLD 3, FIELDS 4,
+     COLONY 5.
+   - FIELDS writes the chunk count, the dropped-deposit count, the pending count, then per chunk
+     its key (low and high words), last update tick and 4,096 cells, then per pending deposit its
+     key (low and high), cell and amount bits.
+   - ADR-008 §j adds NESTS 6 and EVENTS 7, and extends WORLD, COLONY and ENTITIES.
+6. **Fixed-point formats in M1.** ADR-005 §6 and ADR-008 §a and §e settle what §1 left open:
+   - stimuli and thresholds are Q8 (confirmed);
+   - energy is Int32 ng of sucrose equivalent and protein Int32 ng of dry prey;
+   - colony stores and pile stocks are **Amount64**: a `Float64Array` element that only ever
+     holds an exact integer below 2^53, changed only by adding or subtracting Int32-range
+     integers, and hashed as two words. This is the same technique as the chunk keys;
+   - per-tick hazards are Q32 probabilities;
+   - fractional per-visit costs use **stochastic rounding** with a counter-based draw. This is
+     deterministic and unbiased.

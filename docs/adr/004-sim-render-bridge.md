@@ -216,3 +216,156 @@ checkpoint, and reports the first tick that diverges. The same file drives `tool
    `SNAPSHOT_LAYOUT_VERSION`. Recorded fixtures per version: `packages/protocol/fixtures/snapshot-v<N>/`
    (plan §8).
 6. Logs are in-memory in the worker in M0; persistence with saves is ADR-007.
+
+## Addendum 2026-11-28: as built
+
+Checked against main `5436f27`. The original text above is not changed; where the two disagree,
+this addendum wins. ADR-008 §i lists the M1 changes (protocol 3, snapshot layout 2, input log 3,
+world objects format 2).
+
+### §1 Threads, versions, headers
+
+1. **Versions.**
+
+   | Constant | Value | Change |
+   | --- | --- | --- |
+   | `PROTOCOL_VERSION` | 2 | added the `world`, `replay` and `replayResult` messages and `init.antCount` |
+   | `SNAPSHOT_LAYOUT_VERSION` | 1 | |
+   | `INPUT_LOG_VERSION` | 2 | |
+   | `ENTITY_LAYOUT_VERSION` | 1 | mirrored in `packages/protocol/src/versions.ts` so that `ready` can report it without importing `sim` |
+
+2. **Atomics.** The PAIR/HELD protocol lives in `packages/protocol/src/snapshot-bridge.ts`,
+   exported as the subpath `@formicarium/protocol/bridge`. Layout maths stay in the pure
+   `snapshot-layout.ts`, so `sim` never imports Atomics (ADR-002 §2).
+3. **Headers.**
+   - `packages/app/public/_headers` is the single source of truth for COOP/COEP, the strict CSP
+     (`default-src 'self'`, no inline script or style, no `unsafe-eval`, `frame-ancestors
+     'none'`), `Permissions-Policy`, `X-Content-Type-Options` and `Referrer-Policy`.
+   - `vite preview` sends its `/*` block verbatim. `vite dev` sends it without the CSP, because
+     HMR injects style tags and a socket. The shared parser is
+     `packages/app/src/headers-file.ts`; the wiring is in `vite.config.ts`.
+   - The headers go out on every response, **304 included**. WebKit refuses to start a
+     revalidated worker without COEP (commit `6c7d2a1`).
+   - The CSP has no relaxations. ADR-005 chose a dependency-free schema interpreter partly
+     because of it (Ajv needs `new Function`).
+4. **Stub backend.** The stub exists only in dev and e2e builds. It is loaded by a dynamic import
+   behind `STUBS_ENABLED = import.meta.env.DEV || VITE_FM_E2E_STUB === '1'`
+   (`packages/app/src/stubs-enabled.ts`). The production build folds the flag to `false` and
+   drops the stub.
+5. **Scenario table.** The main thread may not import `data`, so it keeps a copy of scenario id →
+   capacity in `packages/app/src/client/scenario-table.ts`. The test
+   `packages/app/src/worker/scenario-table.test.ts` checks the copy against the data package. New
+   M1 scenarios must be added there (client lane, ADR-008 §l F1).
+
+### §2 Messages (protocol 2)
+
+- `init` has an optional `antCount` (undefined means the scenario's own count).
+- `FromWorker` has `{ type: 'world'; tick; buffer }` (world objects, below).
+- `ToWorker` has `{ type: 'replay'; log }`, which needs no `init`. It is answered by
+  `{ type: 'replayResult'; result: ReplayReport }`, where `ReplayReport` carries `ok`,
+  `checkpointsChecked`, `endTick`, `finalHash`, `elapsedMs`, `scenario`, `seed`, and the optional
+  `divergedAtTick` and `error`.
+
+**World objects message**, format 1 (`packages/protocol/src/world-objects.ts`):
+
+- Int32 words: a header of 8 words `[format, widthPu, heightPu, entranceCount, pileCount,
+  reserved × 3]`, then entrances as `x, y, layer, colony`, then piles as
+  `x, y, layer, radiusPu, amount`.
+- It is sent after `ready`, and again when its content changes (checked at the 4 Hz status rate).
+
+### §3 Snapshot header
+
+- Word 0 (`TICK`) is `sim.nextTick`: the next tick to run, which equals the number of ticks
+  executed. It is not the last executed tick.
+- Word 5 is `nextTick % TICKS_PER_DAY`.
+
+### §4 Pacing
+
+- `packages/app/src/worker/pacer.ts` clamps a wall-clock gap to `MAX_FRAME_MS = 250` (a stalled
+  or background tab).
+- The ticks the sim may owe are capped at `MAX_LAG_TICKS = 20`. Owed ticks above the cap are
+  dropped and counted, so a slow tab slows down instead of spiralling.
+- In copy mode, a publish that finds no free buffer is retried (commit `01e499d`). Aggregate 203
+  still counts skips.
+
+### §5 Field chunks
+
+1. **Display scale.** Bytes use a **per-type display scale set in the worker**:
+   `DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6 }` in
+   `packages/app/src/worker/real-backend.ts`. It does not come from the sim's `maxUnits` or from
+   data.
+   - The stream stays square-root encoded:
+     `byte = min(255, round(255 · sqrt(min(v, vmax) / vmax)))`.
+   - `v` is the stored value times `chunkDecayFactor(key, nextTick)`.
+2. **Removed chunks are found by absence.** The streamer (`field-stream.ts`) remembers what it
+   sent, and emits `op = 1 removed` for a sent key that no longer appears in `forEachFieldChunk`.
+   `drainFreedChunks` only empties the sim's list.
+
+### §6 Aggregates (layout 1 as built)
+
+| Words | Writer | Content |
+| --- | --- | --- |
+| 0–26 | sim | as listed above; 24–26 come from `sim.lastCheckpoint` (tick −1 = none yet) |
+| 27–199 | sim | written as 0 |
+| 200–204 | bridge | as listed above |
+| 205–216 | bridge | smoothed microseconds per tick phase (`PHASE_US_FIRST..LAST`, in the order of `PHASE_NAMES`; a test keeps it equal to `TICK_PHASES`) |
+
+### §7 Intents
+
+1. **`PheromoneType`** is a `const` object plus a type, not a `const enum`, so it works under
+   isolated-module builds. The ids are unchanged.
+2. **One validation path.** `validateIntent` (`packages/sim/src/validate-intent.ts`) is shared by
+   the log reader (generic bounds: a 4,096 cm world, 8 colonies), the replay (scenario bounds) and
+   the host.
+3. **Rule: validate, then log, then apply** (`applyAndLogIntent` in
+   `packages/sim/src/replay.ts`). An invalid or late intent changes neither the log nor the sim.
+   - The worker validates **before stamping** and replies
+     `{ type: 'error', code: 'bad_intent', message: '<kind>: <reason>' }`.
+   - The real backend uses the sim's `applyAndLogIntent`.
+4. **Tick failure.** A tick that throws halts the host: pacing stops, the run shows as paused,
+   and exactly one `error` is posted (`sim-host.ts` `halt`).
+5. **Brushes.** In M0, brushes with `layer ≠ 0` are ignored by `FieldSet.applyBrush`.
+
+### §8 Input log, version 2
+
+1. **Header.** The 32-byte prefix as specified, with `logVersion = 2`, then:
+
+   | Offset | Field |
+   | --- | --- |
+   | @32 | `u32 capacity` |
+   | @36 | `u32 antCount` |
+   | @40 | `u16` scenario byte length n |
+   | @42 | `u16 0` |
+   | @44 | n ASCII bytes of the scenario id, zero-padded to 4 |
+
+   Version 1 logs are no longer read.
+2. **Records.** The record header is 12 bytes, as specified (commit `29f3e08` fixed the code to
+   match).
+3. **Strict reading** (`readInputLog`):
+   - exactly one End record, and it comes last; data after it is an error;
+   - checkpoints are implied by the end tick: one after every multiple of 100 ticks the run
+     passed, in order, with none missing and none extra;
+   - every intent is stamped before the end tick;
+   - end tick ≤ `MAX_END_TICK` = 10,000,000;
+   - capacity is 1..262,144 and `antCount ≤ capacity`;
+   - the protocol and entity layout versions must match the build;
+   - every intent passes `validateIntent`;
+   - replaying a log with `startTick ≠ 0` is refused until saves exist (ADR-007).
+4. **`dataHash` as built.** It is `murmur3_32` (seed 0) over the ASCII text of
+   `JSON.stringify({ tuning, scenarios })` of the validated data (`DATA_BUNDLE_BYTES`), not over
+   the file bytes in sorted file-name order. `fm replay` and the worker replay refuse a mismatch.
+   ADR-005 §8 replaces it with a per-run canonical hash in M1.
+5. **Worker replay limits** (`packages/app/src/replay-limits.ts`):
+
+   | Limit | Value |
+   | --- | --- |
+   | `MAX_REPLAY_BYTES` | 8 MiB |
+   | `MAX_REPLAY_TICKS` | 200,000 |
+   | `MAX_REPLAY_CAPACITY` | 32,768 |
+
+   A `?replay=` URL must be a plain same-origin path, fetched with `credentials: 'omit'` and
+   `redirect: 'error'`.
+
+   M1 living scenarios use capacity 8,192 to 65,536, so ADR-008's 20,000-adult bench cannot be
+   replayed in the browser under the 32,768 cap. The client lane should raise the cap to 65,536
+   when it lands F1, or keep browser golden replays to `m1-colony`.
