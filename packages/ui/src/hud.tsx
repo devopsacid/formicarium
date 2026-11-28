@@ -1,20 +1,36 @@
-import { PheromoneType, type SpeedLevel } from '@formicarium/protocol';
+import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protocol';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { formatClock, formatTick, worldClock } from './clock.ts';
 import { t, type MessageKey } from './i18n/index.ts';
 import {
+  MAX_NEW_WORLD_ANTS,
   OVERLAY_TYPES,
+  parseNewWorld,
   toggleOverlay,
   type BrushType,
   type HudState,
   type HudStore,
+  type NewWorldChoice,
 } from './hud-store.ts';
 
 export interface TimeHandlers {
   onPause(paused: boolean): void;
   onSpeed(level: SpeedLevel): void;
 }
+
+export interface HudHandlers extends TimeHandlers {
+  /** Download the input log of the run (FLG1). */
+  onExportLog(): void;
+  /** Start another world (the page reloads with the choice in its URL). */
+  onNewWorld(choice: NewWorldChoice): void;
+}
+
+const SCENARIO_CHOICES: readonly { id: string; key: MessageKey }[] = [
+  { id: 'trail-toy', key: 'world.scenario.trail-toy' },
+  { id: 'two-sources', key: 'world.scenario.two-sources' },
+  { id: 'bench-20k', key: 'world.scenario.bench-20k' },
+];
 
 const SPEED_KEYS: readonly { level: SpeedLevel; key: MessageKey }[] = [
   { level: 1, key: 'time.speed1' },
@@ -95,8 +111,8 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
   );
 }
 
-export function ToolPanel(props: { state: HudState; store: HudStore }) {
-  const { state, store } = props;
+export function ToolPanel(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
+  const { state, store, handlers } = props;
   const brush = state.tool === 'brush';
   return (
     <aside class="tool-panel" aria-label={t('tools.panel')} data-open={state.toolsOpen}>
@@ -208,8 +224,85 @@ export function ToolPanel(props: { state: HudState; store: HudStore }) {
             </button>
           ))}
         </div>
+        <WorldControls state={state} store={store} handlers={handlers} />
       </div>
     </aside>
+  );
+}
+
+export function WorldControls(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
+  const { state, store, handlers } = props;
+  const choice = parseNewWorld(state.draftScenario, state.draftSeed, state.draftAnts);
+  return (
+    <fieldset class="world" aria-label={t('world.group')}>
+      <legend>{t('world.group')}</legend>
+      <label class="field">
+        <span>{t('world.scenario')}</span>
+        <select
+          id="world-scenario"
+          value={state.draftScenario}
+          onChange={(e) => store.set({ draftScenario: e.currentTarget.value })}
+        >
+          {SCENARIO_CHOICES.map(({ id, key }) => (
+            <option key={id} value={id} selected={state.draftScenario === id}>
+              {t(key)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label class="field">
+        <span>{t('world.seed')}</span>
+        <input
+          id="world-seed"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={4294967295}
+          step={1}
+          value={state.draftSeed}
+          onInput={(e) => store.set({ draftSeed: e.currentTarget.value })}
+        />
+      </label>
+      <label class="field">
+        <span>{t('world.ants')}</span>
+        <input
+          id="world-ants"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_NEW_WORLD_ANTS}
+          step={1}
+          value={state.draftAnts}
+          onInput={(e) => store.set({ draftAnts: e.currentTarget.value })}
+        />
+      </label>
+      <p id="world-invalid" role="alert" hidden={choice !== null} class="invalid">
+        {t('world.invalid')}
+      </p>
+      <div class="row">
+        <button
+          type="button"
+          id="btn-new-world"
+          disabled={choice === null}
+          onClick={(e) => {
+            blurOnPointer(e);
+            if (choice !== null) handlers.onNewWorld(choice);
+          }}
+        >
+          {t('world.new')}
+        </button>
+        <button
+          type="button"
+          id="btn-export-log"
+          onClick={(e) => {
+            blurOnPointer(e);
+            handlers.onExportLog();
+          }}
+        >
+          {t('log.export')}
+        </button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -229,7 +322,12 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
     ['fps', 'hud.fps', String(Math.round(s.fps))],
     ['lag', 'hud.lag', String(s.lagTicks)],
     ['skipped', 'hud.skipped', String(s.skipped)],
+    ['carrying', 'hud.carrying', String(s.carrying)],
+    ['delivered', 'hud.delivered', String(s.delivered)],
+    ['remaining', 'hud.remaining', String(s.remaining)],
+    ['chunks', 'hud.chunks', String(s.chunks)],
   ];
+  const checkpoint = s.checkpointTick < 0 ? '' : `${s.checkpointTick}:${s.checkpointHash}`;
   const store = props.store;
   return (
     <section aria-label={t('hud.title')} class="debug-readout">
@@ -256,6 +354,28 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
             </dd>
           </div>
         ))}
+        <div>
+          <dt>{t('hud.checkpoint')}</dt>
+          <dd id="hud-checkpoint" data-value={checkpoint} data-hash={s.checkpointHash}>
+            {s.checkpointTick < 0
+              ? t('hud.checkpoint.none')
+              : `${s.checkpointTick} ${s.checkpointHash}`}
+          </dd>
+        </div>
+      </dl>
+      <dl id="debug-phases" aria-label={t('hud.phases')} hidden={!s.debugOpen}>
+        <div class="heading">
+          <dt>{t('hud.phases')}</dt>
+          <dd />
+        </div>
+        {PHASE_NAMES.map((name, i) => (
+          <div key={name}>
+            <dt>{t(`hud.phase.${name}` as MessageKey)}</dt>
+            <dd id={`hud-phase-${name}`} data-value={String(s.phaseUs[i] ?? 0)}>
+              {String(s.phaseUs[i] ?? 0)}
+            </dd>
+          </div>
+        ))}
       </dl>
       {s.error !== null && (
         <p role="alert" id="hud-error">
@@ -266,19 +386,60 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
   );
 }
 
-export function Hud(props: { store: HudStore; handlers: TimeHandlers }) {
+export function ReplayPanel(props: { state: HudState }) {
+  const r = props.state.replay;
+  const rows: [string, MessageKey, string][] =
+    r === null
+      ? []
+      : [
+          ['scenario', 'replay.scenario', `${r.scenario} (seed ${r.seed})`],
+          ['checkpoints', 'replay.checkpoints', String(r.checkpointsChecked)],
+          ['ticks', 'replay.ticks', String(r.endTick)],
+          ['hash', 'replay.hash', r.finalHash],
+          ['elapsed', 'replay.elapsed', String(Math.round(r.elapsedMs))],
+          ...(r.divergedAtTick === undefined
+            ? []
+            : ([['diverged', 'replay.diverged', String(r.divergedAtTick)]] as [
+                string,
+                MessageKey,
+                string,
+              ][])),
+        ];
+  return (
+    <section class="replay-panel" aria-label={t('replay.title')} aria-live="polite">
+      <h1>{t('replay.title')}</h1>
+      <p id="replay-status" data-value={r === null ? 'running' : r.ok ? 'ok' : 'failed'}>
+        {r === null ? t('replay.running') : r.ok ? t('replay.ok') : t('replay.failed')}
+      </p>
+      {r?.error !== undefined && <p id="replay-error">{r.error}</p>}
+      <dl>
+        {rows.map(([id, key, value]) => (
+          <div key={id}>
+            <dt>{t(key)}</dt>
+            <dd id={`replay-${id}`} data-value={value}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function Hud(props: { store: HudStore; handlers: HudHandlers }) {
   const state = useHudState(props.store);
+  if (state.mode === 'replay') return <ReplayPanel state={state} />;
   return (
     <>
       <DebugReadout state={state} store={props.store} />
-      <ToolPanel state={state} store={props.store} />
+      <ToolPanel state={state} store={props.store} handlers={props.handlers} />
       <TimeControls state={state} handlers={props.handlers} />
     </>
   );
 }
 
 /** Mount the HUD into `root`; returns an unmount function. */
-export function mountHud(root: HTMLElement, store: HudStore, handlers: TimeHandlers): () => void {
+export function mountHud(root: HTMLElement, store: HudStore, handlers: HudHandlers): () => void {
   render(<Hud store={store} handlers={handlers} />, root);
   return () => render(null, root);
 }

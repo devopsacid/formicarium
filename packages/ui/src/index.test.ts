@@ -43,3 +43,21 @@ describe('shortcuts and overlays', () => {
     expect(toggleOverlay([0, 1, 4], 1)).toEqual([0, 4]);
   });
 });
+
+describe('new world form', () => {
+  it('parses seed and ant count and rejects out-of-range values', async () => {
+    const { parseNewWorld, formatHash } = await import('./index.ts');
+    expect(parseNewWorld('trail-toy', '7', '')).toEqual({ scenario: 'trail-toy', seed: 7 });
+    expect(parseNewWorld('two-sources', '', '20000')).toEqual({
+      scenario: 'two-sources',
+      seed: 1,
+      antCount: 20000,
+    });
+    expect(parseNewWorld('trail-toy', '7', '20001')).toBeNull();
+    expect(parseNewWorld('trail-toy', '7', '0')).toBeNull();
+    expect(parseNewWorld('trail-toy', '-1', '')).toBeNull();
+    expect(parseNewWorld('trail-toy', '4294967296', '')).toBeNull();
+    expect(parseNewWorld('trail-toy', '1.5', '')).toBeNull();
+    expect(formatHash(-1, 0x2a)).toBe('ffffffff0000002a');
+  });
+});
