@@ -105,7 +105,7 @@
     "millStopProb": 0.05,
     "millSpeedFraction": 0.4,
     "idleFeedBelowFillFraction": 0.2,
-    "storeReachCm": 6,
+    "storeReachCm": 12,
     "larvaePerNurseCount": 4,
     "queenCareWeightCount": 3,
     "corpsesPerUndertakerCount": 2,
