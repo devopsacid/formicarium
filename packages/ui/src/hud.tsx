@@ -385,7 +385,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
         <span class="sr-or-text">{t('tools.panel')}</span>
       </button>
       <div id="tool-panel-body" hidden={!state.toolsOpen}>
-        <div role="group" aria-label={t('tools.group')} class="row">
+        <div role="group" aria-label={t('tools.group')} class="row tool-row">
           <button
             type="button"
             id="tool-pan"
