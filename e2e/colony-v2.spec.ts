@@ -3,7 +3,6 @@ import {
   FIXTURE_TICK_A,
   fixtureColonyPanel,
   fixtureInspectLarva,
-  fixtureInspectWorker,
 } from '../packages/protocol/src/index.ts';
 import {
   STUB_V2_MODES,
@@ -87,7 +86,6 @@ for (const { mode, url } of STUB_V2_MODES) {
     test('inspect answers with the entity vector, and not alive for a stale id', async ({
       page,
     }) => {
-      const worker = fixtureInspectWorker();
       const larva = fixtureInspectLarva();
       const r = await page.evaluate(
         async () =>
@@ -95,7 +93,8 @@ for (const { mode, url } of STUB_V2_MODES) {
             2 ** 18,
           )) as unknown,
       );
-      expect(r).toMatchObject({ alive: true, info: { task: worker.task, crop: worker.crop } });
+      // row 0 is the queen: the stub answers with the store Kind of her (2)
+      expect(r).toMatchObject({ alive: true, info: { kind: 2, crop: 30_000 } });
       const b = await page.evaluate(
         async () =>
           (await (globalThis as unknown as { __formicarium: Fm }).__formicarium.client.inspect(
