@@ -221,6 +221,14 @@ kbd {
 .tool-panel .row button {
   flex: 1 1 0;
 }
+.tool-panel #tool-pan,
+.tool-panel #tool-brush,
+.tool-panel #tool-inspect {
+  /* three tools share one row: tight padding keeps longer translations from clipping */
+  min-width: 0;
+  padding: 0 5px;
+  gap: 4px;
+}
 .tool-panel fieldset {
   margin: 0;
   padding: 6px;
