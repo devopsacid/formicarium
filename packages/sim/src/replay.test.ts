@@ -125,3 +125,20 @@ describe('finalHash and finishWithEnd', () => {
     expect(readInputLog(w.finish()).records.map((r) => r.kind)).toEqual(['speed', 'speed']);
   });
 });
+
+describe('replay hardening', () => {
+  it('a recording cut short fails to replay instead of reporting ok', () => {
+    const bytes = recordRun(make(), { ticks: 350, intents: script });
+    expect(() => replayLog(bytes.subarray(0, bytes.length - 20), () => make())).toThrow();
+    expect(() => replayLog(bytes.subarray(0, bytes.length - 12), () => make())).toThrow(/end record/);
+  });
+
+  it('the log must end at the tick the replay reached: wrong end hash fails', () => {
+    const bytes = recordRun(make(), { ticks: 120, intents: [] });
+    const bad = bytes.slice();
+    bad[bad.length - 1] ^= 1; // last byte of the end record's hash
+    const r = replayLog(bad, () => make());
+    expect(r.ok).toBe(false);
+    expect(r.divergedAtTick).toBe(120);
+  });
+});
