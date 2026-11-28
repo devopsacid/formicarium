@@ -14,6 +14,12 @@ export const SystemId = {
   POPULATION: 10,
   WORLDGEN: 11,
   SPAWN: 12,
+  // M1 (ADR-008): ids fixed by lane S2-A; the systems arrive with the later work packages
+  TASKS: 13,
+  TROPH: 14,
+  QUEEN: 15,
+  BROOD: 16,
+  DEATH: 17,
 } as const;
 export type SystemId = (typeof SystemId)[keyof typeof SystemId];
 

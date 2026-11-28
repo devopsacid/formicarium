@@ -109,8 +109,8 @@ describe('zone lookup', () => {
     expect(t.zoneAt(0, 0, 20 * CM)).toBe(-1);
   });
 
-  it('zone edges snap to the 4 cm buckets by the bucket centre', () => {
-    // the QUEEN zone starts at x = 0 and ends at 8 cm = 2 buckets: bucket 1 is in, bucket 2 is not
+  it('zone edges are exact at whole centimetres', () => {
+    // the QUEEN zone ends at x = 8 cm = 2048 pu
     expect(t.zoneAt(0, 2 * BUCKET - 1, 12 * CM)).toBe(ZoneKind.QUEEN);
     expect(t.zoneAt(0, 2 * BUCKET, 12 * CM)).toBe(ZoneKind.BROOD);
   });
@@ -136,6 +136,15 @@ describe('zone lookup', () => {
     t.pointInZone(0, ZoneKind.BROOD, 0, out);
     expect([out[0], out[1]]).toEqual([8 * CM, 8 * CM]);
     expect(t.pointInZone(0, ZoneKind.GUARD, 5, out)).toBe(false);
+  });
+
+  it('picks a deterministic point anywhere in the chamber', () => {
+    const out = new Int32Array(2);
+    t.pointInChamber(0, 0xffffffff, out);
+    expect(out[0]).toBeLessThan(40 * CM);
+    expect(out[1]).toBeLessThan(20 * CM);
+    t.pointInChamber(0, 0, out);
+    expect([out[0], out[1]]).toEqual([0, 0]);
   });
 
   it('treats PUPA as brood and GUARD as entry when asked for the M1 equivalent', () => {

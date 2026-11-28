@@ -2,7 +2,7 @@
  * Nests (ADR-008 section b): one flat rectangular chamber per colony on its own layer
  * (`layer = 2 + nestIndex`), in the side-view frame of the future cross-section (pu, origin at
  * the chamber's top-left, y down). Up to 8 non-overlapping rectangular zones; a precomputed grid
- * over the 4 cm buckets makes a zone lookup one array read. One portal on the top edge links the
+ * over 1 cm cells makes a zone lookup one array read. One portal on the top edge links the
  * chamber to the surface entrance, and ants cross it by a deterministic teleport that resets the
  * home vector (relative to the entrance on the surface, to the portal in the nest).
  *
@@ -10,7 +10,7 @@
  */
 import { ZoneKind } from '@formicarium/protocol';
 import type { StateHasher } from './hash.ts';
-import { BUCKET_SHIFT, type HashLayerDef } from './spatial-hash.ts';
+import type { HashLayerDef } from './spatial-hash.ts';
 import type { HashSection } from './sim.ts';
 import { HashTag } from './sim.ts';
 import type { AntColumns } from './store.ts';
@@ -25,6 +25,8 @@ export const NEST_HASH_WORDS = 8 + NEST_ZONES * 5 + 2 + 4;
 
 /** Heading (binary angle) pointing down in the side view. */
 export const HEADING_DOWN = 16_384;
+/** The zone grid has 1 cm cells (`1 << ZONE_CELL_SHIFT` pu). */
+export const ZONE_CELL_SHIFT = 8;
 
 const ZONE_KINDS: ReadonlySet<number> = new Set([
   ZoneKind.QUEEN,
@@ -92,7 +94,7 @@ export class NestTable {
   readonly storePrey = new Float64Array(MAX_NESTS);
 
   readonly #world: WorldTables;
-  /** Per nest: zone kind of each 4 cm bucket (derived from the zones, not hashed). */
+  /** Per nest: zone kind of each 1 cm cell (derived from the zones, not hashed). */
   readonly #grid: Uint8Array[] = [];
   readonly #gridW = new Int32Array(MAX_NESTS);
 
@@ -179,8 +181,9 @@ export class NestTable {
 
   /**
    * Zone kind at a chamber point: 0 (`GENERAL`) in no zone, -1 outside the chamber. One grid
-   * read. Zones are rasterised on the 4 cm buckets by the bucket centre, so a zone edge snaps to
-   * the bucket grid (align zones to 4 cm in scenario data to make the two agree).
+   * read. Zones are rasterised on a 1 cm grid by the cell centre, so a zone edge snaps to whole
+   * centimetres (scenario data is in cm). ADR-008 says 4 cm buckets; the shipped zones are 2 cm
+   * aligned, so the grid is finer.
    */
   zoneAt(nest: number, xPu: number, yPu: number): number {
     if (
@@ -192,7 +195,7 @@ export class NestTable {
       return -1;
     const gw = this.#gridW[nest] as number;
     return (this.#grid[nest] as Uint8Array)[
-      (yPu >> BUCKET_SHIFT) * gw + (xPu >> BUCKET_SHIFT)
+      (yPu >> ZONE_CELL_SHIFT) * gw + (xPu >> ZONE_CELL_SHIFT)
     ] as number;
   }
 
@@ -236,6 +239,12 @@ export class NestTable {
     out[0] = x0 + Math.floor(((word & 0xffff) * ((this.zoneX1[at] as number) - x0)) / 65_536);
     out[1] = y0 + Math.floor(((word >>> 16) * ((this.zoneY1[at] as number) - y0)) / 65_536);
     return true;
+  }
+
+  /** A point anywhere in the chamber chosen by a 32-bit word (low half scales x, high half y). */
+  pointInChamber(nest: number, word: number, out: Int32Array): void {
+    out[0] = Math.floor(((word & 0xffff) * (this.widthPu[nest] as number)) / 65_536);
+    out[1] = Math.floor(((word >>> 16) * (this.heightPu[nest] as number)) / 65_536);
   }
 
   /** True when a surface position is within `radiusPu` of the nest's entrance. */
@@ -311,15 +320,15 @@ export class NestTable {
   }
 
   #buildGrid(n: number): void {
-    const gw = ((this.widthPu[n] as number) + (1 << BUCKET_SHIFT) - 1) >> BUCKET_SHIFT;
-    const gh = ((this.heightPu[n] as number) + (1 << BUCKET_SHIFT) - 1) >> BUCKET_SHIFT;
+    const gw = ((this.widthPu[n] as number) + (1 << ZONE_CELL_SHIFT) - 1) >> ZONE_CELL_SHIFT;
+    const gh = ((this.heightPu[n] as number) + (1 << ZONE_CELL_SHIFT) - 1) >> ZONE_CELL_SHIFT;
     const grid = new Uint8Array(gw * gh);
-    const half = 1 << (BUCKET_SHIFT - 1);
+    const half = 1 << (ZONE_CELL_SHIFT - 1);
     const base = n * NEST_ZONES;
     for (let by = 0; by < gh; by++) {
-      const y = Math.min((by << BUCKET_SHIFT) + half, (this.heightPu[n] as number) - 1);
+      const y = Math.min((by << ZONE_CELL_SHIFT) + half, (this.heightPu[n] as number) - 1);
       for (let bx = 0; bx < gw; bx++) {
-        const x = Math.min((bx << BUCKET_SHIFT) + half, (this.widthPu[n] as number) - 1);
+        const x = Math.min((bx << ZONE_CELL_SHIFT) + half, (this.widthPu[n] as number) - 1);
         let kind = 0;
         for (let z = 0, zc = this.zoneCount[n] as number; z < zc; z++) {
           const at = base + z;

@@ -68,6 +68,11 @@ describe('rand (ADR-002 section 5)', () => {
       POPULATION: 10,
       WORLDGEN: 11,
       SPAWN: 12,
+      TASKS: 13,
+      TROPH: 14,
+      QUEEN: 15,
+      BROOD: 16,
+      DEATH: 17,
     });
     expect(systemKey(6, 0)).toBe(6);
     expect(systemKey(6, 1)).toBe(6 + 65536);

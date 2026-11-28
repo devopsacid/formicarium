@@ -171,3 +171,65 @@ describe('ant decision draws', () => {
     }
   });
 });
+
+describe('living scenario hash coverage (ADR-008 section j)', () => {
+  const living = (): Colony => {
+    const c = createScenarioSim({ seed: 3, scenario: 'm1-colony' });
+    c.sim.run(5);
+    return c;
+  };
+
+  it('every hashed entity column of a living colony changes the hash, including 37 and 38', () => {
+    const c = living();
+    const store = c.sim.world.ants;
+    const base = hashOf(c);
+    expect(store.hwm).toBeGreaterThan(30);
+    for (const col of store.columns.filter((x) => x.hashed)) {
+      for (const at of [col.offset, col.offset + store.hwm * col.slotBytes - 1]) {
+        const was = store.u8[at] as number;
+        store.u8[at] = was ^ 0x5a;
+        expect(hashOf(c), `${col.name} byte ${at}`).not.toBe(base);
+        store.u8[at] = was;
+      }
+    }
+    expect(hashOf(c)).toBe(base);
+  });
+
+  it('every nest, pile (format 2) and event field changes the hash', () => {
+    const c = living();
+    const n = c.nests;
+    const t = c.tables;
+    const base = hashOf(c);
+    const arrays: [string, { [i: number]: number }][] = [
+      ['layer', n.layer], ['colony', n.colony], ['entrance', n.entrance], ['widthPu', n.widthPu],
+      ['heightPu', n.heightPu], ['portalX', n.portalX], ['portalY', n.portalY],
+      ['middenX', n.middenX], ['middenY', n.middenY], ['zoneCount', n.zoneCount],
+      ['zoneKind', n.zoneKind], ['zoneX0', n.zoneX0], ['zoneY0', n.zoneY0],
+      ['zoneX1', n.zoneX1], ['zoneY1', n.zoneY1], ['storeSugar', n.storeSugar],
+      ['storePrey', n.storePrey], ['pileStock', t.pileStock], ['pileCap', t.pileCap],
+      ['pileNutrient', t.pileNutrient], ['pileFood', t.pileFood], ['pileRenewQ8', t.pileRenewQ8],
+    ]; // prettier-ignore
+    for (const [name, arr] of arrays) {
+      const was = arr[0] as number;
+      arr[0] = was + 1;
+      expect(hashOf(c), name).not.toBe(base);
+      arr[0] = was;
+    }
+    const hi = n.storeSugar[0] as number;
+    n.storeSugar[0] = hi + 2 ** 32; // only the high word of the Amount64 differs
+    expect(hashOf(c)).not.toBe(base);
+    n.storeSugar[0] = hi;
+    c.events!.next = 1;
+    expect(hashOf(c)).not.toBe(base);
+    c.events!.next = 0;
+    expect(hashOf(c)).toBe(base);
+  });
+
+  it('the layered spatial hash and the zone grid are derived: they are not in the hash', () => {
+    const c = living();
+    const base = hashOf(c);
+    c.hash.counts[0] = 99;
+    c.hash.entries[0] = 7;
+    expect(hashOf(c)).toBe(base);
+  });
+});

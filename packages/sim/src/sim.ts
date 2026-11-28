@@ -145,6 +145,12 @@ export class Sim {
     (this.#phases[index] as System<World>[]).push(system);
   }
 
+  /** Ids of the systems registered in a phase, in run order. */
+  systemIds(phase: TickPhase): readonly number[] {
+    const index = TICK_PHASES.indexOf(phase);
+    return (this.#phases[index] as System<World>[]).map((s) => s.id);
+  }
+
   registerHashSection(section: HashSection): void {
     this.#assertNotStarted('registerHashSection');
     if (this.#sections.some((s) => s.tag === section.tag))

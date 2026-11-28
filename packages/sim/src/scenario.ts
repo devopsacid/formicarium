@@ -3,7 +3,7 @@
  * sections, and queues the initial ants. The result bundles everything a host or the adapter
  * reads (world tables, statistics).
  */
-import { TUNING, DATA_BUNDLE_BYTES, getScenario } from '@formicarium/data';
+import { ALL_SCENARIOS, TUNING, DATA_BUNDLE_BYTES, getScenario } from '@formicarium/data';
 import type { ScenarioDef, Tuning } from '@formicarium/data';
 import { cosQ14At, sinQ14At } from './detmath/angle.ts';
 import { isqrt } from './detmath/fixed.ts';
@@ -11,17 +11,50 @@ import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
 import { FieldSet, installFields } from './fields.ts';
+import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
+import { NestTable, nestsSection } from './nest.ts';
+import { dataHashFor } from './runtime/data-hash.ts';
+import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
+import type { TickPhase } from './scheduler.ts';
 import { createSim, type Sim } from './sim.ts';
+import { ZoneKind } from '@formicarium/protocol';
 import { Kind } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
-import type { LayeredSpatialHash } from './spatial-hash.ts';
-import { ColonyStats, WorldTables, colonySection, worldSection } from './world.ts';
+import { LayeredSpatialHash } from './spatial-hash.ts';
+import {
+  ColonyStats,
+  PILE_RENEW_PERIOD,
+  WorldTables,
+  colonySection,
+  worldSection,
+} from './world.ts';
 
 const PU_PER_CM = 256;
 
 /** murmur3_32 (seed 0) of the data bundle: the `dataHash` of FLG1 headers (ADR-004). */
 export const DATA_HASH: number = murmur3Bytes(DATA_BUNDLE_BYTES, 0);
+
+/**
+ * Systems of a living scenario by phase, in the order they run (ADR-008 section h). S2-A installs
+ * the kernel ones (events in `intents`, pile renewal in `env`, the layered hash in `sensing`,
+ * and the fields); later work packages append theirs through `installLivingSystems`, in this
+ * order. Each phase lists the ids; a test checks that what is registered follows it.
+ */
+export const LIVING_PHASE_ORDER: Readonly<Record<TickPhase, readonly SystemId[]>> = {
+  intents: [SystemId.INTENTS],
+  env: [SystemId.ENV],
+  fields: [SystemId.FIELDS],
+  sensing: [SystemId.SENSING],
+  decision: [SystemId.TASKS, SystemId.DECISION],
+  movement: [SystemId.MOVEMENT],
+  interactions: [SystemId.INTERACT, SystemId.TROPH],
+  physiology: [SystemId.PHYSIO, SystemId.BROOD, SystemId.DEATH, SystemId.QUEEN],
+  colony: [SystemId.COLONY],
+  population: [],
+  commit: [],
+  publish: [],
+};
 
 export interface ScenarioSimOptions {
   seed: number;
@@ -35,10 +68,17 @@ export interface ScenarioSimOptions {
   tuning?: Tuning;
   /** Field chunk pool size; defaults to the tuning's `chunkCap` (1,024). */
   maxFieldChunks?: number;
+  /**
+   * The converted data of a living scenario (`loadRuntime`). Defaults to `loadDefaultRuntime`
+   * of the scenario id; required when `scenario` is a definition object that is not shipped.
+   */
+  runtime?: Runtime;
 }
 
 /** A sim with a scenario loaded. */
 export interface Colony {
+  /** `toy` runs the M0 systems only; `living` runs the M1 colony (ADR-008 section b.7). */
+  readonly model: 'toy' | 'living';
   readonly sim: Sim;
   readonly scenario: ScenarioDef;
   readonly tuning: RuntimeTuning;
@@ -46,33 +86,67 @@ export interface Colony {
   readonly stats: ColonyStats;
   /** Pheromone fields: deposit, sample, host chunk-read API. */
   readonly fields: FieldSet;
-  /** Spatial hash of moving ants, rebuilt each tick (query API). */
+  /** Layered spatial hash, rebuilt each tick (query API). */
   readonly hash: LayeredSpatialHash;
+  /** Nest chambers, zones, portals and stores; empty (`count` 0) in toy scenarios. */
+  readonly nests: NestTable;
+  /** Scenario events of a living scenario, else null. */
+  readonly events: ScenarioEvents | null;
+  /** Converted data of a living scenario, else null. */
+  readonly runtime: Runtime | null;
+}
+
+const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
+
+function runtimeFor(scenario: ScenarioDef, options: Pick<ScenarioSimOptions, 'runtime'>): Runtime {
+  if (options.runtime !== undefined) return options.runtime;
+  if (!ALL_SCENARIOS.some((x) => x === scenario))
+    throw new Error(`living scenario ${scenario.id} needs options.runtime (loadRuntime)`);
+  return loadDefaultRuntime(scenario.id);
+}
+
+/** Entities a living scenario spawns at tick 0, over all colonies. */
+function founderTotal(rt: Runtime, colonyCount: number): number {
+  const f = rt.scenario.founders;
+  if (f === null) throw new Error(`living scenario ${rt.scenario.id} has no founders`);
+  return colonyCount * (f.queens + f.workers + f.eggs + f.larvae + f.pupae);
 }
 
 export function createScenarioSim(options: ScenarioSimOptions): Colony {
   const scenario =
     typeof options.scenario === 'string' ? getScenario(options.scenario) : options.scenario;
   const capacity = options.capacity ?? scenario.capacityAnts;
-  const antCount = options.antCount ?? scenario.antCount;
+  let antCount = options.antCount ?? scenario.antCount;
+  let dataHash = ALL_SCENARIOS.some((x) => x.id === scenario.id)
+    ? dataHashFor(scenario.id)
+    : DATA_HASH;
+  let runtime: Runtime | undefined;
+  if (isLiving(scenario)) {
+    runtime = runtimeFor(scenario, options);
+    antCount = founderTotal(runtime, scenario.colonyCount);
+    dataHash = runtime.dataHash;
+  }
   const sim = createSim({
     seed: options.seed,
     capacity,
-    dataHash: DATA_HASH,
+    dataHash,
     spawnQueueCapacity: Math.max(4096, antCount),
   });
-  return loadScenario(sim, scenario, options);
+  return loadScenario(sim, scenario, runtime === undefined ? options : { ...options, runtime });
 }
 
 /**
  * Load `scenario` into a fresh sim (before its first step): world tables, hash sections and the
- * initial ants. Spawns are committed at the end of the first tick.
+ * initial ants. Spawns are committed at the end of the first tick. `colonyModel: "toy"` is the
+ * M0 loader, unchanged; `"living"` builds nests, the queen, founder workers and brood from the
+ * runtime (ADR-008 section b.7).
  */
 export function loadScenario(
   sim: Sim,
   scenario: ScenarioDef,
-  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks'> = {},
+  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime'> = {},
 ): Colony {
+  if (isLiving(scenario)) return loadLiving(sim, scenario, runtimeFor(scenario, options), options);
   const tuning = loadTuning(options.tuning ?? TUNING);
   const tables = new WorldTables(
     Math.round(scenario.worldWidthCm * PU_PER_CM),
@@ -102,9 +176,234 @@ export function loadScenario(
   });
   installFields(sim, fields);
   const ants = new AntSystem(sim, tuning, tables, stats, fields);
-  const colony: Colony = { sim, scenario, tuning, tables, stats, fields, hash: ants.hash };
+  const colony: Colony = {
+    model: 'toy',
+    sim,
+    scenario,
+    tuning,
+    tables,
+    stats,
+    fields,
+    hash: ants.hash,
+    nests: new NestTable(tables),
+    events: null,
+    runtime: null,
+  };
   spawnInitialAnts(colony, options.antCount ?? scenario.antCount);
   return colony;
+}
+
+function loadLiving(
+  sim: Sim,
+  scenario: ScenarioDef,
+  rt: Runtime,
+  options: Pick<ScenarioSimOptions, 'maxFieldChunks'>,
+): Colony {
+  const rs = rt.scenario;
+  const nestDef = rs.nest;
+  if (nestDef === null) throw new Error(`living scenario ${scenario.id} has no nest`);
+  const tuning = rt.tuning;
+  const tables = new WorldTables(
+    Math.round(scenario.worldWidthCm * PU_PER_CM),
+    Math.round(scenario.worldHeightCm * PU_PER_CM),
+    2,
+  );
+  for (const e of scenario.entrances)
+    tables.addEntrance(Math.round(e.xCm * PU_PER_CM), Math.round(e.yCm * PU_PER_CM), 0, e.colony);
+  for (const p of rs.piles)
+    tables.addPile(p.xPu, p.yPu, 0, p.radiusPu, p.stockNg, p.qualityQ8, {
+      nutrient: p.nutrient,
+      food: p.food,
+      cap: p.capNg,
+      renewQ8: p.renewNgPerTickQ8,
+    });
+  // one nest per colony, at that colony's first entrance
+  const nests = new NestTable(tables);
+  for (let c = 0; c < scenario.colonyCount; c++) {
+    let entrance = -1;
+    for (let e = 0; e < tables.entranceCount && entrance < 0; e++)
+      if (tables.entranceColony[e] === c) entrance = e;
+    if (entrance < 0) throw new Error(`colony ${c} of ${scenario.id} has no entrance`);
+    nests.add({
+      colony: c,
+      entrance,
+      widthPu: nestDef.wPu,
+      heightPu: nestDef.hPu,
+      portalXPu: nestDef.portalXPu,
+      middenOffsetXPu: nestDef.middenOffsetXPu,
+      middenOffsetYPu: nestDef.middenOffsetYPu,
+      zones: nestDef.zones.map((z) => ({
+        kind: z.kind,
+        x0: z.xPu,
+        y0: z.yPu,
+        x1: z.xPu + z.wPu,
+        y1: z.yPu + z.hPu,
+      })),
+    });
+  }
+  const stats = new ColonyStats(scenario.colonyCount);
+  const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
+  sim.registerHashSection(worldSection(tables));
+  sim.registerHashSection(colonySection(stats));
+  sim.registerHashSection(nestsSection(nests));
+  sim.registerHashSection(eventsSection(events));
+  const fields = new FieldSet({
+    widthPu: tables.widthPu,
+    heightPu: tables.heightPu,
+    colonyCount: scenario.colonyCount,
+    tuning,
+    ...(options.maxFieldChunks === undefined ? {} : { maxChunks: options.maxFieldChunks }),
+    pendingCapacity: 5 * sim.world.ants.capacity + 1024,
+  });
+  const hash = new LayeredSpatialHash(
+    nests.hashLayers(tables.widthPu, tables.heightPu),
+    sim.world.ants.capacity,
+  );
+  const colony: Colony = {
+    model: 'living',
+    sim,
+    scenario,
+    tuning,
+    tables,
+    stats,
+    fields,
+    hash,
+    nests,
+    events,
+    runtime: rt,
+  };
+  installLivingSystems(colony, fields);
+  spawnFounders(colony);
+  return colony;
+}
+
+/**
+ * Register the systems of a living colony in `LIVING_PHASE_ORDER`. Later work packages append
+ * their systems here, in phase order (ADR-008 section l, conflict note 2).
+ */
+function installLivingSystems(c: Colony, fields: FieldSet): void {
+  const { sim, tables, hash } = c;
+  const events = c.events as ScenarioEvents;
+  sim.register('intents', eventsSystem(events));
+  sim.register('env', {
+    id: SystemId.ENV,
+    run: (ctx) => {
+      if (ctx.tick % PILE_RENEW_PERIOD === 0) tables.renewPiles();
+    },
+  });
+  installFields(sim, fields);
+  sim.register('sensing', {
+    id: SystemId.SENSING,
+    run: (_ctx, w) => hash.rebuild(w.ants.cols, w.ants.hwm, true),
+  });
+}
+
+/** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
+const Role = { QUEEN: 1, WORKER: 2, EGG: 3, LARVA: 4, PUPA: 5 } as const;
+
+/**
+ * Queue the founders of every colony (queen, workers, eggs, larvae, pupae) in the nest chamber
+ * (ADR-008 sections k and c.2). Worker ages and brood progress are spread evenly. Founders start
+ * with crops 60 % full and full reserves (ADR-008 a.4); workers rest (`task` 0).
+ */
+function spawnFounders(c: Colony): void {
+  const { sim, nests } = c;
+  const rt = c.runtime as Runtime;
+  const f = rt.scenario.founders as NonNullable<typeof rt.scenario.founders>;
+  const sp = rt.species[rt.scenario.speciesIndex];
+  if (sp === undefined) throw new Error('living scenario without a species');
+  const col = rt.tuning.colony;
+  const ants = sim.world.ants;
+  const seed = sim.world.seed;
+  const world = systemKey(SystemId.WORLDGEN, 0);
+  const spawnKey = systemKey(SystemId.SPAWN, 0);
+  const pt = new Int32Array(2);
+  const speciesIndex = rt.scenario.speciesIndex;
+
+  ants.onSpawn = (i, q) => {
+    const k = ants.spawnArgs[q * 4 + 1] as number;
+    const count = ants.spawnArgs[q * 4 + 2] as number;
+    const role = ants.spawnArgs[q * 4] as number;
+    const cols = ants.cols;
+    const id = ants.idOf(i);
+    const nest = nests.nestOfLayer(cols.layer[i] as number);
+    cols.species[i] = speciesIndex;
+    cols.homeX[i] = (nests.portalX[nest] as number) - (cols.posX[i] as number);
+    cols.homeY[i] = (nests.portalY[nest] as number) - (cols.posY[i] as number);
+    if (role === Role.QUEEN) {
+      cols.size[i] = sp.queen.size005Mm;
+      cols.birthTick[i] = 0;
+      cols.lifespanTicks[i] = sp.queen.lifespanTicks;
+      cols.crop[i] = col.queenCropCapNg;
+      cols.reserve[i] = col.queenReserveCapNg;
+    } else if (role === Role.WORKER) {
+      const age =
+        count > 1
+          ? f.workerAgeMinTicks +
+            Math.floor((k * (f.workerAgeMaxTicks - f.workerAgeMinTicks)) / (count - 1))
+          : f.workerAgeMinTicks;
+      cols.birthTick[i] = -age; // uint32 modular: age = (tick - birthTick) >>> 0
+      const birth = cols.birthTick[i] as number;
+      const j = sp.worker.lifespanJitterQ8;
+      const off = (rand(seed, spawnKey, birth, id, 0) % (2 * j + 1)) - j;
+      cols.lifespanTicks[i] = Math.floor((sp.worker.lifespanPotentialTicks * (256 + off)) / 256);
+      cols.size[i] = sp.worker.size005Mm;
+      cols.crop[i] = Math.floor((sp.worker.cropCapNg * 153) / 256);
+      cols.reserve[i] = sp.worker.reserveCapNg;
+      const spread = col.thresholdIndividualSpreadQ8;
+      for (let t = 0; t < 8; t++) {
+        const o = (rand(seed, spawnKey, birth, id, 8 + t) % (2 * spread + 1)) - spread;
+        const th = col.thresholdBaseQ8 + o;
+        cols.thresholds[i * 8 + t] = th < 1 ? 1 : th > 255 ? 255 : th;
+      }
+    } else {
+      const stage = role - Role.EGG; // 0 egg, 1 larva, 2 pupa
+      const ticks =
+        stage === 0 ? sp.brood.eggTicks : stage === 1 ? sp.brood.larvaTicks : sp.brood.pupaTicks;
+      const progress = Math.floor((k * 65_536) / count);
+      cols.broodStage[i] = stage;
+      cols.broodProgress[i] = progress;
+      cols.lifespanTicks[i] = ticks;
+      cols.birthTick[i] = -Math.floor((progress * ticks) / 65_536);
+    }
+  };
+
+  const queue = (role: number, k: number, count: number, nest: number, ord: number): void => {
+    const kind = role === Role.QUEEN ? Kind.QUEEN : role === Role.WORKER ? Kind.WORKER : Kind.BROOD;
+    const w0 = rand(seed, world, 0, ord, 0);
+    const heading = rand(seed, world, 0, ord, 1) >>> 16;
+    if (role === Role.QUEEN) {
+      if (!nests.zoneCentre(nest, ZoneKind.QUEEN, pt)) nests.pointInChamber(nest, w0, pt);
+    } else if (role === Role.WORKER) {
+      nests.pointInChamber(nest, w0, pt);
+    } else if (!nests.pointInZone(nest, ZoneKind.BROOD, w0, pt)) {
+      nests.pointInChamber(nest, w0, pt);
+    }
+    const speed = role === Role.WORKER ? sp.worker.speedUnits : 0;
+    const q = ants.spawn(
+      kind,
+      pt[0] as number,
+      pt[1] as number,
+      nests.layer[nest] as number,
+      heading,
+      speed,
+      nests.colony[nest] as number,
+    );
+    if (q >= 0) {
+      ants.spawnArgs[q * 4] = role;
+      ants.spawnArgs[q * 4 + 1] = k;
+      ants.spawnArgs[q * 4 + 2] = count;
+    }
+  };
+
+  let ord = 0;
+  for (let n = 0; n < nests.count; n++) {
+    for (let k = 0; k < f.queens; k++) queue(Role.QUEEN, k, f.queens, n, ord++);
+    for (let k = 0; k < f.workers; k++) queue(Role.WORKER, k, f.workers, n, ord++);
+    for (let k = 0; k < f.eggs; k++) queue(Role.EGG, k, f.eggs, n, ord++);
+    for (let k = 0; k < f.larvae; k++) queue(Role.LARVA, k, f.larvae, n, ord++);
+    for (let k = 0; k < f.pupae; k++) queue(Role.PUPA, k, f.pupae, n, ord++);
+  }
 }
 
 /** Queue the initial workers, spread over the entrances in turn of their colony. */
