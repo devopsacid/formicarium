@@ -20,6 +20,7 @@ vi.setConfig({ testTimeout: 120_000 });
 function morgue(workers: number, dead: number): { c: Colony; corpses: number[]; live: number[] } {
   const c = colonyOf(variant({ workers, queens: 0, eggs: 0, larvae: 0, pupae: 0, piles: false }));
   c.allocation!.freezeStimuli = true;
+  c.allocation!.setStimulus(0, Lane.UNDERTAKE, 255);
   c.nests.storeSugar[0] = 1_000_000_000;
   const ws = workersOf(c);
   const corpses = ws.slice(0, dead);
@@ -110,8 +111,9 @@ describe('an undertaker clears a corpse to the midden', () => {
     const { c, corpses, live } = morgue(3, 1);
     const cols = c.sim.world.ants.cols;
     const [u, v] = live;
+    c.tasks!.allocationEnabled = false; // only the undertakers of the test
     c.tasks!.setTask(u!, TaskId.UNDERTAKE, UndertakeState.SEEK);
-    for (let t = 0; t < 4000 && cols.carriedType[u!] !== Carried.CORPSE; t++) c.sim.step();
+    for (let t = 0; t < 12_000 && cols.carriedType[u!] !== Carried.CORPSE; t++) c.sim.step();
     expect(cols.carriedType[u!]).toBe(Carried.CORPSE);
     c.death!.die(u!, DeathCause.COMBAT);
     expect(cols.flags[corpses[0]!]! & Flag.CARRIED).toBe(0);

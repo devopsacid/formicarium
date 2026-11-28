@@ -13,6 +13,7 @@ import { AntSystem } from './ants.ts';
 import { TaskRegistry } from './tasks.ts';
 import { AllocationSystem, allocationSection } from './allocation.ts';
 import { NestWalker } from './nest-walk.ts';
+import { UndertakerTask } from './undertaker.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
@@ -424,6 +425,15 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     walker,
     hooks: nurseHooks,
     queenSlot: (colony) => allocation.queenSlot(colony),
+  });
+  new UndertakerTask({
+    ants: sim.world.ants,
+    nests: c.nests,
+    registry: tasks,
+    rt,
+    ant: c.tuning.ant,
+    hash,
+    walker,
   });
   const feedDirectly = (on: boolean): void => {
     living.brood.directFeeding = !on;

@@ -5,9 +5,9 @@
  * hash. Living colonies use `TaskId` (lane + 1, ADR-008 section e.1) with the per-task state
  * tables below; the two id spaces never meet in one run.
  */
-import { KindCode, WorkerVisual, packVisual } from '@formicarium/protocol';
+import { CorpseVisual, KindCode, WorkerVisual, packVisual } from '@formicarium/protocol';
 import type { TickContext } from './scheduler.ts';
-import { Kind, type AntColumns } from './store.ts';
+import { Flag, Kind, type AntColumns } from './store.ts';
 
 export const Task = {
   /** Inside the nest at the entrance; waits for a leave decision. Zero after spawn. */
@@ -160,7 +160,19 @@ export class TaskRegistry {
     if (kind === Kind.QUEEN) return packVisual(KindCode.QUEEN, 0);
     if (kind === Kind.MALE) return packVisual(KindCode.MALE, 0);
     if (kind === Kind.GYNE) return packVisual(KindCode.GYNE, 0);
-    if (kind === Kind.CORPSE) return packVisual(KindCode.CORPSE, 0);
+    if (kind === Kind.CORPSE) {
+      const st = c.taskState[i] as number;
+      return packVisual(
+        KindCode.CORPSE,
+        (c.flags[i] as number) & Flag.CARRIED
+          ? CorpseVisual.CARRIED
+          : st === 2
+            ? CorpseVisual.AT_MIDDEN
+            : st === 1
+              ? CorpseVisual.CUE
+              : CorpseVisual.FRESH,
+      );
+    }
     if (kind === Kind.BROOD) {
       const s = c.broodStage[i] as number;
       return packVisual(s === 0 ? KindCode.EGG : s === 1 ? KindCode.LARVA : KindCode.PUPA, 0);
