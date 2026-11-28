@@ -81,6 +81,7 @@ rebuilds the run), with a checkpoint hash every 100 ticks and the final hash at 
 pnpm fm replay formicarium-trail-toy-seed1-t1234.flg    # exit 0: all checkpoints and the end hash match; prints the final hash
 pnpm fm run --scenario two-sources --seed 3 --ticks 3000 --log run.flg
 pnpm fm first-delivery trail-toy --seeds 20   # median seconds to the first and 100th delivery at 1x
+pnpm fm colony m1-colony --seeds 20 --days 40   # M1 exit-test bands (ADR-008 k) from the aggregates
 ```
 
 A log must end with exactly one end record, carry the checkpoint every 100 ticks up to its end
