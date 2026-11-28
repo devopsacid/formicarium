@@ -193,7 +193,7 @@ export function formatBudget(r: BudgetReport): string {
   );
   for (const x of r.rows)
     out.push(
-      `  ${String(x.workers).padStart(7)}  ${f1(x.larvae).padStart(6)}  ${f1(x.eggsPerGameDay).padStart(7)}  ${f1(x.sugarUgPerGameDay / 1000).padStart(8)}  ${f1(x.preyUgPerGameDay / 1000).padStart(7)}  ${f1(x.sugarTrips).padStart(10)}  ${f1(x.preyTrips).padStart(9)}  ${f1(x.foragersNeeded).padStart(8)}  ${pct(x.neededShare).padStart(6)}  ${pct(x.availableShare).padStart(9)}${x.gated ? (x.ok ? '' : '  FAIL') : '  (start, not gated)'}`,
+      `  ${String(x.workers).padStart(7)}  ${f1(x.larvae).padStart(6)}  ${f1(x.eggsPerGameDay).padStart(7)}  ${f1(x.sugarUgPerGameDay / 1000).padStart(8)}  ${f1(x.preyUgPerGameDay / 1000).padStart(7)}  ${f1(x.sugarTrips).padStart(10)}  ${f1(x.preyTrips).padStart(9)}  ${f1(x.foragersNeeded).padStart(8)}  ${pct(x.neededShare).padStart(6)}  ${pct(x.availableShare).padStart(9)}${x.gated ? (x.ok ? '' : '  FAIL') : '  (below gate, reported)'}`,
     );
   return out.join('\n');
 }
