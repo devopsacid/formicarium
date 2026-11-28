@@ -59,6 +59,7 @@
     "loadUnits": 1,
     "noEntryTurnBam": 6000,
     "noEntryMinUnits": 0.05,
+    "emptyPileNoEntryUnits": 0.5,
     "idleLeaveProb": 0.01,
     "recruitLeaveProb": 0.25,
     "recruitSenseRadiusCm": 5,

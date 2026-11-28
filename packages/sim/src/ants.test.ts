@@ -78,8 +78,9 @@ describe('pick up and drop', () => {
     c.tables.pileAmount[0] = 0;
     place(c, 0, { xCm: 320, yCm: 200 });
     c.sim.step();
-    expect(col(c).task[0]).toBe(Task.EXPLORE);
+    expect(col(c).task[0]).toBe(Task.RETURN_EMPTY); // gives up and goes home
     expect(col(c).carriedType[0]).toBe(Carried.NONE);
+    expect(c.fields.fieldChunkCount(c.fields.fieldIndex(0, 4))).toBe(1); // and lays no-entry there
   });
 
   it('drops the load at the entrance, counts it as delivered and goes idle', () => {

@@ -5,7 +5,8 @@
  *          [--script intents.json] [--log out.flg]
  *   fm replay <log.flg>
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
- *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+ *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
+  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *
  * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
  * The FLG1 header (version 2) stores the seed, data hash, scenario id, capacity and initial ant
@@ -20,6 +21,7 @@ import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from 
 import { getScenario } from '@formicarium/data';
 import { formatEmergence, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
+import { deliveryTimes, formatDelivery } from './first-delivery.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 
 const USAGE = `usage:
@@ -159,6 +161,16 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         intFlag(flags, 'measure', 3000),
       );
       io.out(JSON.stringify(r));
+      return 0;
+    }
+    if (command === 'first-delivery') {
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('first-delivery needs a scenario');
+      const ants = optInt(flags, 'ants');
+      const rows = [];
+      for (let seed = 1; seed <= intFlag(flags, 'seeds', 20); seed++)
+        rows.push(deliveryTimes(scenario, seed, intFlag(flags, 'max-s', 1200), ants));
+      io.out(formatDelivery(scenario, rows));
       return 0;
     }
     if (command === 'bench') {

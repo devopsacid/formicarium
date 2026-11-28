@@ -9,6 +9,8 @@
     "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
     "entrances": [{ "xCm": 300, "yCm": 500, "colony": 0 }],
     "foodPiles": [
+      { "xCm": 375, "yCm": 535, "radiusCm": 10, "amountUnits": 1200, "qualityQ8": 255 },
+      { "xCm": 235, "yCm": 440, "radiusCm": 10, "amountUnits": 1200, "qualityQ8": 230 },
       { "xCm": 700, "yCm": 500, "radiusCm": 12, "amountUnits": 3000, "qualityQ8": 255 },
       { "xCm": 500, "yCm": 850, "radiusCm": 10, "amountUnits": 2000, "qualityQ8": 200 },
       { "xCm": 250, "yCm": 150, "radiusCm": 8, "amountUnits": 1500, "qualityQ8": 160 },

@@ -49,6 +49,7 @@ export interface RuntimeAnt {
   loadUnits: number;
   noEntryTurnBam: number;
   noEntryMin: number;
+  emptyPileNoEntry: number;
   idleLeaveQ16: number;
   recruitLeaveQ16: number;
   recruitSenseRadiusPu: number;
@@ -134,6 +135,7 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       loadUnits: a.loadUnits,
       noEntryTurnBam: a.noEntryTurnBam,
       noEntryMin: a.noEntryMinUnits,
+      emptyPileNoEntry: a.emptyPileNoEntryUnits,
       idleLeaveQ16: q16(a.idleLeaveProb),
       recruitLeaveQ16: q16(a.recruitLeaveProb),
       recruitSenseRadiusPu: Math.round(a.recruitSenseRadiusCm * PU_PER_CM),

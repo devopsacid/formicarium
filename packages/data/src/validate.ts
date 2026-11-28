@@ -92,6 +92,7 @@ const ANT_SPEC: Record<string, Spec> = {
   loadUnits: [1, 1000, true],
   noEntryTurnBam: [0, 32_768, true],
   noEntryMinUnits: [0, 1000, false],
+  emptyPileNoEntryUnits: [0, 1000, false],
   idleLeaveProb: [0, 1, false],
   recruitLeaveProb: [0, 1, false],
   recruitSenseRadiusCm: [1, 30, false],

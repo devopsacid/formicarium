@@ -140,6 +140,21 @@ export class AntSystem {
     out[1] = this.#fields.sample(field, x + dispX(reach, hr), y + dispY(reach, hr), tick);
   }
 
+  /**
+   * Turn (BAM) away from no-entry sensed by the antennas at heading `h`, 0 when clear. With
+   * equal readings the sign comes from bit 0 of `tie`.
+   */
+  #noEntryTurn(colony: number, x: number, y: number, h: number, tick: number, tie: number): number {
+    const field = this.#noEntryField[colony] as number;
+    if (field < 0 || this.#fields.fieldChunkCount(field) === 0) return 0;
+    this.#sense(field, x, y, h, tick);
+    const l = this.#sense2[0] as number;
+    const r = this.#sense2[1] as number;
+    if ((l > r ? l : r) < this.#a.noEntryMin) return 0;
+    const turn = this.#a.noEntryTurnBam;
+    return l > r ? turn : r > l ? -turn : tie & 1 ? turn : -turn;
+  }
+
   #decide(ctx: TickContext, w: World): void {
     const c = this.#cols;
     const { stepDt, task, gen } = c;
@@ -152,7 +167,7 @@ export class AntSystem {
       if (tk === Task.IDLE) {
         if (due(i, tick, dt, 10)) this.#idle(i, id, ctx);
       } else if (tk === Task.EXPLORE) this.#explore(i, dt, id, ctx);
-      else this.#goHome(i, dt, id, ctx, tk === Task.RETURN_EMPTY);
+      else this.#goHome(i, dt, id, ctx);
     }
   }
 
@@ -217,29 +232,18 @@ export class AntSystem {
     const u1 = this.#u[1] as number;
     const sq = this.#sqrtDt[dt] as number;
 
-    const noEntry = this.#noEntryField[colony] as number;
-    if (noEntry >= 0 && this.#fields.fieldChunkCount(noEntry) > 0) {
-      this.#sense(noEntry, x, y, h, tick);
-      const l = this.#sense2[0] as number;
-      const r = this.#sense2[1] as number;
-      if ((l > r ? l : r) >= a.noEntryMin) {
-        h +=
-          l > r
-            ? a.noEntryTurnBam
-            : r > l
-              ? -a.noEntryTurnBam
-              : u1 & 1
-                ? a.noEntryTurnBam
-                : -a.noEntryTurnBam;
-      }
-    }
+    // No-entry ahead: turn away from the stronger antenna, and do not steer toward a trail on
+    // this tick (the trail through a painted line or a depleted pile must not pull the ant back).
+    const turnAway = this.#noEntryTurn(colony, x, y, h, tick, u1);
+    const blocked = turnAway !== 0;
+    h += turnAway;
 
     const food = this.#foodField[colony] as number;
     const foodActive = food >= 0 && this.#fields.fieldChunkCount(food) > 0;
     if (c.taskState[i] === ExploreState.SEARCH) {
       const tri = (u0 & 0xffff) + (u0 >>> 16) - 65_535;
       h += (((tri * a.searchTurnNoiseBam) >> 16) * sq) >> 8;
-      if (foodActive) {
+      if (foodActive && !blocked) {
         this.#sense(food, x, y, h, tick);
         const l = this.#sense2[0] as number;
         const r = this.#sense2[1] as number;
@@ -266,7 +270,7 @@ export class AntSystem {
       let pLoss =
         Math.floor((a.trailLossBaseQ16 * a.trailLossHalf) / (a.trailLossHalf + conc)) * dt;
       if (pLoss > 65_536) pLoss = 65_536;
-      if (u1 >>> 16 < pLoss) {
+      if (blocked || u1 >>> 16 < pLoss) {
         c.taskState[i] = ExploreState.SEARCH;
       } else {
         const sum = l + r;
@@ -285,8 +289,8 @@ export class AntSystem {
     c.heading[i] = h & 0xffff;
   }
 
-  /** RETURN_FOOD (`empty` false) and RETURN_EMPTY: steer by the home vector. */
-  #goHome(i: number, dt: number, id: number, ctx: TickContext, empty: boolean): void {
+  /** RETURN_FOOD and RETURN_EMPTY: steer by the home vector. */
+  #goHome(i: number, dt: number, id: number, ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
     const tick = ctx.tick;
@@ -302,7 +306,11 @@ export class AntSystem {
     this.#draw(ctx.seed, tick, id);
     const u0 = this.#u[0] as number;
 
-    if (hx !== 0 || hy !== 0) {
+    // A carrier too tries to go around a no-entry line: it turns away and does not steer home
+    // on that tick; home steering resumes once the antennas are clear of the mark.
+    const turnAway = this.#noEntryTurn(colony, x, y, h, tick, u0 >>> 8);
+    h += turnAway;
+    if (turnAway === 0 && (hx !== 0 || hy !== 0)) {
       const diff = headingDiff(h, atan2Bam(hy, hx));
       let maxTurn = a.returnTurnMaxBam * dt;
       if (maxTurn > 16_384) maxTurn = 16_384;
@@ -318,15 +326,6 @@ export class AntSystem {
       const r = this.#sense2[1] as number;
       if ((l > r ? l : r) >= a.homeMarkerMin && l !== r)
         h += l > r ? -a.returnMarkerTurnBam : a.returnMarkerTurnBam;
-    }
-    if (empty) {
-      const noEntry = this.#noEntryField[colony] as number;
-      if (noEntry >= 0 && this.#fields.fieldChunkCount(noEntry) > 0) {
-        this.#sense(noEntry, x, y, h, tick);
-        const l = this.#sense2[0] as number;
-        const r = this.#sense2[1] as number;
-        if ((l > r ? l : r) >= a.noEntryMin) h += l > r ? a.noEntryTurnBam : -a.noEntryTurnBam;
-      }
     }
     c.heading[i] = h & 0xffff;
   }
@@ -420,7 +419,6 @@ export class AntSystem {
   }
 
   #interact(ctx: TickContext, w: World): void {
-    void ctx;
     const c = this.#cols;
     const a = this.#a;
     const t = this.#tables;
@@ -460,8 +458,24 @@ export class AntSystem {
             c.taskTarget[i] = TARGET_TABLE + p;
             heading[i] = ((heading[i] as number) + 32_768) & 0xffff;
             break;
-          } else if (taskState[i] === ExploreState.FOLLOW) {
-            taskState[i] = ExploreState.SEARCH; // the pile is empty: stop following its trail
+          } else {
+            // The pile is empty: stop following its trail and lay no-entry where the ant stands,
+            // so the dead branch repels the ants that come after it (spec: "laid at a depleted
+            // trail branch").
+            const ne = this.#noEntryField[colony[i] as number] as number;
+            if (taskState[i] === ExploreState.FOLLOW) taskState[i] = ExploreState.SEARCH;
+            if (ne >= 0 && a.emptyPileNoEntry > 0) {
+              // a forager that finds nothing at the end of a trail gives up and goes home
+              task[i] = Task.RETURN_EMPTY;
+              taskState[i] = 0;
+              this.#fields.queueDeposit(
+                ne,
+                x,
+                y,
+                a.emptyPileNoEntry * (stepDt[i] as number),
+                ctx.tick,
+              );
+            }
           }
         }
       } else if (tk !== Task.IDLE) {

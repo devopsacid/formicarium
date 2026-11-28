@@ -58,6 +58,8 @@ export interface AntTuning {
   loadUnits: number;
   noEntryTurnBam: number;
   noEntryMinUnits: number;
+  /** No-entry laid per tick by an exploring ant standing in an empty food pile (units). */
+  emptyPileNoEntryUnits: number;
   idleLeaveProb: number;
   recruitLeaveProb: number;
   recruitSenseRadiusCm: number;
