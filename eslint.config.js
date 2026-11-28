@@ -164,7 +164,7 @@ export default tseslint.config(
   {
     // Tests may import the test runner only.
     files: ['packages/protocol/**/*.ts'],
-    ignores: ['packages/protocol/**/*.test.ts'], // tests may use any Math
+    ignores: ['packages/protocol/**/*.test.ts', 'packages/protocol/**/*-stress-*.ts'], // test support may use any Math or Node
     languageOptions: { globals: {} },
     rules: protocolRules,
   },
