@@ -49,7 +49,10 @@ export const removeQueen = (atTick: number): RuntimeEvent => ({
 });
 
 export function colonyOf(rt: Runtime, seed = 1): Colony {
-  return createScenarioSim({ seed, scenario: 'm1-colony', runtime: rt });
+  const c = createScenarioSim({ seed, scenario: 'm1-colony', runtime: rt });
+  // the brood and queen tests need resting workers and a fed colony without foragers
+  if (c.tasks !== null) c.tasks.allocationEnabled = false;
+  return c;
 }
 
 export const handles = (c: Colony): NonNullable<Colony['living']> => {
