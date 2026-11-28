@@ -48,6 +48,11 @@ export function becomeCorpse(cols: AntColumns, i: number, cause: number, tick: n
 
 export class PhysiologySystem implements System<World> {
   readonly id = SystemId.PHYSIO;
+  /**
+   * The death path of S2-C (`DeathSystem.die`): when set, starvation, ageing and the outside
+   * hazard call it instead of `becomeCorpse`, so that the deaths are counted and loads released.
+   */
+  onDeath: ((i: number, cause: number) => void) | null = null;
   readonly #rt: Runtime;
   readonly #nests: NestTable;
   readonly #stores: NestStores;
@@ -57,6 +62,11 @@ export class PhysiologySystem implements System<World> {
     this.#rt = rt;
     this.#nests = nests;
     this.#stores = stores;
+  }
+
+  #die(cols: AntColumns, i: number, cause: number, tick: number): void {
+    if (this.onDeath !== null) this.onDeath(i, cause);
+    else becomeCorpse(cols, i, cause, tick);
   }
 
   run = (ctx: TickContext, w: World): void => {
@@ -89,7 +99,7 @@ export class PhysiologySystem implements System<World> {
       // ageing
       const life = cols.lifespanTicks[i] as number;
       if (life > 0 && (tick - (cols.birthTick[i] as number)) >>> 0 >= life) {
-        becomeCorpse(cols, i, DeathCause.AGE, tick);
+        this.#die(cols, i, DeathCause.AGE, tick);
         continue;
       }
       const onSurface = (layer[i] as number) === 0;
@@ -100,7 +110,7 @@ export class PhysiologySystem implements System<World> {
         !queen &&
         rand(seed, this.#key, tick, id, 1) < sp.worker.outsideHazardQ32 * period
       ) {
-        becomeCorpse(cols, i, DeathCause.OUTSIDE, tick);
+        this.#die(cols, i, DeathCause.OUTSIDE, tick);
         continue;
       }
 
@@ -140,7 +150,7 @@ export class PhysiologySystem implements System<World> {
       crop[i] = c;
       if (r <= 0 && c === 0) {
         reserve[i] = 0;
-        becomeCorpse(cols, i, DeathCause.STARVATION, tick);
+        this.#die(cols, i, DeathCause.STARVATION, tick);
         continue;
       }
       reserve[i] = r;

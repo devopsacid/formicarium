@@ -111,6 +111,12 @@ export class TaskRegistry {
   temporaryRuleEnabled = false;
 
   /**
+   * Switch of the response-threshold allocation (allocation.ts, S2-C). On by default; the
+   * tests of lanes that need resting ants (physiology, brood) turn it off before the first step.
+   */
+  allocationEnabled = true;
+
+  /**
    * Called when a forager finishes a trip (load unloaded, or back empty-handed). The default
    * sends it to rest (IDLE). Lane S2-C replaces it with the quit-or-continue decision of
    * ADR-008 section e.4 (`forageQuitProbPerTrip`, stimulus against threshold).

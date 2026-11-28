@@ -14,6 +14,7 @@ import { TaskRegistry, temporaryForageRule } from './tasks.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
+import { DeathSystem, deathSection } from './death.ts';
 import { NestTable, nestsSection } from './nest.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
@@ -101,6 +102,8 @@ export interface Colony {
   readonly tasks: TaskRegistry | null;
   /** Scenario events of a living scenario, else null. */
   readonly events: ScenarioEvents | null;
+  /** The death path and its counters (S2-C) of a living scenario, else null. */
+  readonly death: DeathSystem | null;
   /** Converted data of a living scenario, else null. */
   readonly runtime: Runtime | null;
   /** Shared state and systems of a living colony (stores, ledger, brood, queen), else null. */
@@ -215,6 +218,7 @@ export function loadScenario(
     nests: new NestTable(tables),
     tasks: null,
     events: null,
+    death: null,
     runtime: null,
     living: null,
   };
@@ -272,6 +276,20 @@ function loadLiving(
   }
   const stats = new ColonyStats(scenario.colonyCount);
   const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
+  // S2-C: the single death path, its counters (hashed) and the queen-removal event on top of it
+  const death = new DeathSystem(
+    {
+      ants: sim.world.ants,
+      nests,
+      cueDelayTicks: tuning.colony.deathCueDelayTicks,
+      decayTicks: tuning.colony.corpseDecayTicks,
+      periodTicks: tuning.colony.physiologyPeriodTicks,
+      clock: () => sim.nextTick,
+    },
+    scenario.colonyCount,
+  );
+  events.onRemoveQueen = (i) => void death.die(i, DeathCause.REMOVED);
+  sim.registerHashSection(deathSection(death.counters));
   sim.registerHashSection(worldSection(tables));
   sim.registerHashSection(nestsSection(nests));
   sim.registerHashSection(eventsSection(events));
@@ -322,6 +340,7 @@ function loadLiving(
     nests,
     tasks: new TaskRegistry(sim.world.ants.cols),
     events,
+    death,
     runtime: rt,
     living,
   };
@@ -353,7 +372,10 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   const rt = c.runtime as Runtime;
   const living = c.living as LivingHandles;
   const stores = living.stores;
-  sim.register('physiology', new PhysiologySystem(rt, c.nests, stores));
+  const physiology = new PhysiologySystem(rt, c.nests, stores);
+  const death = c.death as DeathSystem;
+  physiology.onDeath = (i, cause) => void death.die(i, cause);
+  sim.register('physiology', physiology);
   // S2-B: task allocation (temporary rule until S2-C), then the ant systems (decision,
   // movement, interactions); FORAGE unloads through `StoreApi`, implemented by `NestStores`.
   const tasks = c.tasks as TaskRegistry;
@@ -365,8 +387,10 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     foods: rt.foods,
     species: rt.species,
   });
-  // S1-C: brood (phase 8, after physiology), then the queen (after DEATH, which S2-C adds)
+  // S1-C: brood (phase 8, after physiology), S2-C: corpse cue, decay and the day rollover of the
+  // death counters, then S1-C's queen
   sim.register('physiology', living.brood);
+  sim.register('physiology', death);
   sim.register('physiology', living.queen);
   // S1-D: the colony phase (census, famine, windows). Famine cannibalism moved here from brood;
   // eaten brood is counted through the death counters.

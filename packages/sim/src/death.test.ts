@@ -111,11 +111,12 @@ describe('corpse cue and decay (ADR-008 f.3)', () => {
   it('every corpse is freed after two game days', () => {
     const c = quiet();
     const [w] = workersOf(c);
+    const cols = c.sim.world.ants.cols;
     c.death!.die(w!, DeathCause.AGE);
     run(c, 2 * DAY - 20);
-    expect(slotsOf(c, Kind.CORPSE)).toHaveLength(1);
+    expect(cols.kind[w!]).toBe(Kind.CORPSE);
     run(c, 40);
-    expect(slotsOf(c, Kind.CORPSE)).toHaveLength(0);
+    expect(cols.kind[w!]).toBe(Kind.NONE);
   });
 });
 
@@ -146,19 +147,22 @@ describe('counters', () => {
 
 describe('queen removal event', () => {
   it('leaves her corpse with cause REMOVED', () => {
-    const rt = variant({ workers: 2, eggs: 0, larvae: 0, pupae: 0, piles: false });
-    rt.scenario = {
-      ...rt.scenario,
-      events: [
-        {
-          kind: EventKind.REMOVE_QUEEN,
-          atTick: 20,
-          whenWorkersAtLeast: 0,
-          colony: 0,
-          nutrient: Nutrient.SUGAR,
-          pile: null,
-        },
-      ],
+    const v = variant({ workers: 2, eggs: 0, larvae: 0, pupae: 0, piles: false });
+    const rt = {
+      ...v,
+      scenario: {
+        ...v.scenario,
+        events: [
+          {
+            kind: EventKind.REMOVE_QUEEN,
+            atTick: 20,
+            whenWorkersAtLeast: 0,
+            colony: 0,
+            nutrient: Nutrient.SUGAR,
+            pile: null,
+          },
+        ],
+      },
     };
     const c = colonyOf(rt);
     c.tasks!.allocationEnabled = false;
