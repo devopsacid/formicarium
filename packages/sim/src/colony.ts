@@ -184,6 +184,21 @@ export interface AllocationView {
   theta(i: number, lane: number, tick: number): number;
 }
 
+/**
+ * The trophallaxis counters the panel and `fm colony` read, when wired as `book.troph`
+ * (`TrophCounters` of trophallaxis.ts has these members). Per colony; ng and exchange counts.
+ */
+export interface TrophallaxisView {
+  readonly exchangesCum: ArrayLike<number>;
+  readonly ngCum: ArrayLike<number>;
+  readonly exchangesDay: ArrayLike<number>;
+  readonly ngDay: ArrayLike<number>;
+  readonly exchangesPrev: ArrayLike<number>;
+  readonly ngPrev: ArrayLike<number>;
+  /** End of a game day (called by the colony phase at the day rollover). */
+  rollDay(): void;
+}
+
 /** Per-colony bookkeeping state (hashed in the COLONY section). */
 export class ColonyBook {
   readonly colonyCount: number;
@@ -203,6 +218,8 @@ export class ColonyBook {
   fallback: FallbackDeaths | null;
   /** Allocation state for the stimulus and policy words and `thetaEff`; null until wired. */
   allocation: AllocationView | null = null;
+  /** Trophallaxis exchange counters (diagnostic, not hashed); null until wired. */
+  troph: TrophallaxisView | null = null;
 
   constructor(colonyCount: number) {
     this.colonyCount = colonyCount;
@@ -294,6 +311,7 @@ export class ColonySystem implements System<World> {
       book.dayEclosed0[c] = ledger.eclosed[c] as number;
     }
     book.fallback?.rollDay();
+    book.troph?.rollDay();
   }
 
   #queenAndOrphan(tick: number): void {

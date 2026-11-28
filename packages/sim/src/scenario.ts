@@ -22,6 +22,7 @@ import { DeathSystem, deathSection } from './death.ts';
 import { NestTable, nestsSection } from './nest.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
+import { TrophCounters, TrophallaxisSystem } from './trophallaxis.ts';
 import { ColonyLedger, QueenSystem } from './queen.ts';
 import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
@@ -130,6 +131,10 @@ export interface LivingHandles {
   readonly book: ColonyBook;
   /** The colony phase system: `recount`, famine cannibalism. */
   readonly colonySystem: ColonySystem;
+  /** Phase 8 physiology (the store-drinking fallback gate `storeAccess`). */
+  readonly physiology: PhysiologySystem;
+  /** Phase 7 trophallaxis (S2-D): exchange hook and counters (`book.troph`). */
+  readonly trophallaxis: TrophallaxisSystem;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -334,6 +339,13 @@ function loadLiving(
       book,
       brood,
     }),
+    physiology: new PhysiologySystem(rt, nests, stores),
+    trophallaxis: new TrophallaxisSystem({
+      hash,
+      rt,
+      nests,
+      counters: new TrophCounters(scenario.colonyCount),
+    }),
   };
   // S2-C: the task registry and the allocation (hashed state, policy intents)
   const tasks = new TaskRegistry(sim.world.ants.cols);
@@ -351,6 +363,7 @@ function loadLiving(
   living.book.useDeathCounters(death.counters);
   living.book.allocation = allocation;
   living.brood.killBrood = (i) => void death.die(i, DeathCause.CANNIBALISED);
+  book.troph = living.trophallaxis.counters; // S2-D
   const colony: Colony = {
     model: 'living',
     sim,
@@ -396,7 +409,7 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   const rt = c.runtime as Runtime;
   const living = c.living as LivingHandles;
   const stores = living.stores;
-  const physiology = new PhysiologySystem(rt, c.nests, stores);
+  const physiology = living.physiology;
   const death = c.death as DeathSystem;
   physiology.onDeath = (i, cause) => void death.die(i, cause);
   sim.register('physiology', physiology);
@@ -453,6 +466,8 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     foods: rt.foods,
     species: rt.species,
   });
+  // S2-D: trophallaxis follows the store interactions in the same phase
+  sim.register('interactions', living.trophallaxis);
   // S1-C: brood (phase 8, after physiology), S2-C: corpse cue, decay and the day rollover of the
   // death counters, then S1-C's queen
   sim.register('physiology', living.brood);

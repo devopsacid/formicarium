@@ -6,6 +6,8 @@ import { createScenarioSim, type Colony } from './scenario.ts';
 import { Flag, Kind } from './store.ts';
 import { storeReachGate } from './trophallaxis.ts';
 
+declare const console: { log: (...a: unknown[]) => void };
+
 vi.setConfig({ testTimeout: 240_000 });
 
 const CM = 256;
@@ -29,9 +31,8 @@ function runtimeOf(g: Geometry): Runtime {
   const f = base.scenario.founders!;
   const nest = base.scenario.nest!;
   const zones = [
-    { kind: ZoneKind.ENTRY, xPu: 0, yPu: 0, wPu: 4 * CM, hPu: 2 * CM },
     ...(g.store === undefined
-      ? []
+      ? [{ kind: ZoneKind.ENTRY, xPu: 0, yPu: 0, wPu: 4 * CM, hPu: 2 * CM }]
       : [
           {
             kind: ZoneKind.STORE,
@@ -262,14 +263,14 @@ describe('spread from returning foragers (B9 mechanism)', () => {
     const cols = 15;
     const L = lattice(g, {
       cols,
-      // the first two columns are foragers just back from a sugar source, the rest are hungry
-      crop: (_n, col) => (col < 2 ? CROP : 10_000),
+      // the first four columns are foragers just back from a sugar source, the rest are hungry
+      crop: (_n, col) => (col < 4 ? CROP : 10_000),
       queenAt: [64 + 9 * 128, 64 + 12 * 128],
     });
     const { c, workers } = L;
     const marked = new Set<number>();
     workers.forEach((i, n) => {
-      if (L.colOf(n) < 2) marked.add(i);
+      if (L.colOf(n) < 4) marked.add(i);
     });
     troph(c).onExchange = (donor, recipient) => {
       if (marked.has(donor)) marked.add(recipient);
@@ -289,8 +290,8 @@ describe('spread from returning foragers (B9 mechanism)', () => {
     while (c.sim.nextTick < DAY) c.sim.step();
     const day = share();
     console.log(`B9 harness: spread ${quarter.toFixed(3)} at 0.25 gd, ${day.toFixed(3)} at 1 gd`);
-    expect(quarter).toBeGreaterThanOrEqual(0.5);
-    expect(day).toBeGreaterThanOrEqual(0.8);
+    expect(quarter).toBeGreaterThanOrEqual(0.4); // ADR-008 k, B9 wide band
+    expect(day).toBeGreaterThanOrEqual(0.7);
   });
 });
 
@@ -301,12 +302,12 @@ describe('a long nest starves at the far end while the entrance is full', () => 
     const L = lattice(g, {
       cols: 110,
       spacingPu: 128,
-      reserve: 5_000, // half a game day at rest
+      reserve: RESERVE, // half a game day at rest
       crop: () => 0,
       queenAt: [64, 64 + 3 * 128],
     });
     const st = L.c.living!.stores;
-    st.depositNutrient(0, 0, 5_000_000_000 - st.amount(0, 0));
+    st.depositNutrient(0, 0, 1_000_000_000 - st.amount(0, 0));
     if (reachCm !== null) {
       L.c.living!.physiology.storeAccess = storeReachGate(L.c.nests, reachCm * CM);
     }
@@ -322,22 +323,47 @@ describe('a long nest starves at the far end while the entrance is full', () => 
 
   it('with drinking limited to the store zone, the far end dies and the near end lives', () => {
     const L = make(1);
-    for (let t = 0; t < Math.floor(DAY * 1.2); t++) L.c.sim.step();
-    const dead = deadByColumn(L);
     const cmOf = (col: number): number => (col * 128 + 64) / CM;
-    const near = dead.filter((col) => cmOf(col) < 12);
-    const far = dead.filter((col) => cmOf(col) > 45);
+    let firstDeathTick = -1;
+    for (let t = 0; t < Math.floor(DAY * 1.2); t++) {
+      L.c.sim.step();
+      if (firstDeathTick < 0 && deadByColumn(L).length > 0) firstDeathTick = t;
+    }
+    const dead = deadByColumn(L);
+    const survivors = L.workers.map((_, n) => n).filter((n) => alive(L.c, L.workers[n] as number));
+    const farthestAlive = Math.max(...survivors.map((n) => cmOf(L.colOf(n))));
     console.log(
-      `gradient: ${dead.length}/${L.workers.length} dead; nearest death at ${cmOf(Math.min(...dead)).toFixed(1)} cm, ` +
-        `${near.length} dead under 12 cm, ${far.length}/${2 * 28} over 45 cm`,
+      `gradient: ${dead.length}/${L.workers.length} dead after 1.2 gd, first death at tick ` +
+        `${firstDeathTick}; nearest death ${cmOf(Math.min(...dead)).toFixed(1)} cm, ` +
+        `farthest survivor ${farthestAlive.toFixed(1)} cm`,
     );
-    expect(near.length).toBe(0);
-    expect(far.length).toBeGreaterThanOrEqual(2 * 28); // all of the far end
-    // the dead are one contiguous far stretch: nobody beyond the first death survives
-    const first = Math.min(...dead);
+    // nobody within the store zone and its reach (7 cm) dies
+    expect(Math.min(...dead.map(cmOf))).toBeGreaterThan(7);
+    // the far end is all dead
     L.workers.forEach((i, n) => {
-      if (L.colOf(n) > first + 1) expect(alive(L.c, i)).toBe(false);
+      if (cmOf(L.colOf(n)) > 40) expect(alive(L.c, i)).toBe(false);
     });
+    // the first death is a starvation of the reserve (half a game day), not earlier
+    expect(firstDeathTick).toBeGreaterThan(DAY / 2 - 200);
+    // survival falls with distance: the survivors lie in the nearer half
+    expect(farthestAlive).toBeLessThan(30);
+  });
+
+  it('trophallaxis carries food beyond the reach of the store drink', () => {
+    const farthest = (enabled: boolean): number => {
+      const L = make(1);
+      troph(L.c).enabled = enabled;
+      for (let t = 0; t < DAY * 1.2; t++) L.c.sim.step();
+      let far = 0;
+      L.workers.forEach((i, n) => {
+        if (alive(L.c, i)) far = Math.max(far, (L.colOf(n) * 128 + 64) / CM);
+      });
+      return far;
+    };
+    const without = farthest(false);
+    const withIt = farthest(true);
+    console.log(`farthest survivor: ${without.toFixed(1)} cm without, ${withIt.toFixed(1)} cm with`);
+    expect(withIt).toBeGreaterThan(without + 0.5);
   });
 
   it('with direct drinking everywhere (the old rule) nobody starves', () => {

@@ -53,6 +53,13 @@ export class PhysiologySystem implements System<World> {
    * hazard call it instead of `becomeCorpse`, so that the deaths are counted and loads released.
    */
   onDeath: ((i: number, cause: number) => void) | null = null;
+  /**
+   * Where an ant with an empty crop may drink straight from the nest store: `(nest, x, y)` in
+   * the chamber. The drink is the fallback for ants that trophallaxis (trophallaxis.ts) did not
+   * feed. Null (default) allows it anywhere in the nest; `storeReachGate` limits it to the
+   * neighbourhood of the store zone so that food has to spread through the colony.
+   */
+  storeAccess: ((nest: number, x: number, y: number) => boolean) | null = null;
   readonly #rt: Runtime;
   readonly #nests: NestTable;
   readonly #stores: NestStores;
@@ -84,6 +91,7 @@ export class PhysiologySystem implements System<World> {
     const nests = this.#nests;
     const stores = this.#stores;
     const species0 = this.#rt.species;
+    const access = this.storeAccess;
 
     for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
@@ -137,7 +145,11 @@ export class PhysiologySystem implements System<World> {
       // self-feeding: an empty crop and a low reserve in the nest drinks from the store
       if (c === 0 && r < refillBelow && !onSurface) {
         const n = nests.nestOfLayer(layer[i] as number);
-        if (n >= 0) c = stores.withdraw(n, Nutrient.SUGAR, cropCap);
+        if (
+          n >= 0 &&
+          (access === null || access(n, cols.posX[i] as number, cols.posY[i] as number))
+        )
+          c = stores.withdraw(n, Nutrient.SUGAR, cropCap);
       }
       // crop -> reserve
       if (r < refillBelow && c > 0) {
