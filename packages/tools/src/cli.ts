@@ -4,7 +4,7 @@
  *   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N]
  *          [--script intents.json] [--log out.flg]
  *   fm replay <log.flg>
- *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
+ *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *
@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
 import { getScenario } from '@formicarium/data';
-import { formatEmergence, runEmergence, runSeed } from './emergence.ts';
+import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
 import { deliveryTimes, formatDelivery } from './first-delivery.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
@@ -27,13 +27,13 @@ import { parseScript, replayCommand, runCommand } from './run.ts';
 const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
   fm replay <log.flg>
-  fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
+  fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
 `;
 
 class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(['gate']);
+const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls']);
 
 interface Parsed {
   positional: string[];
@@ -138,6 +138,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         seeds: intFlag(flags, 'seeds', 20),
         warmupTicks: intFlag(flags, 'warmup', 3000),
         measureTicks: intFlag(flags, 'measure', 3000),
+        controls: !flags.has('no-controls'),
       };
       const jobs = intFlag(flags, 'jobs', 1);
       if (jobs <= 1) {
@@ -159,6 +160,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         intFlag(flags, 'seed'),
         intFlag(flags, 'warmup', 3000),
         intFlag(flags, 'measure', 3000),
+        flags.has('no-trail') ? noTrailTuning() : undefined,
       );
       io.out(JSON.stringify(r));
       return 0;

@@ -165,6 +165,8 @@ export function validateScenario(raw: unknown): ScenarioDef {
     const e = asObject(at('emergence'), s['emergence']);
     if (typeof e['group'] !== 'string') fail(at('emergence.group'), 'must be a string');
     checkNumber(at('emergence.nearPile'), e['nearPile'], [0, s['foodPiles'].length - 1, true]);
+    if (e['role'] !== undefined && !['gate', 'reported', 'equal'].includes(e['role'] as string))
+      fail(at('emergence.role'), 'must be gate, reported or equal');
   }
   return raw as ScenarioDef;
 }

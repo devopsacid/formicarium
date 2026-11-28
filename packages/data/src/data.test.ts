@@ -66,9 +66,13 @@ describe('scenarios', () => {
     expect(getScenario('bench-20k').antCount).toBe(20_000);
   });
 
-  it('has three emergence layouts of two equal piles at unequal distances', () => {
+  it('has gated layouts at ratios 1.5 and up, a reported 1.2 layout and an equal-distance control', () => {
     const layouts = SCENARIOS.filter((s) => s.emergence?.group === 'two-sources');
-    expect(layouts.length).toBe(3);
+    expect(layouts.length).toBe(5);
+    const roles = layouts.map((s) => s.emergence!.role ?? 'gate');
+    expect(roles.filter((r) => r === 'gate')).toHaveLength(3);
+    expect(roles.filter((r) => r === 'reported')).toHaveLength(1);
+    expect(roles.filter((r) => r === 'equal')).toHaveLength(1);
     for (const s of layouts) {
       expect(s.foodPiles).toHaveLength(2);
       expect(s.entrances).toHaveLength(1);
@@ -78,8 +82,18 @@ describe('scenarios', () => {
       const d = (p: { xCm: number; yCm: number }) => Math.hypot(p.xCm - e.xCm, p.yCm - e.yCm);
       const near = s.foodPiles[s.emergence!.nearPile]!;
       const far = s.foodPiles[1 - s.emergence!.nearPile]!;
-      expect(d(far) / d(near)).toBeGreaterThan(1.3);
+      const ratio = d(far) / d(near);
+      const role = s.emergence!.role ?? 'gate';
+      if (role === 'gate') expect(ratio).toBeGreaterThanOrEqual(1.45);
+      if (role === 'reported') expect(ratio).toBeCloseTo(1.2, 1);
+      if (role === 'equal') expect(ratio).toBeCloseTo(1, 5);
     }
+  });
+
+  it('rejects an unknown emergence role', () => {
+    const s = clone(getScenario('two-sources'));
+    s.emergence!.role = 'nope' as 'gate';
+    expect(() => validateScenario(s)).toThrow(/emergence.role/);
   });
 
   it('every shipped scenario validates and fits its world', () => {

@@ -63,6 +63,36 @@
     "emergence": { "group": "two-sources", "nearPile": 1 }
   },
   {
+    "id": "two-sources-ratio12",
+    "worldWidthCm": 800,
+    "worldHeightCm": 800,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 400, "yCm": 400, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 400, "yCm": 600, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 },
+      { "xCm": 160, "yCm": 400, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 }
+    ],
+    "emergence": { "group": "two-sources", "nearPile": 0, "role": "reported" }
+  },
+  {
+    "id": "two-sources-equal",
+    "worldWidthCm": 800,
+    "worldHeightCm": 800,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 400, "yCm": 400, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 600, "yCm": 400, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 },
+      { "xCm": 200, "yCm": 400, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 }
+    ],
+    "emergence": { "group": "two-sources", "nearPile": 0, "role": "equal" }
+  },
+  {
     "id": "bench-20k",
     "worldWidthCm": 2000,
     "worldHeightCm": 2000,

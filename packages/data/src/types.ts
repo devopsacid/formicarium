@@ -101,5 +101,14 @@ export interface ScenarioDef {
   entrances: EntranceDef[];
   foodPiles: FoodPileDef[];
   /** Marks a scenario as one layout of an emergence test group. */
-  emergence?: { group: string; nearPile: number };
+  emergence?: {
+    group: string;
+    /** Index of the nearer pile (for `equal`: the pile whose share is reported). */
+    nearPile: number;
+    /**
+     * `gate` (default): the nearer pile must win. `reported`: measured and printed, not gated.
+     * `equal`: equal distances, a control for lock-in on whichever pile is found first.
+     */
+    role?: 'gate' | 'reported' | 'equal';
+  };
 }
