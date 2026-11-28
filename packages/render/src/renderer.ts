@@ -338,7 +338,7 @@ export class Renderer {
   }
 
   zoomAbout(factor: number, sx: number, sy: number): void {
-    this.cam = zoomAbout(this.cam, factor, sx, sy);
+    this.cam = zoomAbout(this.cam, factor, sx - this.originX, sy);
   }
 
   /** Back to the whole world, centred (key 0 / Home). */
@@ -400,7 +400,7 @@ export class Renderer {
     const w = this.worldObjects;
     if (w === null) return null;
     const near = (xCm: number, yCm: number, rCm: number): boolean => {
-      const s = worldToScreen(this.cam, xCm + this.offX, yCm + this.offY);
+      const s = this.toScreen(xCm + this.offX, yCm + this.offY);
       return Math.hypot(s.x - sx, s.y - sy) <= Math.max(rCm * this.cam.zoom, HIT_MIN_PX);
     };
     if (this.viewLayer === 0) {
@@ -420,34 +420,49 @@ export class Renderer {
   }
 
   /**
-   * Strip (screen px) at the bottom of the canvas that the page covers with its dock. The nest
-   * view is fitted and clamped to the rest, so its chamber is never hidden under the time bar.
-   * The surface keeps the whole canvas (its world is wider than the screen strip anyway).
+   * Parts of the canvas (screen px) that the page covers with panels and its dock. The nest view
+   * is fitted and clamped to the rest, so its chamber is never hidden under the time bar or an
+   * open panel. The surface keeps the whole canvas: its world is much larger than the screen
+   * and panels float over it as before.
    */
-  setViewInsets(bottomPx: number): void {
-    this.insetBottom = Math.max(0, Math.round(bottomPx));
+  setViewInsets(insets: { left?: number; right?: number; bottom?: number }): void {
+    const px = (v: number | undefined): number => Math.max(0, Math.round(v ?? 0));
+    this.insets = { left: px(insets.left), right: px(insets.right), bottom: px(insets.bottom) };
   }
 
-  private insetBottom = 0;
+  private insets = { left: 0, right: 0, bottom: 0 };
 
-  /** Camera view size of the surface (the whole canvas) or of a nest (above the dock). */
+  /** Camera view size of the surface (the whole canvas) or of a nest (the free part). */
   private viewSizeOf(nest: boolean): { w: number; h: number } {
     const s = this.app.screen;
-    return { w: s.width, h: nest ? Math.max(1, s.height - this.insetBottom) : s.height };
+    if (!nest) return { w: s.width, h: s.height };
+    const { left, right, bottom } = this.insets;
+    return { w: Math.max(1, s.width - left - right), h: Math.max(1, s.height - bottom) };
+  }
+
+  /** Canvas px of the camera view's left edge: the nest view sits right of a left panel. */
+  private get originX(): number {
+    return this.frame === null ? 0 : this.insets.left;
+  }
+
+  /** Canvas px of a point in camera view coordinates (cm). */
+  private toScreen(x: number, y: number): { x: number; y: number } {
+    const p = worldToScreen(this.cam, x, y);
+    return { x: p.x + this.originX, y: p.y };
   }
 
   private chamberPx(): number[] {
     const f = this.frame;
     if (f === null) return [];
-    const a = worldToScreen(this.cam, f.chamber.x0 + f.offX, f.chamber.y0 + f.offY);
-    const b = worldToScreen(this.cam, f.chamber.x1 + f.offX, f.chamber.y1 + f.offY);
+    const a = this.toScreen(f.chamber.x0 + f.offX, f.chamber.y0 + f.offY);
+    const b = this.toScreen(f.chamber.x1 + f.offX, f.chamber.y1 + f.offY);
     return [a.x, a.y, b.x, b.y].map((v) => Math.round(v * 10) / 10);
   }
 
   private portalPx(): number[] {
     const f = this.frame;
     if (f === null) return [];
-    const p = worldToScreen(this.cam, f.portalX + f.offX, f.portalY + f.offY);
+    const p = this.toScreen(f.portalX + f.offX, f.portalY + f.offY);
     return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
   }
 
@@ -455,7 +470,7 @@ export class Renderer {
     const w = this.worldObjects;
     const e = this.viewLayer === 0 ? w?.entrances.find((x) => x.layer === 0) : undefined;
     if (e === undefined) return [];
-    const p = worldToScreen(this.cam, e.x / PU_PER_CM, e.y / PU_PER_CM);
+    const p = this.toScreen(e.x / PU_PER_CM, e.y / PU_PER_CM);
     return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
   }
 
@@ -476,7 +491,7 @@ export class Renderer {
   }
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
-    const p = screenToWorld(this.cam, sx, sy);
+    const p = screenToWorld(this.cam, sx - this.originX, sy);
     return { x: p.x - this.offX, y: p.y - this.offY };
   }
 
@@ -623,7 +638,10 @@ export class Renderer {
     const t0 = performance.now();
     const view = this.viewSizeOf(this.frame !== null);
     if (view.w !== this.cam.viewW || view.h !== this.cam.viewH) {
+      // a fitted nest stays fitted when a panel opens or the window changes
+      const fitted = this.frame !== null && this.cam.zoom <= minZoom(this.cam) * 1.0001;
       this.cam = resizeCamera(this.cam, view.w, view.h);
+      if (fitted) this.cam = fitCamera(this.cam);
     }
     const cam = this.cam;
     const band = lodBand(cam.zoom);
@@ -631,7 +649,7 @@ export class Renderer {
     this.lod = this.frame !== null ? 'close' : band;
     this.worldLayer.scale.set(cam.zoom);
     this.worldLayer.position.set(
-      cam.viewW / 2 - (cam.x - this.offX) * cam.zoom,
+      this.originX + cam.viewW / 2 - (cam.x - this.offX) * cam.zoom,
       cam.viewH / 2 - (cam.y - this.offY) * cam.zoom,
     );
     if (frame !== null) this.drawAnts(frame, nowMs);
@@ -965,7 +983,7 @@ export class Renderer {
       this.nestLabel.anchor.set(0.5, 1);
       this.labelLayer.addChild(this.nestLabel);
     }
-    const s = worldToScreen(this.cam, e.x / PU_PER_CM, e.y / PU_PER_CM);
+    const s = this.toScreen(e.x / PU_PER_CM, e.y / PU_PER_CM);
     const r = Math.max(NEST_RADIUS_CM * this.cam.zoom, MIN_NEST_PX);
     this.nestLabel.visible = true;
     this.nestLabel.position.set(Math.round(s.x), Math.round(s.y - r - 4));
@@ -1068,7 +1086,7 @@ export class Renderer {
     ): void => {
       if (text === undefined || text === '') return;
       const t = this.nestText(key, text, size);
-      const s = worldToScreen(this.cam, xCm + f.offX, yCm + f.offY);
+      const s = this.toScreen(xCm + f.offX, yCm + f.offY);
       const fits = t.width <= maxPx;
       t.visible = fits;
       if (!fits) return;

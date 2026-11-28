@@ -45,6 +45,10 @@ const FPS_WINDOW_MS = 250;
 const COLONY = 0;
 const NARROW_QUERY = '(max-width: 599px)';
 const CANVAS_HELP_ID = 'canvas-help';
+/** A panel at least this tall is open; the folded ones are one button high. */
+const PANEL_MIN_PX = 80;
+/** Narrowest free strip the nest view is squeezed into between panels. */
+const MIN_FREE_PX = 240;
 
 /** `localStorage` can be missing or throw (private mode, blocked storage): never rely on it. */
 function storage(): KeyValueStore | null {
@@ -134,14 +138,28 @@ async function boot(): Promise<void> {
   let renderer: Renderer | null = null;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
   // Nest view: the layer shown is the renderer's, the HUD only mirrors it.
-  // The dock (view bar and time bar) covers the bottom of the canvas: the nest view fits above it.
+  // The dock (view bar, time bar) and any open panel cover parts of the canvas: the nest view is
+  // fitted to the rest. A folded panel is a small pill and is ignored; if the panels would leave
+  // less than MIN_FREE_PX of width, they simply float over the view as on the surface.
   const syncInsets = (): void => {
     if (renderer === null) return;
+    const box = view.getBoundingClientRect();
     const dock = hud.querySelector('.dock');
-    const bottom = view.getBoundingClientRect().bottom;
-    renderer.setViewInsets(
-      dock === null ? 0 : Math.max(0, bottom - dock.getBoundingClientRect().top + 8),
-    );
+    let left = 0;
+    let right = 0;
+    for (const el of hud.querySelectorAll('.tool-panel, .colony-drawer, .debug-readout')) {
+      const b = el.getBoundingClientRect();
+      if (b.height < PANEL_MIN_PX || b.width === 0) continue;
+      if (b.left + b.width / 2 < box.left + box.width / 2)
+        left = Math.max(left, b.right - box.left + 8);
+      else right = Math.max(right, box.right - b.left + 8);
+    }
+    if (box.width - left - right < MIN_FREE_PX) left = right = 0;
+    renderer.setViewInsets({
+      left,
+      right,
+      bottom: dock === null ? 0 : Math.max(0, box.bottom - dock.getBoundingClientRect().top + 8),
+    });
   };
   const showLayer = (layer: number): void => {
     if (renderer === null || renderer.currentViewLayer === layer) return;

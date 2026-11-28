@@ -363,21 +363,36 @@ for (const vp of [
     await page.locator('#btn-view-toggle').click();
     await expect.poll(() => viewLayer(page)).toBe(2);
     await check(2);
-    // the whole chamber is above the bars and inside the canvas
-    const [x0, y0, x1, y1] = (await nest(page)).chamberPx as [number, number, number, number];
-    const view = (await rect(page, '.view-bar')) as Rect;
-    expect(x0).toBeGreaterThanOrEqual(0);
-    expect(x1).toBeLessThanOrEqual(vp.width);
-    expect(y0).toBeGreaterThanOrEqual(0);
-    expect(y1, 'chamber bottom above the view bar').toBeLessThanOrEqual(view.y);
-    // and clear of every open panel
-    for (const sel of ['.colony-panel', '.tool-panel', '.debug-readout']) {
-      const b = await rect(page, sel);
-      if (b === null) continue;
-      expect(
-        overlap({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, b),
-        `chamber under ${sel}`,
-      ).toBe(false);
+    // the whole chamber is above the bars, inside the canvas and clear of every open panel
+    const chamberClear = async (what: string): Promise<void> => {
+      await nextFrames(page);
+      await expect
+        .poll(
+          async () => {
+            const c = (await nest(page)).chamberPx as [number, number, number, number];
+            const box = { x: c[0], y: c[1], width: c[2] - c[0], height: c[3] - c[1] };
+            const bar = (await rect(page, '.view-bar')) as Rect;
+            const bad: string[] = [];
+            if (box.x < 0 || box.x + box.width > vp.width || box.y < 0) bad.push('outside canvas');
+            if (box.y + box.height > bar.y) bad.push('under the view bar');
+            for (const sel of ['.colony-drawer', '.tool-panel', '.debug-readout']) {
+              const b = await rect(page, sel);
+              if (b !== null && b.height > 80 && overlap(box, b)) bad.push(`under ${sel}`);
+            }
+            return bad;
+          },
+          { message: `chamber ${what}` },
+        )
+        .toEqual([]);
+    };
+    await chamberClear('with the default panels');
+    if (vp.width >= 1024) {
+      // the colony drawer opens on the right: the nest view makes room for it
+      await page.locator('#btn-colony-toggle').click();
+      await expect(page.locator('#colony-drawer')).toBeVisible();
+      await chamberClear('with the colony drawer open');
+      await page.locator('#btn-debug-toggle').click();
+      await chamberClear('with the colony and debug panels open');
     }
   });
 }
