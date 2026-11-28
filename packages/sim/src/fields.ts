@@ -1,0 +1,698 @@
+/**
+ * Pheromone fields (ADR-002 sections 3 and 4, ADR-003 section 3, ADR-004 section 7): a sparse
+ * pool of 64 x 64 Float32 chunks (2 cm cells) per (colony, type), lazy evaporation, 5-point
+ * diffusion across chunk borders from a frozen copy, allocation on first deposit, freeing below
+ * a floor sum, a chunk cap with a dropped-deposit counter, dirty tracking for hosts.
+ *
+ * Every operation on a stored value is one binary32 operation (`Math.fround` around each + - * /).
+ * Nothing here allocates inside a tick: all buffers are sized at construction.
+ *
+ * Host read API (the bridge side lives elsewhere): `forEachDirtyChunk`, `clearDirty`,
+ * `drainFreedChunks`, `readChunk`, `chunkLastUpdate`, `forEachChunk`. A chunk's stored values
+ * are as of `lastUpdateTick`; multiply by `k^(tick - lastUpdateTick)` for the current value.
+ */
+import type { BrushIntent } from '@formicarium/protocol';
+import { evapFactor } from './detmath/evap.ts';
+import type { StateHasher } from './hash.ts';
+import { SystemId } from './rng.ts';
+import { HashTag, type HashSection, type Sim } from './sim.ts';
+import type { RuntimeFieldType, RuntimeTuning } from './tuning.ts';
+
+export const CHUNK_CELLS = 64;
+export const CHUNK_AREA = 4096;
+/** Field cell edge in pu (2 cm). */
+export const CELL_SHIFT = 9;
+/** Chunk edge in pu (128 cm). */
+export const CHUNK_SHIFT = 15;
+const PAD = 66;
+const PAD_AREA = PAD * PAD;
+const MAX_TYPES = 16;
+const NO_CHUNK = -1;
+const TWO32 = 4294967296;
+
+/** `((((layer * 256 + colony) * 16 + type) * 4096 + cy) * 4096 + cx)`, exact below 2^44. */
+export function chunkKey(
+  layer: number,
+  colony: number,
+  type: number,
+  cx: number,
+  cy: number,
+): number {
+  return (((layer * 256 + colony) * 16 + type) * 4096 + cy) * 4096 + cx;
+}
+
+export interface DecodedChunkKey {
+  layer: number;
+  colony: number;
+  type: number;
+  cx: number;
+  cy: number;
+}
+
+export function decodeChunkKey(key: number): DecodedChunkKey {
+  const cx = key % 4096;
+  let rest = Math.floor(key / 4096);
+  const cy = rest % 4096;
+  rest = Math.floor(rest / 4096);
+  const type = rest % 16;
+  rest = Math.floor(rest / 16);
+  return { layer: Math.floor(rest / 256), colony: rest % 256, type, cx, cy };
+}
+
+export interface FieldSetOptions {
+  widthPu: number;
+  heightPu: number;
+  colonyCount: number;
+  tuning: RuntimeTuning;
+  /** Pool size; defaults to the tuning's `chunkCap` (1,024 = 16 MB). */
+  maxChunks?: number;
+  /** Capacity of the queued-deposit buffer (agent deposits of one tick). Default 65,536. */
+  pendingCapacity?: number;
+}
+
+export class FieldSet {
+  readonly maxChunks: number;
+  readonly colonyCount: number;
+  readonly widthPu: number;
+  readonly heightPu: number;
+  /** Chunks allocated now, over all fields. */
+  chunkCount = 0;
+  /** Deposits dropped because the pool was full (cumulative, part of the hash). */
+  droppedDeposits = 0;
+
+  readonly #tuning: RuntimeTuning;
+  readonly #typeCount: number;
+  readonly #typeIndexOfId = new Int8Array(MAX_TYPES).fill(-1);
+  readonly #typeOfIndex: RuntimeFieldType[] = [];
+  readonly #fieldCount: number;
+  readonly #fieldChunks: Int32Array;
+  readonly #gw: number;
+  readonly #gh: number;
+  readonly #cellsW: number;
+  readonly #cellsH: number;
+  readonly #grid: Int16Array;
+
+  readonly #pool: Float32Array;
+  readonly #poolU32: Uint32Array;
+  readonly #poolU8: Uint8Array;
+  readonly #scratch: Float32Array;
+  readonly #slotUsed: Uint8Array;
+  readonly #slotKey: Float64Array;
+  readonly #slotField: Int32Array;
+  readonly #slotCx: Int32Array;
+  readonly #slotCy: Int32Array;
+  readonly #slotLast: Uint32Array;
+  readonly #slotDirty: Uint8Array;
+  #freeHint = 0;
+  readonly #sortedKeys: Float64Array;
+  readonly #sortedSlots: Int32Array;
+  readonly #work: Int32Array;
+  readonly #toFree: Int32Array;
+  readonly #freed: Float64Array;
+  #freedCount = 0;
+
+  readonly #pendSlot: Int32Array;
+  readonly #pendCell: Uint16Array;
+  readonly #pendAmount: Float32Array;
+  #pendCount = 0;
+
+  #brushStamp = 0;
+  #stamps: Uint16Array | null = null;
+
+  constructor(o: FieldSetOptions) {
+    this.#tuning = o.tuning;
+    this.colonyCount = o.colonyCount;
+    this.widthPu = o.widthPu;
+    this.heightPu = o.heightPu;
+    this.maxChunks = o.maxChunks ?? o.tuning.chunkCap;
+    const ids = o.tuning.fieldTypeIds;
+    this.#typeCount = ids.length;
+    ids.forEach((id, idx) => {
+      this.#typeIndexOfId[id] = idx;
+      const t = o.tuning.fields;
+      this.#typeOfIndex.push(
+        id === t.foodTrail.typeId ? t.foodTrail : id === t.home.typeId ? t.home : t.noEntry,
+      );
+    });
+    this.#fieldCount = o.colonyCount * this.#typeCount;
+    this.#fieldChunks = new Int32Array(this.#fieldCount);
+    this.#gw = (o.widthPu + (1 << CHUNK_SHIFT) - 1) >> CHUNK_SHIFT;
+    this.#gh = (o.heightPu + (1 << CHUNK_SHIFT) - 1) >> CHUNK_SHIFT;
+    this.#cellsW = (o.widthPu + (1 << CELL_SHIFT) - 1) >> CELL_SHIFT;
+    this.#cellsH = (o.heightPu + (1 << CELL_SHIFT) - 1) >> CELL_SHIFT;
+    if (this.#gw > 4096 || this.#gh > 4096) throw new Error('world too large for chunk keys');
+    this.#grid = new Int16Array(this.#fieldCount * this.#gw * this.#gh).fill(NO_CHUNK);
+
+    const n = this.maxChunks;
+    if (n < 1 || n > 32_767) throw new Error('maxChunks must be 1..32767');
+    this.#pool = new Float32Array(n * CHUNK_AREA);
+    this.#poolU32 = new Uint32Array(this.#pool.buffer);
+    this.#poolU8 = new Uint8Array(this.#pool.buffer);
+    this.#scratch = new Float32Array(n * PAD_AREA);
+    this.#slotUsed = new Uint8Array(n);
+    this.#slotKey = new Float64Array(n);
+    this.#slotField = new Int32Array(n);
+    this.#slotCx = new Int32Array(n);
+    this.#slotCy = new Int32Array(n);
+    this.#slotLast = new Uint32Array(n);
+    this.#slotDirty = new Uint8Array(n);
+    this.#sortedKeys = new Float64Array(n);
+    this.#sortedSlots = new Int32Array(n);
+    this.#work = new Int32Array(n);
+    this.#toFree = new Int32Array(n);
+    this.#freed = new Float64Array(n);
+    const p = o.pendingCapacity ?? 65_536;
+    this.#pendSlot = new Int32Array(p);
+    this.#pendCell = new Uint16Array(p);
+    this.#pendAmount = new Float32Array(p);
+  }
+
+  /** Field index of (colony, type id), or -1 if the type has no field. */
+  fieldIndex(colony: number, typeId: number): number {
+    const t = typeId >= 0 && typeId < MAX_TYPES ? (this.#typeIndexOfId[typeId] as number) : -1;
+    if (t < 0 || colony < 0 || colony >= this.colonyCount) return -1;
+    return colony * this.#typeCount + t;
+  }
+
+  /** Chunks currently allocated in a field (cheap emptiness test for sensing). */
+  fieldChunkCount(field: number): number {
+    return this.#fieldChunks[field] as number;
+  }
+
+  // ---- allocation -------------------------------------------------------------------------
+
+  #lookup(field: number, cx: number, cy: number): number {
+    return this.#grid[(field * this.#gh + cy) * this.#gw + cx] as number;
+  }
+
+  /** Slot of the chunk, allocating it (zeroed, last update `tick`) if needed; -1 at the cap. */
+  #slotFor(field: number, cx: number, cy: number, tick: number): number {
+    const gi = (field * this.#gh + cy) * this.#gw + cx;
+    const have = this.#grid[gi] as number;
+    if (have >= 0) return have;
+    if (this.chunkCount >= this.maxChunks) return -1;
+    const used = this.#slotUsed;
+    let s = this.#freeHint;
+    while ((used[s] as number) !== 0) s++;
+    this.#freeHint = s + 1;
+    used[s] = 1;
+    const colony = Math.floor(field / this.#typeCount);
+    const typeId = (this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType).typeId;
+    const key = chunkKey(0, colony, typeId, cx, cy);
+    this.#slotKey[s] = key;
+    this.#slotField[s] = field;
+    this.#slotCx[s] = cx;
+    this.#slotCy[s] = cy;
+    this.#slotLast[s] = tick;
+    this.#slotDirty[s] = 1;
+    this.#grid[gi] = s;
+    this.#fieldChunks[field] = (this.#fieldChunks[field] as number) + 1;
+    // insert into the sorted table by binary search
+    const keys = this.#sortedKeys;
+    const slots = this.#sortedSlots;
+    let lo = 0;
+    let hi = this.chunkCount;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if ((keys[mid] as number) < key) lo = mid + 1;
+      else hi = mid;
+    }
+    keys.copyWithin(lo + 1, lo, this.chunkCount);
+    slots.copyWithin(lo + 1, lo, this.chunkCount);
+    keys[lo] = key;
+    slots[lo] = s;
+    this.chunkCount++;
+    return s;
+  }
+
+  /** Free slot `s` (already known to be in use); `sortedIndex` is its place in the sorted table. */
+  #freeSlot(s: number, sortedIndex: number): void {
+    const field = this.#slotField[s] as number;
+    this.#grid[
+      (field * this.#gh + (this.#slotCy[s] as number)) * this.#gw + (this.#slotCx[s] as number)
+    ] = NO_CHUNK;
+    this.#fieldChunks[field] = (this.#fieldChunks[field] as number) - 1;
+    if (this.#freedCount < this.maxChunks)
+      this.#freed[this.#freedCount++] = this.#slotKey[s] as number;
+    this.#pool.fill(0, s * CHUNK_AREA, (s + 1) * CHUNK_AREA);
+    this.#slotUsed[s] = 0;
+    this.#slotDirty[s] = 0;
+    if (s < this.#freeHint) this.#freeHint = s;
+    this.#sortedKeys.copyWithin(sortedIndex, sortedIndex + 1, this.chunkCount);
+    this.#sortedSlots.copyWithin(sortedIndex, sortedIndex + 1, this.chunkCount);
+    this.chunkCount--;
+  }
+
+  // ---- evaporation, deposit, sampling ------------------------------------------------------
+
+  /** Apply pending lazy evaporation to a whole chunk and stamp it with `tick`. */
+  #flush(s: number, ft: RuntimeFieldType, tick: number): void {
+    const dt = tick - (this.#slotLast[s] as number);
+    if (dt <= 0) return;
+    const f = evapFactor(ft.evap, dt);
+    if (f !== 1) {
+      const pool = this.#pool;
+      const floor = ft.floor;
+      for (let i = s * CHUNK_AREA, end = i + CHUNK_AREA; i < end; i++) {
+        let v = pool[i] as number;
+        if (v !== 0) {
+          v = Math.fround(v * f);
+          pool[i] = v < floor ? 0 : v;
+        }
+      }
+    }
+    this.#slotLast[s] = tick;
+  }
+
+  #add(s: number, cell: number, amount: number, ft: RuntimeFieldType): void {
+    const idx = s * CHUNK_AREA + cell;
+    let v = Math.fround((this.#pool[idx] as number) + amount);
+    if (v > ft.max) v = ft.max;
+    this.#pool[idx] = v;
+    this.#slotDirty[s] = 1;
+  }
+
+  /** Deposit now: flush evaporation, add, clamp. False if outside the world or dropped at the cap. */
+  deposit(
+    colony: number,
+    typeId: number,
+    xPu: number,
+    yPu: number,
+    amount: number,
+    tick: number,
+  ): boolean {
+    const field = this.fieldIndex(colony, typeId);
+    if (field < 0 || xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu)
+      return false;
+    const s = this.#slotFor(field, xPu >> CHUNK_SHIFT, yPu >> CHUNK_SHIFT, tick);
+    if (s < 0) {
+      this.droppedDeposits++;
+      return false;
+    }
+    const ft = this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType;
+    this.#flush(s, ft, tick);
+    this.#add(
+      s,
+      ((yPu >> CELL_SHIFT) & 63) * CHUNK_CELLS + ((xPu >> CELL_SHIFT) & 63),
+      Math.fround(amount),
+      ft,
+    );
+    return true;
+  }
+
+  /**
+   * Queue a deposit made during this tick (agent path). The chunk is allocated now (so the cap
+   * and allocation order follow slot order); the value is added by `applyPending`.
+   */
+  queueDeposit(field: number, xPu: number, yPu: number, amount: number, tick: number): void {
+    if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return;
+    const n = this.#pendCount;
+    if (n >= this.#pendSlot.length) {
+      this.droppedDeposits++;
+      return;
+    }
+    const s = this.#slotFor(field, xPu >> CHUNK_SHIFT, yPu >> CHUNK_SHIFT, tick);
+    if (s < 0) {
+      this.droppedDeposits++;
+      return;
+    }
+    this.#pendSlot[n] = s;
+    this.#pendCell[n] = ((yPu >> CELL_SHIFT) & 63) * CHUNK_CELLS + ((xPu >> CELL_SHIFT) & 63);
+    this.#pendAmount[n] = Math.fround(amount);
+    this.#pendCount = n + 1;
+  }
+
+  /** Add the queued deposits in queue order (each chunk is flushed once). */
+  applyPending(tick: number): void {
+    const n = this.#pendCount;
+    for (let k = 0; k < n; k++) {
+      const s = this.#pendSlot[k] as number;
+      const ft = this.#typeOfIndex[
+        (this.#slotField[s] as number) % this.#typeCount
+      ] as RuntimeFieldType;
+      this.#flush(s, ft, tick);
+      this.#add(s, this.#pendCell[k] as number, this.#pendAmount[k] as number, ft);
+    }
+    this.#pendCount = 0;
+  }
+
+  /** Value at a position as of `tick`: stored value times `k^dt`, no write-back (ADR-002). */
+  sample(field: number, xPu: number, yPu: number, tick: number): number {
+    if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return 0;
+    const s = this.#grid[
+      (field * this.#gh + (yPu >> CHUNK_SHIFT)) * this.#gw + (xPu >> CHUNK_SHIFT)
+    ] as number;
+    if (s < 0) return 0;
+    let v = this.#pool[
+      s * CHUNK_AREA + ((yPu >> CELL_SHIFT) & 63) * CHUNK_CELLS + ((xPu >> CELL_SHIFT) & 63)
+    ] as number;
+    if (v === 0) return 0;
+    const dt = tick - (this.#slotLast[s] as number);
+    if (dt > 0) {
+      const evap = (this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType).evap;
+      v = Math.fround(v * (dt < 16 ? (evap.kSmall[dt] as number) : evapFactor(evap, dt)));
+    }
+    return v;
+  }
+
+  // ---- diffusion ---------------------------------------------------------------------------
+
+  /** Fields phase: every `diffusionPeriodTicks`-th tick evaporate and diffuse all chunks. */
+  step(tick: number): void {
+    if (tick % this.#tuning.diffusionPeriodTicks !== 0 || this.chunkCount === 0) return;
+    this.#allocateBorderNeighbours(tick);
+    const n = this.chunkCount;
+    const work = this.#work;
+    work.set(this.#sortedSlots.subarray(0, n));
+    // B: evaporate into the padded frozen copy
+    const pool = this.#pool;
+    const scratch = this.#scratch;
+    for (let k = 0; k < n; k++) {
+      const s = work[k] as number;
+      const ft = this.#typeOfIndex[
+        (this.#slotField[s] as number) % this.#typeCount
+      ] as RuntimeFieldType;
+      const dt = tick - (this.#slotLast[s] as number);
+      const f = dt > 0 ? evapFactor(ft.evap, dt) : 1;
+      const floor = ft.floor;
+      const base = s * PAD_AREA;
+      for (let y = 0; y < CHUNK_CELLS; y++) {
+        let src = s * CHUNK_AREA + y * CHUNK_CELLS;
+        let dst = base + (y + 1) * PAD + 1;
+        for (let x = 0; x < CHUNK_CELLS; x++, src++, dst++) {
+          let v = pool[src] as number;
+          if (v !== 0 && f !== 1) {
+            v = Math.fround(v * f);
+            if (v < floor) v = 0;
+          }
+          scratch[dst] = v;
+        }
+      }
+    }
+    // B2: halo from the neighbours' frozen centres (missing chunk reads as 0)
+    for (let k = 0; k < n; k++) {
+      const s = work[k] as number;
+      const field = this.#slotField[s] as number;
+      const cx = this.#slotCx[s] as number;
+      const cy = this.#slotCy[s] as number;
+      const base = s * PAD_AREA;
+      const w = cx > 0 ? this.#lookup(field, cx - 1, cy) : NO_CHUNK;
+      const e = cx + 1 < this.#gw ? this.#lookup(field, cx + 1, cy) : NO_CHUNK;
+      const nn = cy > 0 ? this.#lookup(field, cx, cy - 1) : NO_CHUNK;
+      const ss = cy + 1 < this.#gh ? this.#lookup(field, cx, cy + 1) : NO_CHUNK;
+      for (let y = 1; y <= CHUNK_CELLS; y++) {
+        scratch[base + y * PAD] =
+          w >= 0 ? (scratch[w * PAD_AREA + y * PAD + CHUNK_CELLS] as number) : 0;
+        scratch[base + y * PAD + CHUNK_CELLS + 1] =
+          e >= 0 ? (scratch[e * PAD_AREA + y * PAD + 1] as number) : 0;
+      }
+      for (let x = 1; x <= CHUNK_CELLS; x++) {
+        scratch[base + x] =
+          nn >= 0 ? (scratch[nn * PAD_AREA + CHUNK_CELLS * PAD + x] as number) : 0;
+        scratch[base + (CHUNK_CELLS + 1) * PAD + x] =
+          ss >= 0 ? (scratch[ss * PAD_AREA + PAD + x] as number) : 0;
+      }
+    }
+    // C: 5-point stencil, in place into the pool; floor; chunk sum in ascending cell order
+    let freeCount = 0;
+    for (let k = 0; k < n; k++) {
+      const s = work[k] as number;
+      const ft = this.#typeOfIndex[
+        (this.#slotField[s] as number) % this.#typeCount
+      ] as RuntimeFieldType;
+      const D = ft.diffusionD;
+      const floor = ft.floor;
+      const base = s * PAD_AREA;
+      let sum = 0;
+      for (let y = 0; y < CHUNK_CELLS; y++) {
+        let p = base + (y + 1) * PAD + 1;
+        let dst = s * CHUNK_AREA + y * CHUNK_CELLS;
+        for (let x = 0; x < CHUNK_CELLS; x++, p++, dst++) {
+          const c = scratch[p] as number;
+          const lap = Math.fround(
+            Math.fround(
+              Math.fround((scratch[p - 1] as number) + (scratch[p + 1] as number)) +
+                Math.fround((scratch[p - PAD] as number) + (scratch[p + PAD] as number)),
+            ) - Math.fround(4 * c),
+          );
+          let v = Math.fround(c + Math.fround(D * lap));
+          if (v < floor) v = 0;
+          pool[dst] = v;
+          sum = Math.fround(sum + v);
+        }
+      }
+      this.#slotLast[s] = tick;
+      this.#slotDirty[s] = 1;
+      if (sum < ft.chunkFreeSum) this.#toFree[freeCount++] = s;
+    }
+    // D: free the chunks whose sum fell below the floor (ascending key order)
+    for (let k = 0; k < freeCount; k++) {
+      const s = this.#toFree[k] as number;
+      const key = this.#slotKey[s] as number;
+      const keys = this.#sortedKeys;
+      let lo = 0;
+      let hi = this.chunkCount;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if ((keys[mid] as number) < key) lo = mid + 1;
+        else hi = mid;
+      }
+      this.#freeSlot(s, lo);
+    }
+  }
+
+  /** Allocate a neighbour chunk where a border cell would spread at least the floor into it. */
+  #allocateBorderNeighbours(tick: number): void {
+    const n = this.chunkCount;
+    const order = this.#work;
+    order.set(this.#sortedSlots.subarray(0, n));
+    const pool = this.#pool;
+    for (let k = 0; k < n; k++) {
+      const s = order[k] as number;
+      const field = this.#slotField[s] as number;
+      const cx = this.#slotCx[s] as number;
+      const cy = this.#slotCy[s] as number;
+      const min = (this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType).borderAllocMin;
+      const o = s * CHUNK_AREA;
+      let west = false;
+      let east = false;
+      let north = false;
+      let south = false;
+      for (let i = 0; i < CHUNK_CELLS; i++) {
+        if ((pool[o + i * CHUNK_CELLS] as number) >= min) west = true;
+        if ((pool[o + i * CHUNK_CELLS + 63] as number) >= min) east = true;
+        if ((pool[o + i] as number) >= min) north = true;
+        if ((pool[o + 63 * CHUNK_CELLS + i] as number) >= min) south = true;
+      }
+      // neighbours in W, E, N, S order; the cap simply stops growth (mass leaks, no count)
+      if (west && cx > 0) this.#slotFor(field, cx - 1, cy, tick);
+      if (east && cx + 1 < this.#gw) this.#slotFor(field, cx + 1, cy, tick);
+      if (north && cy > 0) this.#slotFor(field, cx, cy - 1, tick);
+      if (south && cy + 1 < this.#gh) this.#slotFor(field, cx, cy + 1, tick);
+    }
+  }
+
+  // ---- brush -------------------------------------------------------------------------------
+
+  /** Apply a brush intent (ADR-004 section 7): DDA over cells, once per covered cell. */
+  applyBrush(b: BrushIntent, tick: number): void {
+    if (b.layer !== 0) return;
+    const field = this.fieldIndex(b.colony, b.pheromone);
+    if (field < 0) return;
+    const ft = this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType;
+    const amount = Math.fround(Math.fround(b.strength * ft.brushMax) / 255);
+    if (this.#stamps === null) this.#stamps = new Uint16Array(this.maxChunks * CHUNK_AREA);
+    if (++this.#brushStamp > 0xffff) {
+      this.#stamps.fill(0);
+      this.#brushStamp = 1;
+    }
+    const pts = b.points;
+    const r = b.radiusCells;
+    let px = 0;
+    let py = 0;
+    for (let k = 0; k + 1 < pts.length; k += 2) {
+      const cx = (pts[k] as number) >> CELL_SHIFT;
+      const cy = (pts[k + 1] as number) >> CELL_SHIFT;
+      if (k === 0) {
+        this.#stampDisc(field, ft, cx, cy, r, amount, tick);
+      } else {
+        // integer DDA (Bresenham) from the previous cell, excluding it
+        const dx = cx > px ? cx - px : px - cx;
+        const dy = cy > py ? cy - py : py - cy;
+        const sx = px < cx ? 1 : -1;
+        const sy = py < cy ? 1 : -1;
+        let err = dx - dy;
+        let x = px;
+        let y = py;
+        while (x !== cx || y !== cy) {
+          const e2 = 2 * err;
+          if (e2 > -dy) {
+            err -= dy;
+            x += sx;
+          }
+          if (e2 < dx) {
+            err += dx;
+            y += sy;
+          }
+          this.#stampDisc(field, ft, x, y, r, amount, tick);
+        }
+      }
+      px = cx;
+      py = cy;
+    }
+  }
+
+  #stampDisc(
+    field: number,
+    ft: RuntimeFieldType,
+    cx: number,
+    cy: number,
+    r: number,
+    amount: number,
+    tick: number,
+  ): void {
+    const stamps = this.#stamps as Uint16Array;
+    const stamp = this.#brushStamp;
+    const r2 = r * r;
+    for (let dy = -r; dy <= r; dy++) {
+      const y = cy + dy;
+      if (y < 0 || y >= this.#cellsH) continue;
+      for (let dx = -r; dx <= r; dx++) {
+        const x = cx + dx;
+        if (x < 0 || x >= this.#cellsW || dx * dx + dy * dy > r2) continue;
+        const s = this.#slotFor(field, x >> 6, y >> 6, tick);
+        if (s < 0) {
+          this.droppedDeposits++;
+          continue;
+        }
+        const cell = (y & 63) * CHUNK_CELLS + (x & 63);
+        const si = s * CHUNK_AREA + cell;
+        if (stamps[si] === stamp) continue;
+        stamps[si] = stamp;
+        this.#flush(s, ft, tick);
+        this.#add(s, cell, amount, ft);
+      }
+    }
+  }
+
+  // ---- host read API -----------------------------------------------------------------------
+
+  /** View of a chunk's stored values (valid until the chunk is freed), or undefined. */
+  readChunk(key: number): Float32Array | undefined {
+    const s = this.#slotOfKey(key);
+    return s < 0 ? undefined : this.#pool.subarray(s * CHUNK_AREA, (s + 1) * CHUNK_AREA);
+  }
+
+  chunkLastUpdate(key: number): number {
+    const s = this.#slotOfKey(key);
+    return s < 0 ? -1 : (this.#slotLast[s] as number);
+  }
+
+  #slotOfKey(key: number): number {
+    const d = decodeChunkKey(key);
+    const field = this.fieldIndex(d.colony, d.type);
+    if (d.layer !== 0 || field < 0 || d.cx >= this.#gw || d.cy >= this.#gh) return -1;
+    return this.#lookup(field, d.cx, d.cy);
+  }
+
+  /** Visit the chunks of (colony, type) changed since `clearDirty`, ascending key. */
+  forEachDirtyChunk(
+    colony: number,
+    typeId: number,
+    cb: (key: number, data: Float32Array, lastUpdateTick: number) => void,
+  ): void {
+    this.#each(colony, typeId, true, cb);
+  }
+
+  /** Visit every chunk of (colony, type), ascending key. */
+  forEachChunk(
+    colony: number,
+    typeId: number,
+    cb: (key: number, data: Float32Array, lastUpdateTick: number) => void,
+  ): void {
+    this.#each(colony, typeId, false, cb);
+  }
+
+  #each(
+    colony: number,
+    typeId: number,
+    dirtyOnly: boolean,
+    cb: (key: number, data: Float32Array, lastUpdateTick: number) => void,
+  ): void {
+    const field = this.fieldIndex(colony, typeId);
+    if (field < 0) return;
+    for (let k = 0; k < this.chunkCount; k++) {
+      const s = this.#sortedSlots[k] as number;
+      if (this.#slotField[s] !== field || (dirtyOnly && this.#slotDirty[s] === 0)) continue;
+      cb(
+        this.#sortedKeys[k] as number,
+        this.#pool.subarray(s * CHUNK_AREA, (s + 1) * CHUNK_AREA),
+        this.#slotLast[s] as number,
+      );
+    }
+  }
+
+  /** Clear the dirty flags of (colony, type). */
+  clearDirty(colony: number, typeId: number): void {
+    const field = this.fieldIndex(colony, typeId);
+    if (field < 0) return;
+    for (let k = 0; k < this.chunkCount; k++) {
+      const s = this.#sortedSlots[k] as number;
+      if (this.#slotField[s] === field) this.#slotDirty[s] = 0;
+    }
+  }
+
+  /**
+   * Report and forget the keys of chunks freed since the last drain for (colony, type). A key
+   * may have been reallocated since: the host checks `readChunk`. Keys of other fields stay.
+   */
+  drainFreedChunks(colony: number, typeId: number, cb: (key: number) => void): void {
+    const field = this.fieldIndex(colony, typeId);
+    if (field < 0) return;
+    const typeKeyPart = typeId;
+    let keep = 0;
+    for (let i = 0; i < this.#freedCount; i++) {
+      const key = this.#freed[i] as number;
+      const d = decodeChunkKey(key);
+      if (d.colony === colony && d.type === typeKeyPart) cb(key);
+      else this.#freed[keep++] = key;
+    }
+    this.#freedCount = keep;
+  }
+
+  // ---- hash --------------------------------------------------------------------------------
+
+  /** Hash section 4: chunk count, dropped deposits, then per chunk (ascending key) key, tick, data. */
+  hashSection(): HashSection {
+    return {
+      tag: HashTag.FIELDS,
+      wordCount: () => 2 + this.chunkCount * (3 + CHUNK_AREA),
+      write: (h: StateHasher) => {
+        h.word(this.chunkCount);
+        h.word(this.droppedDeposits);
+        for (let k = 0; k < this.chunkCount; k++) {
+          const s = this.#sortedSlots[k] as number;
+          const key = this.#sortedKeys[k] as number;
+          h.word(key % TWO32);
+          h.word(Math.floor(key / TWO32));
+          h.word(this.#slotLast[s] as number);
+          h.bytes(this.#poolU32, this.#poolU8, s * CHUNK_AREA * 4, CHUNK_AREA * 4);
+        }
+      },
+    };
+  }
+}
+
+/** Register the fields phase, the pending-deposit flush, the brush handler and the hash section. */
+export function installFields(sim: Sim, fields: FieldSet): void {
+  sim.register('fields', {
+    id: SystemId.FIELDS,
+    run: (ctx) => fields.step(ctx.tick),
+  });
+  sim.register('colony', {
+    id: SystemId.FIELDS,
+    run: (ctx) => fields.applyPending(ctx.tick),
+  });
+  sim.setIntentHandler('brush', (intent) => fields.applyBrush(intent, sim.nextTick));
+  sim.registerHashSection(fields.hashSection());
+}

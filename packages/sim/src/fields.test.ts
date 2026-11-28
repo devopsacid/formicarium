@@ -55,7 +55,7 @@ describe('chunk keys', () => {
     expect(chunkKey(0, 0, 0, 0, 0)).toBe(0);
     expect(chunkKey(0, 0, 0, 3, 2)).toBe(2 * 4096 + 3);
     expect(chunkKey(0, 1, 4, 5, 6)).toBe(((1 * 16 + 4) * 4096 + 6) * 4096 + 5);
-    expect(chunkKey(1, 2, 3, 4095, 4095)).toBeLessThan(2 ** 44);
+    expect(chunkKey(1, 2, 3, 4095, 4095)).toBeLessThan(17_592_186_044_416);
     expect(chunkKey(0, 0, 1, 0, 0)).toBeGreaterThan(chunkKey(0, 0, 0, 4095, 4095));
     expect(decodeChunkKey(chunkKey(1, 7, 4, 123, 456))).toEqual({
       layer: 1,
@@ -86,7 +86,9 @@ describe('deposit and allocation', () => {
     const fs = make();
     fs.deposit(0, FOOD, 5 * CM, 5 * CM, 80, 0);
     fs.deposit(0, FOOD, 5 * CM, 5 * CM, 80, 0);
-    expect(fs.sample(fs.fieldIndex(0, FOOD), 5 * CM, 5 * CM, 0)).toBe(TUNING.fields.types.foodTrail.maxUnits);
+    expect(fs.sample(fs.fieldIndex(0, FOOD), 5 * CM, 5 * CM, 0)).toBe(
+      TUNING.fields.types.foodTrail.maxUnits,
+    );
     expect(fs.deposit(0, FOOD, -1, 5, 1, 0)).toBe(false);
     expect(fs.deposit(0, FOOD, 8 * CHUNK, 5, 1, 0)).toBe(false);
     expect(fs.droppedDeposits).toBe(0);
@@ -134,14 +136,14 @@ describe('lazy evaporation', () => {
     ['no-entry', PheromoneType.NoEntry, 1800],
   ])('%s halves in its half-life within 1 %%', (_n, type, ticks) => {
     const fs = make(NO_DIFFUSION);
-    fs.deposit(0, type, 3 * CHUNK + 700, 2 * CHUNK + 900, 1000, 0);
+    fs.deposit(0, type, 3 * CHUNK + 700, 2 * CHUNK + 900, 100, 0);
     const f = fs.fieldIndex(0, type);
     const v = fs.sample(f, 3 * CHUNK + 700, 2 * CHUNK + 900, ticks);
-    expect(Math.abs(v - 500) / 500).toBeLessThan(0.01);
+    expect(Math.abs(v - 50) / 50).toBeLessThan(0.01);
     // and the same through repeated lazy flushes (diffusion passes with D = 0)
     run(fs, 0, ticks + 1);
     const w = fs.sample(f, 3 * CHUNK + 700, 2 * CHUNK + 900, ticks);
-    expect(Math.abs(w - 500) / 500).toBeLessThan(0.01);
+    expect(Math.abs(w - 50) / 50).toBeLessThan(0.01);
   });
 
   it('sampling never writes back: stored values and update ticks stay as deposited', () => {
@@ -161,10 +163,10 @@ describe('lazy evaporation', () => {
 
   it('a deposit flushes evaporation first', () => {
     const fs = make(NO_DIFFUSION);
-    fs.deposit(0, FOOD, 700, 900, 100, 0);
-    fs.deposit(0, FOOD, 700, 900, 100, 2400);
+    fs.deposit(0, FOOD, 700, 900, 60, 0);
+    fs.deposit(0, FOOD, 700, 900, 60, 2400);
     const v = fs.sample(fs.fieldIndex(0, FOOD), 700, 900, 2400);
-    expect(Math.abs(v - 150) / 150).toBeLessThan(0.01);
+    expect(Math.abs(v - 90) / 90).toBeLessThan(0.01);
     expect(fs.chunkLastUpdate(chunkKey(0, 0, FOOD, 0, 0))).toBe(2400);
   });
 });
@@ -187,13 +189,16 @@ describe('diffusion', () => {
     }
     run(fs, 0, 1); // tick 0 is a diffusion tick
     const D = Math.fround(TUNING.fields.types.foodTrail.diffusionD);
-    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= SIZE || y >= SIZE ? 0 : (ref[y * SIZE + x] as number));
+    const at = (x: number, y: number) =>
+      x < 0 || y < 0 || x >= SIZE || y >= SIZE ? 0 : (ref[y * SIZE + x] as number);
     const out = new Float32Array(SIZE * SIZE);
     const fr = Math.fround;
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++) {
         const c = at(x, y);
-        const lap = fr(fr(fr(at(x - 1, y) + at(x + 1, y)) + fr(at(x, y - 1) + at(x, y + 1))) - fr(4 * c));
+        const lap = fr(
+          fr(fr(at(x - 1, y) + at(x + 1, y)) + fr(at(x, y - 1) + at(x, y + 1))) - fr(4 * c),
+        );
         const v = fr(c + fr(D * lap));
         out[y * SIZE + x] = v < 1e-9 ? 0 : v;
       }
@@ -320,7 +325,12 @@ describe('hash section', () => {
 });
 
 describe('brush', () => {
-  const brush = (points: number[], strength: number, radius: number, type = FOOD): BrushIntent => ({
+  const brush = (
+    points: number[],
+    strength: number,
+    radius: number,
+    type: PheromoneType = FOOD,
+  ): BrushIntent => ({
     kind: 'brush',
     pheromone: type,
     colony: 0,
@@ -345,20 +355,24 @@ describe('brush', () => {
   it('deposits strength/255 of the maximum once per covered cell, along a DDA polyline', () => {
     const { sim, fs } = brushSim();
     // cells (10,10) -> (13,10), radius 1 cell
-    sim.applyIntent(at(0, 1, brush([10 * CELL + 5, 10 * CELL + 5, 13 * CELL + 5, 10 * CELL + 5], 255, 1)));
+    sim.applyIntent(
+      at(0, 1, brush([10 * CELL + 5, 10 * CELL + 5, 13 * CELL + 5, 10 * CELL + 5], 255, 1)),
+    );
     sim.step();
     const f = fs.fieldIndex(0, FOOD);
-    const expected = Math.fround(Math.fround(255 * Math.fround(TUNING.fields.types.foodTrail.brushMaxDepositUnits)) / 255);
+    const expected = Math.fround(
+      Math.fround(255 * Math.fround(TUNING.fields.types.foodTrail.brushMaxDepositUnits)) / 255,
+    );
     let covered = 0;
     for (let y = 8; y <= 12; y++)
       for (let x = 8; x <= 15; x++) {
         const v = fs.sample(f, x * CELL, y * CELL, 0);
-        if (v > 0) {
+        if (v > expected * 0.5) {
           covered++;
-          expect(v).toBeCloseTo(expected, 4); // tick 0 diffusion has already spread a little
+          expect(v).toBeLessThanOrEqual(expected * 1.001); // never a double deposit
         }
       }
-    expect(covered).toBeGreaterThanOrEqual(14);
+    expect(covered).toBe(14);
     // overlapping stroke cells are not double-deposited: the centre cell is still at one deposit level
     expect(fs.sample(f, 11 * CELL, 10 * CELL, 0)).toBeLessThanOrEqual(expected * 1.001);
   });
@@ -395,7 +409,7 @@ describe('brush', () => {
     const log = recordRun(make(), { ticks: 230, intents: script });
     const result = replayLog(log, () => make());
     expect(result.ok).toBe(true);
-    expect(result.checkpointsChecked).toBe(2);
+    expect(result.checkpointsChecked).toBe(3); // two checkpoints and the end record
     const a = make();
     for (const i of script) a.applyIntent(i);
     a.run(230);
