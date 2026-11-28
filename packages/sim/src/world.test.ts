@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getScenario, TUNING } from '@formicarium/data';
-import { hex16 } from './hash.ts';
+import { StateHasher, hex16 } from './hash.ts';
 import { loadTuning } from './tuning.ts';
 import { createScenarioSim } from './scenario.ts';
-import { MAX_ENTRANCES, MAX_FOOD_PILES, WorldTables } from './world.ts';
+import { MAX_ENTRANCES, MAX_FOOD_PILES, WorldTables, worldSection } from './world.ts';
 import { float32Bits } from './detmath/evap.ts';
 import { Flag } from './store.ts';
 
@@ -121,5 +121,89 @@ describe('scenario loading', () => {
 
   it('rejects unknown scenarios', () => {
     expect(() => createScenarioSim({ seed: 1, scenario: 'nope' })).toThrow(/nope/);
+  });
+});
+
+describe('WorldTables format 2 (ADR-008 section a.5)', () => {
+  const tables = () => new WorldTables(256_000, 256_000, 2);
+
+  it('piles carry nutrient, food, an Amount64 stock, a cap and a Q8 renewal rate', () => {
+    const w = tables();
+    const i = w.addPile(10, 20, 0, 30, 5_000_000_000, 255, {
+      nutrient: 1,
+      food: 3,
+      cap: 8_000_000_000,
+      renewQ8: 4000,
+    });
+    expect(i).toBe(0);
+    expect([w.pileNutrient[0], w.pileFood[0], w.pileRenewQ8[0]]).toEqual([1, 3, 4000]);
+    expect(w.pileStock[0]).toBe(5_000_000_000); // beyond Int32: an exact Float64 integer
+    expect(w.pileCap[0]).toBe(8_000_000_000);
+    expect(w.pileAmount).toBe(w.pileStock); // the M0 name stays an alias of the stock
+  });
+
+  it('defaults to a sugar pile with cap = initial stock and no renewal', () => {
+    const w = tables();
+    w.addPile(0, 0, 0, 1, 70, 9);
+    expect([w.pileNutrient[0], w.pileFood[0], w.pileCap[0], w.pileRenewQ8[0]]).toEqual([0, 0, 70, 0]);
+  });
+
+  it('renews every pile by renewQ8 x 10 >> 8 ng per call, up to its cap', () => {
+    const w = tables();
+    w.addPile(0, 0, 0, 1, 1000, 255, { cap: 1100, renewQ8: 256 * 4 }); // 4 ng per tick
+    w.addPile(0, 0, 0, 1, 50, 255, { renewQ8: 0 });
+    w.renewPiles();
+    expect(w.pileStock[0]).toBe(1040);
+    expect(w.pileStock[1]).toBe(50);
+    w.renewPiles();
+    w.renewPiles();
+    expect(w.pileStock[0]).toBe(1100); // capped
+  });
+
+  it('cutNutrient empties and stops every pile of that nutrient only', () => {
+    const w = tables();
+    w.addPile(0, 0, 0, 1, 900, 255, { nutrient: 0, renewQ8: 100 });
+    w.addPile(0, 0, 0, 1, 800, 255, { nutrient: 1, renewQ8: 100 });
+    w.addPile(0, 0, 0, 1, 700, 255, { nutrient: 0, renewQ8: 100 });
+    w.cutNutrient(0);
+    expect(Array.from(w.pileStock.subarray(0, 3))).toEqual([0, 800, 0]);
+    expect(Array.from(w.pileRenewQ8.subarray(0, 3))).toEqual([0, 100, 0]);
+    w.renewPiles();
+    expect(w.pileStock[0]).toBe(0);
+  });
+
+  it('the format-2 world section hashes the stock as two words, low first, and every new field', () => {
+    const hashOf = (mutate: (w: WorldTables) => void) => {
+      const w = tables();
+      w.addPile(10, 20, 0, 30, 2 ** 33 + 5, 255, { nutrient: 1, food: 2, cap: 2 ** 34, renewQ8: 7 });
+      w.addEntrance(1, 2, 0, 0);
+      mutate(w);
+      const section = worldSection(w);
+      const h = new StateHasher();
+      h.word(section.tag);
+      h.word(section.wordCount({} as never));
+      section.write(h, {} as never);
+      const lanes = h.lanes();
+      return `${lanes[0]}:${lanes[1]}:${h.wordCount}`;
+    };
+    const base = hashOf(() => {});
+    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 2 ** 32))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 1))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 2 ** 32))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 1))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileNutrient[0] = 0))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileFood[0] = 0))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileRenewQ8[0] = 8))).not.toBe(base);
+  });
+
+  it('format 1 (toy) keeps the M0 word layout: 4 + 6 per pile + 4 per entrance', () => {
+    const w = new WorldTables(10, 10);
+    w.addPile(1, 2, 0, 3, 4, 5);
+    w.addEntrance(1, 1, 0, 0);
+    expect(worldSection(w).wordCount({} as never)).toBe(4 + 6 + 4);
+    const w2 = tables();
+    w2.addPile(1, 2, 0, 3, 4, 5);
+    w2.addEntrance(1, 1, 0, 0);
+    expect(worldSection(w2).wordCount({} as never)).toBe(4 + 12 + 4);
   });
 });
