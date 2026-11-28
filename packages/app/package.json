@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "vite",
     "build": "vite build",
+    "build:e2e": "VITE_FM_E2E_STUB=1 vite build",
     "preview": "vite preview"
   },
   "dependencies": {

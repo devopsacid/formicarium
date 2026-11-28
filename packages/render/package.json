@@ -10,9 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@formicarium/data": "workspace:*",
     "@formicarium/protocol": "workspace:*",
-    "@formicarium/sim": "workspace:*",
     "pixi.js": "8.23.0"
   },
   "devDependencies": {

@@ -37,5 +37,9 @@ export default defineConfig({
   plugins: [headersOnEveryResponse()],
   server: { headers: devHeaders },
   preview: { headers: pageHeaders },
+  // A literal, so that the production build folds `STUBS_ENABLED` to false and drops the stub.
+  define: {
+    'import.meta.env.VITE_FM_E2E_STUB': JSON.stringify(process.env['VITE_FM_E2E_STUB'] ?? ''),
+  },
   build: { target: 'es2023' },
 });

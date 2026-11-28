@@ -7,6 +7,8 @@ import {
   replayLog,
 } from '@formicarium/sim';
 
+import { MAX_REPLAY_BYTES, MAX_REPLAY_CAPACITY, MAX_REPLAY_TICKS } from '../replay-limits.ts';
+
 const hex8 = (v: number): string => (v >>> 0).toString(16).padStart(8, '0');
 
 /**
@@ -19,9 +21,25 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
   let scenario = '';
   let seed = 0;
   try {
-    const header = readInputLog(bytes).header;
+    if (bytes.byteLength > MAX_REPLAY_BYTES) {
+      throw new InputLogError(
+        `log is ${bytes.byteLength} bytes; the replay limit is ${MAX_REPLAY_BYTES}`,
+      );
+    }
+    const parsed = readInputLog(bytes);
+    const header = parsed.header;
     scenario = header.scenario;
     seed = header.seed;
+    if (header.capacity > MAX_REPLAY_CAPACITY || header.antCount > header.capacity) {
+      throw new InputLogError(`unreasonable capacity ${header.capacity} or ant count`);
+    }
+    for (const r of parsed.records) {
+      if (r.tick > MAX_REPLAY_TICKS) {
+        throw new InputLogError(
+          `log runs past tick ${r.tick}; the replay limit is ${MAX_REPLAY_TICKS}`,
+        );
+      }
+    }
     if (header.dataHash !== DATA_HASH) {
       throw new InputLogError(
         `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(DATA_HASH)}`,

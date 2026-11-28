@@ -18,6 +18,9 @@ import {
 } from '@formicarium/protocol';
 import type { SimBackend, SimInitOptions } from './backend.ts';
 
+/** String that appears in the bundle only if the stub backend is in it (bundle test). */
+export const STUB_BACKEND_MARKER = 'fm-stub-backend-marker-v1';
+
 /** Stub world: 10 m square (so the whole world fits at the far zoom band), in pu (1/256 cm). */
 export const STUB_WORLD_PU = 256 * 1000;
 export const STUB_DEFAULT_DOTS = 5000;
@@ -79,6 +82,7 @@ export function parseStubScenario(scenario: string, capacity: number): number {
  * for the real kernel behind `SimBackend`; it has no sim semantics.
  */
 export class StubBackend implements SimBackend {
+  readonly marker = STUB_BACKEND_MARKER;
   capacity = 0;
   nextTick = 0;
   private seed = 0;

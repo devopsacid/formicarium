@@ -8,6 +8,8 @@ describe('parseWorldParams', () => {
       seed: 1,
       antCount: undefined,
       replay: null,
+      replayRejected: false,
+      unknownScenario: null,
     });
     expect(DEFAULT_SCENARIO).toBe('trail-toy');
   });
@@ -31,6 +33,42 @@ describe('parseWorldParams', () => {
     expect(parseWorldParams('?scenario=stub:300').scenario).toBe('stub:300');
     expect(parseWorldParams('?dots=20000').scenario).toBe('stub:20000');
     expect(parseWorldParams('?dots=0').scenario).toBe(DEFAULT_SCENARIO);
+  });
+  it('treats ?ants=0 as the scenario default, like the form', () => {
+    expect(parseWorldParams('?ants=0').antCount).toBeUndefined();
+    expect(parseWorldParams('?ants=1').antCount).toBe(1);
+  });
+  it('reports an unknown scenario instead of silently starting the default', () => {
+    expect(parseWorldParams('?scenario=nope').unknownScenario).toBe('nope');
+    expect(parseWorldParams('?scenario=a b$').unknownScenario).toBe('a b$');
+    expect(parseWorldParams('?scenario=' + 'x'.repeat(500)).unknownScenario).toHaveLength(60);
+    expect(parseWorldParams('?scenario=two-sources').unknownScenario).toBeNull();
+    expect(parseWorldParams('').unknownScenario).toBeNull();
+    expect(parseWorldParams('?scenario=').unknownScenario).toBeNull();
+  });
+  it('knows stub scenarios only when the build has the stub', () => {
+    expect(parseWorldParams('?scenario=stub:5', true).unknownScenario).toBeNull();
+    expect(parseWorldParams('?scenario=stub:5', false).unknownScenario).toBe('stub:5');
+    expect(parseWorldParams('?dots=50', false).scenario).toBe(DEFAULT_SCENARIO);
+  });
+  it('accepts only plain same-origin replay paths', () => {
+    for (const bad of [
+      '/a/../b.flg',
+      '/..',
+      '/a//b',
+      '/./x',
+      '/x?y',
+      '/x%2e%2e/y',
+      '/a\\b',
+      'x.flg',
+      '/',
+    ]) {
+      const r = parseWorldParams(`?replay=${encodeURIComponent(bad)}`);
+      expect(r.replay, bad).toBeNull();
+      expect(r.replayRejected, bad).toBe(true);
+    }
+    expect(parseWorldParams('?replay=/fixtures/golden.flg').replayRejected).toBe(false);
+    expect(parseWorldParams('').replayRejected).toBe(false);
   });
   it('reads a same-origin replay URL', () => {
     expect(parseWorldParams('?replay=/fixtures/golden.flg').replay).toBe('/fixtures/golden.flg');

@@ -60,7 +60,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
-      - run: pnpm build
+      # The e2e build keeps the stub backend (bridge and view tests); production builds do not.
+      - run: pnpm --filter @formicarium/app run build:e2e
       # Build already done above; call playwright directly instead of `pnpm e2e` (which rebuilds).
       # The golden replay has its own job below.
       - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --grep-invert @golden

@@ -12,7 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "build": "pnpm --filter @formicarium/app run build",
-    "e2e": "pnpm run build && playwright test -c e2e/playwright.config.ts",
+    "e2e": "pnpm --filter @formicarium/app run build:e2e && playwright test -c e2e/playwright.config.ts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test",
     "gen:tables": "tsx packages/tools/src/gen-tables.ts",
     "gen:tables:check": "tsx packages/tools/src/gen-tables.ts --check",

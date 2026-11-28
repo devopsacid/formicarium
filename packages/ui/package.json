@@ -10,9 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@formicarium/data": "workspace:*",
     "@formicarium/protocol": "workspace:*",
-    "@formicarium/sim": "workspace:*",
     "preact": "11.2.0"
   },
   "devDependencies": {

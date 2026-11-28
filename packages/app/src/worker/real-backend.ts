@@ -22,6 +22,14 @@ import {
 } from '@formicarium/sim';
 import type { SimBackend, SimInitOptions } from './backend.ts';
 
+/**
+ * Display scale per field type: the value (sim units) shown at full brightness. It is a
+ * render-side choice, separate from the sim's `maxUnits` (100), which no ant ever reaches:
+ * against that scale one ant's deposit (1 unit) or the nest's home trail (0.05 to 1 unit)
+ * came out as 1.1:1 against the ground. Display bytes are `255 * sqrt(v / scale)`.
+ */
+export const DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6 } as const;
+
 /** Smoothing of the per-phase time (about the last 20 ticks). */
 const PHASE_ALPHA = 0.05;
 
@@ -76,9 +84,9 @@ export class SimBackendReal implements SimBackend {
     this.colony = colony;
     this.capacity = options.capacity;
     const types = colony.tuning.fields;
-    for (const ft of [types.foodTrail, types.home, types.noEntry]) {
-      this.displayMax[ft.typeId] = ft.max;
-    }
+    this.displayMax[types.foodTrail.typeId] = DISPLAY_MAX_UNITS.foodTrail;
+    this.displayMax[types.home.typeId] = DISPLAY_MAX_UNITS.home;
+    this.displayMax[types.noEntry.typeId] = DISPLAY_MAX_UNITS.noEntry;
     this.log = new InputLogWriter({
       seed,
       dataHash: DATA_HASH,
@@ -96,9 +104,13 @@ export class SimBackendReal implements SimBackend {
   }
 
   applyIntent(intent: Intent): boolean {
+    // Log first: appendIntent throws on an intent the format cannot hold, and then the sim has
+    // not seen it. An intent is never applied without being in the log (replay would diverge).
+    if (intent.tick < this.nextTick) return false; // too late: neither queued nor logged
+    (this.log as InputLogWriter).appendIntent(intent);
     const ok = this.c.sim.applyIntent(intent);
-    if (ok) (this.log as InputLogWriter).appendIntent(intent);
-    return ok;
+    if (!ok) throw new Error(`intent seq ${intent.seq} was logged but the sim refused it`);
+    return true;
   }
 
   step(): void {

@@ -23,7 +23,9 @@ import {
   type HudStore,
 } from '@formicarium/ui';
 import { replayInWorker } from './client/replay-client.ts';
+import { capacityFor } from './client/scenario-table.ts';
 import { SimClient, type WorkerLike } from './client/sim-client.ts';
+import { MAX_REPLAY_BYTES } from './replay-limits.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
 import './style.css';
 
@@ -54,17 +56,25 @@ function downloadBytes(buffer: ArrayBuffer, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Same-origin only, no redirects, and never more than the worker would accept anyway. */
+async function fetchReplayLog(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url, { credentials: 'omit', redirect: 'error' });
+  if (!response.ok) throw new Error(`fetch ${url}: ${response.status}`);
+  const declared = Number(response.headers.get('content-length') ?? 0);
+  if (declared > MAX_REPLAY_BYTES) throw new Error(`log is ${declared} bytes, over the limit`);
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > MAX_REPLAY_BYTES) throw new Error('log is over the size limit');
+  return bytes;
+}
+
 /** `?replay=/path.flg`: replay a log headless in the worker and show the verification result. */
-async function replayMode(store: HudStore, url: string): Promise<void> {
+async function replayMode(store: HudStore, url: string | null): Promise<void> {
   store.set({ mode: 'replay' });
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`fetch ${url}: ${response.status}`);
-    const report = await replayInWorker(
-      worker as unknown as WorkerLike,
-      await response.arrayBuffer(),
-    );
+    if (url === null) throw new Error('the replay path is not an acceptable same-origin path');
+    const log = await fetchReplayLog(url);
+    const report = await replayInWorker(worker as unknown as WorkerLike, log);
     Object.assign(globalThis, { __formicariumReplay: report });
     store.set({ replay: report });
   } catch (error) {
@@ -115,7 +125,7 @@ async function boot(): Promise<void> {
     },
   });
 
-  if (params.replay !== null) {
+  if (params.replay !== null || params.replayRejected) {
     await replayMode(store, params.replay);
     return;
   }
@@ -126,6 +136,7 @@ async function boot(): Promise<void> {
       worker: worker as unknown as WorkerLike,
       scenario: params.scenario,
       seed: params.seed,
+      capacity: capacityFor(params.scenario, params.antCount),
       ...(params.antCount === undefined ? {} : { antCount: params.antCount }),
     });
     client = c;

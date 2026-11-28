@@ -1,19 +1,52 @@
 /// <reference lib="webworker" />
 import type { ToWorker } from '@formicarium/protocol';
+import type { SimBackend } from './worker/backend.ts';
 import { SimHost } from './worker/sim-host.ts';
 import { SimBackendReal } from './worker/real-backend.ts';
-import { StubBackend } from './worker/stub-backend.ts';
+import { STUBS_ENABLED } from './stubs-enabled.ts';
 
-// Sim worker entry (ADR-004 section 1). The real kernel is the default; `stub:N` scenarios
-// select the stub (bridge tests and the stub frame-time check).
+type StubCtor = new () => SimBackend;
+
+// Sim worker entry (ADR-004 section 1). The real kernel is the default. `stub:N` scenarios
+// (bridge tests, the stub frame-time check) load the stub backend by dynamic import, and only
+// in dev and e2e builds: STUBS_ENABLED is false in the production build, so the import and the
+// stub's code are not part of it.
+let Stub: StubCtor | null = null;
 const host = new SimHost(
   {
     post: (message, transfer) => self.postMessage(message, transfer ?? []),
     now: () => performance.now(),
   },
-  (scenario) => (scenario.startsWith('stub:') ? new StubBackend() : new SimBackendReal()),
+  (scenario) => {
+    if (!scenario.startsWith('stub:')) return new SimBackendReal();
+    if (Stub === null) throw new Error(`unknown scenario ${scenario}`);
+    return new Stub();
+  },
 );
 
-self.onmessage = (event: MessageEvent<ToWorker>): void => host.handle(event.data);
+/** Messages that arrived while the stub module was loading (the init and what follows it). */
+let waiting: ToWorker[] | null = null;
+
+self.onmessage = (event: MessageEvent<ToWorker>): void => {
+  const message = event.data;
+  if (waiting !== null) {
+    waiting.push(message);
+    return;
+  }
+  if (STUBS_ENABLED && message.type === 'init' && message.scenario.startsWith('stub:')) {
+    waiting = [message];
+    void import('./worker/stub-backend.ts')
+      .then((m) => {
+        Stub = m.StubBackend;
+      })
+      .finally(() => {
+        const queued = waiting ?? [];
+        waiting = null;
+        for (const m of queued) host.handle(m);
+      });
+    return;
+  }
+  host.handle(message);
+};
 // ~8 ms iterations (ADR-004 section 4); browsers may clamp the interval, pacing uses wall time.
 setInterval(() => host.loop(), 8);

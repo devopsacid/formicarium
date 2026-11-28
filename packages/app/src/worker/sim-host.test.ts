@@ -16,6 +16,9 @@ import {
   type SnapshotFrame,
 } from '@formicarium/protocol/bridge';
 import { describe, expect, it } from 'vitest';
+import type { IntentPayload } from '@formicarium/protocol';
+import { SimBackendReal } from './real-backend.ts';
+import { runReplay } from './replay-run.ts';
 import { SimHost } from './sim-host.ts';
 import { STUB_WORLD_PU, StubBackend } from './stub-backend.ts';
 import type { SimBackendFactory } from './backend.ts';
@@ -341,5 +344,115 @@ describe('SimHost', () => {
     };
     expect(m.result.ok).toBe(false);
     expect(m.result.error).toMatch(/magic/);
+  });
+});
+
+describe('SimHost failure handling', () => {
+  class Failing extends StubBackend {
+    failAt = 5;
+    override step(): void {
+      if (this.nextTick >= this.failAt) throw new Error('boom');
+      super.step();
+    }
+  }
+  const errors = (r: Rig): FromWorker[] =>
+    r.out.map((o) => o.message).filter((m) => m.type === 'error');
+
+  it('halts on the first tick exception: one error, no more ticks, no more pacing', () => {
+    const r = rig(() => new Failing());
+    initShared(r);
+    r.advance(2000);
+    expect(r.host.halted).toBe(true);
+    expect(errors(r)).toEqual([{ type: 'error', code: 'tick', message: 'boom' }]);
+    const t = r.host.tick;
+    r.advance(10_000);
+    expect(r.host.tick).toBe(t);
+    expect(errors(r)).toHaveLength(1);
+    // further commands are ignored, and do not post new errors
+    r.host.handle({ type: 'intent', intent: { kind: 'speed', level: 10 } });
+    r.host.handle({ type: 'step', ticks: 3 });
+    expect(r.host.tick).toBe(t);
+    expect(errors(r)).toHaveLength(1);
+  });
+
+  it('halts when a debug step throws, and still exports the log', () => {
+    const r = rig(() => new Failing());
+    initShared(r);
+    r.host.handle({ type: 'intent', intent: { kind: 'pause', paused: true } });
+    r.host.handle({ type: 'step', ticks: 20 });
+    expect(r.host.halted).toBe(true);
+    expect(errors(r)).toHaveLength(1);
+    r.host.handle({ type: 'exportLog' });
+    expect(types(r)).toContain('log');
+  });
+});
+
+describe('SimHost intent validation', () => {
+  const brush = (patch: Record<string, unknown> = {}): IntentPayload =>
+    ({
+      kind: 'brush',
+      pheromone: PheromoneType.FoodTrail,
+      colony: 0,
+      layer: 0,
+      strength: 100,
+      radiusCells: 3,
+      points: Int32Array.of(STUB_WORLD_PU / 2, STUB_WORLD_PU / 2),
+      ...patch,
+    }) as IntentPayload;
+
+  it('rejects a bad intent with one bad_intent error, no ack, no seq and no state change', () => {
+    const r = rig();
+    initShared(r);
+    r.out.length = 0;
+    for (const bad of [
+      brush({ strength: 300 }),
+      brush({ radiusCells: 17 }),
+      brush({ points: new Int32Array(3) }),
+      brush({ points: Int32Array.of(2 ** 31 - 1, 0) }),
+      { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 9999, cy1: 0 } as IntentPayload,
+    ]) {
+      r.host.handle({ type: 'intent', intent: bad });
+    }
+    const m = r.out.map((o) => o.message);
+    expect(m.filter((x) => x.type === 'error')).toHaveLength(5);
+    expect(m.every((x) => x.type !== 'error' || x.code === 'bad_intent')).toBe(true);
+    expect(m.some((x) => x.type === 'intentAck')).toBe(false);
+    r.host.handle({ type: 'intent', intent: { kind: 'speed', level: 3 } });
+    const ack = r.out.map((o) => o.message).find((x) => x.type === 'intentAck');
+    expect(ack).toMatchObject({ seq: 1 }); // the rejected intents consumed no sequence number
+  });
+
+  it('keeps the exported log replayable after a strength-300 brush was rejected', () => {
+    const r = rig(() => new SimBackendReal());
+    r.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 3,
+      scenario: 'trail-toy',
+      antCount: 60,
+      data: new ArrayBuffer(0),
+      capacity: 1024,
+      bridge: 'copy',
+    });
+    const world = r.out.map((o) => o.message).find((m) => m.type === 'world');
+    expect(world).toBeDefined();
+    r.advance(500);
+    const mid = { x: 300 * 256, y: 500 * 256 };
+    r.host.handle({
+      type: 'intent',
+      intent: brush({ strength: 300, points: Int32Array.of(mid.x, mid.y, mid.x + 5000, mid.y) }),
+    });
+    r.host.handle({
+      type: 'intent',
+      intent: brush({ strength: 200, points: Int32Array.of(mid.x, mid.y, mid.x + 5000, mid.y) }),
+    });
+    r.advance(1500);
+    expect(r.out.filter((o) => o.message.type === 'error')).toHaveLength(1);
+    r.host.handle({ type: 'exportLog' });
+    const log = r.out.map((o) => o.message).find((m) => m.type === 'log');
+    expect(log?.type).toBe('log');
+    const report = runReplay(new Uint8Array((log as { buffer: ArrayBuffer }).buffer), () => 0);
+    expect(report.error).toBeUndefined();
+    expect(report.ok).toBe(true);
   });
 });

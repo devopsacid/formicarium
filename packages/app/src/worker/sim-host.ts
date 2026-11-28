@@ -7,7 +7,6 @@ import {
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
   encodeWorldObjects,
-  isSpeedLevel,
   type FocusIntent,
   type FromWorker,
   type Intent,
@@ -22,6 +21,7 @@ import {
 } from '@formicarium/protocol/bridge';
 import type { SimBackend, SimBackendFactory } from './backend.ts';
 import { FieldStreamer } from './field-stream.ts';
+import { validateIntentPayload, type WorldBounds } from './intent-validate.ts';
 import { Pacer } from './pacer.ts';
 import { runReplay } from './replay-run.ts';
 
@@ -69,6 +69,10 @@ export class SimHost {
   private lastWorld: Uint8Array | null = null;
   /** A publish found no free buffer (copy mode); retry when one is back, also while paused. */
   private publishPending = false;
+  /** World extent for intent validation (fixed at init). */
+  private bounds: WorldBounds | null = null;
+  /** A tick threw: pacing stopped for good, one error was posted. */
+  private haltedBy: string | null = null;
 
   constructor(
     private readonly io: HostIO,
@@ -80,6 +84,11 @@ export class SimHost {
     return this.backend?.nextTick ?? 0;
   }
 
+  /** True once a tick threw; the run does not continue (the log can still be exported). */
+  get halted(): boolean {
+    return this.haltedBy !== null;
+  }
+
   handle(message: ToWorker): void {
     try {
       switch (message.type) {
@@ -87,13 +96,13 @@ export class SimHost {
           this.init(message);
           break;
         case 'intent':
-          this.onIntent(message.intent);
+          if (!this.halted) this.onIntent(message.intent);
           break;
         case 'returnBuffer':
           this.copyWriter?.returnBuffer(message.buffer);
           break;
         case 'step':
-          this.onStep(message.ticks);
+          if (!this.halted) this.onStep(message.ticks);
           break;
         case 'exportLog':
           this.onExportLog();
@@ -116,7 +125,7 @@ export class SimHost {
   /** One loop iteration: run due ticks, publish the last one, send status at 4 Hz. */
   loop(): void {
     const backend = this.backend;
-    if (backend === null) return;
+    if (backend === null || this.halted) return;
     const start = this.io.now();
     let ran = 0;
     try {
@@ -131,7 +140,7 @@ export class SimHost {
       else if (this.publishPending && (this.copyWriter?.available ?? 1) > 0) this.publish();
       this.pumpFields(backend);
     } catch (error) {
-      this.fail('tick', error);
+      this.halt(error);
       return;
     }
     if (start >= this.nextStatusAt) {
@@ -166,6 +175,8 @@ export class SimHost {
     }
     this.backend = backend;
     this.capacity = message.capacity;
+    const objects = backend.readWorldObjects();
+    this.bounds = { widthPu: objects.widthPu, heightPu: objects.heightPu };
     if (message.bridge === 'shared') {
       this.writer = new SharedSnapshotWriter(message.sab, message.capacity);
     } else {
@@ -202,9 +213,11 @@ export class SimHost {
 
   private onIntent(payload: IntentPayload): void {
     const backend = this.backend;
-    if (backend === null) return;
-    if (payload.kind === 'speed' && !isSpeedLevel(payload.level)) {
-      this.io.post({ type: 'error', code: 'bad_intent', message: 'unknown speed level' });
+    if (backend === null || this.bounds === null) return;
+    // Validate before stamping: a rejected intent changes nothing (no seq, no log, no state).
+    const problem = validateIntentPayload(payload, this.bounds);
+    if (problem !== null) {
+      this.io.post({ type: 'error', code: 'bad_intent', message: problem });
       return;
     }
     if (payload.kind === 'focus') {
@@ -217,6 +230,7 @@ export class SimHost {
       tick: backend.nextTick,
       seq: (this.seq = (this.seq + 1) >>> 0),
     };
+    // The backend logs the intent and queues it together or not at all (see its applyIntent).
     if (backend.applyIntent(intent)) this.intentsApplied++;
     if (intent.kind === 'speed') this.pacer.setLevel(intent.level);
     else if (intent.kind === 'pause') {
@@ -236,7 +250,12 @@ export class SimHost {
     if (backend === null || !this.pacer.paused) return;
     const n = Math.min(Math.max(Math.trunc(ticks), 0), MAX_STEP_TICKS);
     if (n === 0) return;
-    for (let i = 0; i < n; i++) this.runTick(backend);
+    try {
+      for (let i = 0; i < n; i++) this.runTick(backend);
+    } catch (error) {
+      this.halt(error);
+      return;
+    }
     this.publish();
     this.postStatus();
   }
@@ -316,6 +335,21 @@ export class SimHost {
       lagTicks: this.pacer.lagTicks,
       tickMsAvg: this.avgTickUs / 1000,
     });
+  }
+
+  /** First tick failure: stop pacing, show the run as paused, post exactly one error. */
+  private halt(error: unknown): void {
+    if (this.haltedBy !== null) return;
+    this.haltedBy = error instanceof Error ? error.message : String(error);
+    this.pacer.setPaused(true, this.io.now());
+    this.writer?.setPaused(true);
+    this.fail('tick', error);
+    try {
+      this.publish();
+      this.postStatus();
+    } catch {
+      // The state may be what threw; the error above is what matters.
+    }
   }
 
   private fail(code: string, error: unknown): void {

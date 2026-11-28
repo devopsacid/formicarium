@@ -220,7 +220,7 @@ describe('SimBackendReal aggregates and world', () => {
 describe('SimBackendReal field chunks', () => {
   it('a brush deposits a field that is enumerated and encoded with the sqrt scale', () => {
     const { b } = make('trail-toy', 20);
-    expect(b.applyIntent(brushAt(b, 300, 300, PheromoneType.FoodTrail))).toBe(true);
+    expect(b.applyIntent(brushAt(b, 300, 300, PheromoneType.FoodTrail, 1, 3, 100))).toBe(true);
     b.step();
     const keys: number[] = [];
     let last = -1;
@@ -245,6 +245,22 @@ describe('SimBackendReal field chunks', () => {
     let other = 0;
     b.forEachFieldChunk(0, [PheromoneType.NoEntry], () => other++);
     expect(other).toBe(0);
+  });
+
+  it('displays weak deposits clearly: a medium brush stroke is well above the ground, full strength saturates', () => {
+    const peak = (type: number, strength: number): number => {
+      const { b } = make('trail-toy', 5);
+      b.applyIntent(brushAt(b, 300, 300, type, 1, 3, strength));
+      b.step();
+      let key = -1;
+      b.forEachFieldChunk(0, [type as 0], (k) => (key = k));
+      const out = new Uint8Array(FIELD_CHUNK_BYTES);
+      b.encodeFieldChunk(key, out);
+      return Math.max(...out);
+    };
+    expect(peak(PheromoneType.FoodTrail, 255)).toBe(255);
+    expect(peak(PheromoneType.FoodTrail, 40)).toBeGreaterThan(110);
+    expect(peak(PheromoneType.NoEntry, 40)).toBeGreaterThan(110);
   });
 
   it('chunk keys freed by the sim disappear from the enumeration and are drained', () => {

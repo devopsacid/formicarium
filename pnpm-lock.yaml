@@ -81,15 +81,9 @@ importers:
 
   packages/render:
     dependencies:
-      '@formicarium/data':
-        specifier: workspace:*
-        version: link:../data
       '@formicarium/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@formicarium/sim':
-        specifier: workspace:*
-        version: link:../sim
       pixi.js:
         specifier: 8.23.0
         version: 8.23.0
@@ -129,15 +123,9 @@ importers:
 
   packages/ui:
     dependencies:
-      '@formicarium/data':
-        specifier: workspace:*
-        version: link:../data
       '@formicarium/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@formicarium/sim':
-        specifier: workspace:*
-        version: link:../sim
       preact:
         specifier: 11.2.0
         version: 11.2.0
