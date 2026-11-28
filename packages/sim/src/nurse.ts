@@ -21,7 +21,7 @@ import { EGG_Q24 } from './queen.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
-import type { TickContext } from './scheduler.ts';
+import { due, type TickContext } from './scheduler.ts';
 import { Flag, Kind, idIndex, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
 import type { LayeredSpatialHash } from './spatial-hash.ts';
@@ -89,6 +89,8 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
 const SEEK_TIMEOUT_TICKS = 600;
 /** TODO(data): a searching nurse picks a new waypoint in the brood zone every 10 s. */
 const WAYPOINT_TICKS = 100;
+/** TODO(data): a seeking nurse looks for a target every 5th tick. */
+const FIND_PERIOD_TICKS = 5;
 /** TODO(data): a nurse feeds from this far, in contact radii. */
 const FEED_RADIUS_FACTOR = 2;
 
@@ -114,6 +116,8 @@ export class NurseTask {
   readonly #boutTicks: number;
   readonly #feedRadiusSq: number;
   readonly #scanMax: number;
+  /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
+  readonly #lookMax: number;
 
   constructor(o: NurseOptions) {
     this.#o = o;
@@ -124,6 +128,7 @@ export class NurseTask {
     const r = ct.contactRadiusPu * FEED_RADIUS_FACTOR;
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
+    this.#lookMax = ct.queryScanMax * 8;
     o.registry.register(this.#handler());
   }
 
@@ -217,7 +222,8 @@ export class NurseTask {
         c.taskTimer[i] = 0;
         return;
       }
-      if (this.#findTarget(i, id)) {
+      // the search is the dearest step of a nurse: every FIND_PERIOD_TICKS, staggered by slot
+      if (due(i, ctx.tick, dt, FIND_PERIOD_TICKS) && this.#findTarget(i, id)) {
         c.taskState[i] = NurseState.GO;
         c.taskTimer[i] = 0;
         return;
@@ -289,8 +295,10 @@ export class NurseTask {
     if (j < 0 && hooks.brood !== null) {
       const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
       let seen = 0;
-      for (let r = 0; r < runs && j < 0 && seen < this.#scanMax; r++) {
+      let looked = 0; // every entry counts: a crowded chamber is mostly workers, not larvae
+      for (let r = 0; r < runs && j < 0 && seen < this.#scanMax && looked < this.#lookMax; r++) {
         for (let k = hash.rangeStart[r] as number, e = hash.rangeEnd[r] as number; k < e; k++) {
+          if (++looked > this.#lookMax) break;
           const l = hash.entries[k] as number;
           if (c.kind[l] !== Kind.BROOD || c.broodStage[l] !== 1) continue;
           if (++seen > this.#scanMax) break;
