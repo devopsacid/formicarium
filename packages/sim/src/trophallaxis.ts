@@ -18,7 +18,9 @@
  * 3. **Pairing.** Initiators run in ascending slot order and a slot that took part is marked
  *    (`contactTick = tick + 1`), so it is in at most one pair per evaluation and sits out `bout`
  *    ticks (the bout of ADR-008 d, as a cooldown: it is not held still). No Map or Set.
- * 4. **Transfer.** The fuller crop is the giver; `amount = min((fillG - fillR) * fractionQ8 *
+ * 4. **Transfer.** The fuller crop is the giver, and only a crop at or above `offerAbove` gives (a
+ *    deliberate narrowing of ADR-008 d, which lets any fuller crop give: with it the exchanges bled
+ *    the mid-fill ants and thinned the colony's mean crop, which moved the forage need); `amount = min((fillG - fillR) * fractionQ8 *
  *    capR / 2^17, capR - cropR, cropG)` with Q8 fills, so a fraction of 0.5 closes a quarter of the
  *    capacity at most. Integer ng, giver minus, receiver plus: conservation is exact.
  *
@@ -286,6 +288,7 @@ export class TrophallaxisSystem implements System<World> {
         if (fillJ === fillI) continue;
         const iGives = fillI > fillJ;
         if (!iGives && queen) continue; // the queen only receives
+        if ((iGives ? fillI : fillJ) < offer) continue; // only a crop above `offerAbove` gives
         const capR = iGives ? capJ : capI;
         const cropR = iGives ? cropJ : cropI;
         const cropG = iGives ? cropI : cropJ;
