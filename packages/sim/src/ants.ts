@@ -27,7 +27,7 @@ import { fmix32, mixH } from './murmur.ts';
 import { systemKey, SystemId } from './rng.ts';
 import { due, type TickContext } from './scheduler.ts';
 import type { Sim, World } from './sim.ts';
-import { SpatialHash } from './spatial-hash.ts';
+import { LayeredSpatialHash } from './spatial-hash.ts';
 import type { AntColumns } from './store.ts';
 import { Carried, ExploreState, TARGET_TABLE, Task } from './tasks.ts';
 import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
@@ -56,7 +56,7 @@ export function decisionDraw(
 }
 
 export class AntSystem {
-  readonly hash: SpatialHash;
+  readonly hash: LayeredSpatialHash;
 
   readonly #a: RuntimeAnt;
   readonly #tables: WorldTables;
@@ -81,6 +81,7 @@ export class AntSystem {
     tables: WorldTables,
     stats: ColonyStats,
     fields: FieldSet,
+    hash?: LayeredSpatialHash,
   ) {
     this.#a = tuning.ant;
     this.#sqrtDt = tuning.ant.sqrtDtQ8;
@@ -105,11 +106,16 @@ export class AntSystem {
       this.#ringX[k] = dispX(reach, k * 8192);
       this.#ringY[k] = dispY(reach, k * 8192);
     }
-    this.hash = new SpatialHash(tables.widthPu, tables.heightPu, sim.world.ants.capacity);
+    this.hash =
+      hash ??
+      new LayeredSpatialHash(
+        [{ layer: 0, widthPu: tables.widthPu, heightPu: tables.heightPu }],
+        sim.world.ants.capacity,
+      );
 
     sim.register('sensing', {
       id: SystemId.SENSING,
-      run: (_ctx, w) => this.hash.rebuild(w.ants.cols, w.ants.hwm),
+      run: (_ctx, w) => this.hash.rebuild(w.ants.cols, w.ants.hwm, false),
     });
     sim.register('decision', {
       id: SystemId.DECISION,
@@ -338,6 +344,7 @@ export class AntSystem {
       task,
       heading,
       speed,
+      layer,
       posX,
       posY,
       homeX,
@@ -361,7 +368,7 @@ export class AntSystem {
       let s = speed[i] as number;
       const x = posX[i] as number;
       const y = posY[i] as number;
-      if (hash.countAt(x, y) > a.crowdThresholdAnts) s = (s * a.crowdSpeedQ8) >> 8;
+      if (hash.countAt(layer[i] as number, x, y) > a.crowdThresholdAnts) s = (s * a.crowdSpeedQ8) >> 8;
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
       if (nx < 0) {

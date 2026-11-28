@@ -15,7 +15,7 @@ import { createSim, type Sim } from './sim.ts';
 import { Kind } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
-import type { SpatialHash } from './spatial-hash.ts';
+import type { LayeredSpatialHash } from './spatial-hash.ts';
 import { ColonyStats, WorldTables, colonySection, worldSection } from './world.ts';
 
 const PU_PER_CM = 256;
@@ -47,7 +47,7 @@ export interface Colony {
   /** Pheromone fields: deposit, sample, host chunk-read API. */
   readonly fields: FieldSet;
   /** Spatial hash of moving ants, rebuilt each tick (query API). */
-  readonly hash: SpatialHash;
+  readonly hash: LayeredSpatialHash;
 }
 
 export function createScenarioSim(options: ScenarioSimOptions): Colony {
