@@ -495,9 +495,17 @@ export class Renderer {
     return { x: p.x - this.offX, y: p.y - this.offY };
   }
 
-  /** Debug and test hook: centre the view on a world point (cm), clamped to the world. */
+  /**
+   * Debug and test hook: put a point of the viewed layer (cm, its own frame) at the centre of
+   * the canvas, clamped to the world. In the nest view the camera's own centre is not the
+   * canvas centre (panels and the dock take room), so the shift is compensated here.
+   */
   lookAt(xCm: number, yCm: number): void {
-    this.cam = clampCamera({ ...this.cam, x: xCm + this.offX, y: yCm + this.offY });
+    const s = this.app.screen;
+    const z = this.cam.zoom;
+    const dx = (s.width / 2 - this.originX - this.cam.viewW / 2) / z;
+    const dy = (s.height / 2 - this.cam.viewH / 2) / z;
+    this.cam = clampCamera({ ...this.cam, x: xCm + this.offX - dx, y: yCm + this.offY - dy });
   }
 
   /** Debug and test hook: jump to an exact zoom (px per cm) about the view centre. */
