@@ -28,7 +28,7 @@ import { NestStores } from './stores.ts';
  * snapshot adapter maps it to `EntityFlag.STARVING`. Bits 4-7 of `flags` were reserved; this
  * takes bit 4 (16) until `Flag` in store.ts names it.
  */
-export const STARVING_FLAG = 16;
+export const STARVING_FLAG: number = Flag.STARVING;
 
 /** Turn an adult slot into a corpse in place (ADR-008 f.2). Single hand-off point for S2-C. */
 export function becomeCorpse(cols: AntColumns, i: number, cause: number, tick: number): void {

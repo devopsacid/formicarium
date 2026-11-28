@@ -103,10 +103,12 @@ export interface TaskHandler {
 export class TaskRegistry {
   /**
    * TEMPORARY (S2-B): while true, a built-in rule sends resting workers out foraging at the
-   * M0 `idleLeaveProb` (see `temporaryForageRule`). Lane S2-C replaces it with the response
-   * threshold allocation and removes this switch. Tests set it false to hold ants in place.
+   * M0 `idleLeaveProb` (see `temporaryForageRule`). Off by default so that lanes that test
+   * resting ants (physiology, brood) are not disturbed; a host or test that wants foraging
+   * traffic before the response-threshold allocation of lane S2-C exists sets it true before the
+   * first step. S2-C replaces the rule and removes this switch.
    */
-  temporaryRuleEnabled = true;
+  temporaryRuleEnabled = false;
 
   /**
    * Called when a forager finishes a trip (load unloaded, or back empty-handed). The default

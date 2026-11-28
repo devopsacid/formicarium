@@ -119,6 +119,9 @@ export class AntSystem {
   readonly #pt = new Int32Array(2);
   /** Crowding slowdown on nest layers (tuning `nestCrowdSlowdown`). */
   readonly #nestCrowd: boolean;
+  readonly #sourceFeedTicks: number;
+  /** Per species index: worker crop capacity, ng. */
+  readonly #cropCap: number[] = [];
 
   constructor(
     sim: Sim,
@@ -131,6 +134,7 @@ export class AntSystem {
   ) {
     this.#living = living ?? null;
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
+    this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
     this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
@@ -164,7 +168,10 @@ export class AntSystem {
       );
 
     if (living !== undefined) {
-      for (const sp of living.species) this.#loadNg[sp.index] = sp.worker.loadNg;
+      for (const sp of living.species) {
+        this.#loadNg[sp.index] = sp.worker.loadNg;
+        this.#cropCap[sp.index] = sp.worker.cropCapNg;
+      }
       living.registry.register(this.#forageHandler());
     } else {
       sim.register('sensing', {
@@ -433,6 +440,12 @@ export class AntSystem {
       if (dt === 0) continue;
       const tk = task[i] as number;
       if (tk === Task.IDLE) continue;
+      if (
+        this.#living !== null &&
+        tk === TaskId.FORAGE &&
+        c.taskState[i] === ForageState.FEED_AT_SOURCE
+      )
+        continue;
       let h = heading[i] as number;
       let s = speed[i] as number;
       const x = posX[i] as number;
@@ -604,7 +617,11 @@ export class AntSystem {
       interact: (i, ctx) => this.#forageInteract(i, ctx),
       visual: (i) => {
         const st = this.#cols.taskState[i] as number;
-        if (st === ForageState.RETURN_LOAD || st === ForageState.UNLOAD)
+        if (
+          st === ForageState.RETURN_LOAD ||
+          st === ForageState.UNLOAD ||
+          st === ForageState.FEED_AT_SOURCE
+        )
           return this.#cols.carriedType[i] === Carried.PREY_LOAD
             ? WorkerVisual.CARRYING_PREY
             : WorkerVisual.CARRYING_SUGAR;
@@ -632,7 +649,17 @@ export class AntSystem {
   #forageDecide(i: number, dt: number, id: number, ctx: TickContext): void {
     const c = this.#cols;
     const st = c.taskState[i] as number;
-    if (st === ForageState.SEARCH || st === ForageState.FOLLOW) this.#explore(i, dt, id, ctx);
+    if (st === ForageState.FEED_AT_SOURCE) {
+      // drinking at the source: stand still, then turn home with the load
+      let timer = (c.taskTimer[i] as number) + dt;
+      if (timer > 65_535) timer = 65_535;
+      if (timer >= this.#sourceFeedTicks) {
+        c.taskState[i] = ForageState.RETURN_LOAD;
+        c.taskTimer[i] = 0;
+        c.heading[i] = ((c.heading[i] as number) + 32_768) & 0xffff;
+      } else c.taskTimer[i] = timer;
+    } else if (st === ForageState.SEARCH || st === ForageState.FOLLOW)
+      this.#explore(i, dt, id, ctx);
     else if (st === ForageState.RETURN_LOAD || st === ForageState.RETURN_EMPTY)
       this.#goHome(i, dt, id, ctx);
     else if (st === ForageState.LEAVE)
@@ -798,10 +825,18 @@ export class AntSystem {
         c.carriedType[i] =
           t.pileNutrient[p] === Nutrient.SUGAR ? Carried.SUGAR_LOAD : Carried.PREY_LOAD;
         c.carriedAmount[i] = taken;
-        c.taskState[i] = ForageState.RETURN_LOAD;
         c.taskTimer[i] = 0;
         c.taskTarget[i] = TARGET_TABLE + p;
-        c.heading[i] = ((c.heading[i] as number) + 32_768) & 0xffff;
+        if (t.pileNutrient[p] === Nutrient.SUGAR && this.#cropCap[c.species[i] as number]! > 0) {
+          // drink at the source (ADR-008 a.5): fill the crop from the pile, then wait
+          const room = (this.#cropCap[c.species[i] as number] as number) - (c.crop[i] as number);
+          const drunk = room > 0 ? t.takeFromPile(p, room) : 0;
+          c.crop[i] = (c.crop[i] as number) + drunk;
+          c.taskState[i] = ForageState.FEED_AT_SOURCE;
+        } else {
+          c.taskState[i] = ForageState.RETURN_LOAD;
+          c.heading[i] = ((c.heading[i] as number) + 32_768) & 0xffff;
+        }
         return;
       }
       // empty pile: stop following its trail and lay no-entry where the ant stands

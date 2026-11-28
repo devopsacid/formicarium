@@ -81,7 +81,7 @@ export type AntColumns = ColumnsOf<typeof ANT_COLUMNS>;
 export type AntStore = ColumnStore<typeof ANT_COLUMNS>;
 
 /** `flags` bits. Bits 4-7 are reserved. */
-export const Flag = { ALIVE: 1, DYING: 2, FAR: 4, CARRIED: 8 } as const;
+export const Flag = { ALIVE: 1, DYING: 2, FAR: 4, CARRIED: 8, STARVING: 16 } as const;
 
 /** Entity kinds. */
 export const Kind = {

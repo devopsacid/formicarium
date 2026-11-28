@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadDefaultRuntime, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { ForageState, TaskId, Carried } from './tasks.ts';
 
+vi.setConfig({ testTimeout: 60_000 });
 const base = loadDefaultRuntime('m1-colony');
 const CM = 256;
 
@@ -48,6 +49,8 @@ describe('a forager works across the portal', () => {
     expect(loadNg).toBe(100_000);
     const stock0 = c.tables.pileStock[0] as number;
     c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let sawFeed = false;
+    const cropCap = rt.species[0]!.worker.cropCapNg;
     expect(cols.layer[0]).toBe(2);
 
     const seen = { surface: false, carrying: false, unload: false };
@@ -62,6 +65,7 @@ describe('a forager works across the portal', () => {
         expect(cols.carriedAmount[0]).toBe(loadNg);
         expect(cols.layer[0]).toBe(0);
       }
+      if (cols.taskState[0] === ForageState.FEED_AT_SOURCE) sawFeed = true;
       if (cols.taskState[0] === ForageState.UNLOAD && cols.task[0] === TaskId.FORAGE) {
         seen.unload = true;
         expect(cols.layer[0]).toBe(2);
@@ -70,8 +74,12 @@ describe('a forager works across the portal', () => {
     }
     expect(seen).toEqual({ surface: true, carrying: true, unload: true });
     expect(tickDone).toBeGreaterThan(0);
-    expect(stockAtPickup).toBe(stock0 - loadNg);
-    expect(c.tables.pileStock[0]).toBe(stock0 - loadNg);
+    // one load, plus what the forager drank at the source to fill its crop
+    const drunk = stock0 - stockAtPickup - loadNg;
+    expect(drunk).toBeGreaterThan(0);
+    expect(drunk).toBeLessThanOrEqual(cropCap);
+    expect(c.tables.pileStock[0]).toBe(stockAtPickup);
+    expect(sawFeed).toBe(true);
     expect(c.nests.storeSugar[0]).toBe(loadNg);
     expect(c.nests.storePrey[0]).toBe(0);
     expect(cols.carriedType[0]).toBe(Carried.NONE);
@@ -95,7 +103,34 @@ describe('a forager works across the portal', () => {
 
   it('the temporary rule sends some resting workers out, and they come back', () => {
     const c = createScenarioSim({ seed: 3, scenario: 'm1-colony', runtime: tiny(8, 25, 12) });
+    c.tasks!.temporaryRuleEnabled = true;
     c.sim.run(6000);
     expect(c.nests.storeSugar[0]).toBeGreaterThan(0);
+  });
+});
+
+describe('foraging traffic of a living colony (temporary allocation rule)', () => {
+  it('sustains trips over three game days and lays a trail on the surface', () => {
+    const rt = {
+      ...base,
+      scenario: { ...base.scenario, founders: { ...base.scenario.founders!, workers: 40 } },
+    };
+    const c = createScenarioSim({ seed: 1, scenario: 'm1-colony', runtime: rt });
+    c.tasks!.temporaryRuleEnabled = true;
+    const loadNg = 100_000;
+    const perDay: number[] = [];
+    let prev = 0;
+    let chunkSamples = 0;
+    for (let d = 0; d < 3; d++) {
+      for (let t = 0; t < 7200; t++) {
+        c.sim.step();
+        if (t % 600 === 599 && c.fields.chunkCount > 0) chunkSamples++;
+      }
+      const total = (c.nests.storeSugar[0] as number) + (c.nests.storePrey[0] as number);
+      perDay.push((total - prev) / loadNg);
+      prev = total;
+    }
+    for (const trips of perDay) expect(trips / 40).toBeGreaterThan(0.5);
+    expect(chunkSamples).toBeGreaterThan(20);
   });
 });

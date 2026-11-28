@@ -86,11 +86,11 @@ describe('task registry', () => {
     expect([cols.task[0], cols.taskState[0], cols.taskTimer[0]]).toEqual([TaskId.NURSE, 2, 0]);
   });
 
-  it('a living colony has FORAGE registered and a temporary rule that can be switched off', () => {
+  it('a living colony has FORAGE registered and a temporary rule that is off by default', () => {
     const c = colonyOf(tiny());
     expect(c.tasks).not.toBeNull();
     expect(c.tasks!.handler(TaskId.FORAGE)).toBeDefined();
-    expect(c.tasks!.temporaryRuleEnabled).toBe(true);
+    expect(c.tasks!.temporaryRuleEnabled).toBe(false);
   });
 
   it('a toy colony has no task registry', () => {
@@ -164,6 +164,7 @@ describe('store interface', () => {
 describe('determinism of the forage task', () => {
   const run = (seed: number, speed?: 1 | 3 | 10): string => {
     const c = createScenarioSim({ seed, scenario: 'm1-colony', runtime: tiny({ workers: 6 }) });
+    c.tasks!.temporaryRuleEnabled = true;
     if (speed !== undefined) c.sim.applyIntent({ kind: 'speed', level: speed, tick: 0, seq: 1 });
     c.sim.run(1500);
     return hashOf(c);
