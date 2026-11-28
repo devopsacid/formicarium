@@ -18,9 +18,9 @@ export interface HashColumns {
 export class SpatialHash {
   readonly bucketsX: number;
   readonly bucketsY: number;
-  /** `bucketStart[b] .. bucketStart[b + 1]` index into `entries` (valid after `sort()`). */
+  /** `bucketStart[b] .. bucketStart[b + 1]` index into `entries` (valid after `order()`). */
   readonly bucketStart: Int32Array;
-  /** Slot indices sorted by bucket (valid after `sort()`). */
+  /** Slot indices sorted by bucket (valid after `order()`). */
   readonly entries: Int32Array;
   /** Number of entries in the last rebuild. */
   size = 0;
@@ -47,7 +47,7 @@ export class SpatialHash {
    * First half of the counting sort: bucket every alive, non-dying slot of `[0, hwm)` (ants with
    * `task === 0`, idle inside the nest, are left out unless `includeIdle`) and count per bucket.
    * Costs O(ants): only the buckets used last time are cleared. The prefix sum and scatter that
-   * order the entries run lazily in `sort()`, when a query needs them.
+   * order the entries run lazily in `order()`, when a query needs them.
    */
   rebuild(cols: HashColumns, hwm: number, includeIdle = false): void {
     const { posX, posY, flags, task } = cols;
@@ -85,7 +85,7 @@ export class SpatialHash {
   }
 
   /** Second half of the counting sort (stable): `bucketStart` and `entries`. Idempotent. */
-  sort(): void {
+  order(): void {
     if (this.#sorted) return;
     const start = this.bucketStart;
     const counts = this.counts;
@@ -138,7 +138,7 @@ export class SpatialHash {
    * buckets, ascending index inside each), at most `max`; returns how many were written.
    */
   collectNear(xPu: number, yPu: number, out: Int32Array, max: number): number {
-    this.sort();
+    this.order();
     const x = xPu >> BUCKET_SHIFT;
     const y = yPu >> BUCKET_SHIFT;
     let n = 0;

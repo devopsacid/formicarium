@@ -536,9 +536,8 @@ export class FieldSet {
                 Math.fround((scratch[p - PAD] as number) + (scratch[p + PAD] as number)),
             ) - Math.fround(4 * c),
           );
-          let v = Math.fround(c + Math.fround(D * lap));
-          if (v < floor) v = 0;
-          else {
+          const v = Math.fround(c + Math.fround(D * lap));
+          if (v >= floor) {
             pool[dst] = v;
             sum = Math.fround(sum + v);
             if (outLo === 100) outLo = x - 1;
