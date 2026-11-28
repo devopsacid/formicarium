@@ -5,5 +5,6 @@ export * from './intents.ts';
 export * from './messages.ts';
 export * from './snapshot-layout.ts';
 export * from './fields.ts';
+export * from './world-objects.ts';
 export * from './input-log.ts';
 export * from './snapshot-view.ts';
