@@ -1,0 +1,90 @@
+/* Policy sliders (M1-F4): a section of the colony drawer. The mark on each track is the value in
+   effect now; the thumb is the target. */
+.colony-policy {
+  --thumb: 18px;
+}
+.policy-reset {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.policy-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.policy-delay {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.policy-row {
+  display: grid;
+  gap: 2px;
+}
+.policy-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.policy-name {
+  font-weight: 600;
+}
+.policy-value {
+  font-variant-numeric: tabular-nums;
+}
+.policy-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: max(32px, var(--target));
+}
+.policy-track input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  height: max(32px, var(--target));
+  accent-color: var(--series-forage);
+  touch-action: pan-y;
+}
+.policy-track input[type='range']:disabled {
+  opacity: 0.5;
+}
+.policy-track input[type='range']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.policy-track input[type='range']::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+}
+.policy-track input[type='range']::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+}
+.policy-eff-mark {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at, 0.5));
+  width: 3px;
+  height: 22px;
+  margin: -11px 0 0 -1.5px;
+  border-radius: 2px;
+  background: var(--text);
+  pointer-events: none;
+  opacity: 0.85;
+}
+.policy-read {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.policy-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+}

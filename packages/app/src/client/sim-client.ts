@@ -13,6 +13,7 @@ import {
   type IntentKind,
   type IntentPayload,
   type PheromoneType,
+  type PolicyKey,
   type SpeedLevel,
   type ToWorker,
   type WorldObjects,
@@ -199,6 +200,11 @@ export class SimClient {
     this.send({ kind: 'pause', paused });
   }
 
+  /** Set a colony policy slider (ADR-008 g.1): `value` is an integer inside the key's range. */
+  setPolicy(key: PolicyKey, value: number, colony = 0): void {
+    this.send({ kind: 'policy', colony, key, value });
+  }
+
   /** Field types to stream for a colony (ADR-004 section 5). */
   setOverlay(colony: number, types: PheromoneType[]): void {
     this.worker.postMessage({ type: 'overlay', colony, types });
@@ -212,7 +218,7 @@ export class SimClient {
   /**
    * Ask the worker to describe one entity (read-only, not logged). Resolves with the first
    * answer for `id`; the worker then repeats it at 4 Hz, delivered to `onInspect`, until
-   * `stopInspect()` or another id. Debug and inspect-panel plumbing; there is no UI yet.
+   * `stopInspect()` or another id. The inspect card (`packages/ui/src/inspect`) uses it.
    */
   inspect(id: number): Promise<InspectResult> {
     return new Promise((resolve) => {

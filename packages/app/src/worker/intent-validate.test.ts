@@ -1,4 +1,10 @@
-import { PU_PER_CM, type IntentPayload } from '@formicarium/protocol';
+import {
+  POLICY_MAX,
+  POLICY_MIN,
+  PU_PER_CM,
+  PolicyKey,
+  type IntentPayload,
+} from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { validateIntent } from '@formicarium/sim';
 import { validateIntentPayload } from './intent-validate.ts';
@@ -63,6 +69,36 @@ describe('validateIntentPayload', () => {
     expect(reason({ kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 8, cy1: 0 })).toMatch(/focus/);
     expect(reason({ kind: 'focus', layer: 0, cx0: -1, cy0: 0, cx1: 1, cy1: 0 })).toMatch(/focus/);
     expect(reason({ kind: 'focus', layer: 0, cx0: 3, cy0: 0, cx1: 1, cy1: 0 })).toMatch(/inverted/);
+  });
+
+  it('accepts a policy intent inside the protocol range of its key and nothing else', () => {
+    const policy = (key: unknown, value: unknown, colony: unknown = 0) => ({
+      kind: 'policy',
+      colony,
+      key,
+      value,
+    });
+    expect(reason(policy(PolicyKey.FORAGE_BIAS, 100))).toBeNull();
+    expect(reason(policy(PolicyKey.FORAGE_BIAS, -100))).toBeNull();
+    expect(reason(policy(PolicyKey.CASTE_MAJOR_PCT, 0))).toBeNull();
+    expect(reason(policy(PolicyKey.RISK, -37))).toBeNull();
+    for (const key of [0, 1, 2, 3, 4, 5, 6]) {
+      expect(reason(policy(key, POLICY_MAX[key] as number)), `max of ${key}`).toBeNull();
+      expect(reason(policy(key, POLICY_MIN[key] as number)), `min of ${key}`).toBeNull();
+      expect(reason(policy(key, (POLICY_MAX[key] as number) + 1)), `over ${key}`).toMatch(/policy/);
+      expect(reason(policy(key, (POLICY_MIN[key] as number) - 1)), `under ${key}`).toMatch(
+        /policy/,
+      );
+    }
+    expect(reason(policy(PolicyKey.CASTE_MAJOR_PCT, -1))).toMatch(/policy/);
+    expect(reason(policy(7, 0))).toMatch(/policy/);
+    expect(reason(policy(-1, 0))).toMatch(/policy/);
+    expect(reason(policy(0, 1.5))).toMatch(/policy/);
+    expect(reason(policy(0, '5'))).toMatch(/policy/);
+    expect(reason(policy(0, Number.NaN))).toMatch(/policy/);
+    expect(reason(policy('0', 5))).toMatch(/policy/);
+    expect(reason(policy(0, 5, 16))).toMatch(/policy/);
+    expect(reason(policy(0, 5, -1))).toMatch(/policy/);
   });
 
   it('rejects unknown kinds, bad speeds and non-objects', () => {

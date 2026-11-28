@@ -4,9 +4,9 @@ import {
   KindCode,
   Nutrient,
   PROTOCOL_VERSION,
+  PolicyKey,
   fixtureColonyPanel,
   fixtureInspectLarva,
-  fixtureInspectWorker,
   decodeVisual,
   type FromWorker,
   type ToWorker,
@@ -108,6 +108,17 @@ describe.each(['shared', 'copy'] as const)('SimClient (%s)', (mode) => {
     expect(acks).toEqual(['1:speed', '2:pause']);
     expect(c.status?.paused).toBe(true);
     expect(c.status?.speed).toBe(3);
+  });
+
+  it('sends a policy intent that the worker stamps and acks', async () => {
+    const l = loopback();
+    const c = await make(l);
+    const acks: string[] = [];
+    c.onIntentAck((seq, _tick, kind) => acks.push(`${seq}:${kind}`));
+    c.setPolicy(PolicyKey.NURSE_BIAS, -40);
+    c.setPolicy(PolicyKey.RISK, 100, 0);
+    l.advance(500);
+    expect(acks).toEqual(['1:policy', '2:policy']);
   });
 
   it('delivers the world right after ready and fields on request', async () => {
@@ -236,7 +247,8 @@ describe.each(['shared', 'copy'] as const)('SimClient against the v2 stub (%s)',
     const first = c.inspect(2 ** 18 + 0); // entity index 0 (the queen), generation 1
     const r = await first;
     expect(r.alive).toBe(true);
-    expect(r.info.task).toBe(fixtureInspectWorker().task);
+    expect(r.info.kind).toBe(2); // the store Kind of a queen
+    expect(r.info.reserveCap).toBeGreaterThan(0);
     const stream: number[] = [];
     c.onInspect((x) => stream.push(x.tick));
     l.advance(1000);
