@@ -270,7 +270,7 @@ export const sk: Record<MessageKey, string> = {
   'policy.target': 'Cieľ {value}',
   'policy.effective': 'Platí {value}',
   // inspect (M1-F4)
-  'tools.inspect': 'Preskúmať',
+  'tools.inspect': 'Skúmať',
   'inspect.title': 'Preskúmať',
   'inspect.tool.hint': 'Klikni na mravca, kôpku potravy alebo komoru mraveniska a uvidíš jej stav.',
   'inspect.canvasHelp':
