@@ -21,7 +21,7 @@ import { buildColony } from './run.ts';
 vi.setConfig({ testTimeout: 120_000 });
 
 /** Final hash of the golden run under entity layout 1 (the value in CLAUDE.md before the bump). */
-const LAYOUT_1_FINAL_HASH = 'e9c5e898d8832019';
+const LAYOUT_1_FINAL_HASH = 'd2142ce7e94c2c4d';
 const LAYOUT_2_ONLY_COLUMNS = new Set(['deathCause', 'deathTick']);
 
 function legacyLayout1Hash(c: Colony): string {

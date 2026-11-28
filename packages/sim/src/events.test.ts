@@ -2,14 +2,37 @@ import { describe, expect, it } from 'vitest';
 import { Nutrient, ZoneKind } from '@formicarium/protocol';
 import { StateHasher } from './hash.ts';
 import { createSim } from './sim.ts';
-import { ScenarioEvents, eventsSection, type ScenarioEventDef } from './events.ts';
+import { ScenarioEvents, eventsSection } from './events.ts';
+import { EventKind, type RuntimeEvent, type RuntimePile } from './runtime/scenario.ts';
 import { NestTable } from './nest.ts';
 import { Flag, Kind } from './store.ts';
 import { WorldTables } from './world.ts';
 
 const CM = 256;
 
-function setup(defs: ScenarioEventDef[], capacity = 64) {
+type EventDef = RuntimeEvent;
+const none = { atTick: -1, whenWorkersAtLeast: 0, nutrient: 0, colony: 0, pile: null } as const;
+const cut = (trigger: { atTick?: number; workers?: number }, nutrient: number): EventDef => ({
+  ...none,
+  kind: EventKind.CUT_NUTRIENT,
+  atTick: trigger.atTick ?? -1,
+  whenWorkersAtLeast: trigger.workers ?? 0,
+  nutrient: nutrient as 0 | 1,
+});
+const removeQueen = (atTick: number, colony: number): EventDef => ({
+  ...none,
+  kind: EventKind.REMOVE_QUEEN,
+  atTick,
+  colony,
+});
+const addPile = (atTick: number, pile: RuntimePile): EventDef => ({
+  ...none,
+  kind: EventKind.ADD_PILE,
+  atTick,
+  pile,
+});
+
+function setup(defs: EventDef[], capacity = 64) {
   const sim = createSim({ seed: 1, capacity });
   const tables = new WorldTables(1000 * CM, 1000 * CM, 2);
   tables.addEntrance(300 * CM, 400 * CM, 0, 0);
@@ -35,8 +58,8 @@ function setup(defs: ScenarioEventDef[], capacity = 64) {
 describe('time-triggered events', () => {
   it('fire at their tick, in array order, once', () => {
     const { tables, events } = setup([
-      { trigger: { atTick: 5 }, kind: 'cutNutrient', nutrient: Nutrient.SUGAR },
-      { trigger: { atTick: 9 }, kind: 'cutNutrient', nutrient: Nutrient.PREY },
+      cut({ atTick: 5 }, Nutrient.SUGAR),
+      cut({ atTick: 9 }, Nutrient.PREY),
     ]);
     for (let t = 0; t < 5; t++) events.update(t);
     expect(tables.pileStock[0]).toBe(5000);
@@ -54,10 +77,7 @@ describe('time-triggered events', () => {
   });
 
   it('a later event waits for an earlier one even when its own time has come', () => {
-    const { events } = setup([
-      { trigger: { atTick: 50 }, kind: 'cutNutrient', nutrient: 0 },
-      { trigger: { atTick: 10 }, kind: 'cutNutrient', nutrient: 1 },
-    ]);
+    const { events } = setup([cut({ atTick: 50 }, 0), cut({ atTick: 10 }, 1)]);
     events.update(20);
     expect(events.next).toBe(0);
     events.update(50);
@@ -65,9 +85,7 @@ describe('time-triggered events', () => {
   });
 
   it('cutNutrient zeroes stock and renewal of that nutrient; a prey cut empties the nest prey store', () => {
-    const { tables, nests, events } = setup([
-      { trigger: { atTick: 0 }, kind: 'cutNutrient', nutrient: Nutrient.PREY },
-    ]);
+    const { tables, nests, events } = setup([cut({ atTick: 0 }, Nutrient.PREY)]);
     events.update(0);
     expect(tables.pileStock[1]).toBe(0);
     expect(tables.pileRenewQ8[1]).toBe(0);
@@ -77,32 +95,40 @@ describe('time-triggered events', () => {
   });
 
   it('a sugar cut keeps the nest stores (they drain by use, ADR-008 section k)', () => {
-    const { nests, events } = setup([
-      { trigger: { atTick: 0 }, kind: 'cutNutrient', nutrient: Nutrient.SUGAR },
-    ]);
+    const { nests, events } = setup([cut({ atTick: 0 }, Nutrient.SUGAR)]);
     events.update(0);
     expect([nests.storeSugar[0], nests.storePrey[0]]).toEqual([111, 222]);
   });
 
   it('addPile appends a pile row with all its format-2 fields', () => {
     const { tables, events } = setup([
-      {
-        trigger: { atTick: 3 },
-        kind: 'addPile',
-        pile: { xPu: 7, yPu: 8, radiusPu: 9, stock: 12_345, qualityQ8: 200, nutrient: 1, food: 4, cap: 20_000, renewQ8: 33 },
-      },
+      addPile(3, {
+        xPu: 7,
+        yPu: 8,
+        radiusPu: 9,
+        stockNg: 12_345,
+        capNg: 20_000,
+        renewNgPerTickQ8: 33,
+        qualityQ8: 200,
+        nutrient: 1,
+        food: 4,
+      }),
     ]);
     events.update(3);
     expect(tables.pileCount).toBe(3);
-    expect([tables.pileX[2], tables.pileY[2], tables.pileRadiusPu[2], tables.pileStock[2]]).toEqual([7, 8, 9, 12_345]);
-    expect([tables.pileQualityQ8[2], tables.pileNutrient[2], tables.pileFood[2]]).toEqual([200, 1, 4]);
+    expect([tables.pileX[2], tables.pileY[2], tables.pileRadiusPu[2], tables.pileStock[2]]).toEqual(
+      [7, 8, 9, 12_345],
+    );
+    expect([tables.pileQualityQ8[2], tables.pileNutrient[2], tables.pileFood[2]]).toEqual([
+      200, 1, 4,
+    ]);
     expect([tables.pileCap[2], tables.pileRenewQ8[2]]).toEqual([20_000, 33]);
   });
 });
 
 describe('removeQueen', () => {
   function withQueen() {
-    const s = setup([{ trigger: { atTick: 0 }, kind: 'removeQueen', colony: 0 }]);
+    const s = setup([removeQueen(0, 0)]);
     s.ants.spawn(Kind.WORKER, 0, 0, 2, 0, 0, 0);
     s.ants.spawn(Kind.QUEEN, 0, 0, 2, 0, 0, 0);
     s.ants.spawn(Kind.QUEEN, 0, 0, 3, 0, 0, 1); // another colony's queen
@@ -130,7 +156,7 @@ describe('removeQueen', () => {
   });
 
   it('does nothing when the colony has no queen', () => {
-    const s = setup([{ trigger: { atTick: 0 }, kind: 'removeQueen', colony: 0 }]);
+    const s = setup([removeQueen(0, 0)]);
     s.events.update(0);
     expect(s.events.next).toBe(1);
   });
@@ -138,7 +164,7 @@ describe('removeQueen', () => {
 
 describe('worker-count triggers', () => {
   function withWorkers(n: number) {
-    const s = setup([{ trigger: { whenWorkersAtLeast: 5 }, kind: 'cutNutrient', nutrient: 0 }]);
+    const s = setup([cut({ workers: 5 }, 0)]);
     for (let k = 0; k < n; k++) s.ants.spawn(Kind.WORKER, 0, 0, 2, 0, 0, 0);
     s.ants.spawn(Kind.BROOD, 0, 0, 2, 0, 0, 0); // brood and queens are not workers
     s.ants.spawn(Kind.QUEEN, 0, 0, 2, 0, 0, 0);
@@ -164,10 +190,7 @@ describe('worker-count triggers', () => {
 
 describe('EVENTS hash section', () => {
   it('has tag 7 and hashes the index of the next event', () => {
-    const defs: ScenarioEventDef[] = [
-      { trigger: { atTick: 1 }, kind: 'cutNutrient', nutrient: 0 },
-      { trigger: { atTick: 2 }, kind: 'cutNutrient', nutrient: 1 },
-    ];
+    const defs: EventDef[] = [cut({ atTick: 1 }, 0), cut({ atTick: 2 }, 1)];
     const hashAfter = (ticks: number): string => {
       const { events } = setup(defs);
       for (let t = 0; t <= ticks; t++) events.update(t);
