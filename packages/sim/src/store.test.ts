@@ -35,9 +35,9 @@ describe('entity ids', () => {
   });
 });
 
-describe('column registry layout version 1', () => {
+describe('column registry layout version 2', () => {
   it('has the ADR-003 columns in order, then scratch', () => {
-    expect(ENTITY_LAYOUT_VERSION).toBe(1);
+    expect(ENTITY_LAYOUT_VERSION).toBe(2);
     const names = ANT_COLUMNS.filter((c) => !('scratch' in c)).map((c) => c.name);
     expect(names).toEqual([
       'gen',
@@ -76,11 +76,16 @@ describe('column registry layout version 1', () => {
       'broodProgress',
       'broodFed',
       'destinedCaste',
+      'deathCause',
+      'deathTick',
     ]);
-    expect(ANT_COLUMNS[ANT_COLUMNS.length - 1]).toMatchObject({ name: 'stepDt', scratch: true });
+    expect(ANT_COLUMNS.slice(-2)).toMatchObject([
+      { name: 'stepDt', scratch: true },
+      { name: 'contactTick', type: 'u32', scratch: true },
+    ]);
   });
 
-  it('lives in one ArrayBuffer with 8-byte-aligned columns, about 90 bytes per slot', () => {
+  it('lives in one ArrayBuffer with 8-byte-aligned columns, 95 hashed bytes per slot', () => {
     const s = ants(1024);
     let hashedBytes = 0;
     for (const c of s.columns) {
@@ -89,8 +94,8 @@ describe('column registry layout version 1', () => {
       expect(s.arrays[c.name]?.byteOffset).toBe(c.offset);
       if (c.hashed) hashedBytes += c.bytes;
     }
-    expect(hashedBytes / 1024).toBe(90);
-    expect(s.buffer.byteLength).toBeLessThan(95 * 1024);
+    expect(hashedBytes / 1024).toBe(95);
+    expect(s.buffer.byteLength).toBeLessThan(100 * 1024 + 8);
     // scratch is placed after the hashed block
     const lastHashedEnd = Math.max(
       ...s.columns.filter((c) => c.hashed).map((c) => c.offset + c.bytes),

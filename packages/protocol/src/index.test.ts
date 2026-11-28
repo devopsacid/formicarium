@@ -16,7 +16,7 @@ describe('@formicarium/protocol', () => {
       SNAPSHOT_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
       ENTITY_LAYOUT_VERSION,
-    ]).toEqual([3, 2, 3, 1]);
+    ]).toEqual([3, 2, 3, 2]);
   });
   it('fixes pheromone ids', () => {
     expect(PheromoneType.FoodTrail).toBe(0);
