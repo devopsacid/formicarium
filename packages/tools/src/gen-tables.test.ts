@@ -27,7 +27,9 @@ describe('gen-tables', () => {
 
   it('agrees with the host libm within one unit (independent sanity check)', () => {
     for (let i = 0; i < 4096; i++) {
-      expect(Math.abs((tables.cosQ14[i] ?? 0) - 16384 * Math.cos((2 * Math.PI * i) / 4096))).toBeLessThan(0.51);
+      expect(
+        Math.abs((tables.cosQ14[i] ?? 0) - 16384 * Math.cos((2 * Math.PI * i) / 4096)),
+      ).toBeLessThan(0.51);
     }
     for (let i = 0; i <= 1024; i++) {
       const ref = (Math.atan(i / 1024) * 65536) / (2 * Math.PI);
@@ -40,8 +42,10 @@ describe('gen-tables', () => {
   });
 
   it('is monotone where the function is (atan, sigmoid) and symmetric (cos)', () => {
-    for (let i = 1; i <= 1024; i++) expect(tables.atanBam[i]).toBeGreaterThanOrEqual(tables.atanBam[i - 1] ?? 0);
-    for (let i = 1; i < 1024; i++) expect(tables.sigmoidQ16[i]).toBeGreaterThanOrEqual(tables.sigmoidQ16[i - 1] ?? 0);
+    for (let i = 1; i <= 1024; i++)
+      expect(tables.atanBam[i]).toBeGreaterThanOrEqual(tables.atanBam[i - 1] ?? 0);
+    for (let i = 1; i < 1024; i++)
+      expect(tables.sigmoidQ16[i]).toBeGreaterThanOrEqual(tables.sigmoidQ16[i - 1] ?? 0);
     for (let i = 0; i < 4096; i++) expect(tables.cosQ14[i]).toBe(tables.cosQ14[(4096 - i) & 4095]);
   });
 
@@ -64,6 +68,8 @@ describe('gen-tables', () => {
     expect(murmur3Bytes(new Uint8Array(0), 1)).toBe(0x514e28b7);
     expect(murmur3Bytes(enc.encode('test'), 0)).toBe(0xba6bd213);
     expect(murmur3Bytes(enc.encode('Hello, world!'), 0)).toBe(0xc0363e43);
-    expect(murmur3Bytes(enc.encode('The quick brown fox jumps over the lazy dog'), 0x9747b28c)).toBe(0x2fa826cd);
+    expect(
+      murmur3Bytes(enc.encode('The quick brown fox jumps over the lazy dog'), 0x9747b28c),
+    ).toBe(0x2fa826cd);
   });
 });
