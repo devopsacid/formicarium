@@ -4,6 +4,8 @@ import {
   FIELD_CHUNK_BYTES,
   HDR_FLAG_REDUCED_DETAIL,
   Hdr,
+  INSPECT_WORDS,
+  InspectWord,
   KindCode,
   PheromoneType,
   PHASE_COUNT,
@@ -11,6 +13,7 @@ import {
   TICKS_PER_DAY,
   WorkerVisual,
   createSlotViews,
+  readColonyPanel,
   decodeFieldKey,
   packVisual,
   slotByteLength,
@@ -370,5 +373,26 @@ describe('starving flag mapping', () => {
     b.writeSnapshot(slot);
     expect((slot.flags[3] as number) & EntityFlag.STARVING).toBe(EntityFlag.STARVING);
     expect((slot.flags[4] as number) & EntityFlag.STARVING).toBe(0);
+  });
+});
+
+describe('living colony through the backend', () => {
+  it('writes the colony panel and answers inspect for a worker, and refuses an unknown id', () => {
+    const { b } = make('m1-colony', 0, 3);
+    run(b, 30);
+    const agg = new Int32Array(217);
+    b.writeAggregates(agg);
+    const p = readColonyPanel(agg);
+    expect(p.workers).toBe(10);
+    expect(p.queens).toBe(1);
+    expect(agg[Agg.ANTS_ALIVE]).toBe(p.workers + p.queens + p.brood);
+    const c = (b as unknown as { c: Colony }).c;
+    const ants = c.sim.world.ants;
+    let w = 0;
+    while (ants.cols.kind[w] !== 1) w++;
+    const words = new Int32Array(INSPECT_WORDS);
+    expect(b.readInspect?.(ants.idOf(w), words)).toBe(true);
+    expect(words[InspectWord.KIND]).toBe(1);
+    expect(b.readInspect?.(0, words)).toBe(false);
   });
 });

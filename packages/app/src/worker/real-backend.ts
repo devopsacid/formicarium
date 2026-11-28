@@ -20,6 +20,8 @@ import {
   dataHashFor,
   Flag,
   InputLogWriter,
+  STARVING_FLAG,
+  readInspect,
   applyAndLogIntent,
   createScenarioSim,
   writeAggregates,
@@ -35,11 +37,8 @@ import type { SimBackend, SimInitOptions } from './backend.ts';
  */
 export const DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6 } as const;
 
-/**
- * Sim `flags` column bit 4 (`STARVING_FLAG` in packages/sim/src/physiology.ts, not exported from
- * the package index); a test keeps this equal to the sim's constant.
- */
-export const SIM_STARVING_FLAG = 16;
+/** Sim `flags` column bit 4, `STARVING_FLAG` of the sim package. */
+export const SIM_STARVING_FLAG: number = STARVING_FLAG;
 
 /** Smoothing of the per-phase time (about the last 20 ticks). */
 const PHASE_ALPHA = 0.05;
@@ -186,6 +185,10 @@ export class SimBackendReal implements SimBackend {
 
   writeAggregates(out: Int32Array): void {
     writeAggregates(this.c, out);
+  }
+
+  readInspect(id: number, out: Int32Array): boolean {
+    return readInspect(this.c, id, out);
   }
 
   readWorldObjects(): WorldObjects {
