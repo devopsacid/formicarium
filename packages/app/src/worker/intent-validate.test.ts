@@ -1,5 +1,6 @@
 import { PU_PER_CM, type IntentPayload } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
+import { validateIntent } from '@formicarium/sim';
 import { validateIntentPayload } from './intent-validate.ts';
 
 const world = { widthPu: 1000 * PU_PER_CM, heightPu: 800 * PU_PER_CM };
@@ -69,5 +70,31 @@ describe('validateIntentPayload', () => {
     expect(reason({ kind: 'pause', paused: 1 })).toMatch(/boolean/);
     expect(reason({ kind: 'nuke' })).toMatch(/kind/);
     expect(reason(null)).toMatch(/object/);
+  });
+});
+
+describe('agreement with the sim', () => {
+  it('never accepts what the sim refuses (stamped like the host does)', () => {
+    const samples: IntentPayload[] = [
+      brush(),
+      brush({ strength: 300 }),
+      brush({ strength: 0 }),
+      brush({ radiusCells: 17 }),
+      brush({ points: new Int32Array(3) }),
+      brush({ points: Int32Array.of(2 ** 31 - 1, 0) }),
+      brush({ pheromone: 99 }),
+      brush({ colony: -1 }),
+      { kind: 'speed', level: 10 },
+      { kind: 'speed', level: 7 as 1 },
+      { kind: 'pause', paused: true },
+      { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 7, cy1: 6 },
+      { kind: 'focus', layer: 0, cx0: 3, cy0: 0, cx1: 1, cy1: 0 },
+    ];
+    const bounds = { ...world, colonyCount: 1 };
+    for (const s of samples) {
+      const mine = validateIntentPayload(s, world);
+      const sims = validateIntent({ ...s, tick: 5, seq: 1 }, bounds);
+      if (mine === null) expect(sims, JSON.stringify(s)).toBeNull();
+    }
   });
 });

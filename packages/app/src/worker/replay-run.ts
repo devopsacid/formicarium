@@ -46,16 +46,22 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
       );
     }
     if (scenario === '') throw new InputLogError('the log has no scenario id');
-    const result = replayLog(
-      bytes,
-      (h) =>
-        createScenarioSim({
-          seed: h.seed,
-          scenario: h.scenario,
-          capacity: h.capacity,
-          antCount: h.antCount,
-        }).sim,
-    );
+    const result = replayLog(bytes, (h) => {
+      const colony = createScenarioSim({
+        seed: h.seed,
+        scenario: h.scenario,
+        capacity: h.capacity,
+        antCount: h.antCount,
+      });
+      return {
+        sim: colony.sim,
+        bounds: {
+          widthPu: colony.tables.widthPu,
+          heightPu: colony.tables.heightPu,
+          colonyCount: colony.scenario.colonyCount,
+        },
+      };
+    });
     return {
       ok: result.ok,
       checkpointsChecked: result.checkpointsChecked,

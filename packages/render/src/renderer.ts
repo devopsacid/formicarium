@@ -581,7 +581,8 @@ export class Renderer {
     this.previewDrawn = this.previews.list.length > 0;
     for (const p of this.previews.list) {
       const alpha = this.previews.alpha(p, nowMs);
-      if (alpha <= 0) continue;
+      // a hidden overlay hides its pending strokes too
+      if (alpha <= 0 || !this.visibleTypes.has(p.type)) continue;
       const pts = p.pointsCm;
       if (pts.length <= 2) {
         g.circle(pts[0] as number, pts[1] as number, p.radiusCm).fill({ color: p.color, alpha });

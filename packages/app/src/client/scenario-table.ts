@@ -9,6 +9,8 @@ export const SCENARIO_TABLE = [
   { id: 'two-sources', capacity: 1024 },
   { id: 'two-sources-ratio15', capacity: 1024 },
   { id: 'two-sources-ratio3', capacity: 1024 },
+  { id: 'two-sources-ratio12', capacity: 1024 },
+  { id: 'two-sources-equal', capacity: 1024 },
   { id: 'bench-20k', capacity: 32_768 },
 ] as const;
 

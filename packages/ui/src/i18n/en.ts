@@ -86,7 +86,7 @@ export const en = {
   'clock.label': 'Day {day}, {time}, {season}',
   'overlay.food.desc': 'Food trail: ants carrying food lay it on the way home',
   'overlay.home.desc': 'Home: leads ants back to the nest',
-  'overlay.noEntry.desc': 'No entry: you paint it, ants avoid it',
+  'overlay.noEntry.desc': 'No entry: you paint it, ants turn back at it',
   'overlay.legend': 'Pheromones (click to show or hide)',
   'view.reset': 'Reset view',
   'view.resetShort': 'Fit',

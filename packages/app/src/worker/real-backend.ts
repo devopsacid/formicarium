@@ -16,6 +16,7 @@ import {
   DATA_HASH,
   Flag,
   InputLogWriter,
+  applyAndLogIntent,
   createScenarioSim,
   writeAggregates,
   type Colony,
@@ -104,13 +105,15 @@ export class SimBackendReal implements SimBackend {
   }
 
   applyIntent(intent: Intent): boolean {
-    // Log first: appendIntent throws on an intent the format cannot hold, and then the sim has
-    // not seen it. An intent is never applied without being in the log (replay would diverge).
-    if (intent.tick < this.nextTick) return false; // too late: neither queued nor logged
-    (this.log as InputLogWriter).appendIntent(intent);
-    const ok = this.c.sim.applyIntent(intent);
-    if (!ok) throw new Error(`intent seq ${intent.seq} was logged but the sim refused it`);
-    return true;
+    // The sim validates, logs and queues as one step: an intent is never applied unlogged and a
+    // refused one changes neither the log nor the sim (the host has already validated it).
+    const t = this.c.tables;
+    const why = applyAndLogIntent(this.c.sim, this.log, intent, {
+      widthPu: t.widthPu,
+      heightPu: t.heightPu,
+      colonyCount: this.c.scenario.colonyCount,
+    });
+    return why === null;
   }
 
   step(): void {
