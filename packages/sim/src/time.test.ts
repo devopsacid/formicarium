@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DIEL_COMPRESSION,
   TICKS_PER_DAY,
+  dayClock,
   TICKS_PER_SIM_SECOND,
   behaviourTicks,
   dielTicks,
@@ -34,5 +36,24 @@ describe('time (ADR-001)', () => {
     expect(lifeHistoryTicks(18, 7)).toBe(9942); // larva, pupa
     expect(lifeHistoryTicks(500, 7)).toBe(276_164); // worker lifespan
     expect(lifeHistoryTicks(365, 7)).toBe(201_600); // a real year is a game year
+  });
+});
+
+describe('dayClock (the mapping the UI clock must show)', () => {
+  it('one day is 7,200 ticks = 720 sim seconds = 12 real minutes at 1x, shown as 24 h', () => {
+    expect(TICKS_PER_DAY).toBe(720 * TICKS_PER_SIM_SECOND);
+    expect(dayClock(0)).toEqual({ day: 1, hour: 0, minute: 0 });
+    expect(dayClock(TICKS_PER_DAY)).toEqual({ day: 2, hour: 0, minute: 0 });
+    expect(dayClock(TICKS_PER_DAY - 1)).toEqual({ day: 1, hour: 23, minute: 59 });
+    expect(dayClock(3600)).toEqual({ day: 1, hour: 12, minute: 0 });
+  });
+
+  it('at 1x (10 ticks per real second) one real minute advances the clock two hours, not one', () => {
+    const oneRealMinuteAt1x = 60 * 10;
+    expect(dayClock(oneRealMinuteAt1x)).toEqual({ day: 1, hour: 2, minute: 0 });
+    expect(dayClock(300)).toEqual({ day: 1, hour: 1, minute: 0 }); // 30 real seconds: 1 h
+    expect(dayClock(5)).toEqual({ day: 1, hour: 0, minute: 1 }); // 0.5 s: 1 clock minute
+    // 1 clock minute = 5 ticks; so the factor is 120 (DIEL_COMPRESSION), not 2
+    expect(1440 / 12).toBe(DIEL_COMPRESSION);
   });
 });
