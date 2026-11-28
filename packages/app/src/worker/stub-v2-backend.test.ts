@@ -3,15 +3,18 @@ import {
   EntityFlag,
   FIXTURE_TICK_A,
   Hdr,
+  INSPECT_WORDS,
   KindCode,
   LarvaVisual,
   Nutrient,
   createSlotViews,
+  decodeInspectWords,
   decodeVisual,
   fixtureColonyPanel,
   fixtureWorld,
   readColonyPanel,
   slotByteLength,
+  type InspectInfo,
   type SlotViews,
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +27,37 @@ function make(): { b: StubV2Backend; slot: SlotViews } {
   b.init({ seed: 1, scenario: STUB_V2_SCENARIO, data: new ArrayBuffer(0), capacity: CAP });
   return { b, slot: createSlotViews(new ArrayBuffer(slotByteLength(CAP)), 0, CAP) };
 }
+
+describe('StubV2Backend inspect', () => {
+  it('answers each fixture entity with the kind, place and state of that entity', () => {
+    const { b, slot } = make();
+    b.writeSnapshot(slot);
+    const n = slot.header[Hdr.HWM] as number;
+    const out = new Int32Array(INSPECT_WORDS);
+    const seen = new Map<number, InspectInfo>(); // visual kind -> answer
+    for (let i = 0; i < n; i++) {
+      expect(b.readInspect(2 ** 18 + i, out)).toBe(true);
+      const info = decodeInspectWords(out);
+      const kind = decodeVisual(slot.visual[i] as number).kind;
+      expect(info.layer).toBe(slot.layer[i]);
+      if (!seen.has(kind)) seen.set(kind, info);
+    }
+    expect(seen.get(KindCode.WORKER)?.kind).toBe(1);
+    expect(seen.get(KindCode.QUEEN)?.kind).toBe(2);
+    expect(seen.get(KindCode.QUEEN)?.reserveCap).toBeGreaterThan(0);
+    expect(seen.get(KindCode.LARVA)).toMatchObject({ kind: 5, broodStage: 1, broodNeed: 50_000 });
+    expect(seen.get(KindCode.EGG)).toMatchObject({ kind: 5, broodStage: 0 });
+    expect(seen.get(KindCode.PUPA)).toMatchObject({ kind: 5, broodStage: 2 });
+    expect(seen.get(KindCode.CORPSE)).toMatchObject({ kind: 6 });
+    expect(seen.get(KindCode.CORPSE)?.deathCause).toBeGreaterThan(0);
+  });
+  it('says not alive for another generation or an index past the entities', () => {
+    const { b } = make();
+    const out = new Int32Array(INSPECT_WORDS);
+    expect(b.readInspect(2 * 2 ** 18, out)).toBe(false);
+    expect(b.readInspect(2 ** 18 + 200, out)).toBe(false);
+  });
+});
 
 describe('StubV2Backend', () => {
   it('is chosen by the factory for stub:v2 only', () => {

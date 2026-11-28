@@ -1,5 +1,6 @@
 import {
   Agg,
+  EntityFlag,
   FIELD_CELL_CM,
   Hdr,
   PU_PER_CM,
@@ -7,6 +8,7 @@ import {
   PheromoneType,
   type IntentPayload,
   type WorldObjects,
+  type SlotViews,
 } from '@formicarium/protocol';
 import {
   FocusThrottle,
@@ -16,6 +18,10 @@ import {
   cssColor,
   nestLayerOf,
   storeLevel,
+  entityFlagsOf,
+  pickEntity,
+  pickPile,
+  pickZone,
   visibleRectCm,
 } from '@formicarium/render';
 import {
@@ -23,19 +29,26 @@ import {
   formatHash,
   initialHudState,
   introDismissed,
+  applyAnswer,
+  clearInspect,
   createColonyStore,
   isViewToggleKey,
+  createInspectStore,
   mountHud,
   rememberIntroDismissed,
+  selectInspect,
   shortcutFor,
   t,
   toggleOverlay,
   type HudStore,
+  type InspectTarget,
+  type PileCardInput,
   type KeyValueStore,
 } from '@formicarium/ui';
 import { createFrameLoop } from './client/frame-loop.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import { capacityFor } from './client/scenario-table.ts';
+import type { ColonyPanelData } from './client/colony-panel.ts';
 import { SimClient, type WorkerLike } from './client/sim-client.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
@@ -49,6 +62,10 @@ const CANVAS_HELP_ID = 'canvas-help';
 const PANEL_MIN_PX = 80;
 /** Narrowest free strip the nest view is squeezed into between panels. */
 const MIN_FREE_PX = 240;
+/** Inspect pick radius in screen px: a mouse is precise, a finger is not. Keyboard: view centre. */
+const PICK_RADIUS_PX = { mouse: 12, touch: 24, key: 48 } as const;
+/** A press that moves farther than this (px) is a pan, not a click. */
+const CLICK_SLOP_PX = 6;
 
 /** `localStorage` can be missing or throw (private mode, blocked storage): never rely on it. */
 function storage(): KeyValueStore | null {
@@ -64,6 +81,23 @@ function applyPaletteTokens(): void {
   root.setProperty('--ph-food', cssColor(PHEROMONE_COLORS[PheromoneType.FoodTrail] as number));
   root.setProperty('--ph-home', cssColor(PHEROMONE_COLORS[PheromoneType.Home] as number));
   root.setProperty('--ph-noentry', cssColor(PHEROMONE_COLORS[PheromoneType.NoEntry] as number));
+}
+
+/** The pile and nest tables the inspect card reads, from one colony panel update. */
+function tablesOf(d: ColonyPanelData): {
+  piles: PileCardInput[];
+  nests: ColonyPanelData['nests'];
+} {
+  return {
+    piles: d.piles.map((p) => ({
+      nutrient: p.nutrient,
+      stockUg: p.stockUg,
+      capUg: p.capUg,
+      xCm: p.xCm,
+      yCm: p.yCm,
+    })),
+    nests: d.nests,
+  };
 }
 
 function wantsShortcuts(target: EventTarget | null): boolean {
@@ -136,6 +170,8 @@ async function boot(): Promise<void> {
 
   let client: SimClient | null = null;
   let renderer: Renderer | null = null;
+  /** Called with each frame's slot views while a pick is pending (set once the client is up). */
+  let pickSink: ((views: SlotViews) => void) | null = null;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
   // Nest view: the layer shown is the renderer's, the HUD only mirrors it.
   // The dock (view bar, time bar) and any open panel cover parts of the canvas: the nest view is
@@ -197,6 +233,13 @@ async function boot(): Promise<void> {
     });
   };
   const colony = createColonyStore();
+  const inspect = createInspectStore();
+  const closeInspect = (): void => {
+    if (inspect.get().target === null) return;
+    inspect.set(clearInspect(inspect.get()));
+    client?.stopInspect();
+    focusCanvas();
+  };
   mountHud(
     hud,
     store,
@@ -217,6 +260,13 @@ async function boot(): Promise<void> {
       onReload: () => location.reload(),
     },
     colony,
+    {
+      policy: { onPolicy: (key, value) => client?.setPolicy(key, value) },
+      inspect: {
+        store: inspect,
+        handlers: { onClose: closeInspect, onLocate: (x, y) => renderer?.lookAt(x, y) },
+      },
+    },
   );
 
   if (params.unknownScenario !== null) {
@@ -281,13 +331,19 @@ async function boot(): Promise<void> {
       if (isViewToggleKey(e, hasNest)) {
         e.preventDefault();
         toggleView();
-      } else if (hasNest && e.key === 'Escape') {
+      } else if (
+        hasNest &&
+        e.key === 'Escape' &&
+        inspect.get().target === null &&
+        store.get().tool !== 'inspect'
+      ) {
+        // (with an inspect card open or the inspect tool on, Escape is the inspect tool's first)
         document.getElementById('btn-tools-toggle')?.focus();
       }
     });
-    const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0 };
+    const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0, policyAcks: 0 };
     Object.assign(globalThis, {
-      __formicarium: { client: c, renderer: r, stats, store, colony },
+      __formicarium: { client: c, renderer: r, stats, store, colony, inspect },
     });
 
     store.set(r ? { bridge: c.mode, zoom: r.camera.zoom } : { bridge: c.mode });
@@ -337,12 +393,16 @@ async function boot(): Promise<void> {
         storeLevel(d.panel.storeSugarUg, d.panel.targetSugarUg),
         storeLevel(d.panel.storePreyUg, d.panel.targetPreyUg),
       );
+      if (inspect.get().target?.kind === 'pile' || inspect.get().target?.kind === 'zone') {
+        inspect.set(tablesOf(d));
+      }
     });
     c.onFields((tick, entries) => {
       r?.applyFields(entries);
       r?.fieldsApplied(tick);
     });
     c.onIntentAck((_seq, tick, kind) => {
+      if (kind === 'policy') stats.policyAcks++;
       if (kind !== 'brush') return;
       stats.brushAcks++;
       r?.ackStrokePreview(tick);
@@ -366,7 +426,8 @@ async function boot(): Promise<void> {
             target: (r as Renderer).canvas,
             renderer: r as Renderer,
             // the brush paints the surface fields: in the nest view the primary pointer pans
-            getTool: () => (r?.currentViewLayer === 0 ? store.get().tool : 'pan'),
+            getTool: () =>
+              r?.currentViewLayer === 0 && store.get().tool === 'brush' ? 'brush' : 'pan',
             getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
             onStroke: (points) => {
               const s = store.get();
@@ -387,20 +448,120 @@ async function boot(): Promise<void> {
             },
             onSpaceTap: () => c.setPaused(!store.get().paused),
             onTap: (x, y) => {
+              if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
               const layer = (r as Renderer).layerAtPoint(x, y);
               if (layer !== null) showLayer(layer);
             },
           });
 
+    // Inspect: a click (not a drag) with the inspect tool, or Enter at the view centre, picks the
+    // nearest entity of the viewed layer, else a food pile, else a nest zone; empty ground closes.
+    const select = (target: InspectTarget): void => {
+      const tables = c.colonyPanel;
+      inspect.set({ ...selectInspect(inspect.get(), target), ...(tables ? tablesOf(tables) : {}) });
+      if (target.kind === 'entity') void c.inspect(target.id);
+      else c.stopInspect();
+      if (window.matchMedia(NARROW_QUERY).matches)
+        store.set({ toolsOpen: false, debugOpen: false });
+    };
+    c.onInspect((res) => {
+      let starving = false;
+      const frame = c.reader.acquire();
+      if (frame !== null) {
+        try {
+          const flags = entityFlagsOf(frame.latest, res.id);
+          starving = flags !== null && (flags & EntityFlag.STARVING) !== 0;
+        } finally {
+          c.reader.release();
+        }
+      }
+      inspect.set(applyAnswer(inspect.get(), { ...res, starving }));
+    });
+    let pendingPick: { xCm: number; yCm: number; radiusCm: number } | null = null;
+    const requestPick = (xCm: number, yCm: number, radiusPx: number): void => {
+      pendingPick = { xCm, yCm, radiusCm: radiusPx / (r as Renderer).camera.zoom };
+    };
+    const resolvePick = (views: SlotViews): void => {
+      const p = pendingPick;
+      pendingPick = null;
+      if (p === null || r === null) return;
+      const layer = r.currentViewLayer;
+      const hit = pickEntity(views, layer, p.xCm, p.yCm, p.radiusCm);
+      if (hit !== null) return select({ kind: 'entity', id: hit.id });
+      const world = c.world;
+      const pile = pickPile(world?.piles ?? [], layer, p.xCm, p.yCm, p.radiusCm);
+      if (pile !== null) return select({ kind: 'pile', index: pile });
+      const zone = pickZone(world?.nests ?? [], layer, p.xCm, p.yCm);
+      if (zone !== null) return select({ kind: 'zone', nest: zone.nest, zone: zone.zone });
+      closeInspect();
+    };
+    pickSink = resolvePick;
+    if (r !== null) {
+      const canvas = r.canvas;
+      let press: { id: number; x: number; y: number; at: number; moved: boolean } | null = null;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary) {
+          if (press) press.moved = true; // a second finger: a pinch, not a click
+          return;
+        }
+        press = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          at: e.timeStamp,
+          moved: e.button !== 0,
+        };
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (
+          press?.id === e.pointerId &&
+          Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_SLOP_PX
+        )
+          press.moved = true;
+      });
+      canvas.addEventListener('pointercancel', () => {
+        press = null;
+      });
+      canvas.addEventListener('pointerup', (e) => {
+        const p = press;
+        press = null;
+        if (p === null || p.id !== e.pointerId || p.moved || e.timeStamp - p.at > 800) return;
+        if (store.get().tool !== 'inspect') return;
+        const box = canvas.getBoundingClientRect();
+        const w = (r as Renderer).screenToWorld(e.clientX - box.left, e.clientY - box.top);
+        requestPick(w.x, w.y, PICK_RADIUS_PX[e.pointerType === 'touch' ? 'touch' : 'mouse']);
+      });
+    }
+
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
       if (store.get().confirmNew !== null) return;
+      if (e.key === 'Escape') {
+        if (inspect.get().target !== null) {
+          e.preventDefault();
+          closeInspect();
+        } else if (store.get().tool === 'inspect') store.set({ tool: 'pan' });
+        return;
+      }
+      if (
+        e.key === 'Enter' &&
+        r !== null &&
+        e.target === r.canvas &&
+        store.get().tool === 'inspect'
+      ) {
+        const v = r.visibleRect;
+        e.preventDefault();
+        requestPick((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, PICK_RADIUS_PX.key);
+        return;
+      }
       const action = shortcutFor(e.key);
       if (action === null) return;
       if (action.kind === 'overlay') {
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
       } else if (action.kind === 'view') r?.resetView();
-      else store.set({ tool: action.tool });
+      else if (action.kind === 'colony') {
+        if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
+      } else store.set({ tool: action.tool });
     });
 
     const focus = new FocusThrottle();
@@ -421,7 +582,10 @@ async function boot(): Promise<void> {
     let prev = windowStart;
     createFrameLoop({
       acquire: () => c.reader.acquire(),
-      render: (frame, now) => r?.render(frame, now),
+      render: (frame, now) => {
+        r?.render(frame, now);
+        if (frame !== null) pickSink?.(frame.latest);
+      },
       release: () => c.reader.release(),
       before: (now) => {
         controls?.frame(now - prev);
@@ -465,7 +629,7 @@ function makeCanvasReachable(view: HTMLElement, canvas: HTMLCanvasElement): void
   const help = document.createElement('p');
   help.id = CANVAS_HELP_ID;
   help.className = 'sr-only';
-  help.textContent = t('app.canvasHelp');
+  help.textContent = `${t('app.canvasHelp')} ${t('inspect.canvasHelp')}`;
   view.appendChild(help);
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'application');

@@ -6,6 +6,9 @@ import { t, type MessageKey } from './i18n/index.ts';
 import { scaleBar, scaleLabel } from './scale-bar.ts';
 import { ColonyDrawer } from './panel/colony-panel.tsx';
 import type { ColonyStore } from './panel/colony-store.ts';
+import type { PolicyHandlers } from './policy/policy-panel.tsx';
+import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
+import type { InspectStore } from './inspect/inspect-store.ts';
 import {
   FATAL_PROBLEMS,
   MAX_NEW_WORLD_ANTS,
@@ -363,6 +366,7 @@ export function ConfirmNewWorld(props: {
 export function ToolPanel(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
   const { state, store, handlers } = props;
   const brush = state.tool === 'brush';
+  const inspect = state.tool === 'inspect';
   return (
     <aside class="tool-panel" aria-label={t('tools.panel')} data-open={state.toolsOpen}>
       <button
@@ -384,7 +388,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
           <button
             type="button"
             id="tool-pan"
-            aria-pressed={!brush}
+            aria-pressed={!brush && !inspect}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ tool: 'pan' });
@@ -404,6 +408,19 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
           >
             {t('tools.brush')}
             <kbd>B</kbd>
+          </button>
+          <button
+            type="button"
+            id="tool-inspect"
+            aria-pressed={inspect}
+            title={t('inspect.tool.hint')}
+            onClick={(e) => {
+              releaseFocus(e, handlers);
+              store.set({ tool: 'inspect' });
+            }}
+          >
+            {t('tools.inspect')}
+            <kbd>I</kbd>
           </button>
         </div>
         <fieldset class="brush" hidden={!brush}>
@@ -659,7 +676,14 @@ export function ReplayPanel(props: { state: HudState }) {
   );
 }
 
-export function Hud(props: { store: HudStore; handlers: HudHandlers; colony?: ColonyStore }) {
+export interface HudExtras {
+  colony?: ColonyStore;
+  /** Policy sliders in the colony drawer. */
+  policy?: PolicyHandlers;
+  inspect?: { store: InspectStore; handlers: InspectHandlers };
+}
+
+export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtras) {
   const state = useHudState(props.store);
   const { store, handlers } = props;
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
@@ -670,9 +694,13 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers; colony?: Co
       <div class="hud-top">
         <ToolPanel state={state} store={store} handlers={handlers} />
         <div class="hud-right">
+          {props.inspect && !fatal && (
+            <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
+          )}
           {props.colony && !fatal && (
             <ColonyDrawer
               store={props.colony}
+              {...(props.policy ? { policy: props.policy } : {})}
               {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
             />
           )}
@@ -692,13 +720,17 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers; colony?: Co
   );
 }
 
-/** Mount the HUD into `root` (with the colony drawer when `colony` is given); returns an unmount function. */
+/** Mount the HUD into `root` (with the colony drawer when `colony` is given; policy sliders and the inspect card per `extras`); returns an unmount function. */
 export function mountHud(
   root: HTMLElement,
   store: HudStore,
   handlers: HudHandlers,
   colony?: ColonyStore,
+  extras: Omit<HudExtras, 'colony'> = {},
 ): () => void {
-  render(<Hud store={store} handlers={handlers} {...(colony ? { colony } : {})} />, root);
+  render(
+    <Hud store={store} handlers={handlers} {...(colony ? { colony } : {})} {...extras} />,
+    root,
+  );
   return () => render(null, root);
 }

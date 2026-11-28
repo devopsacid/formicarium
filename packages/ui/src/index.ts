@@ -33,6 +33,24 @@ export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
 export { ColonyDrawer } from './panel/colony-panel.tsx';
 export { createColonyStore } from './panel/colony-store.ts';
+export { PolicySection } from './policy/policy-panel.tsx';
+export type { PolicyHandlers } from './policy/policy-panel.tsx';
+export { PolicyThrottle, POLICY_DRAG_INTERVAL_MS } from './policy/policy-throttle.ts';
+export { InspectCard } from './inspect/inspect-card.tsx';
+export type { InspectHandlers } from './inspect/inspect-card.tsx';
+export {
+  applyAnswer,
+  clear as clearInspect,
+  createInspectStore,
+  select as selectInspect,
+} from './inspect/inspect-store.ts';
+export type {
+  InspectAnswer,
+  InspectState,
+  InspectStore,
+  InspectTarget,
+} from './inspect/inspect-store.ts';
+export type { PileCardInput } from './inspect/inspect-format.ts';
 export type { ColonyState, ColonyStore } from './panel/colony-store.ts';
 export { t, setCatalog } from './i18n/index.ts';
 export type { MessageKey } from './i18n/index.ts';

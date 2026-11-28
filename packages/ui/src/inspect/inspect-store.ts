@@ -1,0 +1,84 @@
+import type { InspectInfo, Nest } from '@formicarium/protocol';
+import type { PileCardInput } from './inspect-format.ts';
+
+/** What the card is about. Piles and zones are table rows, so they need no worker round-trip. */
+export type InspectTarget =
+  | { kind: 'entity'; id: number }
+  | { kind: 'pile'; index: number }
+  | { kind: 'zone'; nest: number; zone: number };
+
+/** One worker answer for an entity, plus what only the snapshot knows. */
+export interface InspectAnswer {
+  id: number;
+  alive: boolean;
+  tick: number;
+  info: InspectInfo;
+  /** The snapshot's STARVING flag when the answer arrived. */
+  starving: boolean;
+}
+
+export interface InspectState {
+  target: InspectTarget | null;
+  /** Newest answer for the entity target (null until it arrives). */
+  answer: InspectAnswer | null;
+  /** The last answer that said the entity is alive: what "died" refers to. */
+  lastAlive: InspectAnswer | null;
+  /** Tables the pile and zone cards read (refreshed at 4 Hz by the page). */
+  piles: PileCardInput[];
+  nests: Nest[];
+}
+
+export interface InspectStore {
+  get(): InspectState;
+  set(patch: Partial<InspectState>): void;
+  subscribe(listener: (state: InspectState) => void): () => void;
+}
+
+export const initialInspectState: InspectState = {
+  target: null,
+  answer: null,
+  lastAlive: null,
+  piles: [],
+  nests: [],
+};
+
+export function createInspectStore(initial: Partial<InspectState> = {}): InspectStore {
+  let state: InspectState = { ...initialInspectState, ...initial };
+  const listeners = new Set<(s: InspectState) => void>();
+  return {
+    get: () => state,
+    set(patch) {
+      state = { ...state, ...patch };
+      for (const l of [...listeners]) l(state);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): boolean => {
+  if (a === null || b === null) return a === b;
+  if (a.kind === 'entity') return b.kind === 'entity' && a.id === b.id;
+  if (a.kind === 'pile') return b.kind === 'pile' && a.index === b.index;
+  return b.kind === 'zone' && a.nest === b.nest && a.zone === b.zone;
+};
+
+/** Start inspecting `target`: the previous answers are forgotten. */
+export function select(state: InspectState, target: InspectTarget): InspectState {
+  if (sameTarget(state.target, target)) return state;
+  return { ...state, target, answer: null, lastAlive: null };
+}
+
+/** Stop inspecting. */
+export function clear(state: InspectState): InspectState {
+  return state.target === null ? state : { ...state, target: null, answer: null, lastAlive: null };
+}
+
+/** Take a worker answer; one for another entity than the target (a late message) is dropped. */
+export function applyAnswer(state: InspectState, answer: InspectAnswer): InspectState {
+  const t = state.target;
+  if (t === null || t.kind !== 'entity' || t.id !== answer.id) return state;
+  return { ...state, answer, lastAlive: answer.alive ? answer : state.lastAlive };
+}

@@ -17,6 +17,7 @@ import {
   type Mass,
 } from './colony-format.ts';
 import type { ColonyState, ColonyStore } from './colony-store.ts';
+import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
 import './colony-panel.css';
 
 const int = new Intl.NumberFormat('en');
@@ -39,7 +40,12 @@ export function useColonyState(store: ColonyStore): ColonyState {
  * renders nothing while there is no living colony (toy scenarios). Escape inside it closes it and
  * gives focus back to its toggle.
  */
-export function ColonyDrawer(props: { store: ColonyStore; onReleaseFocus?: () => void }) {
+export function ColonyDrawer(props: {
+  store: ColonyStore;
+  onReleaseFocus?: () => void;
+  /** Sends policy intents; without it the policy section is not shown. */
+  policy?: PolicyHandlers;
+}) {
   const { store } = props;
   const { panel, open } = useColonyState(store);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -103,6 +109,7 @@ export function ColonyDrawer(props: { store: ColonyStore; onReleaseFocus?: () =>
         )}
         <QueenSection panel={panel} />
         <PopulationSection panel={panel} />
+        {props.policy && <PolicySection panel={panel} handlers={props.policy} />}
         <FoodSection panel={panel} />
         <BroodSection panel={panel} />
         <DaySection panel={panel} />

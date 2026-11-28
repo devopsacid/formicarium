@@ -6,7 +6,7 @@ import {
   type SpeedLevel,
 } from '@formicarium/protocol';
 
-export type ToolId = 'pan' | 'brush';
+export type ToolId = 'pan' | 'brush' | 'inspect';
 /** What the visible error panel is about. `unknownScenario` means nothing runs; `noWebgl` only means nothing is drawn (the sim, HUD and time bar keep working). */
 export type ProblemKind = 'noWebgl' | 'unknownScenario' | 'worker' | 'render';
 export interface Problem {
@@ -147,9 +147,12 @@ export function createHudStore(initial: HudState = initialHudState): HudStore {
   };
 }
 
-/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, 0 or Home reset the view. Null if the key is not bound. */
+/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, C colony panel, 0 or Home reset the view. Null if the key is not bound. */
 export type ShortcutAction =
-  { kind: 'overlay'; type: number } | { kind: 'tool'; tool: ToolId } | { kind: 'view' };
+  | { kind: 'overlay'; type: number }
+  | { kind: 'tool'; tool: ToolId }
+  | { kind: 'view' }
+  | { kind: 'colony' };
 
 export function shortcutFor(key: string): ShortcutAction | null {
   if (key === '0' || key === 'Home') return { kind: 'view' };
@@ -157,6 +160,8 @@ export function shortcutFor(key: string): ShortcutAction | null {
   if (key.length === 1 && i >= 0) return { kind: 'overlay', type: OVERLAY_TYPES[i] as number };
   if (key === 'b' || key === 'B') return { kind: 'tool', tool: 'brush' };
   if (key === 'v' || key === 'V') return { kind: 'tool', tool: 'pan' };
+  if (key === 'i' || key === 'I') return { kind: 'tool', tool: 'inspect' };
+  if (key === 'c' || key === 'C') return { kind: 'colony' };
   return null;
 }
 

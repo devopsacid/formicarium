@@ -1,0 +1,97 @@
+/* Inspect card (M1-F4): first child of the right-hand column, above the colony drawer. It is
+   compact, opaque like the colony panel, and the column lets the drawer shrink for it. */
+.inspect-card {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--colony-w, 320px);
+  max-width: calc(100vw - 16px);
+  padding: 8px 10px 10px;
+  background: var(--colony-bg, #17130e);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.inspect-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inspect-head h3 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 15px;
+  min-width: 0;
+}
+.inspect-btn {
+  flex: none;
+  min-height: max(32px, var(--target));
+  padding: 0 8px;
+  font-size: 12px;
+}
+.inspect-badge {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--queen-warn, #e69f00);
+  border-radius: 10px;
+  color: var(--colony-warn-text, #ffc66b);
+  font-size: 12px;
+}
+.inspect-gone {
+  margin: 6px 0 0;
+  color: var(--colony-warn-text, #ffc66b);
+  font-size: 13px;
+}
+.inspect-rows {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+.inspect-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 38%) 1fr;
+  gap: 8px;
+  align-items: start;
+  font-size: 13px;
+}
+.inspect-row dt {
+  color: var(--dim);
+}
+.inspect-row dd {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+.inspect-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--colony-track, #2e2619);
+  overflow: hidden;
+}
+.inspect-bar-fill {
+  display: block;
+  width: var(--fill, 0%);
+  height: 100%;
+  background: var(--series-forage, #e69f00);
+}
+.inspect-card[data-alive='false'] .inspect-rows {
+  opacity: 0.6;
+}
+@media (max-width: 599px) {
+  /* The folded tools toggle takes the top-left corner, so on a phone the card goes below the
+     toggles of the right-hand column instead of above them. */
+  .inspect-card {
+    order: 1;
+  }
+  .hud-right:has(.colony-drawer[data-open='true']) .inspect-card {
+    width: 100%;
+  }
+  .inspect-btn kbd {
+    display: none;
+  }
+  /* The tools and debug panels take the whole width on a phone: the card waits until they fold. */
+  .hud-top:has(.tool-panel[data-open='true']) .inspect-card,
+  .hud-top:has(.debug-readout[data-open='true']) .inspect-card {
+    display: none;
+  }
+}
