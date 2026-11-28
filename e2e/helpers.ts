@@ -161,3 +161,34 @@ export async function stepTicks(page: Page, ticks: number): Promise<void> {
     { timeout: 60_000 },
   );
 }
+
+/** Number of pixels whose colour differs noticeably between two PNG screenshots of equal size. */
+export async function countChanged(page: Page, a: Buffer, b: Buffer): Promise<number> {
+  return page.evaluate(
+    async ([b64a, b64b]) => {
+      const load = async (b64: string): Promise<Uint8ClampedArray> => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext('2d');
+        if (!ctx) throw new Error('no 2d context');
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, c.width, c.height).data;
+      };
+      const [da, db] = [await load(b64a as string), await load(b64b as string)];
+      let n = 0;
+      for (let i = 0; i < da.length; i += 4) {
+        const d =
+          Math.abs((da[i] ?? 0) - (db[i] ?? 0)) +
+          Math.abs((da[i + 1] ?? 0) - (db[i + 1] ?? 0)) +
+          Math.abs((da[i + 2] ?? 0) - (db[i + 2] ?? 0));
+        if (d > 24) n++;
+      }
+      return n;
+    },
+    [a.toString('base64'), b.toString('base64')] as const,
+  );
+}

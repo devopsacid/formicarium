@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   MODES,
-  countPixels,
+  countChanged,
   hud,
   info,
   num,
@@ -90,7 +90,9 @@ for (const { mode, url } of MODES) {
       await setZoom(page, 8);
       await expect.poll(() => num(page, 'chunks')).toBeGreaterThanOrEqual(0);
       const chunks0 = await num(page, 'chunks');
-      const yellow0 = await countPixels(page, await viewShot(page), 'yellow');
+      await page.locator('#brush-strength').fill('255');
+      await page.locator('#brush-size').fill('8');
+      const shot0 = await viewShot(page);
       await page.mouse.move(500, 300);
       await page.mouse.down();
       await page.mouse.move(700, 340, { steps: 12 });
@@ -101,8 +103,20 @@ for (const { mode, url } of MODES) {
         .poll(async () => (await info(page)).overlayChunks, { timeout: 10_000 })
         .toBeGreaterThan(0);
       await expect
-        .poll(async () => countPixels(page, await viewShot(page), 'yellow'), { timeout: 20_000 })
-        .toBeGreaterThan(yellow0 + 200);
+        .poll(async () => countChanged(page, shot0, await viewShot(page)), { timeout: 20_000 })
+        .toBeGreaterThan(1500);
+      expect(errors).toEqual([]);
+    });
+
+    test('a reload starts the sim again (revalidated worker script keeps its COEP header)', async ({
+      page,
+    }) => {
+      const errors = watchErrors(page);
+      await page.goto(url);
+      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
+      await page.reload();
+      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
+      await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(2);
       expect(errors).toEqual([]);
     });
 
