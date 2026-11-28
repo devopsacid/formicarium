@@ -5,6 +5,7 @@ import {
   Hdr,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
+  encodeWorldObjects,
   isSpeedLevel,
   type FocusIntent,
   type FromWorker,
@@ -19,6 +20,7 @@ import {
   type SnapshotWriter,
 } from '@formicarium/protocol/bridge';
 import type { SimBackend, SimBackendFactory } from './backend.ts';
+import { FieldStreamer } from './field-stream.ts';
 import { Pacer } from './pacer.ts';
 
 /** Wall time spent on ticks in one loop iteration before yielding. */
@@ -61,6 +63,8 @@ export class SimHost {
   private avgTickUs = 0;
   private nextStatusAt = 0;
   private capacity = 0;
+  private readonly fields = new FieldStreamer();
+  private lastWorld: Uint8Array | null = null;
 
   constructor(
     private readonly io: HostIO,
@@ -91,7 +95,7 @@ export class SimHost {
           this.onExportLog();
           break;
         case 'overlay':
-          // Field chunk streaming arrives with the real fields (M0.5/M0.9); the stub has none.
+          this.fields.setOverlay(message.colony, message.types);
           break;
       }
     } catch (error) {
@@ -114,6 +118,7 @@ export class SimHost {
       }
       this.pacer.consume(ran);
       if (ran > 0) this.publish();
+      this.pumpFields(backend);
     } catch (error) {
       this.fail('tick', error);
       return;
@@ -167,6 +172,7 @@ export class SimHost {
       capacity: message.capacity,
       bridge: message.bridge,
     });
+    this.pumpWorld(true);
     this.publish(); // tick 0, so the renderer has something before the first tick
     this.nextStatusAt = this.io.now();
   }
@@ -192,6 +198,7 @@ export class SimHost {
     if (payload.kind === 'focus') {
       if (sameFocus(this.lastFocus, payload)) return; // dropped before stamping
       this.lastFocus = payload;
+      this.fields.setFocus(payload);
     }
     const intent: Intent = {
       ...payload,
@@ -254,7 +261,32 @@ export class SimHost {
     a[Agg.INTENTS_APPLIED] = this.intentsApplied;
   }
 
+  private pumpFields(backend: SimBackend): void {
+    const buffer = this.fields.poll(this.io.now(), backend.nextTick, backend);
+    if (buffer !== null) this.io.post({ type: 'fields', tick: backend.nextTick, buffer }, [buffer]);
+  }
+
+  /** Post the world objects if they differ from the last post (always when `force`). */
+  private pumpWorld(force = false): void {
+    const backend = this.backend;
+    if (backend === null) return;
+    const buffer = encodeWorldObjects(backend.readWorldObjects());
+    const bytes = new Uint8Array(buffer);
+    const last = this.lastWorld;
+    if (
+      !force &&
+      last !== null &&
+      last.length === bytes.length &&
+      last.every((b, i) => b === bytes[i])
+    ) {
+      return;
+    }
+    this.lastWorld = bytes.slice();
+    this.io.post({ type: 'world', tick: backend.nextTick, buffer }, [buffer]);
+  }
+
   private postStatus(): void {
+    this.pumpWorld();
     this.io.post({
       type: 'status',
       tick: this.tick,

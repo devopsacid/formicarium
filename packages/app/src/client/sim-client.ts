@@ -3,6 +3,7 @@ import {
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
   decodeFieldMessage,
+  decodeWorldObjects,
   snapshotByteLength,
   type BridgeMode,
   type FieldChunkEntry,
@@ -12,6 +13,7 @@ import {
   type PheromoneType,
   type SpeedLevel,
   type ToWorker,
+  type WorldObjects,
 } from '@formicarium/protocol';
 import {
   CopySnapshotReader,
@@ -73,6 +75,8 @@ export class SimClient {
   private readonly statusEmitter = new Emitter<[StatusMessage]>();
   private readonly aggregateEmitter = new Emitter<[Int32Array, number]>();
   private readonly fieldEmitter = new Emitter<[number, FieldChunkEntry[]]>();
+  private readonly worldEmitter = new Emitter<[WorldObjects]>();
+  private lastWorld: WorldObjects | null = null;
   private readonly snapshotEmitter = new Emitter<[number]>();
   private readonly ackEmitter = new Emitter<[number, number, IntentKind]>();
   private readonly errorEmitter = new Emitter<[string, string]>();
@@ -230,6 +234,28 @@ export class SimClient {
     return this.errorEmitter.on(listener);
   }
 
+  /** World size, entrances and food piles; null until the first `world` message. */
+  get world(): WorldObjects | null {
+    return this.lastWorld;
+  }
+
+  /** Called for every `world` message (the first one follows `ready`, then on changes). */
+  onWorld(listener: (world: WorldObjects) => void): Unsubscribe {
+    return this.worldEmitter.on(listener);
+  }
+
+  /** Resolves with the first world message (immediately if it has arrived). */
+  whenWorld(): Promise<WorldObjects> {
+    const w = this.lastWorld;
+    if (w !== null) return Promise.resolve(w);
+    return new Promise((resolve) => {
+      const off = this.worldEmitter.on((next) => {
+        off();
+        resolve(next);
+      });
+    });
+  }
+
   get status(): StatusMessage | null {
     return this.lastStatus;
   }
@@ -249,6 +275,10 @@ export class SimClient {
         break;
       case 'fields':
         this.fieldEmitter.emit(msg.tick, decodeFieldMessage(msg.buffer));
+        break;
+      case 'world':
+        this.lastWorld = decodeWorldObjects(msg.buffer);
+        this.worldEmitter.emit(this.lastWorld);
         break;
       case 'intentAck':
         this.ackEmitter.emit(msg.seq, msg.tick, msg.kind);

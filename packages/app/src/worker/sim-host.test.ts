@@ -1,4 +1,14 @@
-import { Agg, Hdr, PROTOCOL_VERSION, type FromWorker, type ToWorker } from '@formicarium/protocol';
+import {
+  Agg,
+  FIELD_OP_DATA,
+  Hdr,
+  PROTOCOL_VERSION,
+  PheromoneType,
+  decodeFieldMessage,
+  decodeWorldObjects,
+  type FromWorker,
+  type ToWorker,
+} from '@formicarium/protocol';
 import {
   SharedSnapshotReader,
   createSharedSnapshotBuffer,
@@ -6,7 +16,7 @@ import {
 } from '@formicarium/protocol/bridge';
 import { describe, expect, it } from 'vitest';
 import { SimHost } from './sim-host.ts';
-import { StubBackend } from './stub-backend.ts';
+import { STUB_WORLD_PU, StubBackend } from './stub-backend.ts';
 import type { SimBackend } from './backend.ts';
 
 const CAP = 256;
@@ -82,7 +92,7 @@ describe('SimHost', () => {
     const r = rig();
     r.host.handle({
       type: 'init',
-      protocolVersion: 99 as 1,
+      protocolVersion: 99 as 2,
       seed: 1,
       scenario: 'x',
       data: new ArrayBuffer(0),
@@ -216,5 +226,50 @@ describe('SimHost', () => {
     initShared(r);
     r.host.handle({ type: 'exportLog' } satisfies ToWorker);
     expect(r.out.at(-1)?.message.type).toBe('log');
+  });
+
+  it('posts the world right after ready and again when piles change', () => {
+    const r = rig();
+    initCopy(r);
+    expect(types(r).slice(0, 2)).toEqual(['ready', 'world']);
+    const first = r.out.find((o) => o.message.type === 'world');
+    expect(decodeWorldObjects((first?.message as { buffer: ArrayBuffer }).buffer).widthPu).toBe(
+      STUB_WORLD_PU,
+    );
+    const n = types(r).filter((x) => x === 'world').length;
+    r.advance(2000);
+    expect(types(r).filter((x) => x === 'world').length).toBeGreaterThan(n);
+  });
+
+  it('streams field chunks for the requested overlay after a brush intent', () => {
+    const r = rig();
+    initCopy(r);
+    r.host.handle({ type: 'overlay', colony: 0, types: [PheromoneType.FoodTrail] });
+    r.host.handle({
+      type: 'intent',
+      intent: {
+        kind: 'brush',
+        pheromone: PheromoneType.FoodTrail,
+        colony: 0,
+        layer: 0,
+        strength: 200,
+        radiusCells: 3,
+        points: Int32Array.of(25600, 25600, 51200, 25600),
+      },
+    });
+    r.advance(600);
+    const msg = r.out.find((o) => o.message.type === 'fields');
+    expect(msg).toBeDefined();
+    const entries = decodeFieldMessage((msg?.message as { buffer: ArrayBuffer }).buffer);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries[0]?.op).toBe(FIELD_OP_DATA);
+    expect(msg?.transfer).toHaveLength(1);
+  });
+
+  it('sends no fields without an overlay request', () => {
+    const r = rig();
+    initCopy(r);
+    r.advance(1000);
+    expect(types(r)).not.toContain('fields');
   });
 });

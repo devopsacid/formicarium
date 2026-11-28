@@ -96,6 +96,28 @@ describe.each(['shared', 'copy'] as const)('SimClient (%s)', (mode) => {
     expect(c.status?.speed).toBe(3);
   });
 
+  it('delivers the world right after ready and fields on request', async () => {
+    const l = loopback();
+    const c = await make(l);
+    const w = await c.whenWorld();
+    expect(w.widthPu).toBeGreaterThan(0);
+    expect(c.world).toBe(w);
+    const got: number[] = [];
+    c.onFields((_tick, entries) => got.push(entries.length));
+    c.setOverlay(0, [0]);
+    c.send({
+      kind: 'brush',
+      pheromone: 0,
+      colony: 0,
+      layer: 0,
+      strength: 255,
+      radiusCells: 2,
+      points: Int32Array.of(25600, 25600),
+    });
+    l.advance(1000);
+    expect(got.length).toBeGreaterThan(0);
+  });
+
   it('unsubscribes', async () => {
     const l = loopback();
     const c = await make(l);

@@ -1,4 +1,4 @@
-import type { Intent, SlotViews } from '@formicarium/protocol';
+import type { Intent, PheromoneType, SlotViews, WorldObjects } from '@formicarium/protocol';
 
 export interface SimInitOptions {
   seed: number;
@@ -34,6 +34,30 @@ export interface SimBackend {
   writeSnapshot(slot: SlotViews): void;
   /** Write aggregate words 0 to 199 (ADR-004 section 6) into `out`, which has 256 words. */
   writeAggregates(out: Int32Array): void;
+  /**
+   * World size, nest entrances and food piles as they are now (protocol 2 `world` message).
+   * Called at most at the status rate (4 Hz) and once after init; may allocate.
+   */
+  readWorldObjects(): WorldObjects;
+  /**
+   * Field chunk streaming hooks (ADR-004 section 5). The host owns cadence, the per-key
+   * "last sent" map and the 256-chunk cap; the backend only answers two questions. Chunk keys
+   * follow ADR-003 section 3 (see `fieldKey` in protocol).
+   *
+   * Enumerate the active chunks of `colony` whose pheromone type is in `types`, in ascending
+   * key order, with the tick each chunk was last written (deposit or evaporation flush).
+   */
+  forEachFieldChunk(
+    colony: number,
+    types: readonly PheromoneType[],
+    visit: (key: number, lastUpdateTick: number) => void,
+  ): void;
+  /**
+   * Write the display bytes of chunk `key` into `out` (4,096 bytes, row-major, x fastest):
+   * `min(255, round(255 * sqrt(min(v, vmax) / vmax)))` with `v` the stored value decayed to
+   * `nextTick`. Returns false if the chunk does not exist (any more).
+   */
+  encodeFieldChunk(key: number, out: Uint8Array): boolean;
   /** Serialise the input log (FLG1) recorded so far; may be empty for a stub. */
   exportLog(): ArrayBuffer;
 }

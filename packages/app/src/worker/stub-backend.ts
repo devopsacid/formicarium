@@ -1,17 +1,43 @@
 import {
   Agg,
   EntityFlag,
+  FIELD_CELL_PU,
+  FIELD_CHUNK_BYTES,
+  FIELD_CHUNK_CELLS,
   HDR_FLAG_REDUCED_DETAIL,
   Hdr,
+  PU_PER_CM,
   TICKS_PER_DAY,
+  decodeFieldKey,
+  fieldKey,
+  type BrushIntent,
   type Intent,
+  type PheromoneType,
   type SlotViews,
+  type WorldObjects,
 } from '@formicarium/protocol';
 import type { SimBackend, SimInitOptions } from './backend.ts';
 
 /** Stub world: 200 cm square, in pu (1/256 cm). */
 export const STUB_WORLD_PU = 256 * 200;
 export const STUB_DEFAULT_DOTS = 5000;
+/** Stub field: evaporation per tick (about 7 s half-life at 1x) and the display scale. */
+export const STUB_FIELD_KEEP = 0.99;
+const STUB_FIELD_VMAX = 1;
+const STUB_FIELD_FREE_BELOW = 1 / 512;
+const STUB_PILES = [
+  { xCm: 45, yCm: 50, radiusCm: 7, amount: 9000 },
+  { xCm: 160, yCm: 60, radiusCm: 5, amount: 6000 },
+  { xCm: 150, yCm: 160, radiusCm: 4, amount: 3000 },
+] as const;
+const STUB_PILE_RATE = 2;
+const STUB_ENTRANCE = { xCm: 100, yCm: 100 } as const;
+
+interface StubChunk {
+  values: Float32Array;
+  /** Tick at which `values` were last brought up to date (deposit or flush). */
+  last: number;
+}
 
 // cos(k * 22.5 degrees) * 256, rounded; sin(k) = COS[(k + 12) & 15].
 const COS16 = Int32Array.of(
@@ -63,6 +89,7 @@ export class StubBackend implements SimBackend {
   private heading = new Uint16Array(0);
   private flags = new Uint8Array(0);
   private queue: Intent[] = [];
+  private chunks = new Map<number, StubChunk>();
   /** Intents applied so far (stub bookkeeping only). */
   intentsApplied = 0;
 
@@ -70,6 +97,7 @@ export class StubBackend implements SimBackend {
     this.capacity = options.capacity;
     this.seed = options.seed >>> 0;
     this.nextTick = 0;
+    this.chunks = new Map();
     this.count = parseStubScenario(options.scenario, options.capacity);
     this.posX = new Int32Array(this.count);
     this.posY = new Int32Array(this.count);
@@ -98,6 +126,7 @@ export class StubBackend implements SimBackend {
       this.queue = this.queue.filter((q) => q.tick > tick);
       for (const intent of due) {
         if (intent.kind === 'speed') this.reducedDetail = intent.level === 10;
+        else if (intent.kind === 'brush') this.applyBrush(intent, tick);
         this.intentsApplied++;
       }
     }
@@ -121,6 +150,121 @@ export class StubBackend implements SimBackend {
       if (r >>> 20 === 0) flags[i] = flags[i]! ^ EntityFlag.CARRYING;
     }
     this.nextTick = tick + 1;
+    if (tick % 10 === 9) this.freeEmptyChunks(tick + 1);
+  }
+
+  readWorldObjects(): WorldObjects {
+    const t = this.nextTick;
+    return {
+      widthPu: STUB_WORLD_PU,
+      heightPu: STUB_WORLD_PU,
+      entrances: [
+        { x: STUB_ENTRANCE.xCm * PU_PER_CM, y: STUB_ENTRANCE.yCm * PU_PER_CM, layer: 0, colony: 0 },
+      ],
+      piles: STUB_PILES.map((p) => ({
+        x: p.xCm * PU_PER_CM,
+        y: p.yCm * PU_PER_CM,
+        layer: 0,
+        radiusPu: p.radiusCm * PU_PER_CM,
+        amount: Math.max(0, p.amount - STUB_PILE_RATE * t),
+      })),
+    };
+  }
+
+  forEachFieldChunk(
+    colony: number,
+    types: readonly PheromoneType[],
+    visit: (key: number, lastUpdateTick: number) => void,
+  ): void {
+    const keys: number[] = [];
+    for (const key of this.chunks.keys()) {
+      const k = decodeFieldKey(key);
+      if (k.colony === colony && (types as readonly number[]).includes(k.type)) keys.push(key);
+    }
+    keys.sort((a, b) => a - b);
+    for (const key of keys) visit(key, (this.chunks.get(key) as StubChunk).last);
+  }
+
+  encodeFieldChunk(key: number, out: Uint8Array): boolean {
+    const chunk = this.chunks.get(key);
+    if (chunk === undefined) return false;
+    const decay = Math.pow(STUB_FIELD_KEEP, this.nextTick - chunk.last);
+    for (let i = 0; i < FIELD_CHUNK_BYTES; i++) {
+      const v = Math.min((chunk.values[i] as number) * decay, STUB_FIELD_VMAX);
+      out[i] = Math.min(255, Math.round(255 * Math.sqrt(v / STUB_FIELD_VMAX)));
+    }
+    return true;
+  }
+
+  /** Deposit along the polyline: every cell within the radius of a visited cell, once. */
+  private applyBrush(intent: BrushIntent, tick: number): void {
+    const p = intent.points;
+    const r = intent.radiusCells;
+    const deposit = intent.strength / 255;
+    const touched = new Set<number>();
+    const cell = (pu: number): number => Math.floor(pu / FIELD_CELL_PU);
+    const visit = (cx: number, cy: number): void => {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy > r * r) continue;
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x < 0 || y < 0 || x * FIELD_CELL_PU >= STUB_WORLD_PU) continue;
+          if (y * FIELD_CELL_PU >= STUB_WORLD_PU) continue;
+          touched.add(y * 65536 + x);
+        }
+      }
+    };
+    let px = cell(p[0] as number);
+    let py = cell(p[1] as number);
+    visit(px, py);
+    for (let i = 2; i + 1 < p.length; i += 2) {
+      const qx = cell(p[i] as number);
+      const qy = cell(p[i + 1] as number);
+      const steps = Math.max(Math.abs(qx - px), Math.abs(qy - py));
+      for (let s = 1; s <= steps; s++) {
+        visit(px + Math.round(((qx - px) * s) / steps), py + Math.round(((qy - py) * s) / steps));
+      }
+      px = qx;
+      py = qy;
+    }
+    for (const id of touched) {
+      const x = id % 65536;
+      const y = Math.floor(id / 65536);
+      const key = fieldKey(
+        intent.layer,
+        intent.colony,
+        intent.pheromone,
+        Math.floor(x / FIELD_CHUNK_CELLS),
+        Math.floor(y / FIELD_CHUNK_CELLS),
+      );
+      let chunk = this.chunks.get(key);
+      if (chunk === undefined) {
+        chunk = { values: new Float32Array(FIELD_CHUNK_BYTES), last: tick };
+        this.chunks.set(key, chunk);
+      }
+      this.flush(chunk, tick);
+      const at = (y % FIELD_CHUNK_CELLS) * FIELD_CHUNK_CELLS + (x % FIELD_CHUNK_CELLS);
+      chunk.values[at] = Math.min((chunk.values[at] as number) + deposit, STUB_FIELD_VMAX);
+    }
+  }
+
+  /** Evaporate lazily: bring the stored values up to `tick` (ADR-002: flush before deposit). */
+  private flush(chunk: StubChunk, tick: number): void {
+    if (chunk.last === tick) return;
+    const decay = Math.pow(STUB_FIELD_KEEP, tick - chunk.last);
+    for (let i = 0; i < FIELD_CHUNK_BYTES; i++)
+      chunk.values[i] = (chunk.values[i] as number) * decay;
+    chunk.last = tick;
+  }
+
+  private freeEmptyChunks(tick: number): void {
+    for (const [key, chunk] of this.chunks) {
+      const decay = Math.pow(STUB_FIELD_KEEP, tick - chunk.last);
+      let max = 0;
+      for (let i = 0; i < FIELD_CHUNK_BYTES; i++) max = Math.max(max, chunk.values[i] as number);
+      if (max * decay < STUB_FIELD_FREE_BELOW) this.chunks.delete(key);
+    }
   }
 
   writeSnapshot(slot: SlotViews): void {
@@ -147,6 +291,15 @@ export class StubBackend implements SimBackend {
       if ((this.flags[i]! & EntityFlag.CARRYING) !== 0) carrying++;
     out[Agg.ANTS_ALIVE] = this.count;
     out[Agg.ANTS_CARRYING] = carrying;
+    const piles = this.readWorldObjects().piles;
+    let remaining = 0;
+    piles.forEach((p, i) => {
+      out[Agg.PILE_AMOUNT_FIRST + i] = p.amount;
+      remaining += p.amount;
+    });
+    out[Agg.PILE_COUNT] = piles.length;
+    out[Agg.FOOD_REMAINING] = remaining;
+    out[Agg.ACTIVE_FIELD_CHUNKS] = this.chunks.size;
   }
 
   exportLog(): ArrayBuffer {
