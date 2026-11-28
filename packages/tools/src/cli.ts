@@ -7,7 +7,7 @@
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
  *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *
- * `replay` exits 0 when every checkpoint matches, 1 on the first mismatch, 2 on bad input.
+ * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
  * The FLG1 header (version 2) stores the seed, data hash, scenario id, capacity and initial ant
  * count, so `replay` needs nothing but the file. `run --log out.flg` also writes `out.flg.json`
  * (a human-readable summary, not read by `replay`).

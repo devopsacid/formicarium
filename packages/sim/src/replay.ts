@@ -3,8 +3,35 @@ import type { Intent } from '@formicarium/protocol';
 import { LogKind } from '@formicarium/protocol';
 import type { InputLogHeader } from '@formicarium/protocol';
 import { hex16 } from './hash.ts';
-import { InputLogWriter, readInputLog } from './input-log.ts';
+import { InputLogError, InputLogWriter, readInputLog } from './input-log.ts';
 import type { Sim } from './sim.ts';
+import { GENERIC_BOUNDS, validateIntent, type WorldBounds } from './validate-intent.ts';
+
+/**
+ * Validate `intent` against the world, then append it to the log and queue it, as one step: an
+ * invalid or too-late intent changes neither the log nor the sim. Returns null when applied,
+ * else the reason. The host calls this for every user intent after stamping it. `log` may be
+ * null when nothing records.
+ */
+export function applyAndLogIntent(
+  sim: Sim,
+  log: InputLogWriter | null,
+  intent: Intent,
+  bounds: WorldBounds,
+): string | null {
+  const why = validateIntent(intent, bounds);
+  if (why !== null) {
+    sim.stats.intentsRejected++;
+    return why;
+  }
+  if (intent.tick < sim.nextTick) {
+    sim.applyIntent(intent); // counts the rejection
+    return `intent stamped for tick ${intent.tick} but tick ${sim.nextTick} is next: already ran`;
+  }
+  log?.appendIntent(intent);
+  sim.applyIntent(intent);
+  return null;
+}
 
 export interface RecordOptions {
   /** Ticks to run. */
@@ -66,11 +93,16 @@ export interface ReplayResult {
  * Feed a log into a sim made by `make` from the log header (seed, capacity, scenario and ant
  * count, which must register the same systems as the recording) and compare every checkpoint and the end hash. Stops at the first mismatch.
  */
-export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => Sim): ReplayResult {
+export function replayLog(
+  bytes: Uint8Array,
+  make: (header: InputLogHeader) => Sim | { sim: Sim; bounds: WorldBounds },
+): ReplayResult {
   const log = readInputLog(bytes);
   if (log.header.startTick !== 0)
     throw new Error('replay of a log with startTick != 0 needs a saved state (ADR-007)');
-  const sim = make(log.header);
+  const made = make(log.header);
+  const sim = 'sim' in made ? made.sim : made;
+  const bounds = 'sim' in made ? made.bounds : GENERIC_BOUNDS;
   let checked = 0;
   const finalHash = (): string => {
     const lanes = sim.hash();
@@ -96,6 +128,8 @@ export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => S
       const actual = hex16(lanes[0] as number, lanes[1] as number);
       if (sim.nextTick !== target || expected !== actual) return fail(r.tick, expected, actual);
       checked++;
+    } else if (validateIntent(r, bounds) !== null) {
+      throw new InputLogError(`intent seq ${r.seq}: ${validateIntent(r, bounds)}`);
     } else if (!sim.applyIntent(r)) {
       return fail(r.tick, '', '', `intent seq ${r.seq} is stamped for a tick that already ran`);
     }

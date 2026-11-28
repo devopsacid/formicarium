@@ -14,6 +14,7 @@ export * from './intents.ts';
 export * from './input-log.ts';
 export * from './sim.ts';
 export * from './replay.ts';
+export * from './validate-intent.ts';
 export * from './toy-walk.ts';
 export * from './tuning.ts';
 export * from './tasks.ts';

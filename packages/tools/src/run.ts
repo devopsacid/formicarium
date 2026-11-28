@@ -162,17 +162,27 @@ export function replayCommand(bytes: Uint8Array): ReplayOutcome {
         throw new InputLogError(
           'the log has no scenario id, so it cannot be rebuilt from the file',
         );
-      return buildScenario({
+      const colony = buildColony({
         seed: header.seed,
         scenario: header.scenario,
         capacity: header.capacity,
         antCount: header.antCount,
       });
+      return {
+        sim: colony.sim,
+        bounds: {
+          widthPu: colony.tables.widthPu,
+          heightPu: colony.tables.heightPu,
+          colonyCount: colony.scenario.colonyCount,
+        },
+      };
     });
     if (result.ok) {
       return {
         code: 0,
-        lines: [`replay ok: ${result.checkpointsChecked} checkpoints, ${result.endTick} ticks`],
+        lines: [
+          `replay ok: ${result.checkpointsChecked} checkpoints, ${result.endTick} ticks, final hash ${result.finalHash}`,
+        ],
       };
     }
     const detail =

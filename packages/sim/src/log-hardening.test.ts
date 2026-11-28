@@ -114,7 +114,9 @@ describe('validateIntent', () => {
     const edge = bounds.widthPu + (r << 9);
     expect(validateIntent(brush([edge, 0], { radiusCells: r }), bounds)).toBeNull();
     expect(validateIntent(brush([edge + 1, 0], { radiusCells: r }), bounds)).toMatch(/outside/);
-    expect(validateIntent(brush([-(r << 9) - 1, 0], { radiusCells: r }), bounds)).toMatch(/outside/);
+    expect(validateIntent(brush([-(r << 9) - 1, 0], { radiusCells: r }), bounds)).toMatch(
+      /outside/,
+    );
     expect(validateIntent(brush([0, bounds.heightPu + (r << 9) + 1], { radiusCells: r }), bounds)).toMatch(/outside/); // prettier-ignore
   });
 
@@ -132,11 +134,15 @@ describe('validateIntent', () => {
   });
 
   it('rejects bad stamps, speed levels and focus rectangles', () => {
-    expect(validateIntent({ kind: 'speed', level: 4 as 1, tick: 1, seq: 1 }, bounds)).toMatch(/speed/);
+    expect(validateIntent({ kind: 'speed', level: 4 as 1, tick: 1, seq: 1 }, bounds)).toMatch(
+      /speed/,
+    );
     expect(validateIntent({ kind: 'speed', level: 1, tick: -1, seq: 1 }, bounds)).toMatch(/tick/);
     expect(validateIntent({ kind: 'speed', level: 1, tick: 1.5, seq: 1 }, bounds)).toMatch(/tick/);
     expect(validateIntent({ kind: 'speed', level: 1, tick: MAX_END_TICK + 1, seq: 1 }, bounds)).toMatch(/tick/); // prettier-ignore
-    expect(validateIntent({ kind: 'speed', level: 1, tick: 1, seq: 2 ** 32 }, bounds)).toMatch(/seq/);
+    expect(
+      validateIntent({ kind: 'speed', level: 1, tick: 1, seq: 4_294_967_296 }, bounds),
+    ).toMatch(/seq/);
     const f = { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 1, cy1: 1, tick: 1, seq: 1 } as const;
     expect(validateIntent({ ...f, cx1: 40_000 }, bounds)).toMatch(/focus/);
     expect(validateIntent({ ...f, cy0: 0.5 }, bounds)).toMatch(/focus/);

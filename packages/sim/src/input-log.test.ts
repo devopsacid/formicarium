@@ -13,6 +13,12 @@ const header = {
 // 32-byte prefix, 12 bytes fixed extension, 'trail-toy' padded to 12
 const HEAD = 56;
 
+/** Close a log at `endTick` with the checkpoints a run to that tick would have written. */
+function closeAt(w: InputLogWriter, endTick: number): Uint8Array {
+  for (let t = 99; t < endTick; t += 100) w.appendCheckpoint(t, 1, 2);
+  return w.finishWithEnd(endTick, 1, 2);
+}
+
 const brush: Intent = {
   kind: 'brush', pheromone: 4, colony: 1, layer: 0, strength: 200, radiusCells: 3,
   points: new Int32Array([100, 200, -300, 400, 70000, 80000]), tick: 17, seq: 1,
@@ -125,9 +131,12 @@ describe('InputLogWriter and readInputLog', () => {
   it('grows beyond its initial buffer', () => {
     const w = new InputLogWriter(header);
     for (let i = 0; i < 5000; i++) w.appendIntent({ kind: 'speed', level: 1, tick: i, seq: i + 1 });
-    const log = readInputLog(w.finish());
-    expect(log.records).toHaveLength(5000);
-    expect(log.records[4999]).toMatchObject({ tick: 4999, seq: 5000 });
+    const log = readInputLog(closeAt(w, 5000));
+    expect(log.records).toHaveLength(5000 + 1 + 50);
+    expect(log.records.filter((r) => r.kind === 'speed')[4999]).toMatchObject({
+      tick: 4999,
+      seq: 5000,
+    });
   });
 
   it('supports a 256-point brush (maximum payload)', () => {
@@ -135,7 +144,7 @@ describe('InputLogWriter and readInputLog', () => {
     for (let i = 0; i < 512; i++) pts[i] = i * 3 - 100;
     const w = new InputLogWriter(header);
     w.appendIntent({ ...brush, points: pts });
-    const [r] = readInputLog(w.finish()).records;
+    const [r] = readInputLog(closeAt(w, 100)).records;
     expect([...(r as { points: Int32Array }).points]).toEqual([...pts]);
   });
 
@@ -144,6 +153,7 @@ describe('InputLogWriter and readInputLog', () => {
       const w = new InputLogWriter(header);
       w.appendIntent(brush);
       w.appendCheckpoint(99, 1, 2);
+      w.appendEnd(120, 3, 4);
       return w.finish();
     })();
     expect(() => readInputLog(good.subarray(0, 20))).toThrow(InputLogError);

@@ -4,6 +4,7 @@
  */
 import {
   ENTITY_LAYOUT_VERSION,
+  LOG_CHECKPOINT_INTERVAL_TICKS,
   LOG_RECORD_HEADER_BYTES,
   LogKind,
   LogPayloadBytes,
@@ -15,6 +16,8 @@ import {
   encodeLogHeader,
   isSpeedLevel,
 } from '@formicarium/protocol';
+import { MAX_CAPACITY } from './store.ts';
+import { GENERIC_BOUNDS, MAX_END_TICK, validateIntent } from './validate-intent.ts';
 import type {
   CheckpointRecord,
   EndRecord,
@@ -195,9 +198,15 @@ export function readInputLog(bytes: Uint8Array): InputLog {
   if (header.entityLayoutVersion !== ENTITY_LAYOUT_VERSION) {
     throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
   }
+  if (!Number.isInteger(header.capacity) || header.capacity < 1 || header.capacity > MAX_CAPACITY)
+    throw new InputLogError(`capacity ${header.capacity} is outside 1..${MAX_CAPACITY}`);
+  if (header.antCount > header.capacity)
+    throw new InputLogError(`ant count ${header.antCount} exceeds capacity ${header.capacity}`);
   const records: LogRecord[] = [];
   let at = headerBytes;
+  let end: EndRecord | null = null;
   while (at < bytes.length) {
+    if (end !== null) throw new InputLogError(`data after the end record at byte ${at}`);
     if (at + LOG_RECORD_HEADER_BYTES > bytes.length)
       throw new InputLogError('truncated record header');
     const tick = v.getUint32(at, true);
@@ -268,6 +277,8 @@ export function readInputLog(bytes: Uint8Array): InputLog {
         break;
       case LogKind.End:
         expectSize(LogPayloadBytes.Hash);
+        if (tick > MAX_END_TICK)
+          throw new InputLogError(`end tick ${tick} is over the limit ${MAX_END_TICK}`);
         records.push({
           kind: LogKind.End,
           tick,
@@ -279,7 +290,37 @@ export function readInputLog(bytes: Uint8Array): InputLog {
       default:
         throw new InputLogError(`unknown record kind 0x${kind.toString(16)} at byte ${at}`);
     }
+    const last = records[records.length - 1] as LogRecord;
+    if (last.kind === LogKind.End) end = last;
+    else if (last.kind !== LogKind.Checkpoint) {
+      const why = validateIntent(last, GENERIC_BOUNDS);
+      if (why !== null) throw new InputLogError(`${why} at byte ${at}`);
+    }
     at = next;
   }
+  if (end === null) throw new InputLogError('the log has no end record (truncated?)');
+  checkEnd(header, records, end);
   return { header, records };
+}
+
+/** Checkpoints must be exactly the multiples of 100 ticks the run passed, in order. */
+function checkEnd(header: InputLogHeader, records: LogRecord[], end: EndRecord): void {
+  const first = Math.floor(header.startTick / LOG_CHECKPOINT_INTERVAL_TICKS);
+  const expected = Math.floor(end.tick / LOG_CHECKPOINT_INTERVAL_TICKS) - first;
+  if (end.tick < header.startTick) throw new InputLogError('end tick is before the start tick');
+  let k = 0;
+  for (const r of records) {
+    if (r.kind === LogKind.Checkpoint) {
+      const want = (first + k + 1) * LOG_CHECKPOINT_INTERVAL_TICKS - 1;
+      if (r.tick !== want || k >= expected)
+        throw new InputLogError(
+          `checkpoint at tick ${r.tick} is not expected (end tick ${end.tick}, next ${want})`,
+        );
+      k++;
+    } else if (r.kind !== LogKind.End && r.tick >= end.tick) {
+      throw new InputLogError(`intent stamped ${r.tick} is not before the end tick ${end.tick}`);
+    }
+  }
+  if (k !== expected)
+    throw new InputLogError(`${k} checkpoints but the end tick ${end.tick} needs ${expected}`);
 }

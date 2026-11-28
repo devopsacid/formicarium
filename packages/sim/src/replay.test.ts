@@ -122,21 +122,23 @@ describe('finalHash and finishWithEnd', () => {
     w.appendIntent({ kind: 'speed', level: 1, tick: 5, seq: 2 });
     const later = readInputLog(w.finishWithEnd(9, 1, 2));
     expect(later.records.map((r) => r.kind)).toEqual(['speed', 'speed', LogKind.End]);
-    expect(readInputLog(w.finish()).records.map((r) => r.kind)).toEqual(['speed', 'speed']);
+    expect(w.finish().length).toBeLessThan(w.finishWithEnd(9, 1, 2).length); // still open
   });
 });
 
 describe('replay hardening', () => {
   it('a recording cut short fails to replay instead of reporting ok', () => {
     const bytes = recordRun(make(), { ticks: 350, intents: script });
-    expect(() => replayLog(bytes.subarray(0, bytes.length - 20), () => make())).toThrow();
-    expect(() => replayLog(bytes.subarray(0, bytes.length - 12), () => make())).toThrow(/end record/);
+    expect(() => replayLog(bytes.subarray(0, bytes.length - 20), () => make())).toThrow(
+      /end record/,
+    );
+    expect(() => replayLog(bytes.subarray(0, bytes.length - 8), () => make())).toThrow(/truncated/);
   });
 
   it('the log must end at the tick the replay reached: wrong end hash fails', () => {
     const bytes = recordRun(make(), { ticks: 120, intents: [] });
     const bad = bytes.slice();
-    bad[bad.length - 1] ^= 1; // last byte of the end record's hash
+    bad[bad.length - 1] = (bad[bad.length - 1] as number) ^ 1; // last byte of the end record's hash
     const r = replayLog(bad, () => make());
     expect(r.ok).toBe(false);
     expect(r.divergedAtTick).toBe(120);

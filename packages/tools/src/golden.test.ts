@@ -72,4 +72,27 @@ describe('golden replay (trail-toy)', () => {
     const back = replayCommand(tenX.log);
     expect(back.code).toBe(0);
   });
+
+  it('prints the final hash, which is the end record hash of the log', () => {
+    const r = replayCommand(log);
+    expect(r.lines.join('\n')).toContain(`final hash ${meta.finalHash}`);
+  });
+
+  it('a log cut 20 bytes early (no end record) is refused, not reported ok', () => {
+    const r = replayCommand(log.subarray(0, log.length - 20));
+    expect(r.code).toBe(2);
+    expect(r.lines.join('\n')).toMatch(/end record/);
+  });
+
+  it('a log with bytes after the end record is refused', () => {
+    const more = new Uint8Array(log.length + 4);
+    more.set(log);
+    expect(replayCommand(more).code).toBe(2);
+  });
+
+  it('a log whose end hash is wrong fails with code 1', () => {
+    const bad = log.slice();
+    bad[bad.length - 1] = (bad[bad.length - 1] as number) ^ 1;
+    expect(replayCommand(bad).code).toBe(1);
+  });
 });
