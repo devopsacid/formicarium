@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadDefaultRuntime, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
+import { Lane } from './allocation.ts';
 import { ForageState, TaskId, Carried } from './tasks.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -46,7 +47,7 @@ describe('a forager works across the portal', () => {
     const c = colonyOf(rt);
     const cols = c.sim.world.ants.cols;
     const loadNg = rt.species[0]!.worker.loadNg[rt.scenario.piles[0]!.food] as number;
-    expect(loadNg).toBe(100_000);
+    expect(loadNg).toBe(200_000); // sugar k = 2 (M1.9)
     const stock0 = c.tables.pileStock[0] as number;
     c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
     let sawFeed = false;
@@ -181,6 +182,9 @@ describe('scouts: a share of the foragers ignore an existing trail for a while',
       runtime: { ...rt, tuning: { ...rt.tuning, colony } },
     });
     const cols = c.sim.world.ants.cols;
+    // the colony wants food all the time, so that foragers keep leaving once a trail exists
+    c.allocation!.freezeStimuli = true;
+    c.allocation!.setStimulus(0, Lane.FORAGE, 255);
     let scouts = 0;
     let trail = false;
     for (let t = 0; t < 14_000; t++) {

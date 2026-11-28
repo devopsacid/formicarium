@@ -6,9 +6,13 @@ import { DAY, colonyOf, hashOf, run, variant } from './nest-test-util.ts';
 
 vi.setConfig({ testTimeout: 900_000 });
 
-/** Keep both stores topped up (a fed colony: the forage need is then the crop need alone). */
+/**
+ * Keep the stores topped up: protein plentiful, sugar at half the buffer (a full sugar store would
+ * call for no foragers at all, ADR-008 e.2 as tuned in M1.9).
+ */
 const feed = (c: Colony): void => {
-  c.nests.storeSugar[0] = Math.max(c.nests.storeSugar[0] as number, 3e9);
+  const half = Math.floor((c.allocation as NonNullable<Colony['allocation']>).sugarBufferNg(0) / 2);
+  c.nests.storeSugar[0] = half > 0 ? half : 3e9; // the buffer is 0 before the first window
   c.nests.storePrey[0] = Math.max(c.nests.storePrey[0] as number, 3e9);
 };
 
