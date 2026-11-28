@@ -25,3 +25,14 @@ export { COLORS } from './tokens.ts';
 export * from './visual-style.ts';
 export { attachControls } from './controls.ts';
 export type { ControlsOptions } from './controls.ts';
+export { LayerCameras, withWorldSize } from './layer-camera.ts';
+export {
+  ZONE_COLORS,
+  ZONE_NAMES,
+  nestFrame,
+  nestLayerOf,
+  storeGauges,
+  storeLevel,
+  zoneRects,
+} from './nest-geometry.ts';
+export type { GaugeRect, NestFrame, StoreLevel, ZoneRect } from './nest-geometry.ts';

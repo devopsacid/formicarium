@@ -20,8 +20,10 @@ import {
   Hdr,
   Nutrient,
   PU_PER_CM,
+  ZoneKind,
   decodeFieldKey,
   type FieldChunkEntry,
+  type Nest,
   type SnapshotFrame,
   type WorldObjects,
 } from '@formicarium/protocol';
@@ -35,7 +37,6 @@ import {
   panByPx,
   resizeCamera,
   screenToWorld,
-  setWorldSize,
   visibleRectCm,
   worldToScreen,
   zoomAbout,
@@ -44,6 +45,15 @@ import {
   type RectCm,
 } from './camera.ts';
 import { DensityGrid } from './density.ts';
+import { LayerCameras, withWorldSize } from './layer-camera.ts';
+import {
+  nestFrame,
+  storeGauges,
+  zoneRects,
+  ZONE_NAMES,
+  type NestFrame,
+  type StoreLevel,
+} from './nest-geometry.ts';
 import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor } from './field-colors.ts';
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
 import { StrokePreviews } from './stroke-preview.ts';
@@ -66,7 +76,14 @@ export interface RendererOptions {
   worldHeightCm: number;
   background?: number;
   /** Text drawn in the view; the page passes its (translated) strings. */
-  labels?: { nest: string };
+  labels?: {
+    nest: string;
+    /** Nest view texts: zone names by `ZONE_NAMES` value, the surface strip, the two gauges. */
+    zones?: Readonly<Record<string, string>>;
+    surface?: string;
+    sugar?: string;
+    prey?: string;
+  };
   /** `prefers-reduced-motion`: previews vanish instead of fading. */
   reducedMotion?: boolean;
 }
@@ -96,6 +113,13 @@ export interface RenderInfo {
   drawnMarkers: number[];
   /** Brush stroke previews still shown. */
   previews: number;
+  /** Nest view: texts currently shown (zone names, surface, gauges) and the store gauge fills. */
+  nestLabels: string[];
+  nestStore: number[];
+  /** Canvas px: the chamber (x0, y0, x1, y1) and portal (x, y) in the nest view; the first nest entrance (x, y) on the surface. Empty when not applicable. */
+  chamberPx: number[];
+  portalPx: number[];
+  entrancePx: number[];
 }
 
 const TEX_ANT_W = 64;
@@ -112,7 +136,15 @@ const CRUMB_OFFSET_CM = 0.3;
 const MIN_PILE_PX = 3;
 /** The nest entrance is drawn at least this big (screen px radius) and labelled. */
 const MIN_NEST_PX = 10;
+/** Share of a zone's tint over the dark chamber. */
+const ZONE_FILL_ALPHA = 0.3;
 const NEST_RADIUS_CM = 3;
+/** Click and tap target of an entrance or portal, screen px radius at least. */
+const HIT_MIN_PX = 24;
+const PORTAL_RADIUS_CM = 2;
+const TUNNEL_WIDTH_CM = 3;
+/** Shortest an ant is drawn in the nest view, screen px. */
+const NEST_MIN_ANT_PX = 16;
 
 interface OverlayChunk {
   sprite: Sprite;
@@ -185,6 +217,20 @@ export class Renderer {
   /** Mid band: one dot pool per sprite class. */
   private readonly dotPools: Pool[];
   private viewLayer = 0;
+  /** Surface size in cm; `cam.world*` is the size of the viewed layer's world. */
+  private surfaceW: number;
+  private surfaceH: number;
+  private readonly layerCams = new LayerCameras();
+  /** Nest view frame (null on the surface): the camera world is the nest frame shifted by it. */
+  private frame: NestFrame | null = null;
+  private readonly nestGfx = new Graphics();
+  private readonly nestTexts = new Map<string, Text>();
+  private nestLabelsShown: string[] = [];
+  private labels: NonNullable<RendererOptions['labels']> = { nest: '' };
+  private stores: [StoreLevel, StoreLevel] = [
+    { fill: 0, target: 0 },
+    { fill: 0, target: 0 },
+  ];
   private classDrawn = new Array<number>(SPRITE_CLASS_COUNT).fill(0);
   private crumbDrawn = [0, 0];
   private markerDrawn = [0, 0, 0];
@@ -219,6 +265,9 @@ export class Renderer {
     this.cam = cam;
     this.previews = new StrokePreviews(() => options.reducedMotion === true);
     this.labelText = options.labels?.nest ?? '';
+    this.labels = options.labels ?? { nest: '' };
+    this.surfaceW = cam.worldW;
+    this.surfaceH = cam.worldH;
     this.canvas = app.canvas;
     this.classPools = textures.classes.map((t) => new Pool(makeContainer(t, true, false), t));
     this.crumbPools = textures.crumbs.map((t) => new Pool(makeContainer(t, false, false), t));
@@ -231,6 +280,7 @@ export class Renderer {
     const wl = this.worldLayer;
     wl.addChild(
       this.ground,
+      this.nestGfx,
       this.overlayLayer,
       this.previewGfx,
       this.objects,
@@ -244,6 +294,7 @@ export class Renderer {
     app.stage.addChild(wl, this.labelLayer, this.ring);
     for (const p of [...this.dotPools, ...this.markerPools, ...this.classPools, ...this.crumbPools])
       p.container.visible = false;
+    this.nestGfx.visible = false;
     this.layoutDensitySprite();
     this.drawGround();
   }
@@ -296,14 +347,123 @@ export class Renderer {
   }
 
   /**
-   * Layer whose entities are drawn: 0 is the surface (default), 2 and up are nest cross-sections
-   * (ADR-008 b.1). Entities of other layers are never drawn. The nest view itself (chamber,
-   * zones, its own camera) is the nest-view lane's job; here only the filter exists.
+   * Layer shown: 0 is the surface (default), 2 and up are nest cross-sections (ADR-008 b.1).
+   * Entities of other layers are never drawn. Each layer keeps its own camera: leaving a layer
+   * stores its view and coming back restores it; a nest is fitted on first entry. A nest layer
+   * with no nest in the world objects keeps the surface world (nothing but its entities shows).
    */
   setViewLayer(layer: number): void {
     if (layer === this.viewLayer) return;
+    this.layerCams.save(this.viewLayer, this.cam);
     this.viewLayer = layer;
-    this.objectsZoom = 0; // surface objects appear or vanish
+    this.enterLayer();
+  }
+
+  private nestOf(layer: number): Nest | undefined {
+    return this.worldObjects?.nests?.find((n) => n.layer === layer);
+  }
+
+  /** Install the frame, camera and visibility of `viewLayer`. */
+  private enterLayer(): void {
+    const nest = this.viewLayer === 0 ? undefined : this.nestOf(this.viewLayer);
+    this.frame = nest === undefined ? null : nestFrame(nest);
+    const f = this.frame;
+    const w = f?.worldW ?? this.surfaceW;
+    const h = f?.worldH ?? this.surfaceH;
+    const view = this.viewSizeOf(f !== null);
+    this.cam = this.layerCams.enter(this.viewLayer, view.w, view.h, w, h);
+    const surface = this.viewLayer === 0;
+    this.ground.visible = f === null;
+    this.overlayLayer.visible = surface;
+    this.previewGfx.visible = surface;
+    this.nestGfx.visible = f !== null;
+    this.objectsZoom = 0;
+    this.lastView = { x: -1, y: -1, zoom: -1 };
+  }
+
+  /** Nest store gauges (sugar, prey) from the colony panel. */
+  setNestStores(sugar: StoreLevel, prey: StoreLevel): void {
+    const [a, b] = this.stores;
+    const same = (x: StoreLevel, y: StoreLevel): boolean =>
+      x.fill === y.fill && x.target === y.target;
+    if (same(a, sugar) && same(b, prey)) return;
+    this.stores = [sugar, prey];
+    this.objectsZoom = 0;
+  }
+
+  /**
+   * What a click at screen (sx, sy) switches to: on the surface the nest behind an entrance
+   * under the pointer, in the nest view the surface when the portal is hit; otherwise null.
+   * The hit area is at least 24 px in radius, so a finger can hit it.
+   */
+  layerAtPoint(sx: number, sy: number): number | null {
+    const w = this.worldObjects;
+    if (w === null) return null;
+    const near = (xCm: number, yCm: number, rCm: number): boolean => {
+      const s = worldToScreen(this.cam, xCm + this.offX, yCm + this.offY);
+      return Math.hypot(s.x - sx, s.y - sy) <= Math.max(rCm * this.cam.zoom, HIT_MIN_PX);
+    };
+    if (this.viewLayer === 0) {
+      for (const n of w.nests ?? []) {
+        const e = w.entrances[n.entrance];
+        if (
+          e !== undefined &&
+          e.layer === 0 &&
+          near(e.x / PU_PER_CM, e.y / PU_PER_CM, NEST_RADIUS_CM)
+        )
+          return n.layer;
+      }
+      return null;
+    }
+    const f = this.frame;
+    return f !== null && near(f.portalX, f.portalY, PORTAL_RADIUS_CM) ? 0 : null;
+  }
+
+  /**
+   * Strip (screen px) at the bottom of the canvas that the page covers with its dock. The nest
+   * view is fitted and clamped to the rest, so its chamber is never hidden under the time bar.
+   * The surface keeps the whole canvas (its world is wider than the screen strip anyway).
+   */
+  setViewInsets(bottomPx: number): void {
+    this.insetBottom = Math.max(0, Math.round(bottomPx));
+  }
+
+  private insetBottom = 0;
+
+  /** Camera view size of the surface (the whole canvas) or of a nest (above the dock). */
+  private viewSizeOf(nest: boolean): { w: number; h: number } {
+    const s = this.app.screen;
+    return { w: s.width, h: nest ? Math.max(1, s.height - this.insetBottom) : s.height };
+  }
+
+  private chamberPx(): number[] {
+    const f = this.frame;
+    if (f === null) return [];
+    const a = worldToScreen(this.cam, f.chamber.x0 + f.offX, f.chamber.y0 + f.offY);
+    const b = worldToScreen(this.cam, f.chamber.x1 + f.offX, f.chamber.y1 + f.offY);
+    return [a.x, a.y, b.x, b.y].map((v) => Math.round(v * 10) / 10);
+  }
+
+  private portalPx(): number[] {
+    const f = this.frame;
+    if (f === null) return [];
+    const p = worldToScreen(this.cam, f.portalX + f.offX, f.portalY + f.offY);
+    return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
+  }
+
+  private entrancePx(): number[] {
+    const w = this.worldObjects;
+    const e = this.viewLayer === 0 ? w?.entrances.find((x) => x.layer === 0) : undefined;
+    if (e === undefined) return [];
+    const p = worldToScreen(this.cam, e.x / PU_PER_CM, e.y / PU_PER_CM);
+    return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
+  }
+
+  private get offX(): number {
+    return this.frame?.offX ?? 0;
+  }
+  private get offY(): number {
+    return this.frame?.offY ?? 0;
   }
 
   get currentViewLayer(): number {
@@ -316,12 +476,13 @@ export class Renderer {
   }
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
-    return screenToWorld(this.cam, sx, sy);
+    const p = screenToWorld(this.cam, sx, sy);
+    return { x: p.x - this.offX, y: p.y - this.offY };
   }
 
   /** Debug and test hook: centre the view on a world point (cm), clamped to the world. */
   lookAt(xCm: number, yCm: number): void {
-    this.cam = clampCamera({ ...this.cam, x: xCm, y: yCm });
+    this.cam = clampCamera({ ...this.cam, x: xCm + this.offX, y: yCm + this.offY });
   }
 
   /** Debug and test hook: jump to an exact zoom (px per cm) about the view centre. */
@@ -329,8 +490,15 @@ export class Renderer {
     this.cam = zoomAbout(this.cam, zoom / this.cam.zoom, this.cam.viewW / 2, this.cam.viewH / 2);
   }
 
+  /** The part of the viewed layer in view, cm in that layer's own frame. */
   get visibleRect(): RectCm {
-    return visibleRectCm(this.cam);
+    const r = visibleRectCm(this.cam);
+    return {
+      x0: r.x0 - this.offX,
+      y0: r.y0 - this.offY,
+      x1: r.x1 - this.offX,
+      y1: r.y1 - this.offY,
+    };
   }
 
   // ------------------------------------------------------------------ world data
@@ -339,17 +507,32 @@ export class Renderer {
   setWorld(world: WorldObjects): void {
     const w = world.widthPu / PU_PER_CM;
     const h = world.heightPu / PU_PER_CM;
-    if (w !== this.cam.worldW || h !== this.cam.worldH) {
-      const fit = this.cam.zoom <= minZoom(this.cam) * 1.0001;
-      this.cam = setWorldSize(this.cam, w, h);
-      if (fit) this.cam = clampCamera({ ...this.cam, zoom: minZoom(this.cam) });
+    this.worldObjects = world;
+    if (w !== this.surfaceW || h !== this.surfaceH) {
+      this.surfaceW = w;
+      this.surfaceH = h;
+      if (this.viewLayer === 0) this.cam = withWorldSize(this.cam, w, h);
+      else if (this.layerCams.has(0)) {
+        // the surface camera is stored while the nest is shown
+        const view = this.viewSizeOf(false);
+        const saved = this.layerCams.enter(0, view.w, view.h, w, h);
+        this.layerCams.save(0, saved);
+      }
       this.densityGrid = new DensityGrid(w, h);
       this.densitySource = makeDensitySource(this.densityGrid);
       this.densitySprite.texture = new Texture({ source: this.densitySource });
       this.layoutDensitySprite();
       this.drawGround();
     }
-    this.worldObjects = world;
+    if (this.viewLayer !== 0) {
+      // the nest may have appeared or changed size since the layer was entered
+      const nest = this.nestOf(this.viewLayer);
+      const f = nest === undefined ? null : nestFrame(nest);
+      if (f?.worldW !== this.frame?.worldW || f?.worldH !== this.frame?.worldH) {
+        this.layerCams.save(this.viewLayer, this.cam);
+        this.enterLayer();
+      } else this.frame = f;
+    }
     while (this.pileMax.length < world.piles.length) this.pileMax.push(0);
     world.piles.forEach((p, i) => {
       this.pileMax[i] = Math.max(this.pileMax[i] as number, p.amount, p.capUg ?? 0);
@@ -409,8 +592,8 @@ export class Renderer {
     return {
       lod: this.lod,
       zoom: this.cam.zoom,
-      centerX: this.cam.x,
-      centerY: this.cam.y,
+      centerX: this.cam.x - this.offX,
+      centerY: this.cam.y - this.offY,
       drawn: this.drawn,
       overlayChunks: this.chunks.size,
       visibleOverlayChunks: [...this.chunks.values()].filter((c) => c.sprite.visible).length,
@@ -425,6 +608,11 @@ export class Renderer {
       drawnCrumbs: [...this.crumbDrawn],
       drawnMarkers: [...this.markerDrawn],
       previews: this.previews.list.length,
+      nestLabels: [...this.nestLabelsShown],
+      nestStore: this.stores.map((l) => Math.round(l.fill * 1000) / 1000),
+      chamberPx: this.chamberPx(),
+      portalPx: this.portalPx(),
+      entrancePx: this.entrancePx(),
     };
   }
 
@@ -433,16 +621,18 @@ export class Renderer {
   /** Draw one display frame. Call once per animation frame with `performance.now()`. */
   render(frame: SnapshotFrame | null, nowMs: number): void {
     const t0 = performance.now();
-    const screen = this.app.screen;
-    if (screen.width !== this.cam.viewW || screen.height !== this.cam.viewH) {
-      this.cam = resizeCamera(this.cam, screen.width, screen.height);
+    const view = this.viewSizeOf(this.frame !== null);
+    if (view.w !== this.cam.viewW || view.h !== this.cam.viewH) {
+      this.cam = resizeCamera(this.cam, view.w, view.h);
     }
     const cam = this.cam;
-    this.lod = lodBand(cam.zoom);
+    const band = lodBand(cam.zoom);
+    // the nest view always draws sprites: the density heat map is a surface-size grid
+    this.lod = this.frame !== null ? 'close' : band;
     this.worldLayer.scale.set(cam.zoom);
     this.worldLayer.position.set(
-      cam.viewW / 2 - cam.x * cam.zoom,
-      cam.viewH / 2 - cam.y * cam.zoom,
+      cam.viewW / 2 - (cam.x - this.offX) * cam.zoom,
+      cam.viewH / 2 - (cam.y - this.offY) * cam.zoom,
     );
     if (frame !== null) this.drawAnts(frame, nowMs);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
@@ -489,7 +679,7 @@ export class Renderer {
       };
     }
     const band = this.lod;
-    const rect = band === 'far' ? null : padRect(visibleRectCm(this.cam), 1);
+    const rect = band === 'far' ? null : padRect(this.visibleRect, 1);
     const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
     for (const p of this.dotPools) p.container.visible = band === 'mid';
     for (const p of [...this.classPools, ...this.crumbPools, ...this.markerPools])
@@ -560,6 +750,10 @@ export class Renderer {
     const counts = this.classDrawn;
     const crumbs = this.crumbDrawn;
     const markers = this.markerDrawn;
+    // In the nest view an ant (0.5 cm) would be a speck: draw the entities at least
+    // NEST_MIN_ANT_PX long, brood and markers with them.
+    const boost =
+      this.frame === null ? 1 : Math.max(1, NEST_MIN_ANT_PX / (ANT_LENGTH_CM * this.cam.zoom));
     for (let i = 0; i < n; i++) {
       const v = visual[i] as number;
       const f = flags[i] as number;
@@ -567,7 +761,7 @@ export class Renderer {
       const pool = this.classPools[cls] as Pool;
       const c = counts[cls] as number;
       pool.ensure(c + 1);
-      const len = ANT_LENGTH_CM * (CLASS_LENGTH_FACTOR[cls] as number);
+      const len = ANT_LENGTH_CM * (CLASS_LENGTH_FACTOR[cls] as number) * boost;
       const s = len / TEX_ANT_W;
       const r = rot[i] as number;
       const px = x[i] as number;
@@ -585,9 +779,9 @@ export class Renderer {
         const k = crumbs[crumb - 1] as number;
         cp.ensure(k + 1);
         const q = cp.particles[k] as Particle;
-        q.x = px + Math.cos(r) * CRUMB_OFFSET_CM;
-        q.y = py + Math.sin(r) * CRUMB_OFFSET_CM;
-        const sc = CRUMB_CM / TEX_CRUMB;
+        q.x = px + Math.cos(r) * CRUMB_OFFSET_CM * boost;
+        q.y = py + Math.sin(r) * CRUMB_OFFSET_CM * boost;
+        const sc = (CRUMB_CM * boost) / TEX_CRUMB;
         q.scaleX = sc;
         q.scaleY = sc;
         crumbs[crumb - 1] = k + 1;
@@ -600,7 +794,7 @@ export class Renderer {
         const q = mp.particles[k] as Particle;
         q.x = px;
         q.y = py;
-        const sc = (MARKER_CM[marker] as number) / TEX_MARKER;
+        const sc = ((MARKER_CM[marker] as number) * boost) / TEX_MARKER;
         q.scaleX = sc;
         q.scaleY = sc;
         markers[marker - 1] = k + 1;
@@ -664,6 +858,10 @@ export class Renderer {
     const g = this.objects;
     g.clear();
     const w = this.worldObjects;
+    if (this.frame !== null) {
+      this.drawNest(this.frame);
+      return;
+    }
     if (w === null) return;
     const minCm = MIN_PILE_PX / this.cam.zoom;
     const px = 1 / this.cam.zoom;
@@ -738,6 +936,15 @@ export class Renderer {
 
   /** Screen-space text (constant size): the nest label next to the entrance. */
   private drawLabels(): void {
+    if (this.frame !== null) {
+      if (this.nestLabel) this.nestLabel.visible = false;
+      this.drawNestLabels(this.frame);
+      return;
+    }
+    if (this.nestLabelsShown.length > 0) {
+      for (const t of this.nestTexts.values()) t.visible = false;
+      this.nestLabelsShown = [];
+    }
     const w = this.worldObjects;
     const e = w?.entrances.find((x) => x.layer === 0);
     if (this.labelText === '' || e === undefined) {
@@ -762,6 +969,159 @@ export class Renderer {
     const r = Math.max(NEST_RADIUS_CM * this.cam.zoom, MIN_NEST_PX);
     this.nestLabel.visible = true;
     this.nestLabel.position.set(Math.round(s.x), Math.round(s.y - r - 4));
+  }
+
+  // ------------------------------------------------------------------ nest view
+
+  /** Soil, surface strip, tunnel stub, chamber, zones, store gauges and portal, nest frame cm. */
+  private drawNest(f: NestFrame): void {
+    const g = this.nestGfx;
+    g.clear();
+    const px = 1 / this.cam.zoom;
+    const { chamber: c } = f;
+    const x0 = -f.offX;
+    const y0 = -f.offY;
+    g.rect(x0, y0, f.worldW, f.worldH).fill(COLORS.nestSoil);
+    // faint strata: soil gets darker with depth
+    const bandH = Math.max(6, f.worldH / 8);
+    for (let y = bandH; y < f.worldH; y += 2 * bandH) {
+      g.rect(x0, y0 + y, f.worldW, bandH).fill({ color: COLORS.nestSoilDeep, alpha: 0.35 });
+    }
+    g.rect(x0, y0, f.worldW, f.surfaceY - y0).fill(COLORS.nestSurface);
+    g.moveTo(x0, f.surfaceY).lineTo(x0 + f.worldW, f.surfaceY);
+    g.stroke({ width: 2 * px, color: COLORS.nestSurfaceEdge });
+    // tunnel stub from the surface line to the portal
+    const tx = f.portalX - TUNNEL_WIDTH_CM / 2;
+    g.rect(tx, f.surfaceY, TUNNEL_WIDTH_CM, Math.max(0, c.y0 - f.surfaceY) + 0.01).fill(
+      COLORS.nestChamber,
+    );
+    g.moveTo(tx, f.surfaceY).lineTo(tx, c.y0);
+    g.moveTo(tx + TUNNEL_WIDTH_CM, f.surfaceY).lineTo(tx + TUNNEL_WIDTH_CM, c.y0);
+    g.stroke({ width: 2 * px, color: COLORS.nestWall });
+    // chamber
+    g.rect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0).fill(COLORS.nestChamber);
+    const nest = this.nestOf(this.viewLayer);
+    const zones = nest === undefined ? [] : zoneRects(nest);
+    for (const z of zones) {
+      g.rect(z.x, z.y, z.w, z.h).fill({ color: z.color, alpha: ZONE_FILL_ALPHA });
+    }
+    for (const z of zones) {
+      g.rect(z.x, z.y, z.w, z.h).stroke({ width: 1.5 * px, color: z.color, alpha: 0.9 });
+    }
+    g.rect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0).stroke({ width: 3 * px, color: COLORS.nestWall });
+    // store gauges: sugar (sky blue disc-like bar) and prey (vermillion), outline = full scale
+    const store = zones.find((z) => z.kind === ZoneKind.STORE);
+    if (store !== undefined) {
+      const gauges = storeGauges(store, this.stores[0], this.stores[1]);
+      const colors = [COLORS.food, COLORS.prey] as const;
+      gauges.forEach((gr, i) => {
+        const color = colors[i] as number;
+        g.rect(gr.x, gr.y, gr.w, gr.h).fill({ color: COLORS.nestChamber, alpha: 0.8 });
+        if (gr.fillH > 0) g.rect(gr.x, gr.fillY, gr.w, gr.fillH).fill(color);
+        g.rect(gr.x, gr.y, gr.w, gr.h).stroke({
+          width: 1.5 * px,
+          color: i === 0 ? COLORS.foodEdge : COLORS.preyEdge,
+        });
+        g.moveTo(gr.x - 0.4, gr.targetY).lineTo(gr.x + gr.w + 0.4, gr.targetY);
+        g.stroke({ width: 2 * px, color: 0xffffff });
+      });
+    }
+    // portal: dark hole with a ring, as the entrance on the surface
+    const r = Math.max(PORTAL_RADIUS_CM, MIN_NEST_PX * px * 0.6);
+    g.circle(f.portalX, f.portalY, r).fill(COLORS.entranceHole);
+    g.circle(f.portalX, f.portalY, r).stroke({ width: 3 * px, color: COLORS.entranceRing });
+  }
+
+  private nestText(key: string, text: string, size: number): Text {
+    let t = this.nestTexts.get(key);
+    if (t === undefined) {
+      t = new Text({
+        text,
+        style: {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: size,
+          fontWeight: '700',
+          fill: 0xffffff,
+          stroke: { color: 0x000000, width: 4, join: 'round' },
+        },
+      });
+      t.anchor.set(0, 0);
+      this.labelLayer.addChild(t);
+      this.nestTexts.set(key, t);
+    }
+    return t;
+  }
+
+  /** Zone names, the surface strip and the gauge names: constant-size screen text. */
+  private drawNestLabels(f: NestFrame): void {
+    const nest = this.nestOf(this.viewLayer);
+    const shown: string[] = [];
+    const keep = new Set<string>();
+    const place = (
+      key: string,
+      text: string | undefined,
+      size: number,
+      xCm: number,
+      yCm: number,
+      maxPx: number,
+      dy = 0,
+    ): void => {
+      if (text === undefined || text === '') return;
+      const t = this.nestText(key, text, size);
+      const s = worldToScreen(this.cam, xCm + f.offX, yCm + f.offY);
+      const fits = t.width <= maxPx;
+      t.visible = fits;
+      if (!fits) return;
+      t.position.set(Math.round(s.x + 4), Math.round(s.y + 3 + dy));
+      keep.add(key);
+      shown.push(text);
+    };
+    const zoom = this.cam.zoom;
+    place(
+      'surface',
+      this.labels.surface,
+      12,
+      f.portalX + TUNNEL_WIDTH_CM / 2,
+      f.surfaceY - 16 / zoom,
+      f.worldW * zoom,
+      0,
+    );
+    const zones = nest === undefined ? [] : zoneRects(nest);
+    zones.forEach((z, i) => {
+      const name = ZONE_NAMES[z.kind];
+      place(
+        `zone${i}`,
+        name === undefined ? undefined : this.labels.zones?.[name],
+        12,
+        z.x,
+        z.y,
+        z.w * zoom - 8,
+      );
+    });
+    const store = zones.find((z) => z.kind === ZoneKind.STORE);
+    if (store !== undefined) {
+      const gauges = storeGauges(store, this.stores[0], this.stores[1]);
+      place(
+        'sugar',
+        this.labels.sugar,
+        10,
+        gauges[0].x,
+        gauges[0].y + gauges[0].h,
+        gauges[0].w * zoom,
+        0,
+      );
+      place(
+        'prey',
+        this.labels.prey,
+        10,
+        gauges[1].x,
+        gauges[1].y + gauges[1].h,
+        gauges[1].w * zoom,
+        0,
+      );
+    }
+    for (const [key, t] of this.nestTexts) if (!keep.has(key)) t.visible = false;
+    this.nestLabelsShown = shown;
   }
 
   private drawRing(): void {

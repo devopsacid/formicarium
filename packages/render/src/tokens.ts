@@ -26,6 +26,21 @@ export const COLORS = {
   markerStalled: 0xcc79a7,
   entranceHole: 0x050403,
   entranceRing: 0xd9a066,
+  /** Nest side view: soil, chamber, surface strip, tunnel. */
+  nestSoil: 0x3b2b1a,
+  nestSoilDeep: 0x33250f,
+  nestSurface: 0x5a7a45,
+  nestSurfaceEdge: 0x9bc27f,
+  nestChamber: 0x1c140b,
+  nestWall: 0xb08d57,
+  /** Zone tints (Okabe-Ito): queen reddish purple, brood yellow, store sky blue, entry orange... */
+  zoneQueen: 0xcc79a7,
+  zoneBrood: 0xf0e442,
+  zoneStore: 0x56b4e9,
+  zoneMidden: 0x999999,
+  zoneEntry: 0xe69f00,
+  zonePupa: 0x009e73,
+  zoneGuard: 0xd55e00,
   ring: 0xffffff,
   ringOutline: 0x000000,
 } as const;

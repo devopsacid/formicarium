@@ -13,6 +13,8 @@ export interface ControlsOptions {
   onStroke(points: Int32Array): void;
   /** Space pressed and released without a drag. */
   onSpaceTap(): void;
+  /** A primary-pointer click or tap with the pan tool, screen px in the view (no drag). */
+  onTap?(x: number, y: number): void;
 }
 
 /** Keyboard pan speed in screen px per second. */
@@ -96,8 +98,15 @@ export function attachControls(opts: ControlsOptions): {
     }
   };
 
+  /** The pointer that may still turn out to be a tap: it has not moved far. */
+  let tap: { id: number; x: number; y: number } | null = null;
+  const TAP_SLOP_PX = 8;
   const onDown = (e: PointerEvent): void => {
     syncTool();
+    tap =
+      e.isPrimary && e.button === 0 && opts.getTool() === 'pan'
+        ? { id: e.pointerId, ...local(e) }
+        : null;
     target.setPointerCapture(e.pointerId);
     const p = local(e);
     run(
@@ -113,13 +122,21 @@ export function attachControls(opts: ControlsOptions): {
   };
   const onMove = (e: PointerEvent): void => {
     const p = local(e);
+    if (tap !== null && Math.hypot(p.x - tap.x, p.y - tap.y) > TAP_SLOP_PX) tap = null;
     run(gestures.move({ id: e.pointerId, x: p.x, y: p.y }));
   };
   const onUp = (e: PointerEvent): void => {
+    const wasTap = tap !== null && tap.id === e.pointerId && !gestures.spaceHeld;
+    const at = tap;
+    tap = null;
     run(gestures.up({ id: e.pointerId }));
+    if (wasTap && at !== null) opts.onTap?.(at.x, at.y);
     if (e.pointerType === 'touch') renderer.setCursorRing(null);
   };
-  const onCancel = (): void => run(gestures.cancel());
+  const onCancel = (): void => {
+    tap = null;
+    run(gestures.cancel());
+  };
   const onLeave = (e: PointerEvent): void => {
     if (e.pointerType !== 'touch') renderer.setCursorRing(null);
   };

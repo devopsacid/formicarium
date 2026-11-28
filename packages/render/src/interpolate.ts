@@ -98,7 +98,8 @@ export function interpolateAnts(
       prev !== null &&
       i < prevHwm &&
       ((prev.flags[i] as number) & EntityFlag.ALIVE) !== 0 &&
-      prev.gen[i] === gen[i]
+      prev.gen[i] === gen[i] &&
+      prev.layer[i] === latest.layer[i] // a crossing is a jump to the portal, not a glide
     ) {
       const x0 = prev.posX[i] as number;
       const y0 = prev.posY[i] as number;

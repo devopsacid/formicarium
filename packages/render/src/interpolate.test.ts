@@ -112,6 +112,17 @@ describe('interpolateAnts', () => {
     expect(out.visual[0]).toBe(0x31);
     expect((out.flags[0] as number) & EntityFlag.CARRYING).toBe(EntityFlag.CARRYING);
   });
+  it('does not lerp across a portal crossing: it appears at the new layer position', () => {
+    const prev = slot();
+    const latest = slot();
+    put(prev, 0, 256 * 60, 256 * 100); // on the surface, at the entrance
+    put(latest, 0, 256 * 6, 256 * 8); // on the nest layer, just below the portal
+    latest.layer[0] = 2;
+    const out = mk();
+    expect(interpolateAnts(latest, prev, 0.5, out, null, 2)).toBe(1);
+    expect([out.x[0], out.y[0]]).toEqual([6, 8]);
+    expect(interpolateAnts(latest, prev, 0.5, out, null, 0)).toBe(0);
+  });
   it('converts a quarter turn to pi/2', () => {
     const latest = slot();
     put(latest, 0, 0, 0);
