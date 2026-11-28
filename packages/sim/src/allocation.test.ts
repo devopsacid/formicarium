@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PolicyKey } from '@formicarium/protocol';
-import { LANE_COUNT, Lane, ageBiasQ8, engagementQ16, type AgeBounds } from './allocation.ts';
+import {
+  LANE_COUNT,
+  Lane,
+  ageBiasQ8,
+  engagementQ16,
+  preyNeedQ8,
+  trailWeightsQ8,
+  type AgeBounds,
+} from './allocation.ts';
 import { DeathCause } from '@formicarium/protocol';
 import type { TickContext } from './scheduler.ts';
 import { Kind } from './store.ts';
@@ -286,5 +294,72 @@ describe('allocation off', () => {
     run(c, 300);
     for (const i of workersOf(c)) expect(c.sim.world.ants.cols.task[i]).toBe(TaskId.IDLE);
     expect(slotsOf(c, Kind.WORKER)).toHaveLength(10);
+  });
+});
+
+describe('prey need is demand-proportional and bounded (forage-need lane)', () => {
+  const PORTION = 10_000;
+  const need = (hungry: number, workers: number, preyNg: number) =>
+    preyNeedQ8(hungry, workers, preyNg, PORTION, 128, 3);
+
+  it('does not saturate on a handful of hungry larvae in a larger colony', () => {
+    expect(need(11, 10, 0)).toBeGreaterThan(0);
+    expect(need(11, 200, 0)).toBeLessThan(40);
+    expect(need(11, 100, 0)).toBeLessThan(need(11, 20, 0));
+  });
+  it('grows with the hungry larvae per worker and reaches 255 only at the saturation ratio', () => {
+    expect(need(0, 50, 0)).toBe(0);
+    expect(need(10, 50, 0)).toBeLessThan(need(20, 50, 0));
+    expect(need(25, 50, 0)).toBe(255); // 0.5 per worker = 128 / 256
+    expect(need(500, 50, 0)).toBe(255);
+  });
+  it('falls with the prey store, to 0 once it covers the hungry larvae', () => {
+    let last = 256;
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+      const v = need(20, 50, Math.floor(20 * 3 * PORTION * f));
+      expect(v).toBeLessThanOrEqual(last);
+      last = v;
+    }
+    expect(last).toBe(0);
+  });
+  it('never throws on an empty colony', () => {
+    expect(need(5, 0, 0)).toBeLessThanOrEqual(255);
+  });
+});
+
+describe('need-weighted trail deposit weights (ADR-008 a.5)', () => {
+  it('the nutrient in deficit gets the full trail, the other is scaled by relative need', () => {
+    expect(trailWeightsQ8(0, 200, 16)).toEqual([16, 255]);
+    expect(trailWeightsQ8(100, 200, 16)).toEqual([127, 255]);
+    expect(trailWeightsQ8(200, 200, 16)).toEqual([255, 255]);
+  });
+  it('is symmetric and never under the floor', () => {
+    expect(trailWeightsQ8(200, 0, 16)).toEqual([255, 16]);
+    expect(trailWeightsQ8(255, 1, 16)).toEqual([255, 16]);
+  });
+  it('is full for both when nothing is needed', () => {
+    expect(trailWeightsQ8(0, 0, 16)).toEqual([255, 255]);
+  });
+});
+
+describe('the colony publishes the weights', () => {
+  it('prey trail is full and sugar trail at the floor when only protein is missing', () => {
+    const c = colonyOf(
+      variant({ workers: 10, queens: 0, eggs: 0, larvae: 12, pupae: 0, piles: false }),
+    );
+    const cols = c.sim.world.ants.cols;
+    const sp = c.runtime!.species[0]!;
+    c.tasks!.allocationEnabled = false;
+    c.nests.storeSugar[0] = 10_000_000_000;
+    c.nests.storePrey[0] = 0;
+    for (const i of workersOf(c)) cols.crop[i] = sp.worker.cropCapNg;
+    c.tasks!.allocationEnabled = true;
+    run(c, 20);
+    expect(c.allocation!.trailWeightQ8(0, 1)).toBe(255);
+    expect(c.allocation!.trailWeightQ8(0, 0)).toBeLessThan(255);
+    c.nests.storePrey[0] = 10_000_000_000;
+    c.nests.storeSugar[0] = 0;
+    run(c, 20);
+    expect(c.allocation!.trailWeightQ8(0, 0)).toBe(255);
   });
 });
