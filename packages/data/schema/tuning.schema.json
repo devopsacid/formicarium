@@ -688,6 +688,13 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "gatedFromWorkersCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "fm budget fails only for colonies of at least this many workers; the 10-worker start is covered by the need override (ADR-008 a.4).",
+              "x-unit": "Count"
+            },
             "idleShareTargetFraction": {
               "type": "number",
               "minimum": 0.1,

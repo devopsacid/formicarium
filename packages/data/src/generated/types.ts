@@ -374,6 +374,8 @@ export interface LoadMultiplier {
 }
 
 export interface BudgetTuning {
+  /** fm budget fails only for colonies of at least this many workers; the 10-worker start is covered by the need override (ADR-008 a.4). Unit Count. */
+  gatedFromWorkersCount: number;
   /** Share of workers assumed idle by fm budget (N4.2). Unit Fraction. */
   idleShareTargetFraction: number;
   /** Exponential growth rate of the colony assumed by fm budget (N4.1: 0.19). Unit PerGameDay. */
