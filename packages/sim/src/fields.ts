@@ -704,6 +704,21 @@ export class FieldSet {
     return this.#lookup(field, d.cx, d.cy);
   }
 
+  /**
+   * `k^(tick - lastUpdate)` for the chunk's type: multiply the stored values by it to get the
+   * values at `tick` (what sensing reads). 1 if the chunk does not exist or is current.
+   */
+  chunkDecayFactor(key: number, tick: number): number {
+    const s = this.#slotOfKey(key);
+    if (s < 0) return 1;
+    const dt = tick - (this.#slotLast[s] as number);
+    if (dt <= 0) return 1;
+    const ft = this.#typeOfIndex[
+      (this.#slotField[s] as number) % this.#typeCount
+    ] as RuntimeFieldType;
+    return evapFactor(ft.evap, dt);
+  }
+
   /** Visit the chunks of (colony, type) changed since `clearDirty`, ascending key. */
   forEachDirtyChunk(
     colony: number,
