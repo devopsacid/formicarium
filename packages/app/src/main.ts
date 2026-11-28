@@ -6,6 +6,7 @@ import {
   focusRectForViewCm,
   PheromoneType,
   type IntentPayload,
+  type WorldObjects,
 } from '@formicarium/protocol';
 import {
   FocusThrottle,
@@ -13,6 +14,8 @@ import {
   Renderer,
   attachControls,
   cssColor,
+  nestLayerOf,
+  storeLevel,
   visibleRectCm,
 } from '@formicarium/render';
 import {
@@ -21,6 +24,7 @@ import {
   initialHudState,
   introDismissed,
   createColonyStore,
+  isViewToggleKey,
   mountHud,
   rememberIntroDismissed,
   shortcutFor,
@@ -129,6 +133,38 @@ async function boot(): Promise<void> {
   let client: SimClient | null = null;
   let renderer: Renderer | null = null;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
+  // Nest view: the layer shown is the renderer's, the HUD only mirrors it.
+  // The dock (view bar and time bar) covers the bottom of the canvas: the nest view fits above it.
+  const syncInsets = (): void => {
+    if (renderer === null) return;
+    const dock = hud.querySelector('.dock');
+    const bottom = view.getBoundingClientRect().bottom;
+    renderer.setViewInsets(
+      dock === null ? 0 : Math.max(0, bottom - dock.getBoundingClientRect().top + 8),
+    );
+  };
+  const showLayer = (layer: number): void => {
+    if (renderer === null || renderer.currentViewLayer === layer) return;
+    syncInsets();
+    renderer.setViewLayer(layer);
+    store.set({ viewLayer: layer });
+  };
+  const toggleView = (): void => {
+    const nest = store.get().nestLayer;
+    if (renderer === null || nest === null) return;
+    showLayer(renderer.currentViewLayer === 0 ? nest : 0);
+  };
+  const applyNest = (w: WorldObjects): void => {
+    const nest = nestLayerOf(w, COLONY);
+    if (nest === store.get().nestLayer) return;
+    store.set({ nestLayer: nest, ...(nest === null ? { viewLayer: 0 } : {}) });
+    if (nest === null) showLayer(0);
+    const help = document.getElementById(CANVAS_HELP_ID);
+    if (help !== null) {
+      help.textContent =
+        nest === null ? t('app.canvasHelp') : `${t('app.canvasHelp')} ${t('app.canvasHelpNest')}`;
+    }
+  };
   store.set({
     scenario: params.scenario,
     seed: params.seed,
@@ -155,6 +191,7 @@ async function boot(): Promise<void> {
         location.search = worldSearch(location.search, choice);
       },
       onResetView: () => renderer?.resetView(),
+      onToggleView: () => toggleView(),
       onDismissIntro: () => {
         store.set({ introOpen: false });
         rememberIntroDismissed(storage);
@@ -190,7 +227,21 @@ async function boot(): Promise<void> {
       r = await Renderer.create(view, {
         worldWidthCm: world.widthPu / PU_PER_CM,
         worldHeightCm: world.heightPu / PU_PER_CM,
-        labels: { nest: t('nest.label') },
+        labels: {
+          nest: t('nest.label'),
+          zones: {
+            queen: t('nest.zone.queen'),
+            brood: t('nest.zone.brood'),
+            store: t('nest.zone.store'),
+            midden: t('nest.zone.midden'),
+            entry: t('nest.zone.entry'),
+            pupa: t('nest.zone.pupa'),
+            guard: t('nest.zone.guard'),
+          },
+          surface: t('nest.surface'),
+          sugar: t('nest.sugar'),
+          prey: t('nest.prey'),
+        },
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       });
     } catch (error) {
@@ -204,6 +255,18 @@ async function boot(): Promise<void> {
     renderer = r;
     r?.setWorld(world);
     if (r) makeCanvasReachable(view, r.canvas);
+    applyNest(world);
+    r?.canvas.addEventListener('keydown', (e) => {
+      const hasNest = store.get().nestLayer !== null;
+      // Tab toggles the view only on the focused canvas and only when there is a nest. The way
+      // out of the canvas stays: Shift+Tab as always, and Escape (no trap, WCAG 2.1.2).
+      if (isViewToggleKey(e, hasNest)) {
+        e.preventDefault();
+        toggleView();
+      } else if (hasNest && e.key === 'Escape') {
+        document.getElementById('btn-tools-toggle')?.focus();
+      }
+    });
     const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0 };
     Object.assign(globalThis, {
       __formicarium: { client: c, renderer: r, stats, store, colony },
@@ -245,9 +308,18 @@ async function boot(): Promise<void> {
       }
       store.set({ problem: { kind: 'worker', detail: message } });
     });
-    c.onWorld((w) => r?.setWorld(w));
+    c.onWorld((w) => {
+      r?.setWorld(w);
+      applyNest(w);
+    });
     // Colony panel (protocol v3): shown only while a living colony runs. Inspect: `client.inspect(id)`.
-    c.onColonyPanel((d) => colony.set({ panel: d.living ? d.panel : null }));
+    c.onColonyPanel((d) => {
+      colony.set({ panel: d.living ? d.panel : null });
+      r?.setNestStores(
+        storeLevel(d.panel.storeSugarUg, d.panel.targetSugarUg),
+        storeLevel(d.panel.storePreyUg, d.panel.targetPreyUg),
+      );
+    });
     c.onFields((tick, entries) => {
       r?.applyFields(entries);
       r?.fieldsApplied(tick);
@@ -275,7 +347,8 @@ async function boot(): Promise<void> {
         : attachControls({
             target: (r as Renderer).canvas,
             renderer: r as Renderer,
-            getTool: () => store.get().tool,
+            // the brush paints the surface fields: in the nest view the primary pointer pans
+            getTool: () => (r?.currentViewLayer === 0 ? store.get().tool : 'pan'),
             getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
             onStroke: (points) => {
               const s = store.get();
@@ -295,6 +368,10 @@ async function boot(): Promise<void> {
               stats.brushIntents++;
             },
             onSpaceTap: () => c.setPaused(!store.get().paused),
+            onTap: (x, y) => {
+              const layer = (r as Renderer).layerAtPoint(x, y);
+              if (layer !== null) showLayer(layer);
+            },
           });
 
     window.addEventListener('keydown', (e) => {
@@ -310,7 +387,7 @@ async function boot(): Promise<void> {
 
     const focus = new FocusThrottle();
     const sendFocus = (now: number): void => {
-      if (r === null) return;
+      if (r === null || r.currentViewLayer !== 0) return; // fields are streamed for the surface only
       const cam = r.camera;
       const rect = visibleRectCm(cam);
       const fr = focusRectForViewCm(rect.x0, rect.y0, rect.x1, rect.y1, cam.worldW, cam.worldH);
@@ -342,6 +419,7 @@ async function boot(): Promise<void> {
         sendFocus(now);
         frames++;
         if (now - windowStart >= FPS_WINDOW_MS) {
+          syncInsets();
           const fps = (frames * 1000) / (now - windowStart);
           frames = 0;
           windowStart = now;
