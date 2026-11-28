@@ -48,12 +48,15 @@ describe('metabolism by activity (numbers file: rest 20 ug per game day)', () =>
       const c = colony();
       const i = firstOf(c, Kind.WORKER);
       const k = c.sim.world.ants.cols;
-      k.crop[i] = 2_000_000_000;
+      // walking with a crop above 60 % of the cap counts as carrying (ADR-008 a.2): keep it below
+      const walk = act === Activity.WALK;
+      k.crop[i] = walk ? 58_000 : 2_000_000_000;
       setActivity(c, i, act);
       const before = (k.crop[i] as number) + (k.reserve[i] as number);
-      run(c, DAY);
+      run(c, walk ? DAY / 2 : DAY);
       const used = before - ((k.crop[i] as number) + (k.reserve[i] as number));
-      expect(Math.abs(used - perDayNg)).toBeLessThan(perDayNg * 0.01 + 40);
+      const want = walk ? perDayNg / 2 : perDayNg;
+      expect(Math.abs(used - want)).toBeLessThan(want * 0.01 + 40);
     });
   }
 
@@ -75,15 +78,16 @@ describe('dt-correct under reduced detail', () => {
       const c = colony();
       const i = firstOf(c, Kind.WORKER);
       const k = c.sim.world.ants.cols;
-      k.crop[i] = 2_000_000_000;
+      k.crop[i] = 2_000_000_000; // above the offer level: carrying cost, same in both runs
       setActivity(c, i, Activity.WALK);
       if (reduced) c.sim.applyIntent({ kind: 'speed', level: 10, tick: 1, seq: 1 });
       const before = (k.crop[i] as number) + (k.reserve[i] as number);
       run(c, 2000);
       return before - ((k.crop[i] as number) + (k.reserve[i] as number));
     };
-    const visits = 200;
-    expect(Math.abs(total(true) - total(false))).toBeLessThanOrEqual(visits + 2 * 17_000 / 1000 + 30);
+    const visits = 2000 / 10; // one visit per 10 ticks in both runs
+    expect(total(false)).toBeGreaterThan(visits * 130);
+    expect(Math.abs(total(true) - total(false))).toBeLessThanOrEqual(visits);
   });
 });
 
@@ -221,7 +225,9 @@ describe('colony starvation timeline (stores cut)', () => {
       if (half < 0 && n <= n0 / 2) half = t / DAY;
       if (n === 0) none = t / DAY;
     }
-    console.log(`starvation: first ${firstDeath}, half ${half}, all ${none} (game days), n0 ${n0}`);
+    // founders hold 60 ug crop + 10 ug reserve: (60 + 10) / 20 = 3.5 game days at rest
+    expect(none).toBeGreaterThan(3.4);
+    expect(none).toBeLessThan(3.6);
     expect(firstDeath).toBeGreaterThanOrEqual(2);
     expect(half).toBeLessThanOrEqual(8);
     expect(none).toBeLessThanOrEqual(8);

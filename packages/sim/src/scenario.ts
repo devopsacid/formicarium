@@ -13,6 +13,8 @@ import { AntSystem } from './ants.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { NestTable, nestsSection } from './nest.ts';
+import { PhysiologySystem } from './physiology.ts';
+import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
 import type { TickPhase } from './scheduler.ts';
@@ -296,6 +298,15 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     id: SystemId.SENSING,
     run: (_ctx, w) => hash.rebuild(w.ants.cols, w.ants.hwm, true),
   });
+  // S1-B: physiology (phase 8, first of the physiology systems)
+  sim.register(
+    'physiology',
+    new PhysiologySystem(
+      c.runtime as Runtime,
+      c.nests,
+      new NestStores(c.nests, (c.runtime as Runtime).foods),
+    ),
+  );
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
