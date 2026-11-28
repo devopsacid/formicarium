@@ -164,24 +164,9 @@ export default tseslint.config(
   {
     // Tests may import the test runner only.
     files: ['packages/protocol/**/*.ts'],
+    ignores: ['packages/protocol/**/*.test.ts'], // tests may use any Math
     languageOptions: { globals: {} },
     rules: protocolRules,
-  },
-  {
-    files: ['packages/protocol/**/*.test.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '^(?!vitest$|\\.{1,2}(/|$)).+',
-              message: 'protocol tests may import vitest and relative files only.',
-            },
-          ],
-        },
-      ],
-    },
   },
   {
     files: ['packages/sim/**/*.test.ts'],

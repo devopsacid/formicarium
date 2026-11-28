@@ -81,4 +81,10 @@ describe('packages/sim lint rules', () => {
     const messages = await lintCode(bad, PROTOCOL_PATH);
     expect(messages.some((m) => m.message.includes("'zod'"))).toBe(true);
   });
+
+  it('leaves protocol test files free to use any Math or operator', async () => {
+    const path = `${root}packages/protocol/src/__fixture__.test.ts`;
+    const code = 'export const a = 2 ** 3 + Math.sin(1);\n';
+    expect(await lintCode(code, path)).toEqual([]);
+  });
 });
