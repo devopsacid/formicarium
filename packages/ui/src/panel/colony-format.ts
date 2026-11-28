@@ -2,7 +2,7 @@
  * Pure helpers for the colony panel: turn the decoded aggregates (`ColonyPanel`, ADR-008 i.2) into
  * the numbers the panel shows. No DOM, no state: everything here is unit tested.
  */
-import { formatNumber } from '../i18n/index.ts';
+import { formatNumber, t } from '../i18n/index.ts';
 import {
   ColonyFlag,
   QueenState,
@@ -26,6 +26,17 @@ export function formatMass(ug: number): Mass {
   const mg = ug / 1000;
   if (mg >= 1000) return { value: sig3(mg / 1000), unit: 'g' };
   return { value: sig3(mg), unit: 'mg' };
+}
+
+/** The number of a mass in the active locale: the value string carries its decimals ("2.40"). */
+export function massValue(m: Mass): string {
+  const dot = m.value.indexOf('.');
+  return formatNumber(Number(m.value), dot < 0 ? 0 : m.value.length - dot - 1);
+}
+
+/** A mass as text in the active locale: "2.40 mg", "2,40 mg" in Slovak. */
+export function massText(m: Mass): string {
+  return t('colony.mass', { value: massValue(m), unit: m.unit });
 }
 
 function sig3(x: number): string {

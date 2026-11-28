@@ -1,5 +1,5 @@
 import { POLICY_MAX, POLICY_MIN, PolicyKey } from '@formicarium/protocol';
-import type { MessageKey } from '../i18n/index.ts';
+import { formatNumber, type MessageKey } from '../i18n/index.ts';
 
 /**
  * Largest threshold shift a bias slider can ask for, in Q8 units of threshold (ADR-008 g.1:
@@ -69,7 +69,7 @@ export function effectiveSliderValue(biasEffQ8: number): number {
 
 /** "+25", "-10", "0": a signed whole number with a real minus sign for reading and speech. */
 export function signedValue(v: number): string {
-  return v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0';
+  return v > 0 ? `+${formatNumber(v)}` : v < 0 ? `−${formatNumber(-v)}` : '0';
 }
 
 export const clampPolicy = (key: number, v: number): number =>

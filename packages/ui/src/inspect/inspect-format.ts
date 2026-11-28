@@ -1,7 +1,7 @@
 import { DeathCause, TICKS_PER_DAY, type InspectInfo } from '@formicarium/protocol';
 import { en } from '../i18n/en.ts';
-import { t, type MessageKey } from '../i18n/index.ts';
-import { formatMass } from '../panel/colony-format.ts';
+import { formatNumber, formatPercent, t, type MessageKey } from '../i18n/index.ts';
+import { formatMass, massText, massValue } from '../panel/colony-format.ts';
 
 /**
  * Entity `kind` word of the inspect vector: the sim's store `Kind` (ADR-008 c.1). The brood kind
@@ -50,13 +50,10 @@ export function fillPercent(part: number, whole: number): number {
 
 /** Game days with one decimal: 150,000 ticks of 7,200 per day is 20.8. */
 export function formatDays(ticks: number): string {
-  return (Math.max(0, ticks) / TICKS_PER_DAY).toFixed(1);
+  return formatNumber(Math.max(0, ticks) / TICKS_PER_DAY, 1);
 }
 
-const nanoToMass = (ng: number): string => {
-  const m = formatMass(ng / 1000);
-  return t('colony.mass', { value: m.value, unit: m.unit });
-};
+const nanoToMass = (ng: number): string => massText(formatMass(ng / 1000));
 
 /** True when the catalog has `key`: an id from a newer sim than this UI falls back to a generic text. */
 const exists = (key: string): boolean => Object.hasOwn(en, key);
@@ -123,14 +120,20 @@ export function inspectView(info: InspectInfo, alive: boolean, starving: boolean
   }
   if (isAdult && info.cropCap > 0) {
     const pct = fillPercent(info.crop, info.cropCap);
-    row({ id: 'crop', label: t('inspect.crop'), value: `${pct} %`, percent: pct, raw: pct });
+    row({
+      id: 'crop',
+      label: t('inspect.crop'),
+      value: formatPercent(pct),
+      percent: pct,
+      raw: pct,
+    });
   }
   if (isAdult && info.reserveCap > 0) {
     const pct = fillPercent(info.reserve, info.reserveCap);
     row({
       id: 'reserve',
       label: t('inspect.reserve'),
-      value: `${pct} %`,
+      value: formatPercent(pct),
       percent: pct,
       raw: pct,
     });
@@ -148,7 +151,13 @@ export function inspectView(info: InspectInfo, alive: boolean, starving: boolean
   }
   if (kind === InspectKind.BROOD) {
     const pct = clampPct((info.broodProgressQ16 * 100) / 65536);
-    row({ id: 'growth', label: t('inspect.growth'), value: `${pct} %`, percent: pct, raw: pct });
+    row({
+      id: 'growth',
+      label: t('inspect.growth'),
+      value: formatPercent(pct),
+      percent: pct,
+      raw: pct,
+    });
     if (info.broodStage === 1) {
       const fed = fillPercent(info.broodFed, info.broodNeed);
       row({
@@ -163,7 +172,13 @@ export function inspectView(info: InspectInfo, alive: boolean, starving: boolean
       });
       if (info.cropCap > 0) {
         const pct2 = fillPercent(info.crop, info.cropCap);
-        row({ id: 'crop', label: t('inspect.crop'), value: `${pct2} %`, percent: pct2, raw: pct2 });
+        row({
+          id: 'crop',
+          label: t('inspect.crop'),
+          value: formatPercent(pct2),
+          percent: pct2,
+          raw: pct2,
+        });
       }
     }
   }
@@ -214,9 +229,9 @@ export function pileView(pile: PileCardInput): { title: string; rows: InspectRow
         id: 'stock',
         label: t('inspect.pile.stock'),
         value: t('inspect.pile.stockOf', {
-          value: stock.value,
+          value: massValue(stock),
           unit: stock.unit,
-          cap: cap.value,
+          cap: massValue(cap),
           capUnit: cap.unit,
         }),
         percent: pct,

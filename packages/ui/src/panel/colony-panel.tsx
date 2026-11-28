@@ -8,6 +8,8 @@ import {
   dayBalance,
   deathSlices,
   formatMass,
+  massText,
+  massValue,
   idleShare,
   pyramidRows,
   q8Percent,
@@ -15,19 +17,13 @@ import {
   signed,
   storeRow,
   taskSlices,
-  type Mass,
 } from './colony-format.ts';
 import type { ColonyState, ColonyStore } from './colony-store.ts';
 import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
 import './colony-panel.css';
 
 const n = (v: number): string => formatNumber(v);
-/** A mass in the active locale: the value string carries its decimals ("2.40"), the comma follows the language. */
-const mass = (m: Mass): string => t('colony.mass', { value: massValue(m), unit: m.unit });
-const massValue = (m: Mass): string => {
-  const dot = m.value.indexOf('.');
-  return formatNumber(Number(m.value), dot < 0 ? 0 : m.value.length - dot - 1);
-};
+const mass = massText;
 /** A CSS custom property for a computed size (CSP-safe: set through the CSSOM, not markup). */
 const cssVar = (name: string, value: string): Record<string, string> => ({ [name]: value });
 
