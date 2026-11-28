@@ -67,6 +67,8 @@ export class SimHost {
   private capacity = 0;
   private readonly fields = new FieldStreamer();
   private lastWorld: Uint8Array | null = null;
+  /** A publish found no free buffer (copy mode); retry when one is back, also while paused. */
+  private publishPending = false;
 
   constructor(
     private readonly io: HostIO,
@@ -126,6 +128,7 @@ export class SimHost {
       }
       this.pacer.consume(ran);
       if (ran > 0) this.publish();
+      else if (this.publishPending && (this.copyWriter?.available ?? 1) > 0) this.publish();
       this.pumpFields(backend);
     } catch (error) {
       this.fail('tick', error);
@@ -250,7 +253,11 @@ export class SimHost {
     const writer = this.writer;
     if (backend === null || writer === null) return;
     const slot = writer.begin();
-    if (slot === null) return; // skipped; counted by the writer, shown in aggregate 203
+    if (slot === null) {
+      this.publishPending = true; // skipped; counted by the writer, shown in aggregate 203
+      return;
+    }
+    this.publishPending = false;
     this.fillSlot(backend, slot, writer);
     writer.commit();
   }

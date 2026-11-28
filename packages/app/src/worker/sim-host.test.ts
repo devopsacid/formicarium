@@ -194,6 +194,23 @@ describe('SimHost', () => {
     expect(r.out.filter((o) => o.message.type === 'snapshot')).toHaveLength(5);
   });
 
+  it('copy mode: a publish skipped while paused is retried once a buffer comes back', () => {
+    const r = rig();
+    initCopy(r);
+    r.host.handle({ type: 'intent', intent: { kind: 'pause', paused: true } });
+    for (let i = 0; i < 6; i++) r.host.handle({ type: 'step', ticks: 1 });
+    const snaps = (): Extract<FromWorker, { type: 'snapshot' }>[] =>
+      r.out.filter((o) => o.message.type === 'snapshot').map((o) => o.message as never);
+    expect(snaps()).toHaveLength(4); // pool of 4, the later publishes were skipped
+    expect(snaps().at(-1)?.tick).toBeLessThan(r.host.tick);
+    r.host.handle({ type: 'returnBuffer', buffer: (snaps()[0] as { buffer: ArrayBuffer }).buffer });
+    r.advance(40); // paused, no ticks due: the pending publish goes out
+    expect(snaps()).toHaveLength(5);
+    expect(snaps().at(-1)?.tick).toBe(r.host.tick);
+    r.advance(200);
+    expect(snaps()).toHaveLength(5); // and only once
+  });
+
   it('does not spiral when ticks are slower than real time', () => {
     const clock = { t: 0 };
     class Slow extends StubBackend {
