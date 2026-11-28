@@ -53,9 +53,9 @@ describe('life-history class: ticks = round(d x Y x 7200 / 365), years x 365 fir
   ])('%s', (_n, days, ticks) => {
     expect(lifeHistoryTicksOf(days, Y28)).toBe(ticks);
   });
-  it('queen 20 years = 20 game years = 4,032,000 ticks; the lab record 28.75 y = 5,850,266', () => {
+  it('queen 20 years = 20 game years = 4,032,000 ticks; the lab record of N9.2 (10,592 d) = 5,850,266', () => {
     expect(lifeHistoryTicksOf(20 * 365, Y28)).toBe(4_032_000);
-    expect(lifeHistoryTicksOf(28.75 * 365, Y28)).toBe(5_850_266);
+    expect(lifeHistoryTicksOf(10_592, Y28)).toBe(5_850_266);
   });
   it('scales with the season length', () => {
     expect(lifeHistoryTicksOf(12, timeBasis(14))).toBe(13_256);

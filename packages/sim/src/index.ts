@@ -15,7 +15,7 @@ export * from './input-log.ts';
 export * from './sim.ts';
 export * from './replay.ts';
 export * from './validate-intent.ts';
-export * from './tuning.ts';
+export * from './runtime/index.ts';
 export * from './tasks.ts';
 export * from './world.ts';
 export * from './scenario.ts';

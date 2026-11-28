@@ -3,8 +3,9 @@
  * float32 values (ADR-001 and ADR-002). No conversion happens inside a tick.
  */
 import { TUNING, type Tuning } from '@formicarium/data';
-import { buildEvaporation, type EvaporationTable } from './detmath/evap.ts';
-import { behaviourTicks } from './time.ts';
+import { buildEvaporation, type EvaporationTable } from '../detmath/evap.ts';
+import { behaviourTicks } from '../time.ts';
+import { loadColonyTuning, type RuntimeColonyTuning } from './colony-tuning.ts';
 
 const PU_PER_CM = 256;
 
@@ -67,6 +68,8 @@ export interface RuntimeTuning {
   fieldTypeIds: readonly number[];
   fields: { foodTrail: RuntimeFieldType; home: RuntimeFieldType; noEntry: RuntimeFieldType };
   ant: RuntimeAnt;
+  /** The living-colony parameters (ADR-008); unused by toy scenarios. */
+  colony: RuntimeColonyTuning;
 }
 
 const q16 = (p: number): number => Math.round(p * 65536);
@@ -144,5 +147,6 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       crowdSpeedQ8: Math.round(a.crowdSpeedFraction * 256),
       sqrtDtQ8,
     },
+    colony: loadColonyTuning(t),
   };
 }

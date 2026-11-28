@@ -1,0 +1,68 @@
+/**
+ * `loadRuntime`: the one place where data becomes simulation units (ADR-005 section 5). No
+ * system reads a `@formicarium/data` object inside a tick.
+ */
+import { DATA_FILES, type DataFiles } from '@formicarium/data';
+import { DEFAULT_DAYS_PER_SEASON } from '../time.ts';
+import { timeBasis, type TimeBasis } from './convert.ts';
+import { dataHashFor } from './data-hash.ts';
+import { loadFoods, type RuntimeFoods } from './foods.ts';
+import { convertScenario, type RuntimeScenario } from './scenario.ts';
+import { loadSpecies, type RuntimeSpecies } from './species.ts';
+import { loadTuning, type RuntimeTuning } from './tuning.ts';
+
+export interface Runtime {
+  readonly basis: TimeBasis;
+  readonly tuning: RuntimeTuning;
+  readonly foods: RuntimeFoods;
+  /** The species the scenario uses (empty for toy scenarios), sorted by id. */
+  readonly species: readonly RuntimeSpecies[];
+  readonly scenario: RuntimeScenario;
+  /** `dataHashFor(scenarioId)`: the FLG1 header word of a run of this scenario. */
+  readonly dataHash: number;
+}
+
+export interface LoadOptions {
+  /** Game days per season (ADR-001); the default is the protocol's 7. */
+  daysPerSeason?: number;
+}
+
+/**
+ * Convert the data a scenario needs. Fails loudly, naming the field, when a conversion result
+ * leaves its range (ADR-005 section 5 loader assertions).
+ */
+export function loadRuntime(
+  bundle: DataFiles,
+  scenarioId: string,
+  options: LoadOptions = {},
+): Runtime {
+  const scenario = bundle.scenarios.find((s) => s.id === scenarioId);
+  if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
+  const basis = timeBasis(options.daysPerSeason ?? DEFAULT_DAYS_PER_SEASON);
+  const tuning = loadTuning(bundle.tuning);
+  const foods = loadFoods(bundle.foods);
+  const living = (scenario.colonyModel ?? 'toy') === 'living';
+  const species: RuntimeSpecies[] = [];
+  if (living) {
+    const sp = bundle.species.find((x) => x.id === scenario.species);
+    if (sp === undefined)
+      throw new Error(`scenario(${scenarioId}).species: unknown ${scenario.species}`);
+    species.push(
+      loadSpecies(
+        sp,
+        0,
+        basis,
+        foods,
+        tuning.colony.loadMultiplier,
+        tuning.colony.physiologyPeriodTicks,
+      ),
+    );
+  }
+  const rs = convertScenario(scenario, living ? 0 : -1, foods, basis);
+  return { basis, tuning, foods, species, scenario: rs, dataHash: dataHashFor(scenarioId, bundle) };
+}
+
+/** `loadRuntime` over the shipped data. */
+export function loadDefaultRuntime(scenarioId: string, options: LoadOptions = {}): Runtime {
+  return loadRuntime(DATA_FILES, scenarioId, options);
+}

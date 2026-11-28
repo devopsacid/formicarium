@@ -1,0 +1,163 @@
+/**
+ * `tuning.colony` converted once at load (ADR-005 section 5, ADR-008). Names carry the runtime
+ * unit: `...Ticks`, `...Ng`, `...Q8` (1.0 = 256), `...Q16`, `...Pu`.
+ */
+import type { Tuning } from '@formicarium/data';
+import {
+  behaviourTicksOf,
+  designGameDaysTicks,
+  designSecTicks,
+  q16,
+  q8,
+  stockNg,
+  toInt32,
+  toTicks,
+} from './convert.ts';
+import { FOOD_COUNT } from './foods.ts';
+
+const PU_PER_CM = 256;
+
+export interface RuntimeColonyTuning {
+  physiologyPeriodTicks: number;
+  m1TemperatureC: number;
+  outsideHazardEnabled: boolean;
+  /** Speed factor of a starving worker, Q8 (255 = about 1). */
+  starveSpeedQ8: number;
+  reserveRefillThresholdQ8: number;
+  slowBelowReserveQ8: number;
+  queenCropCapNg: number;
+  queenReserveCapNg: number;
+  larvaFeedPortionNg: number;
+  larvaSugarPortionNg: number;
+  larvaFeedBoutTicks: number;
+  sourceFeedTicks: number;
+  cannibalismStartStoreNg: number;
+  cannibalPerEval: number;
+  trophallaxisBoutTicks: number;
+  trophallaxisTransferQ8: number;
+  trophallaxisSolicitBelowQ8: number;
+  trophallaxisOfferAboveQ8: number;
+  trophallaxisMinTransferNg: number;
+  contactRadiusPu: number;
+  contactRadiusSqPu: number;
+  thresholdBaseQ8: number;
+  thresholdExponent: number;
+  thresholdIndividualSpreadQ8: number;
+  thresholdAgeBiasQ8: number;
+  callowExtraBiasQ8: number;
+  hysteresisQ8: number;
+  taskEvaluationPeriodTicks: number;
+  taskQuitQ16: number;
+  forageQuitQ16: number;
+  policyMaxShiftQ8: number;
+  policyRampTicks: number;
+  millQ16: number;
+  larvaePerNurse: number;
+  queenCareWeight: number;
+  corpsesPerUndertaker: number;
+  recruitPerDeliveryQ8: number;
+  storeBufferTicks: number;
+  deathCueDelayTicks: number;
+  undertakerPickupTicks: number;
+  corpseDecayTicks: number;
+  queenLayingSatietyWindowTicks: number;
+  middenMinDistancePu: number;
+  nestCrowdSlowdown: boolean;
+  queryScanMax: number;
+  spawnReserve: number;
+  /** Load multiplier k per food index (ADR-005 6.3), 1..120. */
+  loadMultiplier: Float32Array;
+}
+
+export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
+  const c = t.colony;
+  const p = (k: string): string => `tuning.colony.${k}`;
+  const m = c.loadMultiplier;
+  const loadMultiplier = new Float32Array(FOOD_COUNT);
+  // Food order is fixed (foods.ts FOOD_IDS).
+  const ks = [
+    ['honeydewRatio', m.honeydewRatio],
+    ['nectarRatio', m.nectarRatio],
+    ['sugarRatio', m.sugarRatio],
+    ['preyRatio', m.preyRatio],
+    ['seedsRatio', m.seedsRatio],
+    ['humanRatio', m.humanRatio],
+  ] as const;
+  ks.forEach(([key, v], i) => {
+    if (v < 1 || v > 120) throw new Error(`${p(`loadMultiplier.${key}`)}: ${v} is outside 1..120`);
+    loadMultiplier[i] = v;
+  });
+  // ADR-005 loader assertion: the per-feeding larval portion is at least 1,000 ng.
+  if (stockNg(c.larvaFeedPortionUgPrey) < 1000)
+    throw new Error(
+      `${p('larvaFeedPortionUgPrey')}: ${stockNg(c.larvaFeedPortionUgPrey)} ng; at least 1,000 ng per feeding is needed`,
+    );
+  const radiusPu = Math.round(c.contactRadiusCm * PU_PER_CM);
+  return {
+    physiologyPeriodTicks: toTicks(p('physiologyPeriodTicks'), c.physiologyPeriodTicks),
+    m1TemperatureC: c.m1TemperatureC,
+    outsideHazardEnabled: c.outsideHazardEnabled,
+    starveSpeedQ8: c.starveSpeedQ8,
+    reserveRefillThresholdQ8: q8(c.reserveRefillThresholdFraction),
+    slowBelowReserveQ8: q8(c.slowBelowReserveFraction),
+    queenCropCapNg: toInt32(p('queenCropCapacityUgSugar'), stockNg(c.queenCropCapacityUgSugar)),
+    queenReserveCapNg: toInt32(
+      p('queenReserveCapacityUgSugar'),
+      stockNg(c.queenReserveCapacityUgSugar),
+    ),
+    larvaFeedPortionNg: toInt32(p('larvaFeedPortionUgPrey'), stockNg(c.larvaFeedPortionUgPrey)),
+    larvaSugarPortionNg: toInt32(
+      p('larvaSugarPortionUgSugar'),
+      stockNg(c.larvaSugarPortionUgSugar),
+    ),
+    larvaFeedBoutTicks: behaviourTicksOf(p('larvaFeedBoutS'), c.larvaFeedBoutS),
+    sourceFeedTicks: behaviourTicksOf(p('sourceFeedS'), c.sourceFeedS),
+    cannibalismStartStoreNg: toInt32(
+      p('cannibalismStartStoreUgPrey'),
+      stockNg(c.cannibalismStartStoreUgPrey),
+    ),
+    cannibalPerEval: c.cannibalPerEvalCount,
+    trophallaxisBoutTicks: behaviourTicksOf(p('trophallaxisBoutS'), c.trophallaxisBoutS),
+    trophallaxisTransferQ8: q8(c.trophallaxisTransferFraction),
+    trophallaxisSolicitBelowQ8: q8(c.trophallaxisSolicitBelowFillFraction),
+    trophallaxisOfferAboveQ8: q8(c.trophallaxisOfferAboveFillFraction),
+    trophallaxisMinTransferNg: toInt32(
+      p('trophallaxisMinTransferUgSugar'),
+      stockNg(c.trophallaxisMinTransferUgSugar),
+    ),
+    contactRadiusPu: radiusPu,
+    contactRadiusSqPu: radiusPu * radiusPu,
+    thresholdBaseQ8: c.thresholdBaseQ8,
+    thresholdExponent: c.thresholdExponentCount,
+    thresholdIndividualSpreadQ8: c.thresholdIndividualSpreadQ8,
+    thresholdAgeBiasQ8: c.thresholdAgeBiasQ8,
+    callowExtraBiasQ8: c.callowExtraBiasQ8,
+    hysteresisQ8: c.hysteresisQ8,
+    taskEvaluationPeriodTicks: toTicks(p('taskEvaluationPeriodTicks'), c.taskEvaluationPeriodTicks),
+    taskQuitQ16: q16(c.taskQuitPerEvaluationProb),
+    forageQuitQ16: q16(c.forageQuitPerTripProb),
+    policyMaxShiftQ8: c.policyTaskBiasMaxShiftQ8,
+    policyRampTicks: designGameDaysTicks(c.policyRampGameDays, p('policyRampGameDays')),
+    millQ16: q16(c.millProb),
+    larvaePerNurse: c.larvaePerNurseCount,
+    queenCareWeight: c.queenCareWeightCount,
+    corpsesPerUndertaker: c.corpsesPerUndertakerCount,
+    recruitPerDeliveryQ8: c.recruitPerDeliveryQ8,
+    storeBufferTicks: Math.round(c.storeBufferGameDays * 7200),
+    deathCueDelayTicks: designSecTicks(c.deathCueDelaySec, p('deathCueDelaySec')),
+    undertakerPickupTicks: behaviourTicksOf(p('undertakerPickupS'), c.undertakerPickupS),
+    corpseDecayTicks: designGameDaysTicks(
+      c.corpseDecayToGoneGameDays,
+      p('corpseDecayToGoneGameDays'),
+    ),
+    queenLayingSatietyWindowTicks: designGameDaysTicks(
+      c.queenLayingSatietyWindowGameDays,
+      p('queenLayingSatietyWindowGameDays'),
+    ),
+    middenMinDistancePu: Math.round(c.middenMinDistanceFromEntranceCm * PU_PER_CM),
+    nestCrowdSlowdown: c.nestCrowdSlowdown,
+    queryScanMax: c.queryScanMaxCount,
+    spawnReserve: c.spawnReserveCount,
+    loadMultiplier,
+  };
+}
