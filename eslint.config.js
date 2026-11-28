@@ -2,31 +2,22 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const FORBIDDEN_MATH = [
-  'random',
-  'sin',
-  'cos',
-  'tan',
-  'asin',
-  'acos',
-  'atan',
-  'atan2',
-  'sinh',
-  'cosh',
-  'tanh',
-  'asinh',
-  'acosh',
-  'atanh',
-  'pow',
-  'exp',
-  'expm1',
-  'log',
-  'log1p',
-  'log2',
-  'log10',
-  'hypot',
-  'cbrt',
+// ADR-002 section 2: the only Math members the sim may touch (exactly specified by ECMA-262).
+const ALLOWED_MATH = [
+  'abs',
+  'sign',
+  'min',
+  'max',
+  'floor',
+  'ceil',
+  'round',
+  'trunc',
+  'fround',
+  'imul',
+  'clz32',
+  'sqrt',
 ];
+const ALLOWED_MATH_RE = `^(${ALLOWED_MATH.join('|')})$`;
 
 // Everything the browser or Node adds on top of the ECMAScript globals.
 const ecmaGlobals = new Set(Object.keys(globals.es2021));
@@ -34,13 +25,32 @@ const hostGlobals = [
   ...new Set([...Object.keys(globals.browser), ...Object.keys(globals.node), 'performance']),
 ].filter((name) => !ecmaGlobals.has(name) && !['globalThis'].includes(name));
 
-const simGlobals = [
-  ...hostGlobals.map((name) => ({
-    name,
-    message: 'The sim is headless and deterministic: no DOM, Node or host globals.',
-  })),
+const hostGlobalEntries = hostGlobals.map((name) => ({
+  name,
+  message: 'The sim is headless and deterministic: no DOM, Node or host globals.',
+}));
+const commonGlobals = [
+  ...hostGlobalEntries,
   { name: 'Date', message: 'Wall-clock time is not allowed in the sim; use the tick counter.' },
+  { name: 'Intl', message: 'Locale formatting is engine-specific; not allowed in the sim.' },
+  { name: 'eval', message: 'eval is not allowed in the sim.' },
+  { name: 'Function', message: 'The Function constructor is not allowed in the sim.' },
+  {
+    name: 'WeakRef',
+    message: 'WeakRef exposes garbage-collection timing; not allowed in the sim.',
+  },
+  {
+    name: 'FinalizationRegistry',
+    message: 'FinalizationRegistry exposes garbage-collection timing; not allowed in the sim.',
+  },
 ];
+// The sim is single-threaded (ADR-002). protocol only names SharedArrayBuffer in message types.
+const simGlobals = [
+  ...commonGlobals,
+  { name: 'Atomics', message: 'Atomics and threads are not allowed in the sim.' },
+  { name: 'SharedArrayBuffer', message: 'SharedArrayBuffer is not allowed in the sim.' },
+];
+const protocolGlobals = commonGlobals;
 
 const simSyntax = [
   {
@@ -56,12 +66,38 @@ const simSyntax = [
     message: 'Exponentiation is not bit-identical across engines; use tables or multiplication.',
   },
   {
-    selector: "VariableDeclarator[init.name='Math'], AssignmentExpression[right.name='Math']",
-    message: 'Do not alias or destructure Math; call allowed functions directly.',
+    selector: "MemberExpression[object.name='Math'][computed=true]",
+    message: 'Computed Math access is not allowed; call allowed Math functions by name.',
+  },
+  {
+    selector: `MemberExpression[object.name='Math'][computed=false]:not([property.name=/${ALLOWED_MATH_RE}/])`,
+    message: `This member is not on the Math allow-list (${ALLOWED_MATH.join(', ')}); other Math members are not bit-identical across engines. Use fixed-point, tables or the seeded RNG.`,
+  },
+  {
+    selector: ":not(MemberExpression) > Identifier[name='Math']",
+    message: 'Do not alias, destructure or pass Math around; call allowed functions directly.',
   },
   {
     selector: "MemberExpression[object.name='globalThis']",
     message: 'No globalThis access in the sim.',
+  },
+  {
+    selector: "Identifier[name='globalThis']",
+    message: 'No globalThis access in the sim.',
+  },
+  {
+    selector: 'ForInStatement',
+    message: 'for...in order is not part of the state contract; iterate typed arrays by index.',
+  },
+  {
+    selector: 'CallExpression[callee.property.name=/^(sort|toSorted)$/][arguments.length=0]',
+    message: 'sort() without a comparator orders by string; pass a total-order comparator.',
+  },
+  {
+    selector:
+      'MemberExpression[property.name=/^(toFixed|toPrecision|toExponential|toLocaleString)$/]',
+    message:
+      'No string formatting of numbers in the sim (toFixed and friends); format outside sim.',
   },
 ];
 
@@ -74,20 +110,31 @@ const simImports = {
   ],
 };
 
-export const simRules = {
-  'no-restricted-globals': ['error', ...simGlobals],
-  'no-restricted-properties': [
-    'error',
-    ...FORBIDDEN_MATH.map((property) => ({
-      object: 'Math',
-      property,
-      message: `Math.${property} is not deterministic across JS engines; use fixed-point, tables or the seeded RNG.`,
-    })),
-    ...['now', 'UTC', 'parse'].map((property) => ({ object: 'Date', property })),
+const determinismProperties = [
+  ...['now', 'UTC', 'parse'].map((property) => ({ object: 'Date', property })),
+];
+
+export function determinismRules(globalsList, imports) {
+  return {
+    'no-restricted-globals': ['error', ...globalsList],
+    'no-restricted-properties': ['error', ...determinismProperties],
+    'no-restricted-syntax': ['error', ...simSyntax],
+    'no-restricted-imports': ['error', imports],
+  };
+}
+
+export const simRules = determinismRules(simGlobals, simImports);
+
+// Parts of protocol that the sim imports (ADR-002 consequence 1): same rules, but protocol may
+// import only relative files and may name SharedArrayBuffer in message types.
+export const protocolRules = determinismRules(protocolGlobals, {
+  patterns: [
+    {
+      regex: '^(?!\\.{1,2}(/|$)).+',
+      message: 'protocol may import relative files only.',
+    },
   ],
-  'no-restricted-syntax': ['error', ...simSyntax],
-  'no-restricted-imports': ['error', simImports],
-};
+});
 
 export default tseslint.config(
   {
@@ -116,6 +163,27 @@ export default tseslint.config(
   },
   {
     // Tests may import the test runner only.
+    files: ['packages/protocol/**/*.ts'],
+    languageOptions: { globals: {} },
+    rules: protocolRules,
+  },
+  {
+    files: ['packages/protocol/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^(?!vitest$|\\.{1,2}(/|$)).+',
+              message: 'protocol tests may import vitest and relative files only.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['packages/sim/**/*.test.ts'],
     rules: {
       'no-restricted-imports': [

@@ -1,6 +1,6 @@
 // Deliberately violates every packages/sim lint rule. Linted only by config/lint-sim.test.ts.
-// Every line that must be reported ends with `// expect: <text in the message>`; any report on a
-// line without that marker fails the test.
+// Every line that must be reported ends with a marker comment (see the test).
+// Any report on a line without a marker fails the test.
 import fs from 'node:fs'; // expect: 'node:fs'
 import { something } from 'some-package'; // expect: 'some-package'
 import { ok } from '@formicarium/data';
@@ -30,14 +30,12 @@ export const { sin } = Math; // expect: Do not alias
 export const alias = Math; // expect: Do not alias
 export const arr = [Math]; // expect: Do not alias
 export const dyn = import('node:path'); // expect: Dynamic import
-export const gt = globalThis; // expect: 'globalThis'
-export const gm = globalThis.Math; // expect: 'globalThis'
+export const gt = globalThis; // expect: globalThis access
+export const gm = globalThis.Math; // expect: globalThis access
 export const keep = [fs, something, ok];
 
-for (const key in { a: 1 }) {
-  // expect: for...in
-  keep.push(key);
-}
+// prettier-ignore
+for (const key in { a: 1 }) keep.push(key); // expect: for...in
 export const sorted = [3, 1, 2].sort(); // expect: without a comparator
 export const sorted2 = [3, 1, 2].toSorted(); // expect: without a comparator
 export const typed = new Int32Array(2).sort(); // expect: without a comparator
