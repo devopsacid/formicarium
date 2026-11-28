@@ -33,6 +33,12 @@ export interface AntTuning {
   followTurnBam: number;
   followGain: number;
   followNoiseBam: number;
+  /**
+   * A follower whose heading lies within this angle of the direction to the nest (and is not at
+   * the nest) is walking the trail the wrong way and turns around: the polarity of a trail comes
+   * from path integration, not from the trail.
+   */
+  followHomewardLimitBam: number;
   followDetectUnits: number;
   trailLossBaseProb: number;
   trailLossHalfUnits: number;
@@ -47,6 +53,8 @@ export interface AntTuning {
   returnMarkerTurnBam: number;
   homeMarkerMinUnits: number;
   entranceRadiusCm: number;
+  /** A follower that reaches the nest this long after leaving it goes back inside. */
+  nestReenterAfterS: number;
   loadUnits: number;
   noEntryTurnBam: number;
   noEntryMinUnits: number;

@@ -1,6 +1,9 @@
-/** Parallel emergence run over worker threads (CLI only; tests use the sequential path). */
-import { Worker } from 'node:worker_threads';
-import { getScenario } from '@formicarium/data';
+/**
+ * Parallel emergence run (CLI only; tests use the sequential path). Each (layout, seed) runs in
+ * a child process of this same CLI (`fm emergence-seed`), which inherits the TypeScript loader
+ * flags of the parent.
+ */
+import { spawn } from 'node:child_process';
 import {
   finish,
   groupScenarios,
@@ -12,13 +15,33 @@ import {
 
 function runJob(scenario: string, seed: number, o: EmergenceOptions): Promise<SeedResult> {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./emergence-worker.ts', import.meta.url), {
-      workerData: { scenario, seed, warmupTicks: o.warmupTicks, measureTicks: o.measureTicks },
-    });
-    w.once('message', (r: SeedResult) => resolve(r));
-    w.once('error', reject);
-    w.once('exit', (code) => {
-      if (code !== 0) reject(new Error(`worker exited with code ${code}`));
+    const script = process.argv[1];
+    if (script === undefined) {
+      reject(new Error('cannot find the CLI entry point'));
+      return;
+    }
+    const child = spawn(
+      process.execPath,
+      [
+        ...process.execArgv,
+        script,
+        'emergence-seed',
+        scenario,
+        '--seed',
+        String(seed),
+        '--warmup',
+        String(o.warmupTicks),
+        '--measure',
+        String(o.measureTicks),
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    let out = '';
+    child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code !== 0) reject(new Error(`seed job ${scenario}/${seed} exited with ${code}`));
+      else resolve(JSON.parse(out) as SeedResult);
     });
   });
 }
@@ -37,8 +60,8 @@ export async function runEmergenceParallel(
   let done = 0;
   async function lane(): Promise<void> {
     for (let job = queue[next++]; job !== undefined; job = queue[next++]) {
-      const sc = scenarios[job.layout]!;
-      const r = await runJob(getScenario(sc.id).id, job.seed, options);
+      const sc = scenarios[job.layout] as { id: string };
+      const r = await runJob(sc.id, job.seed, options);
       (results[job.layout] as SeedResult[]).push(r);
       onProgress?.(++done, queue.length);
     }

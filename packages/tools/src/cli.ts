@@ -17,7 +17,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
-import { formatEmergence, runEmergence } from './emergence.ts';
+import { getScenario } from '@formicarium/data';
+import { formatEmergence, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 
@@ -159,6 +160,19 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         io.out(formatEmergence(r));
         return r.ok ? 0 : 1;
       });
+    }
+    if (command === 'emergence-seed') {
+      // internal: one (layout, seed) job of `emergence --jobs N`; prints JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('emergence-seed needs a scenario');
+      const r = runSeed(
+        getScenario(scenario),
+        intFlag(flags, 'seed'),
+        intFlag(flags, 'warmup', 3000),
+        intFlag(flags, 'measure', 3000),
+      );
+      io.out(JSON.stringify(r));
+      return 0;
     }
     if (command === 'bench') {
       const [scenario] = positional;

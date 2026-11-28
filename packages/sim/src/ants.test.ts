@@ -193,6 +193,36 @@ describe('navigation without trails', () => {
   });
 });
 
+describe('followers and the nest', () => {
+  it('a follower that has been out a while and reaches the nest goes back inside; a fresh leaver does not', () => {
+    const c = colonyOf(1, scenario({ antCount: 2, foodPiles: [] }));
+    place(c, 0, { xCm: 201, yCm: 200, task: Task.EXPLORE, state: ExploreState.FOLLOW });
+    place(c, 1, { xCm: 201, yCm: 200, task: Task.EXPLORE, state: ExploreState.FOLLOW });
+    col(c).taskTimer[0] = 2000; // out for 200 s
+    col(c).taskTimer[1] = 5; // just left
+    c.sim.step();
+    expect(col(c).task[0]).toBe(Task.IDLE);
+    expect(col(c).homeX[0]).toBe(0);
+    expect(col(c).task[1]).toBe(Task.EXPLORE);
+  });
+
+  it('a follower walking toward the nest (the wrong way along a trail) turns around', () => {
+    const c = colonyOf(2, scenario({ antCount: 2, foodPiles: [] }));
+    place(c, 0, {
+      xCm: 300,
+      yCm: 200,
+      heading: 32_768,
+      task: Task.EXPLORE,
+      state: ExploreState.FOLLOW,
+    });
+    place(c, 1, { xCm: 300, yCm: 200, heading: 0, task: Task.EXPLORE, state: ExploreState.FOLLOW });
+    c.sim.step();
+    // the nest is to the west (heading 32768): ant 0 faced it and now faces away, ant 1 keeps going
+    expect(Math.abs(headingDiff(col(c).heading[0]!, 0))).toBeLessThan(9000);
+    expect(Math.abs(headingDiff(col(c).heading[1]!, 0))).toBeLessThan(9000);
+  });
+});
+
 describe('pheromone laying', () => {
   it('searchers lay the home marker, carriers lay the food trail', () => {
     const c = colonyOf(2, scenario({ antCount: 2 }));

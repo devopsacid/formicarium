@@ -245,6 +245,12 @@ export class AntSystem {
         l = this.#sense2[0] as number;
         r = this.#sense2[1] as number;
       }
+      const hx = c.homeX[i] as number;
+      const hy = c.homeY[i] as number;
+      if (hx * hx + hy * hy > 4 * a.entranceRadiusPu * a.entranceRadiusPu) {
+        const toNest = headingDiff(h, atan2Bam(hy, hx));
+        if (toNest > -a.followHomewardLimitBam && toNest < a.followHomewardLimitBam) h += 32_768;
+      }
       const conc = (l + r) * 0.5;
       let pLoss =
         Math.floor((a.trailLossBaseQ16 * a.trailLossHalf) / (a.trailLossHalf + conc)) * dt;
@@ -389,6 +395,19 @@ export class AntSystem {
     }
   }
 
+  /** Settle an ant inside the nest: snap to the entrance (home vector zero) and go idle. */
+  #enterNest(i: number): void {
+    const c = this.#cols;
+    c.posX[i] = (c.posX[i] as number) + (c.homeX[i] as number);
+    c.posY[i] = (c.posY[i] as number) + (c.homeY[i] as number);
+    c.homeX[i] = 0;
+    c.homeY[i] = 0;
+    c.task[i] = Task.IDLE;
+    c.taskState[i] = 0;
+    c.taskTimer[i] = 0;
+    c.lastTrail[i] = 0;
+  }
+
   #interact(ctx: TickContext, w: World): void {
     void ctx;
     const c = this.#cols;
@@ -403,6 +422,18 @@ export class AntSystem {
       if (tk === Task.EXPLORE) {
         const x = posX[i] as number;
         const y = posY[i] as number;
+        if (
+          taskState[i] === ExploreState.FOLLOW &&
+          (c.taskTimer[i] as number) >= a.nestReenterAfterTicks
+        ) {
+          // a follower that led back to the nest goes inside instead of circling the entrance
+          const hx = homeX[i] as number;
+          const hy = homeY[i] as number;
+          if (hx * hx + hy * hy <= rad2) {
+            this.#enterNest(i);
+            continue;
+          }
+        }
         for (let p = 0; p < piles; p++) {
           const dx = x - (t.pileX[p] as number);
           const dy = y - (t.pileY[p] as number);
@@ -434,14 +465,7 @@ export class AntSystem {
             c.carriedAmount[i] = 0;
             c.taskTarget[i] = 0;
           }
-          posX[i] = (posX[i] as number) + hx;
-          posY[i] = (posY[i] as number) + hy;
-          homeX[i] = 0;
-          homeY[i] = 0;
-          task[i] = Task.IDLE;
-          taskState[i] = 0;
-          c.taskTimer[i] = 0;
-          c.lastTrail[i] = 0;
+          this.#enterNest(i);
         }
       }
     }

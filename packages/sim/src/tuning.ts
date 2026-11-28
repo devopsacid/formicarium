@@ -30,6 +30,7 @@ export interface RuntimeAnt {
   followTurnBam: number;
   followGain: number;
   followNoiseBam: number;
+  followHomewardLimitBam: number;
   followDetect: number;
   trailLossBaseQ16: number;
   trailLossHalf: number;
@@ -44,6 +45,7 @@ export interface RuntimeAnt {
   returnMarkerTurnBam: number;
   homeMarkerMin: number;
   entranceRadiusPu: number;
+  nestReenterAfterTicks: number;
   loadUnits: number;
   noEntryTurnBam: number;
   noEntryMin: number;
@@ -114,6 +116,7 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       followTurnBam: a.followTurnBam,
       followGain: a.followGain,
       followNoiseBam: a.followNoiseBam,
+      followHomewardLimitBam: a.followHomewardLimitBam,
       followDetect: a.followDetectUnits,
       trailLossBaseQ16: q16(a.trailLossBaseProb),
       trailLossHalf: a.trailLossHalfUnits,
@@ -127,6 +130,7 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       returnMarkerTurnBam: a.returnMarkerTurnBam,
       homeMarkerMin: a.homeMarkerMinUnits,
       entranceRadiusPu: Math.round(a.entranceRadiusCm * PU_PER_CM),
+      nestReenterAfterTicks: behaviourTicks(a.nestReenterAfterS),
       loadUnits: a.loadUnits,
       noEntryTurnBam: a.noEntryTurnBam,
       noEntryMin: a.noEntryMinUnits,
