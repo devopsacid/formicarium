@@ -23,7 +23,7 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 
 | # | Decision | Needed by | Recommendation |
 | --- | --- | --- | --- |
-| D1 | Time scales. The spec says movement and pheromone decay "run on" the 120:1 day clock, but an ant at 3 cm/s compressed 120:1 would cover 36 cm per 100 ms tick, which makes trail following impossible. | Start of M0 | One sim clock where 1 sim second is 1 real second at 1×. Speeds and pheromone half-lives use real values (this matches `trailHalfLifeS: 240` and the 4 min half-life). A day is 720 sim seconds. Life-history durations are scaled by 28/365 in days. Daily energy rates (metabolism, plant growth) are multiplied by 120 so a day's budget fits a 12-minute day. Record as ADR-001. |
+| D1 | Time scales. The spec says movement and pheromone decay "run on" the 120:1 day clock, but an ant at 3 cm/s compressed 120:1 would cover 36 cm per 100 ms tick, which makes trail following impossible. | Start of M0 | One sim clock where 1 sim second is 1 real second at 1×. Speeds and pheromone half-lives use real values (this matches `trailHalfLifeS: 240` and the 4 min half-life). A day is 720 sim seconds. Life-history durations are scaled by 28/365 in days. Every energy flow is multiplied by 120 (metabolism, plant growth, and the value of each carried load and trophallaxis transfer), because a 12-minute day holds only 1/120 of a real day's foraging trips. Adopted as a working decision in ADR-001. |
 | D2 | Art direction (spec open question 2) | Start of M5 | Use procedural vector placeholders through M4. Decide after M2, when both views exist. |
 | D3 | Underground model (spec open question 3) | Start of M2 | Keep the side cross-section. M0 and M1 already carry a layer id on every position, so a change later costs only M2 work. |
 | D4 | Languages (spec open question 5) | Start of M1 | All UI and field-guide text goes through message keys from M1. Ship English first; adding Slovak and Czech is then content work. |
@@ -72,16 +72,16 @@ formicarium/
 | 001 Time scales | Sim second, day, year, life-history scaling, energy-rate scaling (D1) | M0 week 1 |
 | 002 Determinism | Numeric types, fixed-point formats, lookup tables, RNG, iteration order, state hash | M0 week 1 |
 | 003 Entity storage | Structure-of-arrays columns from spec section 13, fixed capacity, free list, id + generation | M0 week 1 |
-| 004 Sim-render bridge | Double-buffered snapshot in SharedArrayBuffer, fallback copy, aggregates channel, intent queue, input log | M0 week 1 |
+| 004 Sim-render bridge | Multi-slot snapshot in SharedArrayBuffer (five slots, lock-free; two buffers cannot give two consecutive ticks without blocking the worker), fallback copy, aggregates channel, intent queue, input log | M0 week 1 |
 | 005 Data schema and units | One JSON schema per data kind, units in field names, mandatory `sources`, generated types | M1 start |
 | 006 Layers and navigation | Surface, underground and indoor as layers linked by portals; flow fields; home vector | M2 start (layer id exists from M0) |
 | 007 Save format | Header, columns, sparse chunk tables, input log, version migration | M2 start |
 
 Core rules these ADRs encode:
 
-- **RNG:** counter-based hash of (seed, system id, tick, entity id). Results do not depend on iteration order or on which agents were skipped by level of detail.
+- **RNG:** counter-based hash of (seed, system id, tick, entity id, draw index). Results do not depend on iteration order or on which agents were skipped by level of detail.
 - **Positions:** Int32 fixed-point at 1/256 cm; heading as uint16 (65,536 steps per turn).
-- **Tick:** 100 ms of sim time, system order exactly as in spec section 13; staggered work is scheduled by `(entity id + tick) mod n`.
+- **Tick:** 100 ms of sim time, system order exactly as in spec section 13; staggered work is scheduled by `(slot index + tick) mod n`.
 - **Intents:** the only write path into the sim. Each is stamped with the tick it applies on and appended to the input log.
 - **State hash:** computed over all component columns and chunk tables every N ticks; the unit of comparison for replays and saves.
 
@@ -97,8 +97,8 @@ Each work package (WP) is one lane: it has an owner agent, tests written first, 
 | M0.2 ADRs 001–004 | Section 5 | architect | Reviewed by owner |
 | M0.3 Kernel | Fixed-point maths, lookup tables, RNG, entity store, tick scheduler with speed levels, intent queue, input log, state hash | developer | Unit tests; same seed and log give the same hash twice |
 | M0.4 World | Flat surface grid in 64 × 64 chunks, one nest entrance, finite food piles | developer | Unit |
-| M0.5 Pheromone fields | Sparse chunks at 2 cm, deposit, lazy evaporation, 5-point diffusion across chunk borders, allocation and freeing; food and home types | developer | Half-life within 1 %; mass conserved by diffusion; chunks freed |
-| M0.6 Ant agent | Correlated random walk, two-antenna sampling, sigmoid turn, pick up and drop, home vector, spatial hash by counting sort | developer | Unit; ant returns home with no trail |
+| M0.5 Pheromone fields | Sparse chunks at 2 cm, deposit, lazy evaporation, 5-point diffusion across chunk borders, allocation and freeing; food, home and no-entry types | developer | Half-life within 1 %; mass conserved by diffusion; chunks freed |
+| M0.6 Ant agent | Correlated random walk, two-antenna sampling, sigmoid turn, repel response to no-entry, pick up and drop, home vector, spatial hash by counting sort | developer | Unit; ant returns home with no trail |
 | M0.7 Headless CLI | `run`, `replay`, `bench`, `emergence` commands | developer | Used by CI |
 | M0.8 Worker bridge | Sim in a Worker, snapshot buffers, fallback path, pause/1×/3×/10× | frontend-dev | Both paths in e2e |
 | M0.9 Renderer | Pixi 8 stage, pan and zoom camera, ant sprites with interpolation, pheromone overlay textures per chunk, food | frontend-dev | Screenshot and frame-time e2e |
