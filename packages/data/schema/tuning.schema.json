@@ -568,7 +568,7 @@
           "minimum": 0,
           "maximum": 3600,
           "description": "How long a scout ignores a trail it meets while searching.",
-          "x-unit": "Sec",
+          "x-unit": "S",
           "x-class": "behaviour",
           "x-verify": true
         },

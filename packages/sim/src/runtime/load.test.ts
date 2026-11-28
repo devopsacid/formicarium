@@ -82,9 +82,10 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sp.worker.cropCapNg).toBe(100_000);
     expect(sp.worker.reserveCapNg).toBe(10_000);
   });
-  it('loads at k = 1 are the real loads: 100 ug of sugar, 100 ug of prey', () => {
-    expect(sp.worker.loadNg[SUGAR]).toBe(100_000);
-    expect(sp.worker.loadNg[PREY]).toBe(100_000);
+  it('loads at the balance-pass defaults: sugar k = 2 (200 ug), prey k = 3 (300 ug), others k = 1', () => {
+    expect(sp.worker.loadNg[SUGAR]).toBe(200_000);
+    expect(sp.worker.loadNg[PREY]).toBe(300_000);
+    expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(100_000);
     expect(sp.worker.loadNg.length).toBe(FOOD_IDS.length);
   });
   it('life-history ticks: egg 6,628, larva 9,942, pupa 9,942, lifespan 276,164', () => {
@@ -151,7 +152,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     // working decision of the forage-need lane: 2 game days (ADR a.4 default 1 let a brood-heavy start run dry)
     expect(c.storeBufferTicks).toBe(14_400);
     expect(c.queenCropCapNg).toBe(130_000);
-    expect(Array.from(c.loadMultiplier)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(Array.from(c.loadMultiplier)).toEqual([1, 1, 2, 3, 1, 1]); // M1.9 balance log
   });
   it('nest, zones, founders, piles', () => {
     const s = rt.scenario;
@@ -224,7 +225,7 @@ describe('load multiplier k (ADR-005 6.3)', () => {
     });
     const sp = loadRuntime(files, 'm1-colony').species[0]!;
     expect(sp.worker.loadNg[SUGAR]).toBe(12_000_000);
-    expect(sp.worker.loadNg[PREY]).toBe(100_000);
+    expect(sp.worker.loadNg[PREY]).toBe(300_000);
     expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(100_000);
   });
   it('a fractional k such as 2.5 rounds to whole ng', () => {

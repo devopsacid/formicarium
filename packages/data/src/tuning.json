@@ -128,8 +128,8 @@
     "loadMultiplier": {
       "honeydewRatio": 1,
       "nectarRatio": 1,
-      "sugarRatio": 1,
-      "preyRatio": 1,
+      "sugarRatio": 2,
+      "preyRatio": 3,
       "seedsRatio": 1,
       "humanRatio": 1
     },

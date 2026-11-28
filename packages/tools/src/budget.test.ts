@@ -10,9 +10,21 @@ const edit = (f: (t: Tuning, s: SpeciesDef) => void): DataFiles => {
   return { ...DATA_FILES, tuning, species: [sp] };
 };
 const mg = (ug: number): number => ug / 1000;
+/** The numbers file loads (k = 1): the shipped data carries sugar k = 2 and prey k = 3 (M1.9). */
+const REF = edit((t) => {
+  t.colony.loadMultiplier.sugarRatio = 1;
+  t.colony.loadMultiplier.preyRatio = 1;
+});
+/** `edit` on top of the k = 1 loads, for the tests that break the economy on purpose. */
+const editRef = (f: (t: Tuning, s: SpeciesDef) => void): DataFiles =>
+  edit((t, sp) => {
+    t.colony.loadMultiplier.sugarRatio = 1;
+    t.colony.loadMultiplier.preyRatio = 1;
+    f(t, sp);
+  });
 
 describe('fm budget: demand per game day against docs/design/m1-colony-numbers.md N5.3 and ADR-008 a.4', () => {
-  const r = computeBudget(DATA_FILES, 'm1-colony');
+  const r = computeBudget(REF, 'm1-colony');
   const row = (n: number) => r.rows.find((x) => x.workers === n)!;
 
   it('lists the living scenarios only', () => {
@@ -48,32 +60,38 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
     expect(mg(row(1000).preyUgPerGameDay)).toBeLessThan(29.8 * 1.1);
   });
 
-  it('a trip is about 200 s, 3.5 trips per forager per game day (N5.1)', () => {
-    expect(r.sugar.tripSeconds).toBeGreaterThan(180);
-    expect(r.sugar.tripSeconds).toBeLessThan(230);
-    expect(r.sugar.tripsPerForagerPerGameDay).toBeGreaterThan(3.1);
-    expect(r.sugar.tripsPerForagerPerGameDay).toBeLessThan(4);
+  it('a trip at the shipped geometry (piles 35-65 cm out, M1.9) is shorter than the 200 s of N5.1', () => {
+    expect(r.sugar.tripSeconds).toBeGreaterThan(100);
+    expect(r.sugar.tripSeconds).toBeLessThan(200);
+    expect(r.sugar.tripsPerForagerPerGameDay).toBeGreaterThan(3.5);
+    expect(r.sugar.tripsPerForagerPerGameDay).toBeLessThan(8);
   });
 
-  it('needs about 23-25 % foragers at 1,000 workers (N5.3: 23 %) and 26 % available (ADR-008 a.4)', () => {
-    expect(row(1000).neededShare).toBeGreaterThan(0.2);
-    expect(row(1000).neededShare).toBeLessThan(0.26);
+  it('needs fewer foragers than the 23 % of N5.3 at 1,000 workers (nearer piles) and 26 % are available (ADR-008 a.4)', () => {
+    expect(row(1000).neededShare).toBeGreaterThan(0.1);
+    expect(row(1000).neededShare).toBeLessThan(0.23);
     expect(row(1000).availableShare).toBeGreaterThan(0.24);
     expect(row(1000).availableShare).toBeLessThan(0.28);
   });
 
-  it('reports k = 1 for both nutrients and the sugar and prey sources', () => {
+  it('reports k = 1 for both nutrients on the reference loads, and k = 2 and 3 on the shipped data', () => {
     expect(r.sugar.k).toBe(1);
     expect(r.prey.k).toBe(1);
     expect(r.sugar.loadUg).toBe(100);
+    const shipped = computeBudget(DATA_FILES, 'm1-colony');
+    expect(shipped.sugar.k).toBe(2);
+    expect(shipped.prey.k).toBe(3);
+    expect(shipped.sugar.loadUg).toBe(200);
+    expect(shipped.prey.loadUg).toBe(300);
+    expect(shipped.ok).toBe(true);
   });
 
   it('the default living scenarios pass; colonies below 300 workers are reported but not gated', () => {
     expect(r.ok).toBe(true);
     expect(computeBudget(DATA_FILES, 'm1-colony-lean').ok).toBe(true);
     expect(row(10).gated).toBe(false);
-    expect(row(10).neededShare).toBeGreaterThan(0.3); // N5.3: 39 %
-    expect(row(100).gated).toBe(false); // 26.9 % needed against 25.9 % available: need overrides age
+    expect(row(10).neededShare).toBeGreaterThan(0.15); // N5.3: 39 % at 200 s trips
+    expect(row(100).gated).toBe(false);
     expect(row(300).gated).toBe(true);
   });
 
@@ -95,7 +113,7 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
 
 describe('fm budget fails when the forager share needed exceeds the share available', () => {
   it('slow walkers cannot make the trips', () => {
-    const files = edit((_t, s) => {
+    const files = editRef((_t, s) => {
       s.castes.worker.speedCmS = 0.5;
     });
     const x = computeBudget(files, 'm1-colony');
@@ -103,13 +121,13 @@ describe('fm budget fails when the forager share needed exceeds the share availa
     expect(x.rows.filter((y) => y.gated && !y.ok).length).toBeGreaterThan(0);
   });
   it('a late forager age leaves too few eligible workers', () => {
-    const files = edit((_t, s) => {
+    const files = editRef((_t, s) => {
       s.castes.worker.forageBiasStartRealDays = 200;
     });
     expect(computeBudget(files, 'm1-colony').ok).toBe(false);
   });
   it('small loads (the real load, k = 1, of a small crop) raise the need', () => {
-    const files = edit((_t, s) => {
+    const files = editRef((_t, s) => {
       s.castes.worker.sugarLoadUgSugar = 10;
       s.castes.worker.preyLoadUgPrey = 10;
     });
@@ -123,11 +141,11 @@ describe('fm budget command', () => {
     expect(out.code).toBe(0);
     const text = out.lines.join('\n');
     expect(text).toContain('m1-colony');
-    expect(text).toContain('k=1');
+    expect(text).toContain('k=2');
     expect(text).toContain('workers');
   });
   it('exits 1 when a scenario fails and 2 for an unknown or toy scenario', () => {
-    const bad = edit((_t, s) => {
+    const bad = editRef((_t, s) => {
       s.castes.worker.speedCmS = 0.5;
     });
     expect(budgetCommand([], bad).code).toBe(1);

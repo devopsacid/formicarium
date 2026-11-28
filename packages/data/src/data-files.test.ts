@@ -88,7 +88,8 @@ describe('species lasius_niger: values of docs/design/m1-colony-numbers.md', () 
     expect(c.thresholdBaseQ8).toBe(128);
     expect(c.thresholdAgeBiasQ8).toBe(48);
     expect(c.policyTaskBiasMaxShiftQ8).toBe(40);
-    expect(Object.values(c.loadMultiplier)).toEqual([1, 1, 1, 1, 1, 1]);
+    // sugar 2 and prey 3 since the M1.9 balance pass (docs/design/m1-balance-log.md)
+    expect(Object.values(c.loadMultiplier)).toEqual([1, 1, 2, 3, 1, 1]);
   });
 });
 
