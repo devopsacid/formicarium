@@ -19,6 +19,32 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 | M4 Rivals | AI colonies, combat, territory, fog of war | 5–7 | 29 | 2027-06-21 |
 | M5 Humans and MVP | House, humans, nuptial flight, tutorial, field guide, audio | 6–8 | 37 | 2027-08-16 |
 
+## Status (2026-11-28)
+
+| Milestone | State | Evidence |
+| --- | --- | --- |
+| M0 Trail toy | Built; review fixes in progress; preview deploy pending | Sim, fields, ants, worker bridge, renderer, UI on `main`. CI green at `5220a8a` (three-browser e2e, golden replay in Node and three browsers, emergence, 20k bench under 25 ms). Review findings fixed in sim (`7eb211a`); app/UI fixes (CSP, error handling, intent validation, first-run guidance, layout) in a running lane. |
+| M1 Living colony | Design in progress | ADR-005 (data schema), ADR-008 (colony model) and `docs/design/m1-colony-numbers.md` being written in parallel lanes. |
+| M2–M5 | Not started | |
+
+M0 exit gate:
+
+| Criterion | Result |
+| --- | --- |
+| Shortest-path emergence > 80 % | Passes for distance ratios ≥ 1.5 with ≥ 20 points of lift over a no-trail control. Ratio 1.2 is reported only (88 %, 16/20 seeds). At equal distance each colony locks onto one pile. See the README section "What emergence shows". |
+| Golden replay identical on three browsers and Node | Passes. |
+| 5,000 ants at 60 fps on the reference laptop | Not measured. This host renders with software GL; render CPU is 1–3 ms per frame. Needs a real-GPU run. |
+| 20,000-ant benchmark ≤ 10 ms mean | 6.1–6.2 ms mean on an idle machine (Node, i5-8365U). Load-sensitive (12–78 ms with other agents running), so no Rust/WASM prototype is triggered yet. Re-measure on an idle machine after each milestone. |
+
+Decisions taken while building M0 (recorded in ADR addenda):
+
+- The home marker is laid only within 120 cm of the nest (`homeDepositRangeCm`). A map-wide home marker makes fields the bottleneck: field-step p95 rose to 19–33 ms.
+- No-entry repels carriers too. Depleted piles get no-entry laid on them.
+- The default `trail-toy` scene has two near piles, so the first delivery comes at a median of 59 s at 1× (it was 337 s).
+- Open for the owner:
+  - Play length: a full colony life of 5–15 game years is 21–84 h at 1×, against the spec's 8–15 h.
+  - The human weekly routine: one 7-day week is one season.
+
 ## 2. Decisions needed before or during the build
 
 | # | Decision | Needed by | Recommendation |

@@ -1,0 +1,107 @@
+# Formicarium — notes for Claude
+
+Browser ant-colony simulation game. A deterministic simulation runs in a Web Worker, the main
+thread renders it with PixiJS 8, and the UI is Preact. It is a static site with no backend
+(Cloudflare Pages). The game spec is `docs/spec.md`. The source of truth for that spec is the Claude doc
+https://claude.ai/artifact/BVPz7RnxUQM9Mhzeviqcuc, exported to `docs/spec.md` because subagents
+cannot read the doc. Build order and status are in `docs/implementation-plan.md`.
+
+## Read before changing code
+
+| Doc                                 | Binding for                                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/adr/001-time-scales.md`       | Sim clock (1 sim s = 1 real s at 1×, 100 ms tick, 7,200 ticks per game day, 28-day year), life-history ×28/365, every energy flow ×120, unit suffixes |
+| `docs/adr/002-determinism.md`       | Integer and fixed-point formats, allowed `Math`, `Math.fround` discipline, lookup tables, murmur3 RNG, state hash                                     |
+| `docs/adr/003-entity-storage.md`    | Column store layout, ids with generation, deferred spawn/free, scheduler, reduced-detail stepping at 10×                                              |
+| `docs/adr/004-sim-render-bridge.md` | Worker messages, snapshot slots with the PAIR/HELD protocol, copy fallback, field chunks, intents, FLG1 input log                                     |
+| `docs/adr/005…` and `008…`          | Data schema and the M1 colony model (being written in the M1 design lane)                                                                             |
+| `docs/design/`                      | Biological numbers with sources (game-designer)                                                                                                       |
+
+Each ADR ends with dated addenda that record how the code deviates from the original text.
+Read the addenda as well as the main body.
+
+## Commands
+
+```
+pnpm install
+pnpm check                 # typecheck + eslint/prettier + vitest (~2 min)
+pnpm build                 # packages/app/dist
+pnpm e2e                   # build + Playwright on chromium, firefox, webkit
+pnpm test:emergence        # 20-seed emergence gate with no-trail controls
+pnpm bench                 # 5k/20k-ant tick benchmark (only meaningful on an idle machine)
+pnpm fm <run|replay|emergence|first-delivery|bench> ...   # headless CLI via tsx
+pnpm golden:update         # regenerate the golden log; only for intended sim/data changes
+pnpm --filter @formicarium/app dev                         # http://localhost:5173
+```
+
+The README has the URL parameters, the input-log format and what each gate proves.
+
+## Hard rules
+
+- **Determinism.** `packages/sim` and the pure part of `packages/protocol` are linted against an
+  allow-list:
+  - `Math` only as abs, sign, min, max, floor, ceil, round, trunc, fround, imul, clz32 and sqrt;
+  - no `Date`, `performance`, DOM, `**`, `for…in`, bare `sort`, or `toString(radix)` on non-integers;
+  - sim imports only `@formicarium/data` and `@formicarium/protocol`.
+    Do not weaken a rule to make code pass. Use the lookup tables and fixed-point helpers.
+- **No allocation in the tick path.** An allocation-probe test enforces this.
+- **Tunables live in `packages/data`** (`tuning.json`, `scenarios.json`), with validators and unit suffixes. Do not scatter constants in code.
+- **Golden replay.** `packages/tools/fixtures/golden/trail-toy.flg` and its sidecar `.flg.json`
+  pin the final hash. A change to sim behaviour or data changes the hash, and that change must
+  be deliberate, made with `pnpm golden:update` and reported. A refactor or a log-format change
+  must keep the hash. The browser golden e2e must read the expected hash from the sidecar.
+- **The main thread never imports `sim` or `data`.** Only the worker path does, and a lint rule enforces this.
+- **Protocol changes** bump `PROTOCOL_VERSION` / `SNAPSHOT_LAYOUT_VERSION` / `INPUT_LOG_VERSION` as ADR-004 says, and get an ADR addendum.
+- **Headers.** `packages/app/public/_headers` holds COOP/COEP (needed for
+  `SharedArrayBuffer`), the CSP and the other security headers. The dev and preview servers must
+  send the same headers, on 304 responses too, because WebKit refuses the worker otherwise.
+
+## How work is organised
+
+- Work is split into **lanes** that run as subagents in parallel. Each lane has its own git
+  worktree under `/home/claude/formicarium-wt/<lane>` on a branch `lane/<name>`, and explicit
+  package ownership so lanes do not conflict.
+  - Sim lanes own `sim`, `tools`, `data`, `eslint.config.js` and `config/`.
+  - Client lanes own `app`, `render`, `ui`, `protocol` and `e2e`.
+  - Architecture lanes own `docs/adr`.
+  - Content lanes own `docs/design` and, later, the data content.
+- Write tests first. Finish every lane by:
+  1. rebasing onto main and running `pnpm check` (plus e2e when client code or the golden hash changed);
+  2. `git merge --ff-only` into main;
+  3. `git push origin main` (the owner wants every feature pushed);
+  4. `git worktree remove` and `git branch -d` (never `-D`, never force-push).
+- Review with the `tester` (sim probes, mutants), `code-reviewer` and `tester-ui` (real browsers)
+  agents before a deploy.
+- Commit trailers use the attribution lines the session gives you
+  (`Co-Authored-By: Claude … <noreply@anthropic.com>` plus a `Claude-Session:` line).
+- Temporary files go in `~/.tmp/formicarium-<lane>/` and are deleted afterwards, never `/tmp`.
+  Shared screenshots go in `/home/claude/share/formicarium-m0/`.
+- Leave the untracked `.codegraph/` index alone. `codegraph explore "<symbols>"` answers code questions quickly.
+
+## Environment quirks (this host)
+
+- **WebKit** needs `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`. Two system libraries are
+  copied into the Playwright cache because there is no sudo here.
+  `sudo pnpm exec playwright install-deps webkit` would fix it properly.
+- **Firefox** on this host has no WebGL. Ant and overlay drawing can only be judged in Chromium
+  and WebKit here, but CI on GitHub runs all three browsers.
+- **Rendering and benchmarks.** Rendering is software GL, so fps is meaningless here; judge render
+  CPU ms per frame instead. Tick benchmarks vary by 3–10× when other agents are running browser
+  tests, so quote the load average with any number.
+- **Pushing.** `git push` goes over SSH: the push URL is set to `git@github.com:devopsacid/formicarium.git`.
+  The `gh` token lacks the `workflow` scope, so pushing over HTTPS fails on `.github/workflows/`.
+  The GitHub repo is **public**.
+- **CI** (`.github/workflows/ci.yml`) runs check+build, Playwright on three browsers, golden
+  replay in Node and three browsers, the emergence gate, and the 20k benchmark with a 25 ms gate.
+  Check it with `gh run list -R devopsacid/formicarium`.
+
+## Deploying (Cloudflare Pages)
+
+- Follow the `cf-pages-deploy` skill.
+- Only `secrets-manager` reads the token (`pass` entry `cloudflare-token-write`, an account-owned
+  `cfat_` token for account `2badee882679b77acf215905e6efcfd2`).
+- Build from a clean `git archive` of a commit whose CI is green, and deploy with
+  `deployer-cloudflare` using a pinned wrangler.
+- The Pages project is `formicarium`. The first deploy creates it.
+- Each deploy needs approval. Preview and production are separate approvals, and so are
+  domains and DNS.

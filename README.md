@@ -1,8 +1,20 @@
 # Formicarium
 
 Browser ant colony simulation. The simulation runs deterministically in a Web Worker; the main
-thread renders (PixiJS 8) and shows the UI (Preact). See `docs/spec.md` and
-`docs/implementation-plan.md`.
+thread renders (PixiJS 8) and shows the UI (Preact).
+
+Status: milestone M0 (the trail toy) is built and in review; M1 (living colony) is being
+designed. See the status table in `docs/implementation-plan.md`.
+
+## Docs
+
+| Doc                           | Contents                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/spec.md`                | Game spec (exported from the source doc)                                                                                                                 |
+| `docs/implementation-plan.md` | Milestones M0–M5, work packages, status, open decisions                                                                                                  |
+| `docs/adr/`                   | Architecture decisions: time scales, determinism, entity storage, sim–render bridge (each with dated addenda); data schema and M1 colony model to follow |
+| `docs/design/`                | Biological values with sources, balance targets, field-guide texts (from M1)                                                                             |
+| `CLAUDE.md`                   | Working rules for agents: binding docs, hard rules, lane workflow, host quirks, deploy                                                                   |
 
 ## Requirements
 
