@@ -49,8 +49,8 @@ describe('due (staggered cadences)', () => {
     for (const dt of [1, 2, 3, 5]) {
       for (const i of [0, 1, 7, 12345]) {
         let hits = 0;
-        for (let tick = 0; tick < 1000; tick += dt) if (due(i, tick, dt, 10)) hits++;
-        expect(hits).toBe(100);
+        for (let tick = 0; tick < 1500; tick += dt) if (due(i, tick, dt, 10)) hits++;
+        expect(hits).toBe(150);
       }
     }
   });

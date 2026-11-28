@@ -88,14 +88,14 @@ describe('InputLogWriter and readInputLog', () => {
   it('keeps every record 4-byte aligned with the documented sizes', () => {
     const w = new InputLogWriter(header);
     w.appendIntent({ kind: 'speed', level: 3, tick: 1, seq: 1 });
-    expect(w.finish().length).toBe(32 + 8 + 4);
+    expect(w.finish().length).toBe(32 + 12 + 4);
     const w2 = new InputLogWriter(header);
     w2.appendIntent(brush); // 8 + (8 + 8 * 3)
-    expect(w2.finish().length).toBe(32 + 8 + 8 + 24);
+    expect(w2.finish().length).toBe(32 + 12 + 8 + 24);
     const w3 = new InputLogWriter(header);
     w3.appendIntent({ kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 0, cy1: 0, tick: 0, seq: 1 });
     w3.appendCheckpoint(99, 1, 2);
-    expect(w3.finish().length).toBe(32 + 8 + 12 + 8 + 8);
+    expect(w3.finish().length).toBe(32 + 12 + 12 + 12 + 8);
   });
 
   it('encodes the record header and kind bytes as in ADR-004', () => {

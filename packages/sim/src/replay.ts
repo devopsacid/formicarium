@@ -1,0 +1,88 @@
+/** Record and replay input logs (ADR-004 section 8): no wall clock, checkpoints compared. */
+import type { Intent } from '@formicarium/protocol';
+import { LogKind } from '@formicarium/protocol';
+import type { InputLogHeader } from '@formicarium/protocol';
+import { hex16 } from './hash.ts';
+import { InputLogWriter, readInputLog } from './input-log.ts';
+import type { Sim } from './sim.ts';
+
+export interface RecordOptions {
+  /** Ticks to run. */
+  ticks: number;
+  /** Stamped intents; those stamped `>= ticks` are not applied or recorded. */
+  intents?: readonly Intent[];
+}
+
+/**
+ * Run a fresh sim (nextTick 0) for `ticks` ticks, applying `intents` at their ticks, and return
+ * the FLG1 log: for each tick the intents first, then the checkpoint after every 100th tick,
+ * and an end record with the final hash.
+ */
+export function recordRun(sim: Sim, options: RecordOptions): Uint8Array {
+  if (sim.nextTick !== 0) throw new Error('recordRun needs a fresh sim (nextTick 0)');
+  const sorted = [...(options.intents ?? [])].sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+  const writer = new InputLogWriter({ seed: sim.world.seed, dataHash: sim.world.dataHash });
+  const previous = sim.onCheckpoint;
+  sim.onCheckpoint = (tick, a, b) => writer.appendCheckpoint(tick, a, b);
+  let next = 0;
+  for (let t = 0; t < options.ticks; t++) {
+    for (let i = sorted[next]; i !== undefined && i.tick === t; i = sorted[next]) {
+      writer.appendIntent(i);
+      sim.applyIntent(i);
+      next++;
+    }
+    sim.step();
+  }
+  sim.onCheckpoint = previous;
+  const lanes = sim.hash();
+  writer.appendEnd(sim.nextTick, lanes[0] as number, lanes[1] as number);
+  return writer.finish();
+}
+
+export interface ReplayResult {
+  ok: boolean;
+  checkpointsChecked: number;
+  /** Ticks executed when the replay stopped. */
+  endTick: number;
+  /** Tick of the first checkpoint (or end record) whose hash differs. */
+  divergedAtTick?: number;
+  expected?: string;
+  actual?: string;
+  reason?: string;
+}
+
+/**
+ * Feed a log into a sim made by `make` (which registers the same systems and scenario as the
+ * recording) and compare every checkpoint and the end hash. Stops at the first mismatch.
+ */
+export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => Sim): ReplayResult {
+  const log = readInputLog(bytes);
+  if (log.header.startTick !== 0)
+    throw new Error('replay of a log with startTick != 0 needs a saved state (ADR-007)');
+  const sim = make(log.header);
+  let checked = 0;
+  const fail = (tick: number, expected: string, actual: string, reason?: string): ReplayResult => ({
+    ok: false,
+    checkpointsChecked: checked,
+    endTick: sim.nextTick,
+    divergedAtTick: tick,
+    expected,
+    actual,
+    ...(reason === undefined ? {} : { reason }),
+  });
+  for (const r of log.records) {
+    if (r.kind === LogKind.Checkpoint || r.kind === LogKind.End) {
+      // Checkpoint for tick t: state after executing tick t. End: state after `tick` ticks.
+      const target = r.kind === LogKind.Checkpoint ? r.tick + 1 : r.tick;
+      while (sim.nextTick < target) sim.step();
+      const lanes = sim.hash();
+      const expected = hex16(r.hashA, r.hashB);
+      const actual = hex16(lanes[0] as number, lanes[1] as number);
+      if (sim.nextTick !== target || expected !== actual) return fail(r.tick, expected, actual);
+      checked++;
+    } else if (!sim.applyIntent(r)) {
+      return fail(r.tick, '', '', `intent seq ${r.seq} is stamped for a tick that already ran`);
+    }
+  }
+  return { ok: true, checkpointsChecked: checked, endTick: sim.nextTick };
+}
