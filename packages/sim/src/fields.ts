@@ -96,6 +96,9 @@ export class FieldSet {
   readonly #poolU32: Uint32Array;
   readonly #poolU8: Uint8Array;
   readonly #scratch: Float32Array;
+  /** Per padded row, the inclusive nonzero extent `[lo, hi]` in padded x (lo > hi = empty). */
+  readonly #rowLo: Int16Array;
+  readonly #rowHi: Int16Array;
   readonly #slotUsed: Uint8Array;
   readonly #slotKey: Float64Array;
   readonly #slotField: Int32Array;
@@ -149,6 +152,8 @@ export class FieldSet {
     this.#poolU32 = new Uint32Array(this.#pool.buffer);
     this.#poolU8 = new Uint8Array(this.#pool.buffer);
     this.#scratch = new Float32Array(n * PAD_AREA);
+    this.#rowLo = new Int16Array(n * PAD);
+    this.#rowHi = new Int16Array(n * PAD);
     this.#slotUsed = new Uint8Array(n);
     this.#slotKey = new Float64Array(n);
     this.#slotField = new Int32Array(n);
@@ -364,9 +369,11 @@ export class FieldSet {
     const n = this.chunkCount;
     const work = this.#work;
     work.set(this.#sortedSlots.subarray(0, n));
-    // B: evaporate into the padded frozen copy
+    // B: evaporate into the padded frozen copy; record the nonzero extent of every row
     const pool = this.#pool;
     const scratch = this.#scratch;
+    const rowLo = this.#rowLo;
+    const rowHi = this.#rowHi;
     for (let k = 0; k < n; k++) {
       const s = work[k] as number;
       const ft = this.#typeOfIndex[
@@ -379,14 +386,24 @@ export class FieldSet {
       for (let y = 0; y < CHUNK_CELLS; y++) {
         let src = s * CHUNK_AREA + y * CHUNK_CELLS;
         let dst = base + (y + 1) * PAD + 1;
-        for (let x = 0; x < CHUNK_CELLS; x++, src++, dst++) {
+        let lo = 100;
+        let hi = -1;
+        for (let x = 1; x <= CHUNK_CELLS; x++, src++, dst++) {
           let v = pool[src] as number;
-          if (v !== 0 && f !== 1) {
-            v = Math.fround(v * f);
-            if (v < floor) v = 0;
+          if (v !== 0) {
+            if (f !== 1) {
+              v = Math.fround(v * f);
+              if (v < floor) v = 0;
+            }
+            if (v !== 0) {
+              if (lo === 100) lo = x;
+              hi = x;
+            }
           }
           scratch[dst] = v;
         }
+        rowLo[s * PAD + y + 1] = lo;
+        rowHi[s * PAD + y + 1] = hi;
       }
     }
     // B2: halo from the neighbours' frozen centres (missing chunk reads as 0)
@@ -401,19 +418,45 @@ export class FieldSet {
       const nn = cy > 0 ? this.#lookup(field, cx, cy - 1) : NO_CHUNK;
       const ss = cy + 1 < this.#gh ? this.#lookup(field, cx, cy + 1) : NO_CHUNK;
       for (let y = 1; y <= CHUNK_CELLS; y++) {
-        scratch[base + y * PAD] =
-          w >= 0 ? (scratch[w * PAD_AREA + y * PAD + CHUNK_CELLS] as number) : 0;
-        scratch[base + y * PAD + CHUNK_CELLS + 1] =
-          e >= 0 ? (scratch[e * PAD_AREA + y * PAD + 1] as number) : 0;
+        const wv = w >= 0 ? (scratch[w * PAD_AREA + y * PAD + CHUNK_CELLS] as number) : 0;
+        const ev = e >= 0 ? (scratch[e * PAD_AREA + y * PAD + 1] as number) : 0;
+        scratch[base + y * PAD] = wv;
+        scratch[base + y * PAD + CHUNK_CELLS + 1] = ev;
+        if (wv !== 0) {
+          rowLo[s * PAD + y] = 0;
+          if ((rowHi[s * PAD + y] as number) < 0) rowHi[s * PAD + y] = 0;
+        }
+        if (ev !== 0) {
+          rowHi[s * PAD + y] = CHUNK_CELLS + 1;
+          if ((rowLo[s * PAD + y] as number) > CHUNK_CELLS + 1)
+            rowLo[s * PAD + y] = CHUNK_CELLS + 1;
+        }
       }
+      let nLo = 100;
+      let nHi = -1;
+      let sLo = 100;
+      let sHi = -1;
       for (let x = 1; x <= CHUNK_CELLS; x++) {
-        scratch[base + x] =
-          nn >= 0 ? (scratch[nn * PAD_AREA + CHUNK_CELLS * PAD + x] as number) : 0;
-        scratch[base + (CHUNK_CELLS + 1) * PAD + x] =
-          ss >= 0 ? (scratch[ss * PAD_AREA + PAD + x] as number) : 0;
+        const nv = nn >= 0 ? (scratch[nn * PAD_AREA + CHUNK_CELLS * PAD + x] as number) : 0;
+        const sv = ss >= 0 ? (scratch[ss * PAD_AREA + PAD + x] as number) : 0;
+        scratch[base + x] = nv;
+        scratch[base + (CHUNK_CELLS + 1) * PAD + x] = sv;
+        if (nv !== 0) {
+          if (nLo === 100) nLo = x;
+          nHi = x;
+        }
+        if (sv !== 0) {
+          if (sLo === 100) sLo = x;
+          sHi = x;
+        }
       }
+      rowLo[s * PAD] = nLo;
+      rowHi[s * PAD] = nHi;
+      rowLo[s * PAD + CHUNK_CELLS + 1] = sLo;
+      rowHi[s * PAD + CHUNK_CELLS + 1] = sHi;
     }
-    // C: 5-point stencil, in place into the pool; floor; chunk sum in ascending cell order
+    // C: 5-point stencil over the nonzero region (+1 cell), into the pool; floor; chunk sum in
+    // ascending cell order. Cells outside the region have an all-zero neighbourhood: exactly 0.
     let freeCount = 0;
     for (let k = 0; k < n; k++) {
       const s = work[k] as number;
@@ -423,11 +466,28 @@ export class FieldSet {
       const D = ft.diffusionD;
       const floor = ft.floor;
       const base = s * PAD_AREA;
+      pool.fill(0, s * CHUNK_AREA, (s + 1) * CHUNK_AREA);
       let sum = 0;
       for (let y = 0; y < CHUNK_CELLS; y++) {
-        let p = base + (y + 1) * PAD + 1;
-        let dst = s * CHUNK_AREA + y * CHUNK_CELLS;
-        for (let x = 0; x < CHUNK_CELLS; x++, p++, dst++) {
+        const r = s * PAD + y + 1;
+        let lo = rowLo[r - 1] as number;
+        let hi = rowHi[r - 1] as number;
+        const lo1 = rowLo[r] as number;
+        const hi1 = rowHi[r] as number;
+        const lo2 = rowLo[r + 1] as number;
+        const hi2 = rowHi[r + 1] as number;
+        if (lo1 < lo) lo = lo1;
+        if (lo2 < lo) lo = lo2;
+        if (hi1 > hi) hi = hi1;
+        if (hi2 > hi) hi = hi2;
+        if (lo > hi) continue;
+        let x0 = lo - 1; // padded x of the first cell to compute
+        let x1 = hi + 1;
+        if (x0 < 1) x0 = 1;
+        if (x1 > CHUNK_CELLS) x1 = CHUNK_CELLS;
+        let p = base + (y + 1) * PAD + x0;
+        let dst = s * CHUNK_AREA + y * CHUNK_CELLS + (x0 - 1);
+        for (let x = x0; x <= x1; x++, p++, dst++) {
           const c = scratch[p] as number;
           const lap = Math.fround(
             Math.fround(
