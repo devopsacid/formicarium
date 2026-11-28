@@ -169,3 +169,40 @@ describe('a forager drinks from the store on its way out', () => {
     expect(cols.crop[0]).toBe(0);
   });
 });
+
+describe('scouts: a share of the foragers ignore an existing trail for a while', () => {
+  /** Foragers seen searching with the scout mark (taskTarget 1), over 3 game-day quarters. */
+  function scoutSamples(scoutQ16: number, ignoreTicks: number): { scouts: number; trail: boolean } {
+    const rt = tiny(10, 25, 12);
+    const colony = { ...rt.tuning.colony, scoutQ16, scoutIgnoreTicks: ignoreTicks };
+    const c = createScenarioSim({
+      seed: 3,
+      scenario: 'm1-colony',
+      runtime: { ...rt, tuning: { ...rt.tuning, colony } },
+    });
+    const cols = c.sim.world.ants.cols;
+    let scouts = 0;
+    let trail = false;
+    for (let t = 0; t < 14_000; t++) {
+      c.sim.step();
+      if (t % 100 === 0 && c.fields.chunkCount > 0) trail = true;
+      if (t % 20 !== 0) continue;
+      for (let i = 0; i < c.sim.world.ants.hwm; i++)
+        if (
+          cols.task[i] === TaskId.FORAGE &&
+          cols.taskState[i] === ForageState.SEARCH &&
+          cols.taskTarget[i] === 1
+        )
+          scouts++;
+    }
+    return { scouts, trail };
+  }
+
+  it('with scoutExitProb 0 nobody scouts; with 1 every exit that meets a trail does', () => {
+    const none = scoutSamples(0, 3000);
+    const all = scoutSamples(65_535, 3000);
+    expect(none.scouts).toBe(0);
+    expect(all.trail).toBe(true);
+    expect(all.scouts).toBeGreaterThan(0);
+  });
+});
