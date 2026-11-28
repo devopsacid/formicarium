@@ -311,6 +311,19 @@ describe('dirty tracking and chunk reads', () => {
   });
 });
 
+describe('chunk decay factor for hosts', () => {
+  it('returns k^(tick - lastUpdate) of the chunk type, 1 for a current or unknown chunk', () => {
+    const fs = make(NO_DIFFUSION);
+    fs.deposit(0, FOOD, 700, 900, 10, 100);
+    const key = chunkKey(0, 0, FOOD, 0, 0);
+    expect(fs.chunkDecayFactor(key, 100)).toBe(1);
+    const f = fs.chunkDecayFactor(key, 2500); // 2,400 ticks = one half-life
+    expect(Math.abs(f - 0.5)).toBeLessThan(0.005);
+    expect(fs.sample(fs.fieldIndex(0, FOOD), 700, 900, 2500)).toBe(Math.fround(10 * f));
+    expect(fs.chunkDecayFactor(chunkKey(0, 0, FOOD, 5, 5), 2500)).toBe(1);
+  });
+});
+
 describe('hash section', () => {
   it('is read-only and covers chunk data in key order', () => {
     const fs = make();
