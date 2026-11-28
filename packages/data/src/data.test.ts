@@ -50,7 +50,7 @@ describe('tuning data', () => {
     delete v.ant['speedCmS'];
     expect(() => validateTuning(v)).toThrow(/ant\.speedCmS/);
     const w = clone(TUNING);
-    w.ant.followDetectUnits = 0.1234567890123456789;
+    w.ant.followDetectUnits = 0.1234567890123456;
     expect(() => validateTuning(w)).toThrow(/significant/);
   });
 });
