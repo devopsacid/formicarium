@@ -102,3 +102,26 @@ describe('recordRun and replayLog', () => {
     expect(() => replayLog(w.finish(), () => make())).toThrow(/startTick/);
   });
 });
+
+describe('finalHash and finishWithEnd', () => {
+  it('replayLog reports the final hash, equal to the end record', () => {
+    const bytes = recordRun(make(), { ticks: 250, intents: script });
+    const log = readInputLog(bytes);
+    const end = log.records.at(-1) as { hashA: number; hashB: number };
+    const result = replayLog(bytes, () => make());
+    expect(result.finalHash).toBe(
+      end.hashA.toString(16).padStart(8, '0') + end.hashB.toString(16).padStart(8, '0'),
+    );
+  });
+
+  it('finishWithEnd closes a copy and leaves the writer open', () => {
+    const w = new InputLogWriter({ seed: 1, dataHash: 2, capacity: 16, antCount: 0, scenario: '' });
+    w.appendIntent({ kind: 'speed', level: 3, tick: 0, seq: 1 });
+    const closed = readInputLog(w.finishWithEnd(5, 7, 8));
+    expect(closed.records.map((r) => r.kind)).toEqual(['speed', LogKind.End]);
+    w.appendIntent({ kind: 'speed', level: 1, tick: 5, seq: 2 });
+    const later = readInputLog(w.finishWithEnd(9, 1, 2));
+    expect(later.records.map((r) => r.kind)).toEqual(['speed', 'speed', LogKind.End]);
+    expect(readInputLog(w.finish()).records.map((r) => r.kind)).toEqual(['speed', 'speed']);
+  });
+});

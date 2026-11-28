@@ -58,6 +58,8 @@ export interface ReplayResult {
   expected?: string;
   actual?: string;
   reason?: string;
+  /** State hash (16 hex digits) of the sim when the replay stopped. */
+  finalHash: string;
 }
 
 /**
@@ -70,8 +72,13 @@ export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => S
     throw new Error('replay of a log with startTick != 0 needs a saved state (ADR-007)');
   const sim = make(log.header);
   let checked = 0;
+  const finalHash = (): string => {
+    const lanes = sim.hash();
+    return hex16(lanes[0] as number, lanes[1] as number);
+  };
   const fail = (tick: number, expected: string, actual: string, reason?: string): ReplayResult => ({
     ok: false,
+    finalHash: finalHash(),
     checkpointsChecked: checked,
     endTick: sim.nextTick,
     divergedAtTick: tick,
@@ -93,5 +100,5 @@ export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => S
       return fail(r.tick, '', '', `intent seq ${r.seq} is stamped for a tick that already ran`);
     }
   }
-  return { ok: true, checkpointsChecked: checked, endTick: sim.nextTick };
+  return { ok: true, checkpointsChecked: checked, endTick: sim.nextTick, finalHash: finalHash() };
 }

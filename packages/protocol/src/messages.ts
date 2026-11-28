@@ -6,6 +6,23 @@ import type {
   SNAPSHOT_LAYOUT_VERSION,
 } from './versions.ts';
 
+/** Outcome of a worker replay (`replay` message). */
+export interface ReplayReport {
+  /** Every checkpoint and the end record matched. */
+  ok: boolean;
+  checkpointsChecked: number;
+  endTick: number;
+  /** Final state hash (16 hex digits) of the sim after the replay. */
+  finalHash: string;
+  /** Wall time of the replay in ms. */
+  elapsedMs: number;
+  scenario: string;
+  seed: number;
+  divergedAtTick?: number;
+  /** Set when the log could not be read or rebuilt. */
+  error?: string;
+}
+
 export type BridgeMode = 'shared' | 'copy';
 
 interface InitBase {
@@ -13,6 +30,8 @@ interface InitBase {
   protocolVersion: typeof PROTOCOL_VERSION;
   seed: number;
   scenario: string;
+  /** Initial ant count (real sim only; undefined = the scenario's own count). */
+  antCount?: number;
   /** Data bundle bytes (transferred). */
   data: ArrayBuffer;
   capacity: number;
@@ -33,7 +52,9 @@ export type ToWorker =
   | { type: 'overlay'; colony: number; types: PheromoneType[] }
   | { type: 'returnBuffer'; buffer: ArrayBuffer }
   | { type: 'step'; ticks: number }
-  | { type: 'exportLog' };
+  | { type: 'exportLog' }
+  /** Headless replay of an FLG1 log; needs no `init`. Answered with `replayResult`. */
+  | { type: 'replay'; log: ArrayBuffer };
 
 /** Worker to main thread (ADR-004 section 2). */
 export type FromWorker =
@@ -58,6 +79,7 @@ export type FromWorker =
       tickMsAvg: number;
     }
   | { type: 'log'; buffer: ArrayBuffer }
+  | { type: 'replayResult'; result: ReplayReport }
   | { type: 'error'; code: string; message: string };
 
 export type ToWorkerType = ToWorker['type'];

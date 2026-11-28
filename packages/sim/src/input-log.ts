@@ -161,6 +161,18 @@ export class InputLogWriter {
   finish(): Uint8Array {
     return this.#bytes.slice(0, this.#len);
   }
+
+  /**
+   * A copy of the log so far closed by an end record (`tick` ticks executed, final hash); the
+   * writer itself stays open, so a live run can export its log and keep recording.
+   */
+  finishWithEnd(tick: number, hashA: number, hashB: number): Uint8Array {
+    const len = this.#len;
+    this.appendEnd(tick, hashA, hashB);
+    const out = this.finish();
+    this.#len = len; // the next record overwrites the end record (#begin zero-fills first)
+    return out;
+  }
 }
 
 export interface InputLog {

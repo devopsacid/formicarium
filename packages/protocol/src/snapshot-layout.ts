@@ -62,7 +62,28 @@ export const Agg = {
   LAG_TICKS: 202,
   SKIPPED_PUBLISHES: 203,
   INTENTS_APPLIED: 204,
+  /** Smoothed microseconds per tick phase, `PHASE_COUNT` words (ADR-004 section 6 addendum). */
+  PHASE_US_FIRST: 205,
+  PHASE_US_LAST: 216,
 } as const;
+
+/** Names of the 12 tick phases in sim order (`TICK_PHASES` in sim; a test keeps them equal). */
+export const PHASE_NAMES = [
+  'intents',
+  'env',
+  'fields',
+  'sensing',
+  'decision',
+  'movement',
+  'interactions',
+  'physiology',
+  'colony',
+  'population',
+  'commit',
+  'publish',
+] as const;
+/** Number of tick phases whose time the host reports (aggregate words 205 to 216). */
+export const PHASE_COUNT = PHASE_NAMES.length;
 
 /** Entity flags column bits (snapshot copy). */
 export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4 } as const;
