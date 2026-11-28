@@ -164,6 +164,8 @@ export class DeathSystem implements System<World> {
     if (kind === Kind.BROOD) {
       k.broodCum[slot]!++;
       k.broodDay[slot]!++;
+      c.deathCause[i] = cause; // readable until the slot is freed at the commit
+      c.deathTick[i] = this.#o.clock();
       ants.kill(i);
       return true;
     }

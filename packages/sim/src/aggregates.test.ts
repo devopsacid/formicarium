@@ -175,7 +175,9 @@ describe('inspect words', () => {
     expect([w.reserve, w.reserveCap]).toEqual([4321, rt.species[0]!.worker.reserveCapNg]);
     expect([w.carriedType, w.carriedAmount]).toEqual([Carried.SUGAR_LOAD, 5000]);
     expect(w.thetaInd).toEqual(Array.from(cols.thresholds.subarray(i * 8, i * 8 + 8)));
-    expect(w.thetaEff).toEqual(w.thetaInd); // until the allocation view is wired
+    expect(w.thetaEff).toEqual(
+      [0, 1, 2, 3, 4, 5, 6, 7].map((lane) => c.allocation!.theta(i, lane, c.sim.nextTick)),
+    );
     expect(w.deathCause).toBe(0);
   });
 
