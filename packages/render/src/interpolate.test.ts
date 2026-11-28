@@ -1,0 +1,81 @@
+import {
+  EntityFlag,
+  Hdr,
+  createSlotViews,
+  slotByteLength,
+  type SlotViews,
+} from '@formicarium/protocol';
+import { describe, expect, it } from 'vitest';
+import { computeAlpha, headingDelta, interpolatePositions } from './interpolate.ts';
+
+const C = 8;
+function slot(): SlotViews {
+  return createSlotViews(new ArrayBuffer(slotByteLength(C)), 0, C);
+}
+function put(s: SlotViews, i: number, x: number, y: number, gen = 1, alive = true): void {
+  s.posX[i] = x;
+  s.posY[i] = y;
+  s.gen[i] = gen;
+  s.flags[i] = alive ? EntityFlag.ALIVE : 0;
+  s.header[Hdr.HWM] = Math.max(s.header[Hdr.HWM] as number, i + 1);
+}
+
+describe('computeAlpha', () => {
+  it('ramps over 100/speed ms and clamps', () => {
+    expect(computeAlpha(1000, 1000, 1, false)).toBe(0);
+    expect(computeAlpha(1050, 1000, 1, false)).toBeCloseTo(0.5);
+    expect(computeAlpha(1500, 1000, 1, false)).toBe(1);
+    expect(computeAlpha(1010, 1000, 10, false)).toBeCloseTo(1);
+    expect(computeAlpha(1010, 1000, 3, false)).toBeCloseTo(0.3);
+    expect(computeAlpha(900, 1000, 1, false)).toBe(0);
+    expect(computeAlpha(1000, 1000, 1, true)).toBe(1);
+    expect(computeAlpha(1050, 1000, 0, false)).toBeCloseTo(0.5); // speed word not written yet
+  });
+});
+
+describe('headingDelta', () => {
+  it('takes the shortest arc', () => {
+    expect(headingDelta(100, 200)).toBe(100);
+    expect(headingDelta(65_500, 36)).toBe(72);
+    expect(headingDelta(36, 65_500)).toBe(-72);
+    expect(headingDelta(0, 32768)).toBe(-32768);
+  });
+});
+
+describe('interpolatePositions', () => {
+  it('lerps entities alive in both slots with equal gen', () => {
+    const prev = slot();
+    const latest = slot();
+    put(prev, 0, 0, 100);
+    put(latest, 0, 100, 300);
+    const out = new Float32Array(2 * C);
+    expect(interpolatePositions(latest, prev, 0.5, out)).toBe(1);
+    expect([out[0], out[1]]).toEqual([50, 200]);
+  });
+
+  it('draws at latest when gen differs, prev is dead, absent, or beyond its hwm', () => {
+    const prev = slot();
+    const latest = slot();
+    put(prev, 0, 0, 0, 1);
+    put(latest, 0, 100, 100, 2); // slot reused: no interpolation
+    put(prev, 1, 0, 0, 1, false);
+    put(latest, 1, 100, 100, 1); // was dead
+    put(latest, 2, 100, 100, 1); // beyond prev hwm (2)
+    const out = new Float32Array(2 * C);
+    expect(interpolatePositions(latest, prev, 0.5, out)).toBe(3);
+    expect(Array.from(out.slice(0, 6))).toEqual([100, 100, 100, 100, 100, 100]);
+    expect(interpolatePositions(latest, null, 0.5, out)).toBe(3);
+  });
+
+  it('skips dead entities and ignores anything past hwm', () => {
+    const latest = slot();
+    put(latest, 0, 1, 1);
+    put(latest, 1, 2, 2, 1, false);
+    put(latest, 2, 3, 3);
+    latest.posX[5] = 99;
+    latest.flags[5] = EntityFlag.ALIVE; // beyond hwm
+    const out = new Float32Array(2 * C);
+    expect(interpolatePositions(latest, null, 1, out)).toBe(2);
+    expect(Array.from(out.slice(0, 4))).toEqual([1, 1, 3, 3]);
+  });
+});

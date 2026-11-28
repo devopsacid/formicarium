@@ -1,4 +1,7 @@
 export const PACKAGE_NAME = '@formicarium/ui';
-
-// Typecheck-level proof that the UI dependency resolves; no runtime use yet.
-export type UiChildren = import('preact').ComponentChildren;
+export { mountHud, Hud, DebugReadout, TimeControls } from './hud.tsx';
+export type { TimeHandlers } from './hud.tsx';
+export { createHudStore, initialHudState } from './hud-store.ts';
+export type { HudState, HudStore } from './hud-store.ts';
+export { t, setCatalog } from './i18n/index.ts';
+export type { MessageKey } from './i18n/index.ts';

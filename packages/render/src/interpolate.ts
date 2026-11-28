@@ -1,0 +1,55 @@
+import { EntityFlag, Hdr, SIM_MS_PER_TICK, type SlotViews } from '@formicarium/protocol';
+
+/** Interpolation weight of the newest tick (ADR-004 section 4). */
+export function computeAlpha(
+  nowMs: number,
+  arrivalMs: number,
+  speed: number,
+  paused: boolean,
+): number {
+  if (paused) return 1;
+  const level = speed > 0 ? speed : 1;
+  const a = (nowMs - arrivalMs) / (SIM_MS_PER_TICK / level);
+  return a < 0 ? 0 : a > 1 ? 1 : a;
+}
+
+/** Shortest signed arc between two binary angles (65,536 steps per turn). */
+export function headingDelta(h0: number, h1: number): number {
+  return ((h1 - h0 + 32768) & 0xffff) - 32768;
+}
+
+/**
+ * Write interpolated positions of all alive entities into `out` as x, y pairs in pu and
+ * return how many were written. Entities alive in both slots with equal `gen` are lerped;
+ * others are drawn at the latest position. `out` needs room for 2 * hwm floats.
+ */
+export function interpolatePositions(
+  latest: SlotViews,
+  prev: SlotViews | null,
+  alpha: number,
+  out: Float32Array,
+): number {
+  const hwm = Math.min(latest.header[Hdr.HWM] as number, latest.capacity);
+  const prevHwm = prev ? Math.min(prev.header[Hdr.HWM] as number, prev.capacity) : 0;
+  const { posX, posY, gen, flags } = latest;
+  let n = 0;
+  for (let i = 0; i < hwm; i++) {
+    if (((flags[i] as number) & EntityFlag.ALIVE) === 0) continue;
+    let x = posX[i] as number;
+    let y = posY[i] as number;
+    if (
+      prev !== null &&
+      i < prevHwm &&
+      ((prev.flags[i] as number) & EntityFlag.ALIVE) !== 0 &&
+      prev.gen[i] === gen[i]
+    ) {
+      const x0 = prev.posX[i] as number;
+      const y0 = prev.posY[i] as number;
+      x = x0 + (x - x0) * alpha;
+      y = y0 + (y - y0) * alpha;
+    }
+    out[n++] = x;
+    out[n++] = y;
+  }
+  return n >> 1;
+}

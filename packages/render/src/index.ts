@@ -1,4 +1,4 @@
 export const PACKAGE_NAME = '@formicarium/render';
-
-// Typecheck-level proof that the renderer dependency resolves; no runtime use yet.
-export type RenderApplication = import('pixi.js').Application;
+export { Renderer } from './renderer.ts';
+export type { RendererOptions } from './renderer.ts';
+export { computeAlpha, headingDelta, interpolatePositions } from './interpolate.ts';

@@ -1,0 +1,75 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #16120d;
+  color: #e8d9b5;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+#view {
+  position: fixed;
+  inset: 0;
+}
+#view canvas {
+  display: block;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#hud > * {
+  pointer-events: auto;
+}
+.debug-readout {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  background: rgb(0 0 0 / 55%);
+  font-variant-numeric: tabular-nums;
+}
+.debug-readout dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 12px;
+}
+.debug-readout dl > div {
+  display: contents;
+}
+.debug-readout dt {
+  opacity: 0.75;
+}
+.debug-readout dd {
+  margin: 0;
+  text-align: right;
+}
+.time-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+}
+.time-controls button {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  background: #2b2418;
+  border: 1px solid #6b5a3a;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.time-controls button[aria-pressed='true'] {
+  background: #6b5a3a;
+}
+.time-controls button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

@@ -3,7 +3,7 @@
  * one interface. Uses Atomics, so the sim must NOT import this module; the worker and the
  * main thread import it as `@formicarium/protocol/bridge`.
  */
-import type { BridgeMode } from './messages.ts';
+import type { SnapshotFrame, SnapshotReader, SnapshotWriter } from './snapshot-view.ts';
 import {
   CONTROL_WORDS,
   Ctl,
@@ -29,44 +29,10 @@ import {
 } from './snapshot-layout.ts';
 import { SNAPSHOT_LAYOUT_VERSION } from './versions.ts';
 
+export type { SnapshotFrame, SnapshotReader, SnapshotWriter } from './snapshot-view.ts';
+
 export const COPY_POOL_SIZE = 4;
 const MAX_ACQUIRE_RETRIES = 100_000;
-
-// ---------------------------------------------------------------- interfaces
-
-/** What the renderer sees: the latest tick and the one before it (null before the second). */
-export interface SnapshotFrame {
-  /** Publish sequence; changes whenever a new snapshot has arrived. */
-  seq: number;
-  latest: SlotViews;
-  prev: SlotViews | null;
-}
-
-/** Reader side, one interface for both modes. Single consumer. */
-export interface SnapshotReader {
-  readonly mode: BridgeMode;
-  readonly capacity: number;
-  /**
-   * Hold the newest pair and return it, or null when nothing was published yet. The returned
-   * object and its views are valid until `release()`; call `release()` exactly once per
-   * successful `acquire()`.
-   */
-  acquire(): SnapshotFrame | null;
-  release(): void;
-}
-
-/** Writer side, one interface for both modes. Single producer. */
-export interface SnapshotWriter {
-  readonly mode: BridgeMode;
-  readonly capacity: number;
-  /** Publishes skipped because no buffer was free (copy mode); always 0 in shared mode. */
-  readonly skipped: number;
-  /** Free slot to fill with plain stores, or null if the publish must be skipped. */
-  begin(): SlotViews | null;
-  /** Publish the slot returned by the last `begin()`. */
-  commit(): void;
-  setPaused(paused: boolean): void;
-}
 
 // ---------------------------------------------------------------- shared mode
 

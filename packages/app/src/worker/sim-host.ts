@@ -1,0 +1,280 @@
+import {
+  Agg,
+  ENTITY_LAYOUT_VERSION,
+  HDR_FLAG_PAUSED,
+  Hdr,
+  PROTOCOL_VERSION,
+  SNAPSHOT_LAYOUT_VERSION,
+  isSpeedLevel,
+  type FocusIntent,
+  type FromWorker,
+  type Intent,
+  type IntentPayload,
+  type SlotViews,
+  type ToWorker,
+} from '@formicarium/protocol';
+import {
+  CopySnapshotWriter,
+  SharedSnapshotWriter,
+  type SnapshotWriter,
+} from '@formicarium/protocol/bridge';
+import type { SimBackend, SimBackendFactory } from './backend.ts';
+import { Pacer } from './pacer.ts';
+
+/** Wall time spent on ticks in one loop iteration before yielding. */
+export const BATCH_BUDGET_MS = 40;
+export const STATUS_INTERVAL_MS = 250;
+export const MAX_STEP_TICKS = 100;
+const TICK_AVG_ALPHA = 0.1;
+
+export interface HostIO {
+  post(message: FromWorker, transfer?: Transferable[]): void;
+  /** Monotonic ms (performance.now in the worker). */
+  now(): number;
+}
+
+function sameFocus(a: FocusIntent | null, b: FocusIntent): boolean {
+  return (
+    a !== null &&
+    a.layer === b.layer &&
+    a.cx0 === b.cx0 &&
+    a.cy0 === b.cy0 &&
+    a.cx1 === b.cx1 &&
+    a.cy1 === b.cy1
+  );
+}
+
+/**
+ * The worker's logic without the worker globals, so it runs under Node tests: owns the
+ * backend, paces ticks, stamps intents, publishes snapshots. `worker.ts` wires it to
+ * `self` and a timer; call `loop()` every few ms.
+ */
+export class SimHost {
+  private backend: SimBackend | null = null;
+  private writer: SnapshotWriter | null = null;
+  private copyWriter: CopySnapshotWriter | null = null;
+  private readonly pacer = new Pacer();
+  private seq = 0;
+  private lastFocus: FocusIntent | null = null;
+  private intentsApplied = 0;
+  private lastTickUs = 0;
+  private avgTickUs = 0;
+  private nextStatusAt = 0;
+  private capacity = 0;
+
+  constructor(
+    private readonly io: HostIO,
+    private readonly createBackend: SimBackendFactory,
+  ) {}
+
+  /** Ticks completed (for tests and diagnostics). */
+  get tick(): number {
+    return this.backend?.nextTick ?? 0;
+  }
+
+  handle(message: ToWorker): void {
+    try {
+      switch (message.type) {
+        case 'init':
+          this.init(message);
+          break;
+        case 'intent':
+          this.onIntent(message.intent);
+          break;
+        case 'returnBuffer':
+          this.copyWriter?.returnBuffer(message.buffer);
+          break;
+        case 'step':
+          this.onStep(message.ticks);
+          break;
+        case 'exportLog':
+          this.onExportLog();
+          break;
+        case 'overlay':
+          // Field chunk streaming arrives with the real fields (M0.5/M0.9); the stub has none.
+          break;
+      }
+    } catch (error) {
+      this.fail('exception', error);
+    }
+  }
+
+  /** One loop iteration: run due ticks, publish the last one, send status at 4 Hz. */
+  loop(): void {
+    const backend = this.backend;
+    if (backend === null) return;
+    const start = this.io.now();
+    let ran = 0;
+    try {
+      const due = this.pacer.begin(start);
+      while (ran < due) {
+        this.runTick(backend);
+        ran++;
+        if (this.io.now() - start > BATCH_BUDGET_MS) break;
+      }
+      this.pacer.consume(ran);
+      if (ran > 0) this.publish();
+    } catch (error) {
+      this.fail('tick', error);
+      return;
+    }
+    if (start >= this.nextStatusAt) {
+      this.nextStatusAt = start + STATUS_INTERVAL_MS;
+      this.postStatus();
+    }
+  }
+
+  private init(message: Extract<ToWorker, { type: 'init' }>): void {
+    if (this.backend !== null) {
+      this.fail('already_initialised', new Error('init sent twice'));
+      return;
+    }
+    if (message.protocolVersion !== PROTOCOL_VERSION) {
+      this.io.post({
+        type: 'error',
+        code: 'protocol_version',
+        message: `protocol ${String(message.protocolVersion)} != ${PROTOCOL_VERSION}`,
+      });
+      return;
+    }
+    const backend = this.createBackend();
+    backend.init({
+      seed: message.seed,
+      scenario: message.scenario,
+      data: message.data,
+      capacity: message.capacity,
+    });
+    if (backend.capacity !== message.capacity) {
+      throw new Error(`backend capacity ${backend.capacity} != ${message.capacity}`);
+    }
+    this.backend = backend;
+    this.capacity = message.capacity;
+    if (message.bridge === 'shared') {
+      this.writer = new SharedSnapshotWriter(message.sab, message.capacity);
+    } else {
+      const copy = new CopySnapshotWriter(message.capacity, (tick, buffer) =>
+        this.io.post({ type: 'snapshot', tick, buffer }, [buffer]),
+      );
+      this.copyWriter = copy;
+      this.writer = copy;
+    }
+    this.pacer.setPaused(false, this.io.now());
+    this.io.post({
+      type: 'ready',
+      protocolVersion: PROTOCOL_VERSION,
+      snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
+      entityLayoutVersion: ENTITY_LAYOUT_VERSION,
+      capacity: message.capacity,
+      bridge: message.bridge,
+    });
+    this.publish(); // tick 0, so the renderer has something before the first tick
+    this.nextStatusAt = this.io.now();
+  }
+
+  private runTick(backend: SimBackend): void {
+    const t0 = this.io.now();
+    backend.step();
+    const us = Math.max(0, Math.round((this.io.now() - t0) * 1000));
+    this.lastTickUs = us;
+    this.avgTickUs =
+      this.avgTickUs === 0
+        ? us
+        : Math.round(this.avgTickUs + (us - this.avgTickUs) * TICK_AVG_ALPHA);
+  }
+
+  private onIntent(payload: IntentPayload): void {
+    const backend = this.backend;
+    if (backend === null) return;
+    if (payload.kind === 'speed' && !isSpeedLevel(payload.level)) {
+      this.io.post({ type: 'error', code: 'bad_intent', message: 'unknown speed level' });
+      return;
+    }
+    if (payload.kind === 'focus') {
+      if (sameFocus(this.lastFocus, payload)) return; // dropped before stamping
+      this.lastFocus = payload;
+    }
+    const intent: Intent = {
+      ...payload,
+      tick: backend.nextTick,
+      seq: (this.seq = (this.seq + 1) >>> 0),
+    };
+    if (backend.applyIntent(intent)) this.intentsApplied++;
+    if (intent.kind === 'speed') this.pacer.setLevel(intent.level);
+    else if (intent.kind === 'pause') {
+      this.pacer.setPaused(intent.paused, this.io.now());
+      this.writer?.setPaused(intent.paused);
+    }
+    this.io.post({ type: 'intentAck', seq: intent.seq, tick: intent.tick, kind: intent.kind });
+    if (intent.kind === 'pause' || intent.kind === 'speed') {
+      // Re-publish so the header shows the new speed and paused flag at once.
+      this.publish();
+      this.postStatus();
+    }
+  }
+
+  private onStep(ticks: number): void {
+    const backend = this.backend;
+    if (backend === null || !this.pacer.paused) return;
+    const n = Math.min(Math.max(Math.trunc(ticks), 0), MAX_STEP_TICKS);
+    if (n === 0) return;
+    for (let i = 0; i < n; i++) this.runTick(backend);
+    this.publish();
+    this.postStatus();
+  }
+
+  private onExportLog(): void {
+    const backend = this.backend;
+    if (backend === null) return;
+    const buffer = backend.exportLog();
+    this.io.post({ type: 'log', buffer }, [buffer]);
+  }
+
+  private publish(): void {
+    const backend = this.backend;
+    const writer = this.writer;
+    if (backend === null || writer === null) return;
+    const slot = writer.begin();
+    if (slot === null) return; // skipped; counted by the writer, shown in aggregate 203
+    this.fillSlot(backend, slot, writer);
+    writer.commit();
+  }
+
+  private fillSlot(backend: SimBackend, slot: SlotViews, writer: SnapshotWriter): void {
+    backend.writeSnapshot(slot);
+    backend.writeAggregates(slot.aggregates);
+    const h = slot.header;
+    h[Hdr.FLAGS] =
+      ((h[Hdr.FLAGS] as number) & ~HDR_FLAG_PAUSED) | (this.pacer.paused ? HDR_FLAG_PAUSED : 0);
+    h[Hdr.SPEED] = this.pacer.level;
+    const a = slot.aggregates;
+    a[Agg.LAST_TICK_US] = this.lastTickUs;
+    a[Agg.AVG_TICK_US] = this.avgTickUs;
+    a[Agg.LAG_TICKS] = this.pacer.lagTicks;
+    a[Agg.SKIPPED_PUBLISHES] = writer.skipped;
+    a[Agg.INTENTS_APPLIED] = this.intentsApplied;
+  }
+
+  private postStatus(): void {
+    this.io.post({
+      type: 'status',
+      tick: this.tick,
+      speed: this.pacer.level,
+      paused: this.pacer.paused,
+      lagTicks: this.pacer.lagTicks,
+      tickMsAvg: this.avgTickUs / 1000,
+    });
+  }
+
+  private fail(code: string, error: unknown): void {
+    this.io.post({
+      type: 'error',
+      code,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  /** Capacity the host was initialised with (0 before init). */
+  get entityCapacity(): number {
+    return this.capacity;
+  }
+}
