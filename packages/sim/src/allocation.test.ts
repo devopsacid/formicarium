@@ -201,6 +201,15 @@ describe('stimuli (ADR-008 e.2)', () => {
     expect(c.allocation!.stimulus(0, Lane.FORAGE)).toBe(0);
   });
 
+  it('empty crops do not send foragers out while the store holds the buffer (the ants drink there)', () => {
+    const c = fed();
+    const cols = c.sim.world.ants.cols;
+    c.nests.storeSugar[0] = 10_000_000_000;
+    for (const i of workersOf(c)) cols.crop[i] = 0;
+    run(c, 10);
+    expect(c.allocation!.stimulus(0, Lane.FORAGE)).toBe(0);
+  });
+
   it('forage need falls as the store fills towards the buffer', () => {
     const c = fed();
     const cols = c.sim.world.ants.cols;

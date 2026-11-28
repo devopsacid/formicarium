@@ -607,6 +607,9 @@ export class AllocationSystem implements System<World> {
       const fillQ8 = Math.floor(((a[base + A_CROP] as number) * 256) / capSum);
       if (fillQ8 < CROP_FULL_ENOUGH_Q8)
         cropNeed = Math.floor((255 * (CROP_FULL_ENOUGH_Q8 - fillQ8)) / CROP_FULL_ENOUGH_Q8);
+      // empty crops are refilled at the store (IDLE FEED, trophallaxis): they call for foragers
+      // only as far as the store is short, never when it holds the buffer
+      cropNeed = Math.floor((cropNeed * storeNeed) / 255);
     }
     const sugarNeed = storeNeed > cropNeed ? storeNeed : cropNeed;
     const hungry = a[base + A_HUNGRY] as number;
