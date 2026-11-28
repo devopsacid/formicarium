@@ -56,6 +56,10 @@ that deposits real pheromone, pause and 1x/3x/10x (keyboard: Space pauses), a de
 live ants, carriers, food delivered and remaining, field chunks, tick time per phase and the last
 checkpoint hash, **Export log** and **New world**.
 
+### Languages
+
+English and Slovak (`EN` / `SK` in the Tools panel). The first visit follows the browser language (Czech and other languages fall back to English); the choice is saved in `localStorage`. Strings live in `packages/ui/src/i18n/` (`en.ts`, `sk.ts` with the glossary).
+
 ### URL parameters
 
 | Parameter          | Meaning                                                                       |

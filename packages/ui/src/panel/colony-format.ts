@@ -2,6 +2,7 @@
  * Pure helpers for the colony panel: turn the decoded aggregates (`ColonyPanel`, ADR-008 i.2) into
  * the numbers the panel shows. No DOM, no state: everything here is unit tested.
  */
+import { formatNumber } from '../i18n/index.ts';
 import {
   ColonyFlag,
   QueenState,
@@ -166,7 +167,7 @@ export function broodStages(p: ColonyPanel): BroodStage[] {
 
 /** A signed whole number for display: +6, −3 (true minus sign), 0. */
 export function signed(n: number): string {
-  if (n > 0) return `+${n}`;
-  if (n < 0) return `−${-n}`;
+  if (n > 0) return `+${formatNumber(n)}`;
+  if (n < 0) return `−${formatNumber(-n)}`;
   return '0';
 }

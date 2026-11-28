@@ -1,7 +1,8 @@
 import { ColonyFlag, type ColonyPanel } from '@formicarium/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { t, type MessageKey } from '../i18n/index.ts';
+import { formatNumber, formatPercent, plural, t, type MessageKey } from '../i18n/index.ts';
+import { useLocale } from '../i18n/use-locale.ts';
 import {
   broodStages,
   dayBalance,
@@ -20,9 +21,13 @@ import type { ColonyState, ColonyStore } from './colony-store.ts';
 import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
 import './colony-panel.css';
 
-const int = new Intl.NumberFormat('en');
-const n = (v: number): string => int.format(v);
-const mass = (m: Mass): string => t('colony.mass', { value: m.value, unit: m.unit });
+const n = (v: number): string => formatNumber(v);
+/** A mass in the active locale: the value string carries its decimals ("2.40"), the comma follows the language. */
+const mass = (m: Mass): string => t('colony.mass', { value: massValue(m), unit: m.unit });
+const massValue = (m: Mass): string => {
+  const dot = m.value.indexOf('.');
+  return formatNumber(Number(m.value), dot < 0 ? 0 : m.value.length - dot - 1);
+};
 /** A CSS custom property for a computed size (CSP-safe: set through the CSSOM, not markup). */
 const cssVar = (name: string, value: string): Record<string, string> => ({ [name]: value });
 
@@ -48,6 +53,7 @@ export function ColonyDrawer(props: {
 }) {
   const { store } = props;
   const { panel, open } = useColonyState(store);
+  useLocale();
   const toggle = useRef<HTMLButtonElement>(null);
   if (panel === null) return null;
   const status = queenStatus(panel);
@@ -85,11 +91,11 @@ export function ColonyDrawer(props: {
         <span class="colony-toggle-title">{t('colony.title')}</span>
         <span class="colony-dot" aria-hidden="true" />
         <span class="sr-only">
-          {t('colony.queen.title')}: {t(`colony.queen.${status}` as MessageKey)}
+          {t('colony.queen.srStatus', { status: t(`colony.queen.${status}` as MessageKey) })}
         </span>
         {!open && (
           <span class="colony-toggle-meta" id="colony-tab-meta">
-            {t('colony.tabWorkers', { n: n(panel.workers) })}
+            {plural('colony.tabWorkers', panel.workers)}
           </span>
         )}
       </button>
@@ -153,11 +159,11 @@ function Meter(props: { id: string; label: string; percent: number }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={props.percent}
-        aria-valuetext={`${props.percent} %`}
+        aria-valuetext={formatPercent(props.percent)}
       >
         <span class="colony-bar-fill" style={cssVar('--fill', `${props.percent}%`)} />
       </span>
-      <span class="colony-meter-value">{props.percent} %</span>
+      <span class="colony-meter-value">{formatPercent(props.percent)}</span>
     </div>
   );
 }
@@ -181,8 +187,8 @@ function QueenSection({ panel }: { panel: ColonyPanel }) {
       {alive && (
         <>
           <p class="queen-rate" id="colony-queen-rate" data-value={q.layRatePerGameDay}>
-            <strong>{n(q.layRatePerGameDay)}</strong> {t('colony.queen.rate')}
-            <span class="queen-age">{t('colony.queen.age', { n: n(q.ageGameDays) })}</span>
+            <strong>{plural('colony.queen.rate', q.layRatePerGameDay)}</strong>
+            <span class="queen-age">{plural('colony.queen.age', q.ageGameDays)}</span>
           </p>
           <Meter
             id="colony-queen-reserve"
@@ -256,7 +262,12 @@ function PopulationSection({ panel }: { panel: ColonyPanel }) {
           value={n(panel.workersOutside)}
           raw={panel.workersOutside}
         />
-        <Stat id="colony-idle" label={t('colony.pop.idle')} value={`${idle} %`} raw={idle} />
+        <Stat
+          id="colony-idle"
+          label={t('colony.pop.idle')}
+          value={formatPercent(idle)}
+          raw={idle}
+        />
       </dl>
       <figure class="colony-figure">
         <figcaption>{t('colony.pop.pyramid')}</figcaption>
@@ -299,7 +310,7 @@ function PopulationSection({ panel }: { panel: ColonyPanel }) {
           rows={tasks.map((s) => [
             t(`colony.task.${s.id}` as MessageKey),
             n(s.count),
-            `${s.share} %`,
+            formatPercent(s.share),
           ])}
         />
       </figure>
@@ -353,7 +364,7 @@ function FoodRow(props: {
         aria-valuenow={row.fill}
         aria-valuetext={t('colony.food.ofTarget', {
           n: row.fill,
-          value: target.value,
+          value: massValue(target),
           unit: target.unit,
         })}
       >
@@ -361,7 +372,7 @@ function FoodRow(props: {
       </span>
       <p class="food-sub">
         <span>
-          {t('colony.food.ofTarget', { n: row.fill, value: target.value, unit: target.unit })}
+          {t('colony.food.ofTarget', { n: row.fill, value: massValue(target), unit: target.unit })}
         </span>
         <span>{props.note}</span>
       </p>
@@ -387,7 +398,7 @@ function FoodSection({ panel }: { panel: ColonyPanel }) {
         kind={t('colony.food.preyKind')}
         storeUg={panel.storePreyUg}
         targetUg={panel.targetPreyUg}
-        note={t('colony.food.inBrood', { value: inBrood.value, unit: inBrood.unit })}
+        note={t('colony.food.inBrood', { value: massValue(inBrood), unit: inBrood.unit })}
       />
       <p class="food-carried" id="colony-carried">
         {t('colony.food.carried', {
@@ -412,12 +423,12 @@ function BroodSection({ panel }: { panel: ColonyPanel }) {
             <span class="brood-label">{t(`colony.brood.${s.id}` as MessageKey)}</span>
             {s.id === 'larvae' && panel.larvaeHungry > 0 && (
               <span class="brood-sub brood-warn" id="colony-larvae-hungry">
-                {t('colony.brood.hungry', { n: n(panel.larvaeHungry) })}
+                {plural('colony.brood.hungry', panel.larvaeHungry)}
               </span>
             )}
             {s.id === 'larvae' && panel.larvaeStalled > 0 && (
               <span class="brood-sub brood-warn" id="colony-larvae-stalled">
-                {t('colony.brood.stalled', { n: n(panel.larvaeStalled) })}
+                {plural('colony.brood.stalled', panel.larvaeStalled)}
               </span>
             )}
             {s.id === 'eclosed' && <span class="brood-sub">{t('colony.brood.perDay')}</span>}
@@ -451,7 +462,7 @@ function DaySection({ panel }: { panel: ColonyPanel }) {
         />
       </dl>
       <p class="day-net" id="colony-day-net" data-value={d.net} data-sign={Math.sign(d.net)}>
-        {t('colony.day.net')}: <strong>{signed(d.net)}</strong>
+        {t('colony.day.net')} <strong>{signed(d.net)}</strong>
       </p>
       <figure class="colony-figure">
         <figcaption>{t('colony.day.causes')}</figcaption>
@@ -475,7 +486,7 @@ function DaySection({ panel }: { panel: ColonyPanel }) {
             <SrTable
               caption={t('colony.day.causes')}
               share
-              rows={deaths.map((s) => [cause(s.cause), n(s.count), `${s.share} %`])}
+              rows={deaths.map((s) => [cause(s.cause), n(s.count), formatPercent(s.share)])}
             />
           </>
         )}

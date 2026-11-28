@@ -1,19 +1,148 @@
 import { en, type MessageKey } from './en.ts';
+import { sk } from './sk.ts';
 
 export type { MessageKey } from './en.ts';
 export type Catalog = Record<MessageKey, string>;
 
-let catalog: Catalog = en;
+export type Locale = 'en' | 'sk';
 
-/** Replace the active catalog (a language switch). Missing keys fall back to English. */
+/** Languages the game ships. `label` is the short switch text, `name` the endonym (read aloud). */
+export const LOCALES: readonly { id: Locale; label: string; name: string }[] = [
+  { id: 'en', label: 'EN', name: 'English' },
+  { id: 'sk', label: 'SK', name: 'Slovenčina' },
+];
+
+const CATALOGS: Record<Locale, Catalog> = { en, sk };
+
+/** The part of `Storage` the locale choice uses; `localStorage` may be missing or throw. */
+export interface LocaleStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export const LOCALE_KEY = 'formicarium.locale.v1';
+
+export function isLocale(x: unknown): x is Locale {
+  return typeof x === 'string' && Object.prototype.hasOwnProperty.call(CATALOGS, x);
+}
+
+/**
+ * Locale at startup: the saved choice, else the first of the browser's languages that has a
+ * catalog (matched on the primary subtag, so `sk-SK` is `sk`; `cs` has no catalog and is skipped,
+ * it is not read as Slovak), else English.
+ */
+export function detectLocale(saved: string | null, languages: readonly string[]): Locale {
+  if (isLocale(saved)) return saved;
+  for (const tag of languages) {
+    const primary = tag.toLowerCase().split(/[-_]/)[0];
+    if (isLocale(primary)) return primary;
+  }
+  return 'en';
+}
+
+/** The saved locale, or null when nothing is saved or storage is unavailable. */
+export function savedLocale(storage: () => LocaleStorage | null): Locale | null {
+  try {
+    const v = storage()?.getItem(LOCALE_KEY) ?? null;
+    return isLocale(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the choice; silently does nothing when storage is unavailable or full. */
+export function rememberLocale(storage: () => LocaleStorage | null, locale: Locale): void {
+  try {
+    storage()?.setItem(LOCALE_KEY, locale);
+  } catch {
+    // private mode or quota: the choice lasts for this visit only
+  }
+}
+
+let current: Locale = 'en';
+let catalog: Catalog = en;
+const listeners = new Set<(locale: Locale) => void>();
+
+export function getLocale(): Locale {
+  return current;
+}
+
+/** Switch the language: every later `t()` answers in it and subscribers redraw. */
+export function setLocale(next: Locale): void {
+  if (next === current && catalog === CATALOGS[next]) return;
+  current = next;
+  catalog = CATALOGS[next];
+  for (const l of [...listeners]) l(next);
+}
+
+export function onLocaleChange(listener: (locale: Locale) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Replace the active catalog (tests). Missing keys fall back to English. */
 export function setCatalog(next: Partial<Catalog>): void {
   catalog = { ...en, ...next };
 }
 
-export function t(key: MessageKey, vars?: Readonly<Record<string, string | number>>): string {
-  const text = catalog[key];
+const formats = new Map<string, Intl.NumberFormat>();
+
+/** A number in the active locale: "1,234.5" in English, "1 234,5" (no-break space) in Slovak. */
+export function formatNumber(value: number, fractionDigits = 0): string {
+  const key = `${current}:${fractionDigits}`;
+  let f = formats.get(key);
+  if (f === undefined) {
+    f = new Intl.NumberFormat(current, {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    });
+    formats.set(key, f);
+  }
+  return f.format(value);
+}
+
+export type Vars = Readonly<Record<string, string | number>>;
+
+function fill(text: string, vars: Vars | undefined): string {
   if (vars === undefined) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in vars ? String(vars[name]) : whole,
-  );
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in vars)) return whole;
+    const v = vars[name] as string | number;
+    return typeof v === 'number' ? formatNumber(v, Number.isInteger(v) ? 0 : 1) : v;
+  });
+}
+
+export function t(key: MessageKey, vars?: Vars): string {
+  return fill(catalog[key], vars);
+}
+
+/**
+ * Index of the plural form for a count. English has 2 forms (1 / other); Slovak has 3
+ * (1 / 2 to 4 / 0 and 5+, and fractions).
+ */
+export function pluralIndex(locale: Locale, n: number): number {
+  if (locale === 'sk') {
+    if (n === 1) return 0;
+    if (Number.isInteger(n) && n >= 2 && n <= 4) return 1;
+    return 2;
+  }
+  return n === 1 ? 0 : 1;
+}
+
+/** Number of plural forms a locale's `a|b|c` messages carry. */
+export const PLURAL_FORMS: Record<Locale, number> = { en: 2, sk: 3 };
+
+/**
+ * A message with plural forms (`one|few|other`, see `pluralIndex`), `{n}` replaced by the count
+ * in the locale's number format. Further placeholders come from `vars`.
+ */
+export function plural(key: MessageKey, n: number, vars?: Vars): string {
+  const forms = catalog[key].split('|');
+  const form = forms[Math.min(pluralIndex(current, n), forms.length - 1)] ?? '';
+  return fill(form, { ...vars, n });
+}
+
+/** A percent value, e.g. "50 %", through the catalog so the spacing follows the language. */
+export function formatPercent(n: number): string {
+  return t('num.percent', { n });
 }

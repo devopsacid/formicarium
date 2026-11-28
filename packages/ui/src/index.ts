@@ -52,5 +52,23 @@ export type {
 } from './inspect/inspect-store.ts';
 export type { PileCardInput } from './inspect/inspect-format.ts';
 export type { ColonyState, ColonyStore } from './panel/colony-store.ts';
-export { t, setCatalog } from './i18n/index.ts';
-export type { MessageKey } from './i18n/index.ts';
+export {
+  LOCALES,
+  LOCALE_KEY,
+  detectLocale,
+  formatNumber,
+  formatPercent,
+  getLocale,
+  isLocale,
+  onLocaleChange,
+  plural,
+  pluralIndex,
+  rememberLocale,
+  savedLocale,
+  setCatalog,
+  setLocale,
+  t,
+} from './i18n/index.ts';
+export type { Locale, LocaleStorage, MessageKey } from './i18n/index.ts';
+export { useLocale } from './i18n/use-locale.ts';
+export { LanguageSwitch } from './hud.tsx';

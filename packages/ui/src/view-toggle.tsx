@@ -50,7 +50,9 @@ export function ViewToggle(props: {
       id="btn-view-toggle"
       data-layer={viewLayer}
       aria-label={t(inNest ? 'view.toSurface' : 'view.toNest')}
-      title={`${t(inNest ? 'view.toSurface' : 'view.toNest')}. ${t('view.toggleHint')}`}
+      title={t('view.toggleHint', {
+        label: t(inNest ? 'view.toSurface' : 'view.toNest'),
+      })}
       onClick={props.onToggle}
     >
       {t(viewToggleLabel(viewLayer))}

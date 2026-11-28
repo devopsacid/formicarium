@@ -264,8 +264,7 @@ export class Renderer {
     this.app = app;
     this.cam = cam;
     this.previews = new StrokePreviews(() => options.reducedMotion === true);
-    this.labelText = options.labels?.nest ?? '';
-    this.labels = options.labels ?? { nest: '' };
+    this.setLabels(options.labels ?? { nest: '' });
     this.surfaceW = cam.worldW;
     this.surfaceH = cam.worldH;
     this.canvas = app.canvas;
@@ -960,6 +959,15 @@ export class Renderer {
     }
   }
 
+  /** Replace the drawn texts (a language switch); the next frame redraws them. */
+  setLabels(labels: NonNullable<RendererOptions['labels']>): void {
+    this.labels = labels;
+    this.labelText = labels.nest;
+    if (this.nestLabel !== null && this.nestLabel.text !== labels.nest) {
+      this.nestLabel.text = labels.nest;
+    }
+  }
+
   /** Screen-space text (constant size): the nest label next to the entrance. */
   private drawLabels(): void {
     if (this.frame !== null) {
@@ -1060,6 +1068,7 @@ export class Renderer {
 
   private nestText(key: string, text: string, size: number): Text {
     let t = this.nestTexts.get(key);
+    if (t !== undefined && t.text !== text) t.text = text;
     if (t === undefined) {
       t = new Text({
         text,

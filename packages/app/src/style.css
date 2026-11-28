@@ -233,6 +233,21 @@ kbd {
   padding: 0 4px;
   color: var(--dim);
 }
+.language {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+.language-label {
+  flex: 1 1 auto;
+  color: var(--dim);
+  min-width: 0;
+}
+.language button {
+  flex: 0 0 auto;
+  min-width: var(--target);
+}
 .slider {
   display: grid;
   grid-template-columns: 76px 1fr 36px;
@@ -424,7 +439,7 @@ kbd {
 /* world controls (inside the tool panel) */
 .tool-panel .field {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(128px, 1fr);
   align-items: center;
   gap: 6px;
 }

@@ -14,6 +14,7 @@ import {
   FocusThrottle,
   PHEROMONE_COLORS,
   Renderer,
+  type RendererOptions,
   attachControls,
   cssColor,
   nestLayerOf,
@@ -32,11 +33,17 @@ import {
   applyAnswer,
   clearInspect,
   createColonyStore,
+  detectLocale,
+  getLocale,
   isViewToggleKey,
   createInspectStore,
   mountHud,
+  onLocaleChange,
   rememberIntroDismissed,
   selectInspect,
+  rememberLocale,
+  savedLocale,
+  setLocale,
   shortcutFor,
   t,
   toggleOverlay,
@@ -74,6 +81,32 @@ function storage(): KeyValueStore | null {
   } catch {
     return null;
   }
+}
+
+/** The texts the renderer draws on the canvas, in the active language. */
+function rendererLabels(): NonNullable<RendererOptions['labels']> {
+  return {
+    nest: t('nest.label'),
+    zones: {
+      queen: t('nest.zone.queen'),
+      brood: t('nest.zone.brood'),
+      store: t('nest.zone.store'),
+      midden: t('nest.zone.midden'),
+      entry: t('nest.zone.entry'),
+      pupa: t('nest.zone.pupa'),
+      guard: t('nest.zone.guard'),
+    },
+    surface: t('nest.surface'),
+    sugar: t('nest.sugar'),
+    prey: t('nest.prey'),
+  };
+}
+
+/** Screen-reader help of the canvas: the surface text, plus the nest text when there is a nest. */
+function canvasHelpText(hasNest: boolean): string {
+  const parts = [t('app.canvasHelp'), t('inspect.canvasHelp')];
+  if (hasNest) parts.push(t('app.canvasHelpNest'));
+  return parts.reduce((a, b) => t('text.join', { a, b }));
 }
 
 function applyPaletteTokens(): void {
@@ -156,8 +189,16 @@ async function replayMode(store: HudStore, url: string | null): Promise<void> {
   }
 }
 
+/** `<html lang>` and `<title>` follow the language. */
+function applyDocumentLocale(): void {
+  document.documentElement.lang = getLocale();
+  document.title = t('app.title');
+}
+
 async function boot(): Promise<void> {
   applyPaletteTokens();
+  setLocale(detectLocale(savedLocale(storage), navigator.languages));
+  applyDocumentLocale();
   const params = parseWorldParams(location.search);
   const store = createHudStore({
     ...initialHudState,
@@ -214,13 +255,7 @@ async function boot(): Promise<void> {
     store.set({ nestLayer: nest, ...(nest === null ? { viewLayer: 0 } : {}) });
     if (nest === null) showLayer(0);
     const help = document.getElementById(CANVAS_HELP_ID);
-    if (help !== null) {
-      help.textContent = [
-        t('app.canvasHelp'),
-        t('inspect.canvasHelp'),
-        ...(nest === null ? [] : [t('app.canvasHelpNest')]),
-      ].join(' ');
-    }
+    if (help !== null) help.textContent = canvasHelpText(nest !== null);
   };
   store.set({
     scenario: params.scenario,
@@ -243,6 +278,16 @@ async function boot(): Promise<void> {
     client?.stopInspect();
     focusCanvas();
   };
+  // A language switch (the HUD buttons call setLocale): remember it and redraw what the HUD
+  // does not own: the document, the canvas texts and the canvas help.
+  onLocaleChange((locale) => {
+    rememberLocale(storage, locale);
+    applyDocumentLocale();
+    renderer?.setLabels(rendererLabels());
+    const help = document.getElementById(CANVAS_HELP_ID);
+    if (help !== null) help.textContent = canvasHelpText(store.get().nestLayer !== null);
+    renderer?.canvas.setAttribute('aria-label', t('app.canvasLabel'));
+  });
   mountHud(
     hud,
     store,
@@ -298,21 +343,7 @@ async function boot(): Promise<void> {
       r = await Renderer.create(view, {
         worldWidthCm: world.widthPu / PU_PER_CM,
         worldHeightCm: world.heightPu / PU_PER_CM,
-        labels: {
-          nest: t('nest.label'),
-          zones: {
-            queen: t('nest.zone.queen'),
-            brood: t('nest.zone.brood'),
-            store: t('nest.zone.store'),
-            midden: t('nest.zone.midden'),
-            entry: t('nest.zone.entry'),
-            pupa: t('nest.zone.pupa'),
-            guard: t('nest.zone.guard'),
-          },
-          surface: t('nest.surface'),
-          sugar: t('nest.sugar'),
-          prey: t('nest.prey'),
-        },
+        labels: rendererLabels(),
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       });
     } catch (error) {
