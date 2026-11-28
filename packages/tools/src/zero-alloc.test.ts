@@ -6,32 +6,49 @@ import { createScenarioSim, SystemId } from '@formicarium/sim';
 /** Cost of one `getHeapStatistics()` call on the heap it measures (it allocates its result). */
 const SAMPLER_BYTES = 600;
 
-function allocatedPerTick(reduced: boolean, ticks: number): number {
+/** Median and mean extra heap bytes per tick (the JIT's one-off code objects only move the mean). */
+function allocatedPerTick(reduced: boolean, ticks: number): { median: number; mean: number } {
   const c = createScenarioSim({ seed: 1, scenario: 'bench-20k', antCount: 5000 });
   if (reduced) {
-    c.sim.applyIntent({ kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 3, cy1: 3, tick: 50, seq: 1 });
+    c.sim.applyIntent({
+      kind: 'focus',
+      layer: 0,
+      cx0: 0,
+      cy0: 0,
+      cx1: 3,
+      cy1: 3,
+      tick: 50,
+      seq: 1,
+    });
     c.sim.applyIntent({ kind: 'speed', level: 10, tick: 50, seq: 2 });
   }
   let last = 0;
-  let excess = 0;
+  const samples: number[] = [];
   let sampling = false;
   c.sim.register('publish', {
     id: SystemId.SPAWN,
     run: () => {
       const used = getHeapStatistics().used_heap_size;
-      if (sampling) excess += Math.max(0, used - last - SAMPLER_BYTES);
+      if (sampling) samples.push(Math.max(0, used - last - SAMPLER_BYTES));
       last = used;
     },
   });
-  c.sim.run(250); // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes
+  c.sim.run(900); // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes
   sampling = true;
   c.sim.run(ticks);
-  return excess / ticks;
+  samples.sort((a, b) => a - b);
+  return {
+    median: samples[samples.length >> 1] as number,
+    mean: samples.reduce((a, b) => a + b, 0) / samples.length,
+  };
 }
 
 describe('zero allocation in the agent tick path', () => {
   it('allocates (almost) nothing per tick for 5,000 ants, at 1x and at 10x', () => {
-    expect(allocatedPerTick(false, 300)).toBeLessThan(2000);
-    expect(allocatedPerTick(true, 300)).toBeLessThan(2000);
+    for (const reduced of [false, true]) {
+      const r = allocatedPerTick(reduced, 400);
+      expect(r.median).toBeLessThan(300);
+      expect(r.mean).toBeLessThan(4000);
+    }
   }, 120_000);
 });

@@ -4,19 +4,23 @@
  * layout changes on purpose, regenerate with `pnpm golden:update` and review the hash change.
  */
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 
+// Whole-colony runs take seconds, and the test files run in parallel workers.
+vi.setConfig({ testTimeout: 120_000 });
+
 const dir = new URL('../fixtures/golden/', import.meta.url);
-const meta = JSON.parse(readFileSync(new URL('trail-toy.json', dir), 'utf8')) as {
+// the sidecar `fm run --log` writes next to the log
+const meta = JSON.parse(readFileSync(new URL('trail-toy.flg.json', dir), 'utf8')) as {
   scenario: string;
   seed: number;
   ticks: number;
   antCount: number;
   capacity: number;
   finalHash: string;
-  checkpoints: number;
 };
+const checkpoints = meta.ticks / 100 + 1; // one per 100 ticks plus the end record
 const log = new Uint8Array(readFileSync(new URL('trail-toy.flg', dir)));
 const script = parseScript(JSON.parse(readFileSync(new URL('trail-toy.script.json', dir), 'utf8')));
 const options = {
@@ -31,7 +35,7 @@ describe('golden replay (trail-toy)', () => {
   it('the committed log replays with every checkpoint matching', () => {
     const r = replayCommand(log, options);
     expect(r.code).toBe(0);
-    expect(r.lines.join('\n')).toContain(`${meta.checkpoints} checkpoints, ${meta.ticks} ticks`);
+    expect(r.lines.join('\n')).toContain(`${checkpoints} checkpoints, ${meta.ticks} ticks`);
   });
 
   it('running the script again reproduces the committed log byte for byte and the final hash', () => {

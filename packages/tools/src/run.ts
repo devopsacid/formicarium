@@ -2,22 +2,28 @@
 import { isSpeedLevel } from '@formicarium/protocol';
 import type { InputLogHeader, Intent } from '@formicarium/protocol';
 import {
+  DATA_HASH,
   InputLogError,
-  createSim,
+  createScenarioSim,
   hex16,
-  installToyWalk,
   recordRun,
   replayLog,
-  spawnToyAnts,
+  type Colony,
   type Sim,
 } from '@formicarium/sim';
 
+/**
+ * What the FLG1 header does not store (it has seed and data hash only): the scenario id, the
+ * entity capacity and the initial ant count. The CLI carries them as flags or a sidecar JSON.
+ */
 export interface ScenarioOptions {
   seed: number;
-  /** Entity slots. */
-  capacity: number;
-  /** Toy workers to spawn (the real ant agent arrives with M0.6). */
-  ants: number;
+  /** Scenario id from the data package. */
+  scenario: string;
+  /** Entity slots; defaults to the scenario's `capacityAnts`. */
+  capacity?: number;
+  /** Initial ants; defaults to the scenario's `antCount`. */
+  antCount?: number;
 }
 
 export interface RunOptions extends ScenarioOptions {
@@ -25,13 +31,21 @@ export interface RunOptions extends ScenarioOptions {
   script: readonly Intent[];
 }
 
-/** The scenario is not stored in the FLG1 header, so `run` and `replay` must be given the same flags. */
-export function buildScenario(options: ScenarioOptions): Sim {
-  const sim = createSim({ seed: options.seed, capacity: options.capacity });
-  installToyWalk(sim);
-  spawnToyAnts(sim, options.ants);
-  return sim;
+/** The scenario is not stored in the FLG1 header, so `run` and `replay` must be given the same options. */
+export function buildColony(options: ScenarioOptions): Colony {
+  return createScenarioSim({
+    seed: options.seed,
+    scenario: options.scenario,
+    ...(options.capacity === undefined ? {} : { capacity: options.capacity }),
+    ...(options.antCount === undefined ? {} : { antCount: options.antCount }),
+  });
 }
+
+export function buildScenario(options: ScenarioOptions): Sim {
+  return buildColony(options).sim;
+}
+
+const hex8 = (v: number): string => (v >>> 0).toString(16).padStart(8, '0');
 
 function fail(message: string): never {
   throw new Error(message);
@@ -131,9 +145,14 @@ export function replayCommand(
   scenario: Omit<ScenarioOptions, 'seed'>,
 ): ReplayOutcome {
   try {
-    const result = replayLog(bytes, (header: InputLogHeader) =>
-      buildScenario({ ...scenario, seed: header.seed }),
-    );
+    const result = replayLog(bytes, (header: InputLogHeader) => {
+      const sim = buildScenario({ ...scenario, seed: header.seed });
+      if (header.dataHash !== DATA_HASH)
+        throw new InputLogError(
+          `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(DATA_HASH)}`,
+        );
+      return sim;
+    });
     if (result.ok) {
       return {
         code: 0,

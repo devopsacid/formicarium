@@ -1,23 +1,36 @@
 /**
  * `fm` headless CLI skeleton. Run with `pnpm fm <command>` (tsx).
  *
- *   fm run --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
- *   fm replay <log.flg> [--ants N] [--capacity N]
+ *   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N]
+ *          [--script intents.json] [--log out.flg]
+ *   fm replay <log.flg> [--scenario ID] [--ants N] [--capacity N]
+ *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
+ *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
  *
  * `replay` exits 0 when every checkpoint matches, 1 on the first mismatch, 2 on bad input.
- * The scenario flags (`--ants`, `--capacity`) must equal those used by `run`: the FLG1 header
- * stores the seed and versions but not the scenario.
+ * The FLG1 header stores the seed and the data hash but not the scenario, the capacity or the
+ * initial ant count, so `run --log out.flg` also writes the sidecar `out.flg.json` with them;
+ * `replay` reads the sidecar when present, and flags override it.
+ * `emergence` exits 0 when the gate passes, 1 when not. `bench` exits 1 only with `--gate`
+ * when the 20,000-ant mean tick is over 10 ms.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
+import { formatEmergence, runEmergence } from './emergence.ts';
+import { runEmergenceParallel } from './emergence-parallel.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 
 const USAGE = `usage:
-  fm run --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
-  fm replay <log.flg> [--ants N] [--capacity N]
+  fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
+  fm replay <log.flg> [--scenario ID] [--ants N] [--capacity N]
+  fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
+  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
 `;
 
 class UsageError extends Error {}
+
+const BOOLEAN_FLAGS = new Set(['gate']);
 
 interface Parsed {
   positional: string[];
@@ -31,6 +44,10 @@ function parse(args: readonly string[]): Parsed {
     const a = args[i] as string;
     if (a.startsWith('--')) {
       const value = args[i + 1];
+      if (BOOLEAN_FLAGS.has(a.slice(2))) {
+        flags.set(a.slice(2), 'true');
+        continue;
+      }
       if (value === undefined) throw new UsageError(`${a} needs a value`);
       flags.set(a.slice(2), value);
       i++;
@@ -56,35 +73,109 @@ export interface Io {
   err(text: string): void;
 }
 
-export function main(args: readonly string[], io: Io): number {
+function optInt(flags: Map<string, string>, name: string): number | undefined {
+  return flags.has(name) ? intFlag(flags, name) : undefined;
+}
+
+/** Sidecar written next to a log: what the FLG1 header cannot carry. */
+interface Sidecar {
+  scenario: string;
+  capacity: number;
+  antCount: number;
+  seed: number;
+  ticks: number;
+  finalHash: string;
+}
+
+function readSidecar(path: string): Partial<Sidecar> {
+  return existsSync(`${path}.json`)
+    ? (JSON.parse(readFileSync(`${path}.json`, 'utf8')) as Partial<Sidecar>)
+    : {};
+}
+
+export function main(args: readonly string[], io: Io): number | Promise<number> {
   try {
     const [command, ...rest] = args;
     const { positional, flags } = parse(rest);
-    const scenario = {
-      capacity: intFlag(flags, 'capacity', 32_768),
-      ants: intFlag(flags, 'ants', 1000),
-    };
     if (command === 'run') {
       const scriptPath = flags.get('script');
       const script =
         scriptPath === undefined ? [] : parseScript(JSON.parse(readFileSync(scriptPath, 'utf8')));
+      const scenario = flags.get('scenario') ?? 'trail-toy';
+      const capacity = optInt(flags, 'capacity');
+      const antCount = optInt(flags, 'ants');
+      const seed = intFlag(flags, 'seed');
+      const ticks = intFlag(flags, 'ticks');
       const result = runCommand({
-        ...scenario,
-        seed: intFlag(flags, 'seed'),
-        ticks: intFlag(flags, 'ticks'),
+        scenario,
+        seed,
+        ticks,
         script,
+        ...(capacity === undefined ? {} : { capacity }),
+        ...(antCount === undefined ? {} : { antCount }),
       });
       for (const line of result.lines) io.out(`${line}\n`);
       const logPath = flags.get('log');
-      if (logPath !== undefined) writeFileSync(logPath, result.log);
+      if (logPath !== undefined) {
+        writeFileSync(logPath, result.log);
+        const finalHash = (result.lines.at(-1) ?? '').split(' ')[2] ?? '';
+        const sidecar: Partial<Sidecar> = { scenario, seed, ticks, finalHash };
+        if (capacity !== undefined) sidecar.capacity = capacity;
+        if (antCount !== undefined) sidecar.antCount = antCount;
+        writeFileSync(`${logPath}.json`, `${JSON.stringify(sidecar, null, 2)}\n`);
+      }
       return 0;
     }
     if (command === 'replay') {
       const [file] = positional;
       if (file === undefined) throw new UsageError('replay needs a log file');
-      const outcome = replayCommand(new Uint8Array(readFileSync(file)), scenario);
+      const side = readSidecar(file);
+      const capacity = optInt(flags, 'capacity') ?? side.capacity;
+      const antCount = optInt(flags, 'ants') ?? side.antCount;
+      const outcome = replayCommand(new Uint8Array(readFileSync(file)), {
+        scenario: flags.get('scenario') ?? side.scenario ?? 'trail-toy',
+        ...(capacity === undefined ? {} : { capacity }),
+        ...(antCount === undefined ? {} : { antCount }),
+      });
       for (const line of outcome.lines) io.out(`${line}\n`);
       return outcome.code;
+    }
+    if (command === 'emergence') {
+      const [group] = positional;
+      if (group === undefined) throw new UsageError('emergence needs a group, e.g. two-sources');
+      const options = {
+        group,
+        seeds: intFlag(flags, 'seeds', 20),
+        warmupTicks: intFlag(flags, 'warmup', 3000),
+        measureTicks: intFlag(flags, 'measure', 3000),
+      };
+      const jobs = intFlag(flags, 'jobs', 1);
+      if (jobs <= 1) {
+        const r = runEmergence(options);
+        io.out(formatEmergence(r));
+        return r.ok ? 0 : 1;
+      }
+      return runEmergenceParallel(options, jobs).then((r) => {
+        io.out(formatEmergence(r));
+        return r.ok ? 0 : 1;
+      });
+    }
+    if (command === 'bench') {
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('bench needs a scenario, e.g. bench-20k');
+      const counts = (flags.get('ants') ?? '5000,20000').split(',').map((v) => {
+        if (!/^\d+$/.test(v)) throw new UsageError('--ants must be a comma list of integers');
+        return Number(v);
+      });
+      const r = runBench({
+        scenario,
+        antCounts: counts,
+        warmupTicks: intFlag(flags, 'warmup', 1500),
+        measureTicks: intFlag(flags, 'ticks', 1000),
+      });
+      io.out(formatBench(r));
+      const big = r.runs.find((x) => x.ants >= BENCH_THRESHOLD_ANTS);
+      return flags.has('gate') && big !== undefined && big.meanMs > BENCH_THRESHOLD_MS ? 1 : 0;
     }
     throw new UsageError(command === undefined ? 'missing command' : `unknown command ${command}`);
   } catch (error) {
@@ -98,8 +189,12 @@ export function main(args: readonly string[], io: Io): number {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2), {
-    out: (t) => void process.stdout.write(t),
-    err: (t) => void process.stderr.write(t),
+  void Promise.resolve(
+    main(process.argv.slice(2), {
+      out: (t) => void process.stdout.write(t),
+      err: (t) => void process.stderr.write(t),
+    }),
+  ).then((code) => {
+    process.exitCode = code;
   });
 }

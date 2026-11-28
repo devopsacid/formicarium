@@ -19,17 +19,12 @@
  * deposits are multiplied by dt; heading noise by sqrt(dt). Randomness is counter-based, keyed
  * by (seed, system, tick, entity id, draw). No allocation per tick.
  */
-import {
-  ANTENNA_BAM,
-  atan2Bam,
-  dispX,
-  dispY,
-  headingDiff,
-  sigmoidLookupQ16,
-} from './detmath/angle.ts';
+import { ANTENNA_BAM, atan2Bam, dispX, dispY, headingDiff } from './detmath/angle.ts';
+import { SIGMOID_Q16 } from './generated/tables.ts';
 import type { FieldSet } from './fields.ts';
 import { PheromoneType } from '@formicarium/protocol';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { fmix32, mixH } from './murmur.ts';
+import { systemKey, SystemId } from './rng.ts';
 import { due, type TickContext } from './scheduler.ts';
 import type { Sim, World } from './sim.ts';
 import { SpatialHash } from './spatial-hash.ts';
@@ -56,8 +51,9 @@ export class AntSystem {
   readonly #keyDecision = systemKey(SystemId.DECISION, 0);
   readonly #sqrtDt: Int32Array;
   // scratch results of #sense (avoids returning two values)
-  #sL = 0;
-  #sR = 0;
+  readonly #sense2 = new Float64Array(2);
+  /** Draws of the current ant: `#u[0]`, `#u[1]` = `rand(seed, key, tick, id, 0 and 1)`. */
+  readonly #u = new Uint32Array(2);
 
   constructor(
     sim: Sim,
@@ -109,13 +105,28 @@ export class AntSystem {
     });
   }
 
+  /**
+   * Same values as `rand(seed, DECISION key, tick, id, draw)` for draws 0 and 1, written into
+   * `#u`: results leave through a typed array so no boxed number crosses a call boundary.
+   */
+  #draw(seed: number, tick: number, id: number): void {
+    let h = seed | 0;
+    h = mixH(h, this.#keyDecision);
+    h = mixH(h, tick);
+    h = mixH(h, id);
+    const u = this.#u;
+    u[0] = fmix32(mixH(h, 0) ^ 20);
+    u[1] = fmix32(mixH(h, 1) ^ 20);
+  }
+
   /** Sample both antennas of heading `h` at (x, y); results in `#sL` and `#sR`. */
   #sense(field: number, x: number, y: number, h: number, tick: number): void {
     const reach = this.#a.antennaReachUnits;
     const hl = (h - ANTENNA_BAM) & 0xffff;
     const hr = (h + ANTENNA_BAM) & 0xffff;
-    this.#sL = this.#fields.sample(field, x + dispX(reach, hl), y + dispY(reach, hl), tick);
-    this.#sR = this.#fields.sample(field, x + dispX(reach, hr), y + dispY(reach, hr), tick);
+    const out = this.#sense2;
+    out[0] = this.#fields.sample(field, x + dispX(reach, hl), y + dispY(reach, hl), tick);
+    out[1] = this.#fields.sample(field, x + dispX(reach, hr), y + dispY(reach, hr), tick);
   }
 
   #decide(ctx: TickContext, w: World): void {
@@ -159,7 +170,8 @@ export class AntSystem {
       }
     }
     const recruited = best >= a.recruitMin;
-    const u = rand(ctx.seed, this.#keyDecision, tick, id, 0);
+    this.#draw(ctx.seed, tick, id);
+    const u = this.#u[0] as number;
     if (u >>> 16 >= (recruited ? a.recruitLeaveQ16 : a.idleLeaveQ16)) return;
     c.task[i] = Task.EXPLORE;
     c.taskTimer[i] = 0;
@@ -189,15 +201,16 @@ export class AntSystem {
     const y = c.posY[i] as number;
     let h = c.heading[i] as number;
     const colony = c.colony[i] as number;
-    const u0 = rand(ctx.seed, this.#keyDecision, tick, id, 0);
-    const u1 = rand(ctx.seed, this.#keyDecision, tick, id, 1);
+    this.#draw(ctx.seed, tick, id);
+    const u0 = this.#u[0] as number;
+    const u1 = this.#u[1] as number;
     const sq = this.#sqrtDt[dt] as number;
 
     const noEntry = this.#noEntryField[colony] as number;
     if (noEntry >= 0 && this.#fields.fieldChunkCount(noEntry) > 0) {
       this.#sense(noEntry, x, y, h, tick);
-      const l = this.#sL;
-      const r = this.#sR;
+      const l = this.#sense2[0] as number;
+      const r = this.#sense2[1] as number;
       if ((l > r ? l : r) >= a.noEntryMin) {
         h +=
           l > r
@@ -217,8 +230,8 @@ export class AntSystem {
       h += (((tri * a.searchTurnNoiseBam) >> 16) * sq) >> 8;
       if (foodActive) {
         this.#sense(food, x, y, h, tick);
-        const l = this.#sL;
-        const r = this.#sR;
+        const l = this.#sense2[0] as number;
+        const r = this.#sense2[1] as number;
         if ((l > r ? l : r) >= a.followDetect) {
           c.taskState[i] = ExploreState.FOLLOW;
           c.lastTrail[i] = (l + r) * 0.5;
@@ -229,8 +242,8 @@ export class AntSystem {
       let r = 0;
       if (foodActive) {
         this.#sense(food, x, y, h, tick);
-        l = this.#sL;
-        r = this.#sR;
+        l = this.#sense2[0] as number;
+        r = this.#sense2[1] as number;
       }
       const conc = (l + r) * 0.5;
       let pLoss =
@@ -240,7 +253,10 @@ export class AntSystem {
         c.taskState[i] = ExploreState.SEARCH;
       } else {
         const sum = l + r;
-        const p = sum > 0 ? sigmoidLookupQ16((a.followGain * (l - r)) / sum) : 32_768;
+        // sigmoidLookupQ16 inlined: a double argument would be boxed at a non-inlined call
+        let si = Math.floor(Math.fround(((a.followGain * (l - r)) / sum) * 64)) + 512;
+        si = si < 0 ? 0 : si > 1023 ? 1023 : si;
+        const p = sum > 0 ? (SIGMOID_Q16[si] as number) : 32_768;
         let turn = a.followTurnBam * dt;
         if (turn > 16_384) turn = 16_384;
         h += (u1 & 0xffff) < p ? -turn : turn;
@@ -266,7 +282,8 @@ export class AntSystem {
     const hx = c.homeX[i] as number;
     const hy = c.homeY[i] as number;
     const colony = c.colony[i] as number;
-    const u0 = rand(ctx.seed, this.#keyDecision, tick, id, 0);
+    this.#draw(ctx.seed, tick, id);
+    const u0 = this.#u[0] as number;
 
     if (hx !== 0 || hy !== 0) {
       const diff = headingDiff(h, atan2Bam(hy, hx));
@@ -280,8 +297,8 @@ export class AntSystem {
     const home = this.#homeField[colony] as number;
     if (home >= 0 && this.#fields.fieldChunkCount(home) > 0) {
       this.#sense(home, x, y, h, tick);
-      const l = this.#sL;
-      const r = this.#sR;
+      const l = this.#sense2[0] as number;
+      const r = this.#sense2[1] as number;
       if ((l > r ? l : r) >= a.homeMarkerMin && l !== r)
         h += l > r ? -a.returnMarkerTurnBam : a.returnMarkerTurnBam;
     }
@@ -289,8 +306,8 @@ export class AntSystem {
       const noEntry = this.#noEntryField[colony] as number;
       if (noEntry >= 0 && this.#fields.fieldChunkCount(noEntry) > 0) {
         this.#sense(noEntry, x, y, h, tick);
-        const l = this.#sL;
-        const r = this.#sR;
+        const l = this.#sense2[0] as number;
+        const r = this.#sense2[1] as number;
         if ((l > r ? l : r) >= a.noEntryMin) h += l > r ? a.noEntryTurnBam : -a.noEntryTurnBam;
       }
     }

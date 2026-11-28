@@ -122,6 +122,7 @@ export class FieldSet {
   readonly #pendAmount: Float32Array;
   #pendCount = 0;
 
+  readonly #zeros = new Float32Array(CHUNK_AREA);
   readonly #f32 = new Float32Array(1);
   readonly #u32tmp = new Uint32Array(this.#f32.buffer);
   #brushStamp = 0;
@@ -397,7 +398,8 @@ export class FieldSet {
     this.#allocateBorderNeighbours(tick);
     const n = this.chunkCount;
     const work = this.#work;
-    work.set(this.#sortedSlots.subarray(0, n));
+    const sorted = this.#sortedSlots;
+    for (let k = 0; k < n; k++) work[k] = sorted[k] as number;
     // B: evaporate into the padded frozen copy; record the nonzero extent of every row
     const pool = this.#pool;
     const scratch = this.#scratch;
@@ -502,7 +504,7 @@ export class FieldSet {
       const D = ft.diffusionD;
       const floor = ft.floor;
       const base = s * PAD_AREA;
-      pool.fill(0, s * CHUNK_AREA, (s + 1) * CHUNK_AREA);
+      pool.set(this.#zeros, s * CHUNK_AREA);
       let sum = 0;
       for (let y = 0; y < CHUNK_CELLS; y++) {
         const r = s * PAD + y + 1;
@@ -571,7 +573,8 @@ export class FieldSet {
   #allocateBorderNeighbours(tick: number): void {
     const n = this.chunkCount;
     const order = this.#work;
-    order.set(this.#sortedSlots.subarray(0, n));
+    const sortedSlots = this.#sortedSlots;
+    for (let k = 0; k < n; k++) order[k] = sortedSlots[k] as number;
     const pool = this.#pool;
     for (let k = 0; k < n; k++) {
       const s = order[k] as number;

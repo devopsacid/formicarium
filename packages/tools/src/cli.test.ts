@@ -1,7 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// Whole-colony runs take seconds, and the test files run in parallel workers.
+vi.setConfig({ testTimeout: 120_000 });
 
 const home = process.env['HOME'] ?? '.';
 const root = join(home, '.tmp', 'formicarium-m0-3');

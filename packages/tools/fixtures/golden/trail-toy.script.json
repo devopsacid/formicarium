@@ -1,0 +1,39 @@
+[
+  { "tick": 10, "kind": "focus", "layer": 0, "cx0": 1, "cy0": 2, "cx1": 4, "cy1": 4 },
+  {
+    "tick": 20,
+    "kind": "brush",
+    "pheromone": 0,
+    "colony": 0,
+    "layer": 0,
+    "strength": 200,
+    "radiusCells": 2,
+    "points": [76800, 128000, 128000, 128000, 179200, 128000]
+  },
+  { "tick": 100, "kind": "speed", "level": 3 },
+  {
+    "tick": 400,
+    "kind": "brush",
+    "pheromone": 4,
+    "colony": 0,
+    "layer": 0,
+    "strength": 255,
+    "radiusCells": 5,
+    "points": [140000, 100000, 140000, 160000]
+  },
+  { "tick": 600, "kind": "pause", "paused": true },
+  { "tick": 650, "kind": "pause", "paused": false },
+  { "tick": 800, "kind": "speed", "level": 10 },
+  {
+    "tick": 1500,
+    "kind": "brush",
+    "pheromone": 0,
+    "colony": 0,
+    "layer": 0,
+    "strength": 120,
+    "radiusCells": 3,
+    "points": [76800, 128000, 100000, 80000, 128000, 40000]
+  },
+  { "tick": 2200, "kind": "speed", "level": 1 },
+  { "tick": 2400, "kind": "focus", "layer": 0, "cx0": 0, "cy0": 0, "cx1": 6, "cy1": 6 }
+]

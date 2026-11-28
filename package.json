@@ -16,7 +16,10 @@
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test",
     "gen:tables": "tsx packages/tools/src/gen-tables.ts",
     "gen:tables:check": "tsx packages/tools/src/gen-tables.ts --check",
-    "fm": "tsx packages/tools/src/cli.ts"
+    "fm": "tsx packages/tools/src/cli.ts",
+    "test:emergence": "tsx packages/tools/src/cli.ts emergence two-sources --seeds 20 --jobs 8",
+    "bench": "tsx packages/tools/src/cli.ts bench bench-20k",
+    "golden:update": "tsx packages/tools/src/cli.ts run --scenario trail-toy --seed 7 --ticks 3000 --ants 300 --capacity 1024 --script packages/tools/fixtures/golden/trail-toy.script.json --log packages/tools/fixtures/golden/trail-toy.flg"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

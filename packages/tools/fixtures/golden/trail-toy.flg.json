@@ -1,0 +1,8 @@
+{
+  "scenario": "trail-toy",
+  "seed": 7,
+  "ticks": 3000,
+  "finalHash": "2d508a607d2a2356",
+  "capacity": 1024,
+  "antCount": 300
+}

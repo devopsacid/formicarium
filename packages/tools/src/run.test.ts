@@ -100,7 +100,14 @@ describe('replay', () => {
 describe('scenarios', () => {
   it('runs every shipped scenario headless and replays it', () => {
     for (const scenario of ['trail-toy', 'two-sources']) {
-      const r = runCommand({ seed: 2, ticks: 220, antCount: 50, capacity: 256, scenario, script: [] });
+      const r = runCommand({
+        seed: 2,
+        ticks: 220,
+        antCount: 50,
+        capacity: 256,
+        scenario,
+        script: [],
+      });
       expect(r.lines).toHaveLength(3);
       const back = replayCommand(r.log, { scenario, antCount: 50, capacity: 256 });
       expect(back.code).toBe(0);
@@ -110,7 +117,7 @@ describe('scenarios', () => {
   it('replay refuses a log recorded against different data (data hash in the FLG1 header)', () => {
     const r = runCommand({ ...base, ticks: 120, script: [] });
     const view = new DataView(r.log.buffer, r.log.byteOffset);
-    view.setUint32(16, view.getUint32(16, true) ^ 1, true); // dataHash field of the header
+    view.setUint32(12, view.getUint32(12, true) ^ 1, true); // dataHash field of the header
     const back = replayCommand(r.log, base);
     expect(back.code).toBe(2);
     expect(back.lines.join('\n')).toMatch(/data hash/);
