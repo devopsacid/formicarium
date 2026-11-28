@@ -261,7 +261,7 @@ export class ColonySystem implements System<World> {
     this.#rows = o.book.colonyCount;
   }
 
-  run = (ctx: TickContext, _w: World): void => {
+  run = (ctx: TickContext): void => {
     const tick = ctx.tick;
     if (tick % WINDOW_TICKS !== WINDOW_TICKS - 1) return;
     const o = this.#o;
