@@ -145,7 +145,9 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
   it('defaults to a sugar pile with cap = initial stock and no renewal', () => {
     const w = tables();
     w.addPile(0, 0, 0, 1, 70, 9);
-    expect([w.pileNutrient[0], w.pileFood[0], w.pileCap[0], w.pileRenewQ8[0]]).toEqual([0, 0, 70, 0]);
+    expect([w.pileNutrient[0], w.pileFood[0], w.pileCap[0], w.pileRenewQ8[0]]).toEqual([
+      0, 0, 70, 0,
+    ]);
   });
 
   it('renews every pile by renewQ8 x 10 >> 8 ng per call, up to its cap', () => {
@@ -175,7 +177,12 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
   it('the format-2 world section hashes the stock as two words, low first, and every new field', () => {
     const hashOf = (mutate: (w: WorldTables) => void) => {
       const w = tables();
-      w.addPile(10, 20, 0, 30, 2 ** 33 + 5, 255, { nutrient: 1, food: 2, cap: 2 ** 34, renewQ8: 7 });
+      w.addPile(10, 20, 0, 30, 2 ** 33 + 5, 255, {
+        nutrient: 1,
+        food: 2,
+        cap: 2 ** 34,
+        renewQ8: 7,
+      });
       w.addEntrance(1, 2, 0, 0);
       mutate(w);
       const section = worldSection(w);
@@ -187,7 +194,9 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
       return `${lanes[0]}:${lanes[1]}:${h.wordCount}`;
     };
     const base = hashOf(() => {});
-    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 2 ** 32))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 2 ** 32))).not.toBe(
+      base,
+    );
     expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 1))).not.toBe(base);
     expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 2 ** 32))).not.toBe(base);
     expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 1))).not.toBe(base);

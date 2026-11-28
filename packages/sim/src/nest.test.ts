@@ -62,8 +62,12 @@ describe('NestTable layout', () => {
     expect(add({ widthPu: 0 })).toThrow(/chamber/);
     expect(add({ portalXPu: 40 * CM })).toThrow(/portal/);
     expect(add({ entrance: 2 })).toThrow(/entrance/);
-    expect(add({ zones: [{ kind: ZoneKind.QUEEN, x0: 0, y0: 0, x1: 41 * CM, y1: 4 * CM }] })).toThrow(/inside/);
-    expect(add({ zones: [{ kind: ZoneKind.QUEEN, x0: 4, y0: 0, x1: 4, y1: 4 * CM }] })).toThrow(/empty/);
+    expect(
+      add({ zones: [{ kind: ZoneKind.QUEEN, x0: 0, y0: 0, x1: 41 * CM, y1: 4 * CM }] }),
+    ).toThrow(/inside/);
+    expect(add({ zones: [{ kind: ZoneKind.QUEEN, x0: 4, y0: 0, x1: 4, y1: 4 * CM }] })).toThrow(
+      /empty/,
+    );
     expect(add({ zones: [{ kind: ZoneKind.MIDDEN, x0: 0, y0: 0, x1: 4, y1: 4 }] })).toThrow(/kind/);
     expect(
       add({

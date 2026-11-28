@@ -24,7 +24,15 @@ import { ANT_COLUMNS, ColumnStore, type AntStore } from './store.ts';
 export type { TickPhase, TickContext, FocusRect } from './scheduler.ts';
 
 /** Hash section tags (ADR-002 section 7). Sections are written in ascending tag order. */
-export const HashTag = { HEADER: 1, ENTITIES: 2, WORLD: 3, FIELDS: 4, COLONY: 5 } as const;
+export const HashTag = {
+  HEADER: 1,
+  ENTITIES: 2,
+  WORLD: 3,
+  FIELDS: 4,
+  COLONY: 5,
+  NESTS: 6,
+  EVENTS: 7,
+} as const;
 
 export interface World extends SystemWorld {
   readonly seed: number;
