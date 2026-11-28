@@ -63,7 +63,7 @@ describe('scenarios', () => {
     expect(getScenario('trail-toy').worldWidthCm).toBe(1000);
     expect(getScenario('trail-toy').worldHeightCm).toBe(1000);
     expect(getScenario('trail-toy').foodPiles.length).toBeGreaterThanOrEqual(3);
-    expect(getScenario('bench-20k').ants).toBe(20_000);
+    expect(getScenario('bench-20k').antCount).toBe(20_000);
   });
 
   it('has three emergence layouts of two equal piles at unequal distances', () => {

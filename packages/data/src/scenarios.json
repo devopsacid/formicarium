@@ -1,0 +1,81 @@
+[
+  {
+    "id": "trail-toy",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 1000,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 4096,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 300, "yCm": 500, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 700, "yCm": 500, "radiusCm": 12, "amountUnits": 3000, "qualityQ8": 255 },
+      { "xCm": 500, "yCm": 850, "radiusCm": 10, "amountUnits": 2000, "qualityQ8": 200 },
+      { "xCm": 250, "yCm": 150, "radiusCm": 8, "amountUnits": 1500, "qualityQ8": 160 },
+      { "xCm": 800, "yCm": 200, "radiusCm": 10, "amountUnits": 2500, "qualityQ8": 220 }
+    ]
+  },
+  {
+    "id": "two-sources",
+    "worldWidthCm": 800,
+    "worldHeightCm": 800,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 400, "yCm": 400, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 520, "yCm": 400, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 },
+      { "xCm": 160, "yCm": 400, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 }
+    ],
+    "emergence": { "group": "two-sources", "nearPile": 0 }
+  },
+  {
+    "id": "two-sources-ratio15",
+    "worldWidthCm": 800,
+    "worldHeightCm": 800,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 400, "yCm": 400, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 230, "yCm": 230, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 },
+      { "xCm": 400, "yCm": 560, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 }
+    ],
+    "emergence": { "group": "two-sources", "nearPile": 1 }
+  },
+  {
+    "id": "two-sources-ratio3",
+    "worldWidthCm": 800,
+    "worldHeightCm": 800,
+    "colonyCount": 1,
+    "antCount": 300,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 400, "yCm": 400, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 550, "yCm": 660, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 },
+      { "xCm": 487, "yCm": 450, "radiusCm": 12, "amountUnits": 100000, "qualityQ8": 255 }
+    ],
+    "emergence": { "group": "two-sources", "nearPile": 1 }
+  },
+  {
+    "id": "bench-20k",
+    "worldWidthCm": 2000,
+    "worldHeightCm": 2000,
+    "colonyCount": 1,
+    "antCount": 20000,
+    "capacityAnts": 32768,
+    "spawn": { "mode": "scatter", "scatterRadiusCm": 400 },
+    "entrances": [{ "xCm": 1000, "yCm": 1000, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 1400, "yCm": 1000, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 255 },
+      { "xCm": 600, "yCm": 1100, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 230 },
+      { "xCm": 1000, "yCm": 1500, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 200 },
+      { "xCm": 900, "yCm": 500, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 255 },
+      { "xCm": 1500, "yCm": 1400, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 180 },
+      { "xCm": 400, "yCm": 600, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 220 }
+    ]
+  }
+]

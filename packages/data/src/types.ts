@@ -1,0 +1,93 @@
+/** Shapes of the tuning and scenario data. Units are part of every field name. */
+
+export interface FieldTypeTuning {
+  /** Pheromone type id (protocol `PheromoneType`). */
+  typeId: number;
+  halfLifeS: number;
+  /** 5-point diffusion weight per pass; at most 0.2 for stability (ADR-002). */
+  diffusionD: number;
+  /** Values below this become exactly 0 after evaporation and diffusion. */
+  floorUnits: number;
+  /** A chunk whose cell sum falls below this is freed. */
+  chunkFreeSumUnits: number;
+  maxUnits: number;
+  /** A brush stroke of strength 255 deposits this much per cell. */
+  brushMaxDepositUnits: number;
+}
+
+export interface FieldsTuning {
+  chunkCap: number;
+  diffusionPeriodTicks: number;
+  types: {
+    foodTrail: FieldTypeTuning;
+    home: FieldTypeTuning;
+    noEntry: FieldTypeTuning;
+  };
+}
+
+export interface AntTuning {
+  speedCmS: number;
+  antennaReachCm: number;
+  searchTurnNoiseBam: number;
+  searchMaxS: number;
+  followTurnBam: number;
+  followGain: number;
+  followNoiseBam: number;
+  followDetectUnits: number;
+  trailLossBaseProb: number;
+  trailLossHalfUnits: number;
+  foodDepositUnits: number;
+  foodDepositFadeS: number;
+  foodDepositMinFraction: number;
+  homeDepositUnits: number;
+  returnTurnMaxBam: number;
+  returnNoiseBam: number;
+  returnMarkerTurnBam: number;
+  homeMarkerMinUnits: number;
+  entranceRadiusCm: number;
+  loadUnits: number;
+  noEntryTurnBam: number;
+  noEntryMinUnits: number;
+  idleLeaveProb: number;
+  recruitLeaveProb: number;
+  recruitSenseRadiusCm: number;
+  recruitMinUnits: number;
+  crowdThresholdAnts: number;
+  crowdSpeedFraction: number;
+}
+
+export interface Tuning {
+  tuningVersion: number;
+  fields: FieldsTuning;
+  ant: AntTuning;
+}
+
+export interface EntranceDef {
+  xCm: number;
+  yCm: number;
+  colony: number;
+}
+
+export interface FoodPileDef {
+  xCm: number;
+  yCm: number;
+  radiusCm: number;
+  amountUnits: number;
+  /** 0..255; scales the food trail laid by ants that carried from this pile. */
+  qualityQ8: number;
+}
+
+export interface ScenarioDef {
+  id: string;
+  worldWidthCm: number;
+  worldHeightCm: number;
+  colonyCount: number;
+  antCount: number;
+  capacityAnts: number;
+  /** `nest`: idle at the entrance. `scatter`: searching, spread around the entrance. */
+  spawn: { mode: 'nest' | 'scatter'; scatterRadiusCm: number };
+  entrances: EntranceDef[];
+  foodPiles: FoodPileDef[];
+  /** Marks a scenario as one layout of an emergence test group. */
+  emergence?: { group: string; nearPile: number };
+}
