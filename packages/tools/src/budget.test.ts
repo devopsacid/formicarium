@@ -55,17 +55,20 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
     expect(r.sugar.loadUg).toBe(100);
   });
 
-  it('the default living scenarios pass; the 10-worker start is reported but not gated', () => {
+  it('the default living scenarios pass; colonies below 300 workers are reported but not gated', () => {
     expect(r.ok).toBe(true);
     expect(computeBudget(DATA_FILES, 'm1-colony-lean').ok).toBe(true);
     expect(row(10).gated).toBe(false);
     expect(row(10).neededShare).toBeGreaterThan(0.3); // N5.3: 39 %
-    expect(row(100).gated).toBe(true);
+    expect(row(100).gated).toBe(false); // 26.9 % needed against 25.9 % available: need overrides age
+    expect(row(300).gated).toBe(true);
   });
 
   it('the literal x120 on every load needs 120 times fewer trips and breaks the trail (N5.2)', () => {
     const files = edit((t) => {
-      for (const k of Object.keys(t.colony.loadMultiplier) as (keyof Tuning['colony']['loadMultiplier'])[])
+      for (const k of Object.keys(
+        t.colony.loadMultiplier,
+      ) as (keyof Tuning['colony']['loadMultiplier'])[])
         t.colony.loadMultiplier[k] = 120;
     });
     const x = computeBudget(files, 'm1-colony');

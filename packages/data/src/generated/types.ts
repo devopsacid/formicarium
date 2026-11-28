@@ -374,7 +374,7 @@ export interface LoadMultiplier {
 }
 
 export interface BudgetTuning {
-  /** fm budget fails only for colonies of at least this many workers; the 10-worker start is covered by the need override (ADR-008 a.4). Unit Count. */
+  /** fm budget fails only for colonies of at least this many workers. Smaller colonies are reported: they send young workers out when the need is high (ADR-008 a.4, e.3), and at 100 workers the need is within one point of the available share. Unit Count. */
   gatedFromWorkersCount: number;
   /** Share of workers assumed idle by fm budget (N4.2). Unit Fraction. */
   idleShareTargetFraction: number;

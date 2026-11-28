@@ -123,7 +123,7 @@
       "humanRatio": 1
     },
     "budget": {
-      "gatedFromWorkersCount": 100,
+      "gatedFromWorkersCount": 300,
       "idleShareTargetFraction": 0.38,
       "growthRatePerGameDay": 0.19,
       "tortuosityRatio": 1.4,
