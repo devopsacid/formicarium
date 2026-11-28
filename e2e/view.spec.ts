@@ -122,7 +122,7 @@ for (const { mode, url } of MODES) {
         .toBeGreaterThan(0);
       await expect
         .poll(async () => countPixels(page, await viewShot(page), 'yellow'), {
-          timeout: 5000,
+          timeout: 20_000,
         })
         .toBeGreaterThan(before + 200);
       expect(errors).toEqual([]);
@@ -138,14 +138,18 @@ for (const { mode, url } of MODES) {
       await page.mouse.down();
       await page.mouse.move(600, 250, { steps: 10 });
       await page.mouse.up();
+      await expect.poll(async () => (await stats(page)).brushAcks).toBeGreaterThan(0);
+      await expect.poll(async () => (await info(page)).overlayChunks).toBeGreaterThan(0);
       await expect
-        .poll(async () => countPixels(page, await viewShot(page), 'purple'), { timeout: 5000 })
+        .poll(async () => countPixels(page, await viewShot(page), 'purple'), { timeout: 20_000 })
         .toBeGreaterThan(200);
       // hide with the button
       await page.locator('#overlay-4').click();
       await expect(page.locator('#overlay-4')).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(async () => (await info(page)).overlayChunks).toBe(0);
-      expect(await countPixels(page, await viewShot(page), 'purple')).toBeLessThan(50);
+      await expect
+        .poll(async () => countPixels(page, await viewShot(page), 'purple'), { timeout: 20_000 })
+        .toBeLessThan(50);
       // show again with key 3: the worker re-sends within a cadence
       await page.mouse.move(10, 10);
       await page.keyboard.press('3');

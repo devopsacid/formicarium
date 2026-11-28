@@ -6,6 +6,11 @@ export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
+  // Software-GL hosts rasterise on the CPU: many parallel pages make screenshots and frame
+  // timing unreliable.
+  workers: 2,
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['github'], ['html', { open: 'never' }]] : 'list',
