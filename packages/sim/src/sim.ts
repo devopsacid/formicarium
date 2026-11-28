@@ -71,6 +71,11 @@ export class Sim {
   readonly world: World;
   /** Called after tick t when `(t + 1) % 100 === 0`, with `(t, hashA, hashB)`. */
   onCheckpoint: ((tick: number, hashA: number, hashB: number) => void) | null = null;
+  /**
+   * Host timing hook: `(phaseIndex, begin)` around each of the 12 phases (`TICK_PHASES` order).
+   * Not state: the sim never reads a clock; the host does inside the callback.
+   */
+  phaseHook: ((phase: number, begin: boolean) => void) | null = null;
   readonly lastCheckpoint: Checkpoint = { tick: -1, hashA: 0, hashB: 0 };
   readonly stats: { intentsApplied: number; intentsRejected: number; spawnsRejected: number } = {
     intentsApplied: 0,
@@ -163,16 +168,21 @@ export class Sim {
     const phases = this.#phases;
 
     // Phase 1: intents, then user systems, then the step pre-pass.
+    const hook = this.phaseHook;
+    if (hook !== null) hook(0, true);
     for (let intent = this.#queue.take(t); intent !== undefined; intent = this.#queue.take(t)) {
       this.#dispatch(intent);
     }
     ctx.reducedDetail = w.reducedDetail;
     this.#runPhase(phases[0] as System<World>[], ctx);
     stepPrepass(w.ants.cols, w.ants.hwm, t, w.reducedDetail, w.focus);
+    if (hook !== null) hook(0, false);
 
     for (let p = 1; p < TICK_PHASES.length; p++) {
+      if (hook !== null) hook(p, true);
       if (p === 10) w.ants.commit(t); // 'commit': deferred spawn and free, before user systems
       this.#runPhase(phases[p] as System<World>[], ctx);
+      if (hook !== null) hook(p, false);
     }
     this.stats.spawnsRejected = w.ants.spawnsRejected;
     this.#next = t + 1;
