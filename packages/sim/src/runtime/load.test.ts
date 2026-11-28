@@ -106,10 +106,10 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sp.queen.proteinPerEggNg).toBe(3068);
   });
   it('life-history rates: eggs and hazard as Q32 per tick (N9.3)', () => {
-    expect(sp.queen.eggBasePerTickQ32 / 2 ** 32).toBeCloseTo(0.001811, 6);
-    expect(sp.queen.eggsPerWorkerPerTickQ32 / 2 ** 32).toBeCloseTo(7.242e-5, 8);
-    expect(sp.queen.eggMaxPerTickQ32 / 2 ** 32).toBeCloseTo(0.1811, 4);
-    expect(sp.worker.outsideHazardQ32 / 2 ** 32).toBeCloseTo(3.621e-5, 8);
+    expect(sp.queen.eggBasePerTickQ32 / 4294967296).toBeCloseTo(0.001811, 6);
+    expect(sp.queen.eggsPerWorkerPerTickQ32 / 4294967296).toBeCloseTo(7.242e-5, 8);
+    expect(sp.queen.eggMaxPerTickQ32 / 4294967296).toBeCloseTo(0.1811, 4);
+    expect(sp.worker.outsideHazardQ32 / 4294967296).toBeCloseTo(3.621e-5, 8);
     expect(sp.worker.insideHazardQ32).toBe(0);
   });
   it('speed 3 cm/s = 1,229 units; size 4 mm = 80 x 0.05 mm; brood jitter 0.1 = 26 (Q8)', () => {
