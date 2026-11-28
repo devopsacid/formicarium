@@ -52,6 +52,8 @@ export function colonyOf(rt: Runtime, seed = 1): Colony {
   const c = createScenarioSim({ seed, scenario: 'm1-colony', runtime: rt });
   // the brood and queen tests need resting workers and a fed colony without foragers
   if (c.tasks !== null) c.tasks.allocationEnabled = false;
+  // no allocation, no IDLE FEED walk: a nest worker drinks from the store wherever it stands
+  if (c.living !== null) c.living.physiology.storeAccess = null;
   return c;
 }
 

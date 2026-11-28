@@ -52,6 +52,10 @@ export interface RuntimeColonyTuning {
   policyMaxShiftQ8: number;
   policyRampTicks: number;
   millQ16: number;
+  millStopQ16: number;
+  millSpeedQ8: number;
+  idleFeedBelowQ8: number;
+  storeReachPu: number;
   larvaePerNurse: number;
   queenCareWeight: number;
   corpsesPerUndertaker: number;
@@ -144,6 +148,10 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     policyMaxShiftQ8: c.policyTaskBiasMaxShiftQ8,
     policyRampTicks: designGameDaysTicks(c.policyRampGameDays, p('policyRampGameDays')),
     millQ16: q16(c.millProb),
+    millStopQ16: q16(c.millStopProb),
+    millSpeedQ8: q8(c.millSpeedFraction),
+    idleFeedBelowQ8: q8(c.idleFeedBelowFillFraction),
+    storeReachPu: Math.round(c.storeReachCm * PU_PER_CM),
     larvaePerNurse: c.larvaePerNurseCount,
     queenCareWeight: c.queenCareWeightCount,
     corpsesPerUndertaker: c.corpsesPerUndertakerCount,

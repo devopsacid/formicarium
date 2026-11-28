@@ -309,6 +309,14 @@ export interface ColonyTuning {
   policyRampGameDays: number;
   /** Per-evaluation probability that an idle ant walks to a random chamber point (provisional; M1.9 tunes it). Unit Prob. */
   millProb: number;
+  /** Per-evaluation probability that a milling idle ant stops and rests again (ADR-008 e.4 step 3; M1.9). Unit Prob. */
+  millStopProb: number;
+  /** Walking speed of a milling idle ant as a fraction of the worker speed. Unit Fraction. */
+  millSpeedFraction: number;
+  /** An idle ant whose crop fill is below this and whose reserve is below the refill threshold walks to the store and drinks (IDLE FEED, ADR-008 a.6). Unit Fraction. */
+  idleFeedBelowFillFraction: number;
+  /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
+  storeReachCm: number;
   /** Hungry larvae that keep one nurse busy; sets the nurse stimulus (provisional; M1.9 tunes it). Unit Count. */
   larvaePerNurseCount: number;
   /** Weight of a hungry queen in the nurse stimulus, in larvae (provisional; M1.9 tunes it). Unit Count. */

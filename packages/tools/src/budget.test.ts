@@ -16,7 +16,20 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
   const row = (n: number) => r.rows.find((x) => x.workers === n)!;
 
   it('lists the living scenarios only', () => {
-    expect(livingScenarioIds(DATA_FILES)).toEqual(['m1-colony', 'm1-colony-lean']);
+    expect(livingScenarioIds(DATA_FILES)).toEqual([
+      'm1-colony',
+      'm1-colony-lean',
+      'm1-sugar-cut',
+      'm1-protein-cut',
+      'm1-queen-removed',
+      'bench-20k-living',
+    ]);
+  });
+
+  it('checks every living scenario but the bench one by default', () => {
+    const out = budgetCommand([]);
+    expect(out.lines.join('\n')).toContain('m1-queen-removed');
+    expect(out.lines.join('\n')).not.toContain('bench-20k-living');
   });
 
   it('eggs laid per game day follow the laying rule x 365/Y (N5.3: 65 at 100 workers, 534 at 1,000)', () => {

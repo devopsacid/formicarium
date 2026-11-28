@@ -343,9 +343,9 @@ describe('a long nest starves at the far end while the entrance is full', () => 
     });
     const st = L.c.living!.stores;
     st.depositNutrient(0, 0, 1_000_000_000 - st.amount(0, 0));
-    if (reachCm !== null) {
-      L.c.living!.physiology.storeAccess = storeReachGate(L.c.nests, reachCm * CM);
-    }
+    // null: the old rule, drink wherever the ant stands (the shipped scenario gates it)
+    L.c.living!.physiology.storeAccess =
+      reachCm === null ? null : storeReachGate(L.c.nests, reachCm * CM);
     return L;
   };
   const deadByColumn = (L: Lattice): number[] => {

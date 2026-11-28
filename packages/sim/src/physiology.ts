@@ -125,7 +125,11 @@ export class PhysiologySystem implements System<World> {
       // metabolism
       const cropCap = queen ? ct.queenCropCapNg : sp.worker.cropCapNg;
       const resCap = queen ? ct.queenReserveCapNg : sp.worker.reserveCapNg;
-      const moving = !queen && (speed[i] as number) > 0 && (cols.task[i] as number) !== 0;
+      // an idle ant that mills or walks to the store moves (taskState of IDLE: 0 REST, 1 MILL, 2 FEED)
+      const moving =
+        !queen &&
+        (speed[i] as number) > 0 &&
+        ((cols.task[i] as number) !== 0 || (cols.taskState[i] as number) !== 0);
       let act: number = Activity.REST;
       if (!queen) {
         if (

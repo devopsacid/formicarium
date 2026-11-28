@@ -523,6 +523,38 @@
           "x-unit": "Prob",
           "x-verify": true
         },
+        "millStopProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-evaluation probability that a milling idle ant stops and rests again (ADR-008 e.4 step 3; M1.9).",
+          "x-unit": "Prob",
+          "x-verify": true
+        },
+        "millSpeedFraction": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Walking speed of a milling idle ant as a fraction of the worker speed.",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "idleFeedBelowFillFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "An idle ant whose crop fill is below this and whose reserve is below the refill threshold walks to the store and drinks (IDLE FEED, ADR-008 a.6).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "storeReachCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis.",
+          "x-unit": "Cm",
+          "x-verify": true
+        },
         "larvaePerNurseCount": {
           "type": "integer",
           "minimum": 1,

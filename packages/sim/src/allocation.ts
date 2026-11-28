@@ -34,6 +34,7 @@ import type { PolicyIntent } from '@formicarium/protocol';
 import { PolicyKey, POLICY_KEY_COUNT } from '@formicarium/protocol';
 import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
+import type { IdleHooks } from './idle.ts';
 import type { NurseHooks } from './nurse.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
@@ -300,6 +301,8 @@ export class AllocationSystem implements System<World> {
   readonly state: AllocationState;
   /** Hooks into the brood and the queen (S1-C); null = no brood hunger, no queen care. */
   nurse: NurseHooks | null = null;
+  /** Idle REST, MILL and FEED (idle.ts); null = idle ants stay where they are. */
+  idle: IdleHooks | null = null;
   /** Test switch: keep the stimuli as set (`setStimulus`) instead of recomputing them. */
   freezeStimuli = false;
 
@@ -478,7 +481,7 @@ export class AllocationSystem implements System<World> {
     const state = c.taskState[i] as number;
     const id = this.#ants.idOf(i);
     if (task === TaskId.IDLE) {
-      this.#engage(i, id, col, ctx);
+      if (!this.#engage(i, id, col, ctx)) this.idle?.settle(i, ctx);
       return;
     }
     const evaluable =
@@ -500,8 +503,8 @@ export class AllocationSystem implements System<World> {
     return this.state.stimulus[colony * LANE_COUNT + lane] as number;
   }
 
-  /** An idle worker looks at the lanes from a rotating start. */
-  #engage(i: number, id: number, col: number, ctx: TickContext): void {
+  /** An idle worker looks at the lanes from a rotating start; true when it took one. */
+  #engage(i: number, id: number, col: number, ctx: TickContext): boolean {
     const tick = ctx.tick;
     const start = rand(ctx.seed, this.#key, tick, id, 0) & 7;
     const stim = this.state.stimulus;
@@ -512,9 +515,10 @@ export class AllocationSystem implements System<World> {
       const p = engagementQ16(s, this.theta(i, lane, tick), this.#n);
       if (rand(ctx.seed, this.#key, tick, id, 1 + lane) >>> 16 < p) {
         this.#reg.setTask(i, lane + 1, 0, ctx);
-        return;
+        return true;
       }
     }
+    return false;
   }
 
   /** A forager is back: quit with `forageQuitPerTripProb`, or when the stimulus is too low. */

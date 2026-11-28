@@ -44,6 +44,7 @@ import {
   Carried,
   ExploreState,
   ForageState,
+  IdleState,
   TARGET_TABLE,
   Task,
   TaskId,
@@ -440,7 +441,8 @@ export class AntSystem {
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
       const tk = task[i] as number;
-      if (tk === Task.IDLE) continue;
+      if (tk === Task.IDLE && (this.#living === null || c.taskState[i] === IdleState.REST))
+        continue;
       if (
         this.#living !== null &&
         tk === TaskId.FORAGE &&
@@ -649,7 +651,7 @@ export class AntSystem {
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
       const tk = task[i] as number;
-      if (tk === TaskId.IDLE) continue; // resting ants stay put; allocation is S2-C's
+      if (tk === TaskId.IDLE && c.taskState[i] === IdleState.REST) continue; // resting ants stay put
       reg.handler(tk)?.decide(i, dt, (gen[i] as number) * ID_SCALE + i, ctx);
     }
   }
@@ -718,7 +720,8 @@ export class AntSystem {
     for (let i = 0, n = w.ants.hwm; i < n; i++) {
       if ((stepDt[i] as number) === 0) continue;
       const tk = task[i] as number;
-      if (tk !== TaskId.IDLE) reg.handler(tk)?.interact?.(i, ctx);
+      if (tk !== TaskId.IDLE || c.taskState[i] !== IdleState.REST)
+        reg.handler(tk)?.interact?.(i, ctx);
     }
   }
 

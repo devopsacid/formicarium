@@ -14,6 +14,7 @@ import { TaskRegistry } from './tasks.ts';
 import { AllocationSystem, allocationSection } from './allocation.ts';
 import { NestWalker } from './nest-walk.ts';
 import { UndertakerTask } from './undertaker.ts';
+import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
@@ -22,7 +23,7 @@ import { DeathSystem, deathSection } from './death.ts';
 import { NestTable, nestsSection } from './nest.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
-import { TrophCounters, TrophallaxisSystem } from './trophallaxis.ts';
+import { TrophCounters, TrophallaxisSystem, storeReachGate } from './trophallaxis.ts';
 import { ColonyLedger, QueenSystem } from './queen.ts';
 import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
@@ -444,6 +445,18 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     hooks: nurseHooks,
     queenSlot: (colony) => allocation.queenSlot(colony),
   });
+  const idle = new IdleTask({
+    ants: sim.world.ants,
+    nests: c.nests,
+    stores,
+    registry: tasks,
+    rt,
+    walker,
+  });
+  allocation.idle = idle;
+  // food spreads through the colony: an empty crop is fed from the store only near the store zone;
+  // farther idle ants walk there (IDLE FEED), the rest live on trophallaxis
+  physiology.storeAccess = storeReachGate(c.nests, rt.tuning.colony.storeReachPu);
   new UndertakerTask({
     ants: sim.world.ants,
     nests: c.nests,

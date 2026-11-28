@@ -204,7 +204,8 @@ export function budgetCommand(
   files: DataFiles = DATA_FILES,
 ): { code: number; lines: string[] } {
   const living = livingScenarioIds(files);
-  const ids = args.length === 0 ? living : [...args];
+  // the bench scenario is a size for the tick benchmark, not a colony to balance
+  const ids = args.length === 0 ? living.filter((id) => !id.startsWith('bench-')) : [...args];
   const lines: string[] = [];
   let code = 0;
   for (const id of ids) {
