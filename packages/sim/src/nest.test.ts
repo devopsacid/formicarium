@@ -316,9 +316,9 @@ describe('NESTS hash section', () => {
       ['middenX', (t) => void (t.middenX[0] = 1)],
       ['middenY', (t) => void (t.middenY[1] = 1)],
       ['sugar low', (t) => void (t.storeSugar[0] = 1)],
-      ['sugar high', (t) => void (t.storeSugar[1] = 2 ** 32)],
+      ['sugar high', (t) => void (t.storeSugar[1] = 4_294_967_296)],
       ['prey low', (t) => void (t.storePrey[1] = 1)],
-      ['prey high', (t) => void (t.storePrey[0] = 2 ** 33)],
+      ['prey high', (t) => void (t.storePrey[0] = 8_589_934_592)],
     ];
     for (const [name, f] of changes) expect(hashOf(f), name).not.toBe(base);
   });

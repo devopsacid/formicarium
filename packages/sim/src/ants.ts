@@ -368,7 +368,8 @@ export class AntSystem {
       let s = speed[i] as number;
       const x = posX[i] as number;
       const y = posY[i] as number;
-      if (hash.countAt(layer[i] as number, x, y) > a.crowdThresholdAnts) s = (s * a.crowdSpeedQ8) >> 8;
+      if (hash.countAt(layer[i] as number, x, y) > a.crowdThresholdAnts)
+        s = (s * a.crowdSpeedQ8) >> 8;
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
       if (nx < 0) {

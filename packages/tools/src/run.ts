@@ -7,7 +7,6 @@ import {
 } from '@formicarium/protocol';
 import type { InputLogHeader, Intent } from '@formicarium/protocol';
 import {
-  DATA_HASH,
   InputLogError,
   createScenarioSim,
   hex16,
@@ -154,10 +153,6 @@ export interface ReplayOutcome {
 export function replayCommand(bytes: Uint8Array): ReplayOutcome {
   try {
     const result = replayLog(bytes, (header: InputLogHeader) => {
-      if (header.dataHash !== DATA_HASH)
-        throw new InputLogError(
-          `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(DATA_HASH)}`,
-        );
       if (header.scenario === '')
         throw new InputLogError(
           'the log has no scenario id, so it cannot be rebuilt from the file',
@@ -168,6 +163,12 @@ export function replayCommand(bytes: Uint8Array): ReplayOutcome {
         capacity: header.capacity,
         antCount: header.antCount,
       });
+      // the data hash is per run (ADR-005 section 8): this build's hash of the log's scenario
+      const have = colony.sim.world.dataHash;
+      if (header.dataHash !== have)
+        throw new InputLogError(
+          `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(have)}`,
+        );
       return {
         sim: colony.sim,
         bounds: {

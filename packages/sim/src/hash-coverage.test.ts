@@ -216,7 +216,7 @@ describe('living scenario hash coverage (ADR-008 section j)', () => {
       arr[0] = was;
     }
     const hi = n.storeSugar[0] as number;
-    n.storeSugar[0] = hi + 2 ** 32; // only the high word of the Amount64 differs
+    n.storeSugar[0] = hi + 4_294_967_296; // only the high word of the Amount64 differs
     expect(hashOf(c)).not.toBe(base);
     n.storeSugar[0] = hi;
     c.events!.next = 1;

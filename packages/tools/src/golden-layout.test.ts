@@ -53,7 +53,11 @@ function legacyLayout1Hash(c: Colony): string {
     h.word(store.hwm);
     for (const col of cols) h.bytes(store.u32, store.u8, col.offset, store.hwm * col.slotBytes);
   });
-  const rest: HashSection[] = [worldSection(c.tables), c.fields.hashSection(), colonySection(c.stats)];
+  const rest: HashSection[] = [
+    worldSection(c.tables),
+    c.fields.hashSection(),
+    colonySection(c.stats),
+  ];
   for (const s of rest) put(s.tag, s.wordCount(w), () => s.write(h, w));
   const lanes = h.lanes();
   return hex16(lanes[0] as number, lanes[1] as number);

@@ -91,7 +91,7 @@ export class LayeredSpatialHash {
 
   /** Grid slot of a layer id, -1 for none (or an id outside 0..255). */
   #slot(layer: number): number {
-    return (layer >>> 8) !== 0 ? -1 : (this.#slotOfLayer[layer] as number);
+    return layer >>> 8 !== 0 ? -1 : (this.#slotOfLayer[layer] as number);
   }
 
   hasLayer(layer: number): boolean {

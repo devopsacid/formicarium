@@ -233,7 +233,7 @@ describe('living state is in the hash', () => {
     const base = hashOf(c);
     for (const set of [
       () => void (c.nests.storeSugar[0] = 1),
-      () => void (c.nests.storePrey[0] = 2 ** 33),
+      () => void (c.nests.storePrey[0] = 8_589_934_592),
       () => void (c.nests.portalX[0] = (c.nests.portalX[0] as number) + 1),
       () => void (c.tables.pileCap[0] = (c.tables.pileCap[0] as number) + 1),
       () => void (c.events!.next = 1),

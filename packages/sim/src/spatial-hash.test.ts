@@ -202,7 +202,9 @@ describe('LayeredSpatialHash across layers', () => {
   });
 
   it('a layer list must start with the surface and list each layer once', () => {
-    expect(() => new LayeredSpatialHash([{ layer: 2, widthPu: 1, heightPu: 1 }])).toThrow(/surface/);
+    expect(() => new LayeredSpatialHash([{ layer: 2, widthPu: 1, heightPu: 1 }])).toThrow(
+      /surface/,
+    );
     expect(
       () =>
         new LayeredSpatialHash([

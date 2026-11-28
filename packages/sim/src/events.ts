@@ -70,7 +70,7 @@ export class ScenarioEvents {
   }
 
   /** The phase 1 system. */
-  run = (ctx: TickContext, _w: World): void => this.update(ctx.tick);
+  run = (ctx: TickContext): void => this.update(ctx.tick);
 
   #countWorkers(): number {
     const { flags, kind } = this.#t.ants.cols;

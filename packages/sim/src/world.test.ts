@@ -177,10 +177,10 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
   it('the format-2 world section hashes the stock as two words, low first, and every new field', () => {
     const hashOf = (mutate: (w: WorldTables) => void) => {
       const w = tables();
-      w.addPile(10, 20, 0, 30, 2 ** 33 + 5, 255, {
+      w.addPile(10, 20, 0, 30, 8_589_934_592 + 5, 255, {
         nutrient: 1,
         food: 2,
-        cap: 2 ** 34,
+        cap: 17_179_869_184,
         renewQ8: 7,
       });
       w.addEntrance(1, 2, 0, 0);
@@ -194,11 +194,13 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
       return `${lanes[0]}:${lanes[1]}:${h.wordCount}`;
     };
     const base = hashOf(() => {});
-    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 2 ** 32))).not.toBe(
+    expect(
+      hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 4_294_967_296)),
+    ).not.toBe(base);
+    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 1))).not.toBe(base);
+    expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 4_294_967_296))).not.toBe(
       base,
     );
-    expect(hashOf((w) => void (w.pileStock[0] = (w.pileStock[0] as number) + 1))).not.toBe(base);
-    expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 2 ** 32))).not.toBe(base);
     expect(hashOf((w) => void (w.pileCap[0] = (w.pileCap[0] as number) + 1))).not.toBe(base);
     expect(hashOf((w) => void (w.pileNutrient[0] = 0))).not.toBe(base);
     expect(hashOf((w) => void (w.pileFood[0] = 0))).not.toBe(base);
