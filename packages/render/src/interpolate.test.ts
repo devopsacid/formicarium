@@ -6,7 +6,7 @@ import {
   type SlotViews,
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
-import { computeAlpha, headingDelta, interpolatePositions } from './interpolate.ts';
+import { computeAlpha, headingDelta, interpolateAnts, interpolatePositions } from './interpolate.ts';
 
 const C = 8;
 function slot(): SlotViews {
@@ -77,5 +77,48 @@ describe('interpolatePositions', () => {
     const out = new Float32Array(2 * C);
     expect(interpolatePositions(latest, null, 1, out)).toBe(2);
     expect(Array.from(out.slice(0, 4))).toEqual([1, 1, 3, 3]);
+  });
+});
+
+describe('interpolateAnts', () => {
+  const mk = () => ({
+    x: new Float32Array(C),
+    y: new Float32Array(C),
+    rot: new Float32Array(C),
+    carrying: new Uint8Array(C),
+  });
+  it('lerps position and heading by the shortest arc and reports cm and radians', () => {
+    const prev = slot();
+    const latest = slot();
+    put(prev, 0, 0, 0);
+    put(latest, 0, 256 * 10, 256 * 20);
+    prev.heading[0] = 65_500; // -36
+    latest.heading[0] = 36; // +36: shortest arc crosses zero
+    latest.flags[0] = (latest.flags[0] as number) | EntityFlag.CARRYING;
+    const out = mk();
+    expect(interpolateAnts(latest, prev, 0.5, out, null, 0)).toBe(1);
+    expect(out.x[0]).toBeCloseTo(5);
+    expect(out.y[0]).toBeCloseTo(10);
+    expect(Math.abs(Math.sin(out.rot[0] as number))).toBeLessThan(1e-3); // halfway across zero
+    expect(out.carrying[0]).toBe(1);
+  });
+  it('converts a quarter turn to pi/2', () => {
+    const latest = slot();
+    put(latest, 0, 0, 0);
+    latest.heading[0] = 16384;
+    const out = mk();
+    interpolateAnts(latest, null, 1, out, null, 0);
+    expect(out.rot[0]).toBeCloseTo(Math.PI / 2);
+  });
+  it('culls to a cm rectangle and to the viewed layer', () => {
+    const latest = slot();
+    put(latest, 0, 256 * 5, 256 * 5);
+    put(latest, 1, 256 * 50, 256 * 50);
+    put(latest, 2, 256 * 6, 256 * 6);
+    latest.layer[2] = 1;
+    const out = mk();
+    const n = interpolateAnts(latest, null, 1, out, { x0: 0, y0: 0, x1: 10, y1: 10 }, 0);
+    expect(n).toBe(1);
+    expect(out.x[0]).toBeCloseTo(5);
   });
 });
