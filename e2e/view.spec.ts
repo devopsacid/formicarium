@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  MODES,
+  STUB_MODES,
   countPixels,
   info,
   screenToWorld,
@@ -11,8 +11,10 @@ import {
   watchErrors,
 } from './helpers.ts';
 
-for (const { mode, url } of MODES) {
-  test.describe(`view and tools: ${mode}`, () => {
+// The view and tool tests run on the stub backend (5,000 dots: deterministic density and
+// instant fields); real.spec.ts covers the same pipelines with the real sim.
+for (const { mode, url } of STUB_MODES) {
+  test.describe(`view and tools (stub): ${mode}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(url);
       await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(1);
