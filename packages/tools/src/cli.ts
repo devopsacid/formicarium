@@ -7,6 +7,7 @@
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+ *   fm colony <living-scenario> [--seeds N] [--days D] [--gate]   exit-test bands of ADR-008 k
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
  *
@@ -22,6 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
 import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
+import { colonyCommand, formatColony } from './colony.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
@@ -33,6 +35,7 @@ const USAGE = `usage:
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+  fm colony <living-scenario> [--seeds N] [--days D] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -180,6 +183,19 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         rows.push(deliveryTimes(scenario, seed, intFlag(flags, 'max-s', 1200), ants));
       io.out(formatDelivery(scenario, rows));
       return 0;
+    }
+    if (command === 'colony') {
+      const [scenario] = positional;
+      if (scenario === undefined)
+        throw new UsageError('colony needs a living scenario, e.g. m1-colony');
+      const out = colonyCommand({
+        scenario,
+        seeds: intFlag(flags, 'seeds', 1),
+        days: intFlag(flags, 'days', 12),
+        gate: flags.has('gate'),
+      });
+      io.out(formatColony(out.report));
+      return out.code;
     }
     if (command === 'budget') {
       const outcome = budgetCommand(positional);

@@ -301,7 +301,7 @@ export class ColonySystem implements System<World> {
     for (let c = 0; c < this.#rows; c++) {
       const lost =
         ledger.queenState[c] === QueenState.DEAD &&
-        ((tick - (ledger.queenLostTick[c] as number)) >>> 0) >= ORPHAN_AFTER_TICKS;
+        (tick - (ledger.queenLostTick[c] as number)) >>> 0 >= ORPHAN_AFTER_TICKS;
       book.orphan[c] = lost ? 1 : 0;
     }
   }

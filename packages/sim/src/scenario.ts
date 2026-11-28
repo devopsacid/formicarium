@@ -300,7 +300,15 @@ function loadLiving(
     brood,
     queen: new QueenSystem(rt, nests, stores, ledger),
     book,
-    colonySystem: new ColonySystem({ ants: sim.world.ants, rt, nests, stores, ledger, book, brood }),
+    colonySystem: new ColonySystem({
+      ants: sim.world.ants,
+      rt,
+      nests,
+      stores,
+      ledger,
+      book,
+      brood,
+    }),
   };
   const colony: Colony = {
     model: 'living',

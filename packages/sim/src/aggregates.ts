@@ -81,7 +81,8 @@ function loadMultiplierOf(c: Colony, nutrient: number): number {
       break;
     }
   }
-  for (let f = 0; food < 0 && f < rt.foods.count; f++) if (rt.foods.nutrient[f] === nutrient) food = f;
+  for (let f = 0; food < 0 && f < rt.foods.count; f++)
+    if (rt.foods.nutrient[f] === nutrient) food = f;
   const k = food < 0 ? 1 : (rt.tuning.colony.loadMultiplier[food] as number);
   return Math.round(k);
 }

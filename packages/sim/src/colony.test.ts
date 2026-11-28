@@ -2,15 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ColonyFlag, DeathCause, QueenState, readColonyPanel } from '@formicarium/protocol';
 import { writeAggregates } from './aggregates.ts';
 import { Census, FallbackDeaths } from './colony.ts';
-import {
-  DAY,
-  colonyOf,
-  cutPrey,
-  handles,
-  removeQueen,
-  run,
-  variant,
-} from './colony-test-util.ts';
+import { DAY, colonyOf, cutPrey, handles, removeQueen, run, variant } from './colony-test-util.ts';
 import { hex16 } from './hash.ts';
 import { becomeCorpse } from './physiology.ts';
 import type { Colony } from './scenario.ts';
