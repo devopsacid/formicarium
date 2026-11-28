@@ -346,6 +346,11 @@ function loadLiving(
     colonyCount: scenario.colonyCount,
   });
   sim.registerHashSection(allocationSection(allocation.state));
+  // `die()` is the only place deaths are counted: the bookkeeping reads its counters, and the
+  // brood system's cannibalism goes through it too
+  living.book.useDeathCounters(death.counters);
+  living.book.allocation = allocation;
+  living.brood.killBrood = (i) => void death.die(i, DeathCause.CANNIBALISED);
   const colony: Colony = {
     model: 'living',
     sim,

@@ -4,7 +4,6 @@ import { writeAggregates } from './aggregates.ts';
 import { Census, FallbackDeaths } from './colony.ts';
 import { DAY, colonyOf, cutPrey, handles, removeQueen, run, variant } from './colony-test-util.ts';
 import { hex16 } from './hash.ts';
-import { becomeCorpse } from './physiology.ts';
 import type { Colony } from './scenario.ts';
 import { Flag, Kind } from './store.ts';
 
@@ -107,12 +106,11 @@ describe('game-day windows', () => {
     expect(p.prevDay.eclosed).toBe((L.eclosed[0] as number) - bornAtDay1);
   });
 
-  it('death windows roll with the day too (fallback counters)', () => {
+  it('death windows roll with the day too (death counters)', () => {
     const c = colonyOf(variant({ workers: 20 }));
     run(c, 100);
-    const cols = c.sim.world.ants.cols;
     const w = firstOf(c, Kind.WORKER);
-    becomeCorpse(cols, w, DeathCause.AGE, c.sim.nextTick);
+    c.death!.die(w, DeathCause.AGE);
     run(c, DAY);
     const p = panel(c);
     expect(p.deathsCum[DeathCause.AGE]).toBe(1);
@@ -129,14 +127,14 @@ function firstOf(c: Colony, kind: number): number {
   throw new Error('none');
 }
 
-describe('death counters (interface until the death system of S2-C is wired)', () => {
+describe('death counters (through die())', () => {
   it('a starvation corpse on the surface counts as adult starvation and surface starvation', () => {
     const c = colonyOf(variant({ workers: 20 }));
     run(c, 100);
     const cols = c.sim.world.ants.cols;
     const w = firstOf(c, Kind.WORKER);
     cols.layer[w] = 0;
-    becomeCorpse(cols, w, DeathCause.STARVATION, c.sim.nextTick);
+    c.death!.die(w, DeathCause.STARVATION);
     run(c, 10);
     const p = panel(c);
     expect(p.deathsCum[DeathCause.STARVATION]).toBe(1);
@@ -147,8 +145,7 @@ describe('death counters (interface until the death system of S2-C is wired)', (
   it('is counted once however long the corpse lies there', () => {
     const c = colonyOf(variant({ workers: 20 }));
     run(c, 100);
-    const cols = c.sim.world.ants.cols;
-    becomeCorpse(cols, firstOf(c, Kind.WORKER), DeathCause.AGE, c.sim.nextTick);
+    c.death!.die(firstOf(c, Kind.WORKER), DeathCause.AGE);
     run(c, 300);
     expect(panel(c).deathsCum[DeathCause.AGE]).toBe(1);
   });
@@ -247,7 +244,7 @@ describe('determinism and hash', () => {
     bump(L.cannibalised, 0);
     bump(handles(c).stores.loads, 0);
     bump(handles(c).stores.loads, 1);
-    const f = handles(c).book.deaths as FallbackDeaths;
+    const f = c.death!.counters; // the S2-C counters (their own hash section follows the COLONY one)
     bump(f.adultCum, 3);
     bump(f.broodPrev, 9);
   });

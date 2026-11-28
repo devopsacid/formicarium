@@ -21,6 +21,7 @@
  * - Famine cannibalism moved here from the brood system: the same two calls, at the same tick,
  *   so the behaviour is unchanged (tested against `selfCannibalism`).
  */
+import { CorpseState } from './death.ts';
 import { DeathCause, QueenState } from '@formicarium/protocol';
 import type { BroodSystem } from './brood.ts';
 import type { StateHasher } from './hash.ts';
@@ -48,9 +49,8 @@ export const DEATH_CAUSES = 16;
  * colony whose queen has been gone this long is an orphan colony.
  */
 export const ORPHAN_AFTER_TICKS = 3000;
-/** `taskState` of a corpse (death.ts, S2-C): cue-active in a nest, dropped on the midden. */
-const CORPSE_CUE = 1;
-const CORPSE_MIDDEN = 2;
+const CORPSE_CUE = CorpseState.CUE;
+const CORPSE_MIDDEN = CorpseState.MIDDEN;
 const TASK_WORDS = 8;
 const BANDS = 4;
 const DECILES = 10;
