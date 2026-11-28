@@ -5,14 +5,14 @@
  *          [--script intents.json] [--log out.flg]
  *   fm replay <log.flg>
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
- *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
+ *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *
  * `replay` exits 0 when every checkpoint matches, 1 on the first mismatch, 2 on bad input.
  * The FLG1 header (version 2) stores the seed, data hash, scenario id, capacity and initial ant
  * count, so `replay` needs nothing but the file. `run --log out.flg` also writes `out.flg.json`
  * (a human-readable summary, not read by `replay`).
  * `emergence` exits 0 when the gate passes, 1 when not. `bench` exits 1 only with `--gate`
- * when the 20,000-ant mean tick is over 10 ms.
+ * when the 20,000-ant mean tick is over `--max-ms` (default 10; CI runners use 25).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,7 +26,7 @@ const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
-  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
+  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
 `;
 
 class UsageError extends Error {}
@@ -176,7 +176,14 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       });
       io.out(formatBench(r));
       const big = r.runs.find((x) => x.ants >= BENCH_THRESHOLD_ANTS);
-      return flags.has('gate') && big !== undefined && big.meanMs > BENCH_THRESHOLD_MS ? 1 : 0;
+      const maxMs = intFlag(flags, 'max-ms', BENCH_THRESHOLD_MS);
+      if (flags.has('gate') && big !== undefined && big.meanMs > maxMs) {
+        io.out(
+          `GATE FAILED: ${big.meanMs.toFixed(2)} ms mean at ${big.ants} ants is over the ${maxMs} ms limit\n`,
+        );
+        return 1;
+      }
+      return 0;
     }
     throw new UsageError(command === undefined ? 'missing command' : `unknown command ${command}`);
   } catch (error) {

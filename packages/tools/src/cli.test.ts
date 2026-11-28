@@ -55,6 +55,16 @@ describe('fm CLI', () => {
     expect(fail.out).toMatch(/replay FAILED/);
   });
 
+  it('bench --gate compares the 20,000-ant mean tick with --max-ms (default 10)', () => {
+    const args = ['bench', 'bench-20k', '--ants', '20000', '--ticks', '3', '--warmup', '3'];
+    expect(fm(...args, '--gate', '--max-ms', '100000').code).toBe(0);
+    const over = fm(...args, '--gate', '--max-ms', '0');
+    expect(over.code).toBe(1);
+    expect(over.out).toMatch(/over the 0 ms/);
+    expect(fm(...args, '--max-ms', '0').code).toBe(0); // no --gate: report only
+    expect(fm(...args, '--gate', '--max-ms', 'x').code).toBe(2);
+  });
+
   it('prints usage and exits 2 on bad arguments', () => {
     expect(fm().code).toBe(2);
     expect(fm('run', '--ticks', 'abc').code).toBe(2);
