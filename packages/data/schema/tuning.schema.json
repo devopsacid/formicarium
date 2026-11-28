@@ -1,0 +1,804 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "title": "Tuning",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file (was tuningVersion).",
+      "x-unit": "Version"
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chunkCap": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Pheromone chunk pool size.",
+          "x-unit": "Cap"
+        },
+        "diffusionPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ticks between diffusion passes.",
+          "x-unit": "Ticks"
+        },
+        "types": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "foodTrail": {
+              "$ref": "#/$defs/FieldTypeTuning"
+            },
+            "home": {
+              "$ref": "#/$defs/FieldTypeTuning"
+            },
+            "noEntry": {
+              "$ref": "#/$defs/FieldTypeTuning"
+            }
+          }
+        }
+      },
+      "title": "FieldsTuning",
+      "description": "Pheromone field engine settings."
+    },
+    "ant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "speedCmS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 16,
+          "description": "Walking speed of the toy colony model (living colonies read castes.worker.speedCmS of the species).",
+          "x-unit": "CmS",
+          "x-class": "speed"
+        },
+        "antennaReachCm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 8,
+          "description": "How far ahead an ant samples the field.",
+          "x-unit": "Cm"
+        },
+        "searchTurnNoiseBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Heading noise per step while searching.",
+          "x-unit": "Bam"
+        },
+        "searchMaxS": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 6000,
+          "description": "A search that lasts this long gives up and goes home.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "followTurnBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Largest turn per step toward a stronger trail.",
+          "x-unit": "Bam"
+        },
+        "followGain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Trail-following turn gain.",
+          "x-unit": "Gain"
+        },
+        "followNoiseBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Heading noise per step while following.",
+          "x-unit": "Bam"
+        },
+        "followHomewardLimitBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32768,
+          "description": "A follower whose heading lies within this angle of the direction to the nest (and is not at the nest) is walking the trail the wrong way and turns around: the polarity of a trail comes from path integration, not from the trail.",
+          "x-unit": "Bam"
+        },
+        "followDetectUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Weakest food-trail value a follower still senses.",
+          "x-unit": "Units"
+        },
+        "trailLossBaseProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-step probability of losing a weak trail.",
+          "x-unit": "Prob"
+        },
+        "trailLossHalfUnits": {
+          "type": "number",
+          "minimum": 0.0001,
+          "maximum": 1000,
+          "description": "Trail value at which the loss probability halves.",
+          "x-unit": "Units"
+        },
+        "foodDepositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Food trail laid per step by a loaded ant.",
+          "x-unit": "Units"
+        },
+        "foodDepositFadeS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 6000,
+          "description": "Time over which the food deposit fades on the way home.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "foodDepositMinFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of the deposit that remains at the end of the fade.",
+          "x-unit": "Fraction"
+        },
+        "homeDepositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Home marker laid per step.",
+          "x-unit": "Units"
+        },
+        "homeDepositRangeCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8000,
+          "description": "The home marker is laid only within this distance of the nest (keeps the field small).",
+          "x-unit": "Cm"
+        },
+        "returnTurnMaxBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Largest turn per step toward home.",
+          "x-unit": "Bam"
+        },
+        "returnNoiseBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Heading noise per step while returning.",
+          "x-unit": "Bam"
+        },
+        "returnMarkerTurnBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384,
+          "description": "Turn toward the home marker while returning.",
+          "x-unit": "Bam"
+        },
+        "homeMarkerMinUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Weakest home marker an ant senses.",
+          "x-unit": "Units"
+        },
+        "entranceRadiusCm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 100,
+          "description": "Radius around an entrance that counts as the nest.",
+          "x-unit": "Cm"
+        },
+        "nestReenterAfterS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "A follower that reaches the nest this long after leaving it goes back inside.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "loadUnits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Food units carried per trip (toy colony model).",
+          "x-unit": "Units"
+        },
+        "noEntryTurnBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32768,
+          "description": "Turn away from a no-entry marker.",
+          "x-unit": "Bam"
+        },
+        "noEntryMinUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Weakest no-entry marker an ant senses.",
+          "x-unit": "Units"
+        },
+        "emptyPileNoEntryUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "No-entry laid per tick by an exploring ant standing in an empty food pile.",
+          "x-unit": "Units"
+        },
+        "idleLeaveProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-tick probability that an idle ant leaves the nest to search.",
+          "x-unit": "Prob"
+        },
+        "recruitLeaveProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-tick probability that an idle ant follows a nearby recruiter out.",
+          "x-unit": "Prob"
+        },
+        "recruitSenseRadiusCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Radius within which an idle ant senses a recruiter.",
+          "x-unit": "Cm"
+        },
+        "recruitMinUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Weakest trail that recruits.",
+          "x-unit": "Units"
+        },
+        "crowdThresholdAnts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Ants in one cell above which they slow down.",
+          "x-unit": "Ants"
+        },
+        "crowdSpeedFraction": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Speed factor in a crowded cell.",
+          "x-unit": "Fraction"
+        }
+      },
+      "title": "AntTuning"
+    },
+    "colony": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "physiologyPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ticks between physiology visits of one entity (ADR-008 h).",
+          "x-unit": "Ticks",
+          "x-class": "design"
+        },
+        "m1TemperatureC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Constant temperature of the M1 model (N1.1); the development factor is 1 at the species reference temperature.",
+          "x-unit": "C"
+        },
+        "outsideHazardEnabled": {
+          "type": "boolean",
+          "description": "Switch for the abstract outside hazard of workers on the surface (ADR-008 f.1)."
+        },
+        "starveSpeedQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Speed factor (255 = 1) of a starving worker with an empty crop and a low reserve (ADR-008 a.2).",
+          "x-unit": "Q8"
+        },
+        "reserveRefillThresholdFraction": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Below this fraction of the reserve cap an ant moves food from its crop to its reserve (N1.3).",
+          "x-unit": "Fraction"
+        },
+        "slowBelowReserveFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "With an empty crop and a reserve below this fraction the ant slows (N1.3).",
+          "x-unit": "Fraction"
+        },
+        "queenCropCapacityUgSugar": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Queen crop capacity; one game day of her need (ADR-008 c.3; the numbers file gives none).",
+          "x-unit": "UgSugar",
+          "x-class": "stock"
+        },
+        "queenReserveCapacityUgSugar": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Queen reserve capacity; one game day of her need (ADR-008 c.3; the numbers file gives none).",
+          "x-unit": "UgSugar",
+          "x-class": "stock"
+        },
+        "larvaFeedPortionUgPrey": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Dry prey passed to a larva in one feeding (N3.2).",
+          "x-unit": "UgPrey",
+          "x-class": "stock"
+        },
+        "larvaSugarPortionUgSugar": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Sugar passed to a larva in one feeding (provisional: about eight feedings of the 38.4 ug game total; ADR-008 c.4 leaves it open).",
+          "x-unit": "UgSugar",
+          "x-class": "stock",
+          "x-verify": true
+        },
+        "larvaFeedBoutS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "Duration of one larva feeding (N3.2).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "sourceFeedS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Time to fill the crop at a sugar source or seize a prey item (N5.1).",
+          "x-unit": "S",
+          "x-class": "behaviour",
+          "x-verify": true
+        },
+        "cannibalismStartStoreUgPrey": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Cannibalism starts when the protein store is at or below this (N3.3).",
+          "x-unit": "UgPrey",
+          "x-class": "stock"
+        },
+        "cannibalPerEvalCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Brood items eaten per evaluation while the famine rule holds (ADR-008 c.5).",
+          "x-unit": "Count"
+        },
+        "trophallaxisBoutS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Duration of one trophallaxis bout (N6).",
+          "x-unit": "S",
+          "x-class": "behaviour",
+          "x-verify": true
+        },
+        "trophallaxisTransferFraction": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Donor gives fraction x difference / 2 of capacity (N6).",
+          "x-unit": "Fraction"
+        },
+        "trophallaxisSolicitBelowFillFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "A worker asks for food below this crop fill (N6).",
+          "x-unit": "Fraction"
+        },
+        "trophallaxisOfferAboveFillFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "A worker offers food above this crop fill (N6).",
+          "x-unit": "Fraction"
+        },
+        "trophallaxisMinTransferUgSugar": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Transfers smaller than this are skipped (N6).",
+          "x-unit": "UgSugar",
+          "x-class": "stock"
+        },
+        "contactRadiusCm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5,
+          "description": "Distance within which two ants can start a trophallaxis bout (ADR-008 d).",
+          "x-unit": "Cm"
+        },
+        "thresholdBaseQ8": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "description": "Base response threshold of every task (N8).",
+          "x-unit": "Q8"
+        },
+        "thresholdExponentCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 4,
+          "description": "Exponent n of the response function s^n / (s^n + theta^n) (N8).",
+          "x-unit": "Count"
+        },
+        "thresholdIndividualSpreadQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "description": "Individual threshold offset, uniform +/-, fixed per ant (N8).",
+          "x-unit": "Q8"
+        },
+        "thresholdAgeBiasQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "description": "Size of the age bias on thresholds (N8).",
+          "x-unit": "Q8"
+        },
+        "callowExtraBiasQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Extra threshold of a callow worker on every task except nursing (N8).",
+          "x-unit": "Q8"
+        },
+        "hysteresisQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "An engaged ant quits when the stimulus falls this far below its threshold (ADR-008 e.4).",
+          "x-unit": "Q8"
+        },
+        "taskEvaluationPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ticks between task evaluations of one ant (N8).",
+          "x-unit": "Ticks",
+          "x-class": "design"
+        },
+        "taskQuitPerEvaluationProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Probability that an engaged ant quits at an evaluation (N8).",
+          "x-unit": "Prob"
+        },
+        "forageQuitPerTripProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Probability that a forager quits after a trip (N8).",
+          "x-unit": "Prob"
+        },
+        "policyTaskBiasMaxShiftQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "description": "Largest threshold shift of a policy slider at full deflection (N8).",
+          "x-unit": "Q8"
+        },
+        "policyRampGameDays": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 30,
+          "description": "Time constant of the approach of the effective policy bias to its target (N8).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "millProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Per-evaluation probability that an idle ant walks to a random chamber point (provisional; M1.9 tunes it).",
+          "x-unit": "Prob",
+          "x-verify": true
+        },
+        "larvaePerNurseCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Hungry larvae that keep one nurse busy; sets the nurse stimulus (provisional; M1.9 tunes it).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
+        "queenCareWeightCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Weight of a hungry queen in the nurse stimulus, in larvae (provisional; M1.9 tunes it).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
+        "corpsesPerUndertakerCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Corpses that keep one undertaker busy; sets the undertake stimulus (provisional; M1.9 tunes it).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
+        "recruitPerDeliveryQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Recruitment stimulus added per delivery in the last window (provisional; M1.9 tunes it).",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "storeBufferGameDays": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Store level, in game days of demand, at which the forage need falls to 0 (ADR-008 a.4).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "deathCueDelaySec": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "Delay after death before a corpse is sensed; a design value, not converted (N7, N0.1 C5).",
+          "x-unit": "Sec",
+          "x-class": "design",
+          "x-verify": true
+        },
+        "undertakerPickupS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 60,
+          "description": "Time an undertaker needs to pick up a corpse (N7).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "corpseDecayToGoneGameDays": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 30,
+          "description": "A corpse left in place disappears after this long (N7).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "queenLayingSatietyWindowGameDays": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10,
+          "description": "Trailing window over which the queen satiety is measured (N2).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "middenMinDistanceFromEntranceCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Smallest distance of the midden from the entrance (N7).",
+          "x-unit": "Cm",
+          "x-verify": true
+        },
+        "nestAreaPerEntityCm2": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 10,
+          "description": "Chamber area per adult or brood item; a sizing rule for scenarios (ADR-008 b.1).",
+          "x-unit": "Cm2"
+        },
+        "nestCrowdSlowdown": {
+          "type": "boolean",
+          "description": "Whether crowding slows ants on a nest layer (ADR-008 b.2)."
+        },
+        "queryScanMaxCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "description": "A bucket scan stops after this many entries (ADR-008 b.3).",
+          "x-unit": "Count"
+        },
+        "spawnReserveCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536,
+          "description": "The queen does not lay when fewer than this many slots are free (ADR-008 c.1).",
+          "x-unit": "Count"
+        },
+        "loadMultiplier": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "honeydewRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of honeydew as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            },
+            "nectarRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of nectar as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            },
+            "sugarRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of sugar as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            },
+            "preyRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of prey as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            },
+            "seedsRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of seeds as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            },
+            "humanRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 120,
+              "description": "Game load per trip of human as a multiple of the real load (ADR-005 6.3); 1 to 120.",
+              "x-unit": "Ratio",
+              "x-class": "load"
+            }
+          },
+          "title": "LoadMultiplier"
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "idleShareTargetFraction": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 0.6,
+              "description": "Share of workers assumed idle by fm budget (N4.2).",
+              "x-unit": "Fraction",
+              "x-verify": true
+            },
+            "growthRatePerGameDay": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1,
+              "description": "Exponential growth rate of the colony assumed by fm budget (N4.1: 0.19).",
+              "x-unit": "PerGameDay"
+            },
+            "tortuosityRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "Path length over straight distance of a foraging trip (N5.1).",
+              "x-unit": "Ratio"
+            },
+            "unloadS": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 600,
+              "description": "Time to unload in the nest after a trip (N5.1).",
+              "x-unit": "S"
+            },
+            "searchLossS": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 600,
+              "description": "Time lost searching per trip (N5.1: trips take about 200 s).",
+              "x-unit": "S"
+            },
+            "avgMetabolismUgSugarPerRealDay": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500,
+              "description": "Colony-average sugar need per worker (N1.3 step 5); the budget uses it instead of the per-ant rate.",
+              "x-unit": "PerRealDay",
+              "x-verify": true
+            }
+          },
+          "title": "BudgetTuning"
+        }
+      },
+      "title": "ColonyTuning",
+      "description": "Parameters of the living colony model (ADR-008). Ignored by toy scenarios."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Model, algorithm and design parameters (ADR-005 section 1). No sources needed; every key has a description.",
+  "$defs": {
+    "FieldTypeTuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "typeId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Pheromone type id (protocol PheromoneType).",
+          "x-unit": "Id"
+        },
+        "halfLifeS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Half-life of the field in seconds (toy colony model; living colonies read the species file).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "diffusionD": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "description": "5-point diffusion weight per pass; at most 0.2 for stability (ADR-002).",
+          "x-unit": "D"
+        },
+        "floorUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Values below this become exactly 0 after evaporation and diffusion.",
+          "x-unit": "Units"
+        },
+        "chunkFreeSumUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "A chunk whose cell sum falls below this is freed.",
+          "x-unit": "Units"
+        },
+        "maxUnits": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000,
+          "description": "Largest value a cell can hold.",
+          "x-unit": "Units"
+        },
+        "brushMaxDepositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "A brush stroke of strength 255 deposits this much per cell.",
+          "x-unit": "Units"
+        }
+      },
+      "title": "FieldTypeTuning"
+    }
+  }
+}

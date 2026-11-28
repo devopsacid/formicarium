@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "BibliographyDef",
+  "description": "Bibliography (ADR-005 section 4). Not hashed.",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "entries": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/BibEntry"
+      },
+      "description": "Entries by key, transcribed from docs/design/bibliography.md."
+    }
+  },
+  "$defs": {
+    "BibEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BibEntry",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["book", "article", "design"],
+          "description": "design: a pseudo-entry for design estimates, derived values and the spec."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Full reference, as written in the bibliography file."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["verified", "to-verify"],
+          "description": "Review status of the entry."
+        },
+        "usedFor": {
+          "type": "string",
+          "description": "What the numbers file or the field guide uses the source for."
+        }
+      }
+    }
+  }
+}

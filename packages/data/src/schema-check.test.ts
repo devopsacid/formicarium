@@ -56,16 +56,40 @@ describe('checkSchema', () => {
   });
 
   it.each([
-    ['missing key', (v: Record<string, unknown>) => delete v['speedCmS'], /doc\.speedCmS: is missing/],
+    [
+      'missing key',
+      (v: Record<string, unknown>) => delete v['speedCmS'],
+      /doc\.speedCmS: is missing/,
+    ],
     ['unknown key', (v: Record<string, unknown>) => (v['extra'] = 1), /doc\.extra: is unknown/],
-    ['range', (v: Record<string, unknown>) => (v['speedCmS'] = 17), /doc\.speedCmS: must be in 0\.1\.\.16/],
+    [
+      'range',
+      (v: Record<string, unknown>) => (v['speedCmS'] = 17),
+      /doc\.speedCmS: must be in 0\.1\.\.16/,
+    ],
     ['not finite', (v: Record<string, unknown>) => (v['speedCmS'] = Infinity), /finite/],
-    ['digits', (v: Record<string, unknown>) => (v['speedCmS'] = 0.1234567890123456), /15 significant digits/],
+    [
+      'digits',
+      (v: Record<string, unknown>) => (v['speedCmS'] = 0.1234567890123456),
+      /15 significant digits/,
+    ],
     ['integer', (v: Record<string, unknown>) => (v['schemaVersion'] = 1.5), /must be an integer/],
     ['enum', (v: Record<string, unknown>) => (v['kind'] = 'c'), /doc\.kind: must be one of a, b/],
-    ['array too long', (v: Record<string, unknown>) => (v['rows'] = [{ xCm: 1 }, { xCm: 1 }, { xCm: 1 }]), /doc\.rows: needs 1\.\.2 items/],
-    ['ref target', (v: Record<string, unknown>) => (v['rows'] = [{ xCm: 11 }]), /doc\.rows\[0\]\.xCm/],
-    ['nested type', (v: Record<string, unknown>) => (v['inner'] = { flag: 1 }), /doc\.inner\.flag: must be a boolean/],
+    [
+      'array too long',
+      (v: Record<string, unknown>) => (v['rows'] = [{ xCm: 1 }, { xCm: 1 }, { xCm: 1 }]),
+      /doc\.rows: needs 1\.\.2 items/,
+    ],
+    [
+      'ref target',
+      (v: Record<string, unknown>) => (v['rows'] = [{ xCm: 11 }]),
+      /doc\.rows\[0\]\.xCm/,
+    ],
+    [
+      'nested type',
+      (v: Record<string, unknown>) => (v['inner'] = { flag: 1 }),
+      /doc\.inner\.flag: must be a boolean/,
+    ],
     ['x-values', (v: Record<string, unknown>) => (v['names'] = { p: 10 }), /doc\.names\.p/],
     ['pattern', (v: Record<string, unknown>) => (v['secret'] = 'A1'), /doc\.secret: must match/],
     ['non-ASCII string', (v: Record<string, unknown>) => (v['noteText'] = 'café'), /ASCII/],
@@ -94,7 +118,9 @@ describe('lintSchema', () => {
     );
   });
   it('rejects keywords outside the subset and numbers without a unit', () => {
-    expect(() => lintSchema({ type: 'string', oneOf: [] } as unknown as SchemaDoc)).toThrow(/oneOf/);
+    expect(() => lintSchema({ type: 'string', oneOf: [] } as unknown as SchemaDoc)).toThrow(
+      /oneOf/,
+    );
     expect(() =>
       lintSchema({
         type: 'object',
@@ -103,9 +129,28 @@ describe('lintSchema', () => {
       }),
     ).toThrow(/count.*x-unit/);
   });
+  it('lets a dimensionless index opt out of the suffix rule with x-unit -', () => {
+    expect(() =>
+      lintSchema({
+        type: 'object',
+        additionalProperties: false,
+        properties: { colony: { type: 'integer', minimum: 0, maximum: 7, 'x-unit': '-' } },
+      }),
+    ).not.toThrow();
+  });
+  it('can skip the ASCII rule for prose files', () => {
+    const d: SchemaDoc = { type: 'string' };
+    expect(() => checkSchema(d, 'H\u00f6lldobler', 'x')).toThrow(/ASCII/);
+    expect(() => checkSchema(d, 'H\u00f6lldobler', 'x', { ascii: false })).not.toThrow();
+  });
   it('rejects x-optional names that are not properties', () => {
     expect(() =>
-      lintSchema({ type: 'object', additionalProperties: false, 'x-optional': ['ghost'], properties: {} }),
+      lintSchema({
+        type: 'object',
+        additionalProperties: false,
+        'x-optional': ['ghost'],
+        properties: {},
+      }),
     ).toThrow(/ghost/);
   });
 });
@@ -117,10 +162,12 @@ describe('canonical JSON and nohash stripping', () => {
     );
   });
   it('sorts by UTF-16 code unit, not by locale', () => {
-    expect(canonicalJson({ b: 1, B: 2, a: 3, '_': 4 })).toBe('{"B":2,"_":4,"a":3,"b":1}');
+    expect(canonicalJson({ b: 1, B: 2, a: 3, _: 4 })).toBe('{"B":2,"_":4,"a":3,"b":1}');
   });
   it('is independent of the key order in the input', () => {
-    expect(canonicalJson({ x: 1, y: { p: 1, q: 2 } })).toBe(canonicalJson({ y: { q: 2, p: 1 }, x: 1 }));
+    expect(canonicalJson({ x: 1, y: { p: 1, q: 2 } })).toBe(
+      canonicalJson({ y: { q: 2, p: 1 }, x: 1 }),
+    );
   });
   it('removes x-nohash keys at every level', () => {
     const v = { ...good(), noteText: 'x' };

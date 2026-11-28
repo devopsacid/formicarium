@@ -1,0 +1,262 @@
+[
+  {
+    "id": "m1-colony",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 10,
+    "capacityAnts": 8192,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [
+      {
+        "xCm": 300,
+        "yCm": 300,
+        "colony": 0
+      }
+    ],
+    "foodPiles": [],
+    "piles": [
+      {
+        "xCm": 360,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 230,
+        "yCm": 370,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 300,
+        "yCm": 450,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 240,
+        "yCm": 230,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 30000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 15000,
+        "capUg": 30000
+      },
+      {
+        "xCm": 400,
+        "yCm": 380,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 30000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 15000,
+        "capUg": 30000
+      },
+      {
+        "xCm": 150,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 30000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 15000,
+        "capUg": 30000
+      }
+    ],
+    "nest": {
+      "chamberWidthCm": 40,
+      "chamberHeightCm": 30,
+      "portalXCm": 20,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50,
+      "zones": [
+        {
+          "kind": "entry",
+          "xCm": 14,
+          "yCm": 0,
+          "widthCm": 12,
+          "heightCm": 6
+        },
+        {
+          "kind": "brood",
+          "xCm": 2,
+          "yCm": 8,
+          "widthCm": 20,
+          "heightCm": 12
+        },
+        {
+          "kind": "queen",
+          "xCm": 2,
+          "yCm": 22,
+          "widthCm": 12,
+          "heightCm": 8
+        },
+        {
+          "kind": "store",
+          "xCm": 26,
+          "yCm": 8,
+          "widthCm": 12,
+          "heightCm": 16
+        }
+      ]
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 10,
+      "workerAgeMinRealDays": 5,
+      "workerAgeMaxRealDays": 90,
+      "eggCount": 10,
+      "larvaCount": 10,
+      "pupaCount": 5
+    }
+  },
+  {
+    "id": "m1-colony-lean",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 10,
+    "capacityAnts": 8192,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [
+      {
+        "xCm": 300,
+        "yCm": 300,
+        "colony": 0
+      }
+    ],
+    "foodPiles": [],
+    "piles": [
+      {
+        "xCm": 360,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 16667,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 8333,
+        "capUg": 16667
+      },
+      {
+        "xCm": 230,
+        "yCm": 370,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 16667,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 8333,
+        "capUg": 16667
+      },
+      {
+        "xCm": 300,
+        "yCm": 450,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 16667,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 8333,
+        "capUg": 16667
+      },
+      {
+        "xCm": 240,
+        "yCm": 230,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 10000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 5000,
+        "capUg": 10000
+      },
+      {
+        "xCm": 400,
+        "yCm": 380,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 10000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 5000,
+        "capUg": 10000
+      },
+      {
+        "xCm": 150,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 10000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 5000,
+        "capUg": 10000
+      }
+    ],
+    "nest": {
+      "chamberWidthCm": 40,
+      "chamberHeightCm": 30,
+      "portalXCm": 20,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50,
+      "zones": [
+        {
+          "kind": "entry",
+          "xCm": 14,
+          "yCm": 0,
+          "widthCm": 12,
+          "heightCm": 6
+        },
+        {
+          "kind": "brood",
+          "xCm": 2,
+          "yCm": 8,
+          "widthCm": 20,
+          "heightCm": 12
+        },
+        {
+          "kind": "queen",
+          "xCm": 2,
+          "yCm": 22,
+          "widthCm": 12,
+          "heightCm": 8
+        },
+        {
+          "kind": "store",
+          "xCm": 26,
+          "yCm": 8,
+          "widthCm": 12,
+          "heightCm": 16
+        }
+      ]
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 10,
+      "workerAgeMinRealDays": 5,
+      "workerAgeMaxRealDays": 90,
+      "eggCount": 10,
+      "larvaCount": 10,
+      "pupaCount": 5
+    }
+  }
+]

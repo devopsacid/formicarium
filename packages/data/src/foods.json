@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "foods": {
+    "honeydew": {
+      "nutrient": "sugar",
+      "sugarFraction": 0.2
+    },
+    "nectar": {
+      "nutrient": "sugar",
+      "sugarFraction": 0.25
+    },
+    "sugar": {
+      "nutrient": "sugar",
+      "sugarFraction": 0.3
+    },
+    "prey": {
+      "nutrient": "prey",
+      "preyProteinFraction": 0.6
+    },
+    "seeds": {
+      "nutrient": "sugar"
+    },
+    "human": {
+      "nutrient": "sugar"
+    }
+  },
+  "sources": {
+    "/foods/honeydew/sugarFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foods/nectar/sugarFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foods/sugar/sugarFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foods/prey/preyProteinFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "gen",
+      "verify": true
+    }
+  }
+}

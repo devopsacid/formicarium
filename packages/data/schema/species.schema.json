@@ -1,0 +1,660 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "title": "SpeciesDef",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Species id; also the file name."
+    },
+    "commonName": {
+      "type": "string",
+      "description": "Display name.",
+      "x-nohash": true
+    },
+    "queens": {
+      "enum": ["single", "multiple"],
+      "type": "string",
+      "description": "Queens per colony."
+    },
+    "founding": {
+      "enum": ["claustral", "semi-claustral", "parasitic", "budding"],
+      "type": "string",
+      "description": "How a queen founds a colony (M2)."
+    },
+    "maxColonySizeCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "description": "Largest colony the species reaches (N4.1: mature 8,000, range 4,000-15,000; spec 13 gives 10,000).",
+      "x-unit": "Count",
+      "x-sourced": true
+    },
+    "activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minTempC": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 40,
+          "description": "Lowest temperature at which workers leave the nest (spec 13). Unused until M3.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "optimumLowC": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 50,
+          "description": "Lower end of the optimum activity band (spec 13). Unused until M3.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "optimumHighC": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 50,
+          "description": "Upper end of the optimum activity band (spec 13). Unused until M3.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "diel": {
+          "enum": ["day", "night", "both"],
+          "type": "string",
+          "description": "When workers forage (M3)."
+        }
+      }
+    },
+    "developmentRefTempC": {
+      "type": "number",
+      "minimum": -20,
+      "maximum": 50,
+      "description": "Temperature at which the brood durations apply; M1 runs at this constant temperature (N1.1 m1TemperatureC).",
+      "x-unit": "C",
+      "x-sourced": true
+    },
+    "activityFactor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "restRatio": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 100,
+          "description": "Metabolic cost of resting, relative to rest (spec 4).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "walkRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Cost of moving unloaded, relative to rest (N1.3).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "carryRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Cost of moving with a load or a full crop, relative to rest (N1.3).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "fightRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Cost of fighting, relative to rest (M4).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        }
+      }
+    },
+    "castes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worker": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bodyLengthMm": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 30,
+              "description": "Worker body length (N1.1). Becomes the 0.05 mm size column at load.",
+              "x-unit": "Mm",
+              "x-sourced": true
+            },
+            "freshMassMg": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100,
+              "description": "Worker fresh mass. Order-of-magnitude estimate that drives every per-capita energy figure (N1.1). Read at load only.",
+              "x-unit": "Mg",
+              "x-sourced": true
+            },
+            "speedCmS": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 16,
+              "description": "Unloaded walking speed on a trail at 25 C (N1.1). Replaces tuning.ant.speedCmS for living colonies.",
+              "x-unit": "CmS",
+              "x-sourced": true,
+              "x-class": "speed"
+            },
+            "lifespanPotentialRealDays": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 3650,
+              "description": "Maximum (age-only) worker lifespan (N1.2).",
+              "x-unit": "RealDays",
+              "x-sourced": true,
+              "x-class": "lifeHistory"
+            },
+            "lifespanJitterFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5,
+              "description": "Uniform spread (+/-) of the drawn lifespan, so cohorts do not die on one tick (N1.2).",
+              "x-unit": "Fraction",
+              "x-sourced": true
+            },
+            "metabolismRestUgSugarPerRealDay": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "Resting sugar need (N1.3 steps 1-4). Daily rate: the same number per game day.",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "dailyRate"
+            },
+            "cropCapacityUgSugar": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 1000,
+              "description": "Crop (social stomach) capacity (N1.3). A game-unit stock, not time-scaled.",
+              "x-unit": "UgSugar",
+              "x-sourced": true,
+              "x-class": "stock"
+            },
+            "reserveCapacityUgSugar": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "Private reserve capacity (N1.3).",
+              "x-unit": "UgSugar",
+              "x-sourced": true,
+              "x-class": "stock"
+            },
+            "sugarLoadUgSugar": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 1000,
+              "description": "Real sugar load per trip, a full crop (N1.4). The game load is this times tuning.colony.loadMultiplier.",
+              "x-unit": "UgSugar",
+              "x-sourced": true,
+              "x-class": "load"
+            },
+            "preyLoadUgPrey": {
+              "type": "number",
+              "minimum": 10,
+              "maximum": 1000,
+              "description": "Real prey load per trip: one small prey item (N1.4). The game load is this times the load multiplier.",
+              "x-unit": "UgPrey",
+              "x-sourced": true,
+              "x-class": "load"
+            },
+            "soloCarryMaxFreshMassRatio": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 20,
+              "description": "Heaviest solo load as a multiple of own fresh mass; replaces spec carryFactor 20 (N0.1 C3).",
+              "x-unit": "Ratio",
+              "x-sourced": true
+            },
+            "foragerHazardPerRealDay": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Probability per real day that a worker outside the nest dies (N1.2). Rate x 365/Y per game day.",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "lifeHistoryRate"
+            },
+            "insideHazardPerRealDay": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Probability per real day that a worker inside the nest dies of causes other than age or starvation (N1.2).",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "lifeHistoryRate"
+            },
+            "callowRealDays": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 30,
+              "description": "Age under which a worker stays with the brood and takes no outside task (N4.2).",
+              "x-unit": "RealDays",
+              "x-sourced": true,
+              "x-class": "lifeHistory"
+            },
+            "nurseBiasEndRealDays": {
+              "type": "number",
+              "minimum": 7,
+              "maximum": 120,
+              "description": "Age up to which nursing has the lowest thresholds (N4.2, N0.1 C1).",
+              "x-unit": "RealDays",
+              "x-sourced": true,
+              "x-class": "lifeHistory"
+            },
+            "forageBiasStartRealDays": {
+              "type": "number",
+              "minimum": 14,
+              "maximum": 240,
+              "description": "Age from which foraging has the lowest thresholds (N4.2, N0.1 C1).",
+              "x-unit": "RealDays",
+              "x-sourced": true,
+              "x-class": "lifeHistory"
+            },
+            "biteForceMn": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "Bite strength; spec 13 gives 2 without a unit (millinewton assumed). Used from M4.",
+              "x-unit": "Mn",
+              "x-sourced": true
+            },
+            "armourFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Share of damage absorbed by the cuticle (spec 13). Used from M4.",
+              "x-unit": "Fraction",
+              "x-sourced": true
+            },
+            "role": {
+              "enum": ["minor", "major"],
+              "type": "string",
+              "description": "Caste role."
+            }
+          },
+          "title": "WorkerCaste"
+        },
+        "queen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bodyLengthMm": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 30,
+              "description": "Queen body length (N2).",
+              "x-unit": "Mm",
+              "x-sourced": true
+            },
+            "freshMassMg": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 200,
+              "description": "Queen fresh mass (N2). Read at load only.",
+              "x-unit": "Mg",
+              "x-sourced": true
+            },
+            "lifespanRealYears": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 60,
+              "description": "Queen lifespan (N2). 20 real years = 20 game years.",
+              "x-unit": "RealYears",
+              "x-sourced": true,
+              "x-class": "lifeHistory"
+            },
+            "metabolismRestUgSugarPerRealDay": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 5000,
+              "description": "Queen resting sugar need: worker rate x (12 mg / 1 mg)^0.75 (N2).",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "dailyRate"
+            },
+            "eggBaseRatePerRealDay": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Eggs per real day with no workers (N2). Rate x 365/Y per game day.",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "lifeHistoryRate"
+            },
+            "eggsPerWorkerPerRealDay": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Added eggs per real day per worker feeding her (ergonomic coupling, N2).",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "lifeHistoryRate"
+            },
+            "eggMaxRatePerRealDay": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "Mature-colony ceiling on eggs per real day (N2).",
+              "x-unit": "PerRealDay",
+              "x-sourced": true,
+              "x-class": "lifeHistoryRate"
+            },
+            "proteinPerEggUgPrey": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "Dry prey needed per egg, real total (N2). Life-history total: x Y/365 in game.",
+              "x-unit": "UgPrey",
+              "x-sourced": true,
+              "x-class": "lifeHistoryTotal"
+            },
+            "role": {
+              "enum": ["queen"],
+              "type": "string",
+              "description": "Caste role."
+            }
+          },
+          "title": "QueenCaste"
+        }
+      }
+    },
+    "brood": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eggDurationRealDays": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Egg stage at 25 C (N3.1).",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
+        "larvaDurationRealDays": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Larva stage at 25 C (N3.1). Alternative split 12/22/14 is on the review list.",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
+        "pupaDurationRealDays": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Pupa stage at 25 C (N3.1).",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
+        "stageJitterFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Uniform spread (+/-) of each stage length (N3.1).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "proteinPerWorkerRaisedRealUgPrey": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 10000,
+          "description": "Dry prey to raise one worker, real total (N3.2). Life-history total: x Y/365 in game.",
+          "x-unit": "UgPrey",
+          "x-sourced": true,
+          "x-class": "lifeHistoryTotal"
+        },
+        "larvaSugarPerWorkerRaisedRealUgSugar": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Sugar a larva receives while it grows, real total (N3.2). Does not gate progress.",
+          "x-unit": "UgSugar",
+          "x-sourced": true,
+          "x-class": "lifeHistoryTotal"
+        },
+        "larvaStallLimitRealDays": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 30,
+          "description": "A larva stalled this long becomes a cannibalism candidate (N3.2).",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
+        "cannibalismRecoveryFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of invested protein returned when brood is eaten (N3.3).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "cannibalismOrder": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "enum": ["egg", "larvaYoung", "larvaOld"]
+          },
+          "description": "Order in which famine cannibalism takes brood (N3.3). Pupae are not eaten in M1.",
+          "x-sourced": true
+        }
+      },
+      "title": "BroodDef"
+    },
+    "diet": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "honeydewRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Preference for honeydew (spec 13 diet).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "nectarRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Preference for nectar (spec 13 diet).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "preyRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Preference for prey (spec 13 diet).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "seedsRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Preference for seeds (spec 13 diet).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "humanRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Preference for human food (spec 13 diet).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        }
+      }
+    },
+    "pheromones": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "foodTrail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "halfLifeS": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 86400,
+              "description": "Half-life of the food trail (spec 13; the M0 tuning value).",
+              "x-unit": "S",
+              "x-sourced": true,
+              "x-class": "behaviour"
+            }
+          }
+        },
+        "home": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "halfLifeS": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 86400,
+              "description": "Half-life of the home marker (spec 5: 20 minutes).",
+              "x-unit": "S",
+              "x-sourced": true,
+              "x-class": "behaviour"
+            }
+          }
+        },
+        "noEntry": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "halfLifeS": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 86400,
+              "description": "Half-life of the no-entry marker (spec 5: 3 minutes).",
+              "x-unit": "S",
+              "x-sourced": true,
+              "x-class": "behaviour"
+            }
+          }
+        }
+      }
+    },
+    "recruitGain": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 8,
+      "description": "Recruitment strength (spec 13). Not read by the M1 model.",
+      "x-unit": "Gain",
+      "x-sourced": true
+    },
+    "weapons": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z_]+$"
+      },
+      "description": "Attack kinds (M4)."
+    },
+    "aggression": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "neutralGroundFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Aggression on neutral ground (spec 13). Used from M4.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "homeGroundFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Aggression on home ground (spec 13). Used from M4.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "raidSizeRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Size ratio at which a raid starts (spec 13). Used from M4.",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        }
+      }
+    },
+    "traits": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z_]+$"
+      },
+      "description": "Species traits (field guide, M3 and later)."
+    },
+    "sources": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "description": "JSON Pointer of a number to its source record (ADR-005 section 4).",
+      "x-nohash": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A species (ADR-005 section 7). Every biological number is x-sourced and needs an entry in `sources`.",
+  "$defs": {
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}

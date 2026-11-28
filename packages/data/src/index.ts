@@ -1,37 +1,99 @@
 export const PACKAGE_NAME = '@formicarium/data';
 export * from './types.ts';
 export * from './validate.ts';
+export * from './schema-check.ts';
+export * from './schemas.ts';
+export * from './rules.ts';
+export * from './canonical.ts';
+export { UNIT_SUFFIXES } from './units.ts';
 
+import bibliographyJson from './bibliography.json';
+import foodsJson from './foods.json';
+import lasiusNigerJson from './species/lasius_niger.json';
 import scenariosJson from './scenarios.json';
+import livingScenariosJson from './scenarios-living.json';
 import tuningJson from './tuning.json';
-import type { ScenarioDef, Tuning } from './types.ts';
-import { validateScenario, validateTuning } from './validate.ts';
+import { asciiBytes, canonicalDataFor, type DataFiles } from './canonical.ts';
+import type { BibliographyDef, FoodsDef, ScenarioDef, SpeciesDef, Tuning } from './types.ts';
+import {
+  validateBibliography,
+  validateFoods,
+  validateScenario,
+  validateSpecies,
+  validateTuning,
+} from './validate.ts';
+
+/** Validated bibliography (not hashed). */
+export const BIBLIOGRAPHY: BibliographyDef = validateBibliography(bibliographyJson);
 
 /** Validated gameplay tunables. */
 export const TUNING: Tuning = validateTuning(tuningJson);
 
-/** Validated scenario definitions. */
+/** Validated food types. */
+export const FOODS: FoodsDef = validateFoods(foodsJson, BIBLIOGRAPHY);
+
+/** Species files by id (`species/<id>.json`). */
+const SPECIES_FILES: readonly (readonly [string, unknown])[] = [['lasius_niger', lasiusNigerJson]];
+
+export const SPECIES: readonly SpeciesDef[] = SPECIES_FILES.map(([fileId, raw]) => {
+  const sp = validateSpecies(raw, BIBLIOGRAPHY);
+  if (sp.id !== fileId) throw new Error(`species/${fileId}.json: id is ${sp.id}`);
+  return sp;
+});
+
+const context = { tuning: TUNING, foods: FOODS, species: SPECIES };
+
+/**
+ * Validated toy scenarios (`scenarios.json`): the ones the app lists. Living scenarios are in
+ * `LIVING_SCENARIOS` until the client lists them; `ALL_SCENARIOS` has both.
+ */
 export const SCENARIOS: readonly ScenarioDef[] = (scenariosJson as unknown[]).map((s) =>
-  validateScenario(s),
+  validateScenario(s, context),
 );
 
+/** Validated living-colony scenarios (`scenarios-living.json`, ADR-008 k). */
+export const LIVING_SCENARIOS: readonly ScenarioDef[] = (livingScenariosJson as unknown[]).map(
+  (s) => validateScenario(s, context),
+);
+
+export const ALL_SCENARIOS: readonly ScenarioDef[] = [...SCENARIOS, ...LIVING_SCENARIOS];
+
+(() => {
+  const ids = new Set<string>();
+  for (const s of ALL_SCENARIOS) {
+    if (ids.has(s.id)) throw new Error(`duplicate scenario id ${s.id}`);
+    ids.add(s.id);
+  }
+})();
+
 export function getScenario(id: string): ScenarioDef {
-  const s = SCENARIOS.find((x) => x.id === id);
+  const s = ALL_SCENARIOS.find((x) => x.id === id);
   if (s === undefined) throw new Error(`unknown scenario ${id}`);
   return s;
 }
 
+export function getSpecies(id: string): SpeciesDef {
+  const s = SPECIES.find((x) => x.id === id);
+  if (s === undefined) throw new Error(`unknown species ${id}`);
+  return s;
+}
+
+/** Everything the loader needs: all validated files. */
+export const DATA_FILES: DataFiles = {
+  tuning: TUNING,
+  foods: FOODS,
+  species: SPECIES,
+  scenarios: ALL_SCENARIOS,
+};
+
+/** Canonical data bytes of a run of `scenarioId` (ADR-005 section 8); the sim hashes them. */
+export function dataBytesFor(scenarioId: string, files: DataFiles = DATA_FILES): Uint8Array {
+  return asciiBytes(canonicalDataFor(files, scenarioId));
+}
+
 /**
- * The data bundle as UTF-8 bytes (the data is ASCII): tuning then scenarios in file order. The
- * sim hashes these with murmur3_32 to get the `dataHash` of FLG1 headers (ADR-004).
+ * The data bytes of the golden scenario (`trail-toy`). The M0 sim hashes these into one
+ * `DATA_HASH` for every run; per-run hashes are `dataHashFor(scenarioId)` in the sim package.
+ * Adding or editing another scenario, or the living-model data, does not change these bytes.
  */
-export const DATA_BUNDLE_BYTES: Uint8Array = (() => {
-  const text = JSON.stringify({ tuning: TUNING, scenarios: SCENARIOS });
-  const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c > 127) throw new Error('data bundle must be ASCII');
-    out[i] = c;
-  }
-  return out;
-})();
+export const DATA_BUNDLE_BYTES: Uint8Array = dataBytesFor('trail-toy');

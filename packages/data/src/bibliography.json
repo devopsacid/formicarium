@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "entries": {
+    "design-m1-numbers": {
+      "type": "design",
+      "reference": "Design estimate; reasoning in docs/design/m1-colony-numbers.md.",
+      "status": "verified",
+      "usedFor": "Values the game designer estimated; the numbers file shows the reasoning."
+    },
+    "derived": {
+      "type": "design",
+      "reference": "Derived from other values; the formula is in docs/design/m1-colony-numbers.md.",
+      "status": "verified",
+      "usedFor": "Values computed from other data values."
+    },
+    "spec": {
+      "type": "design",
+      "reference": "Formicarium game specification, docs/spec.md.",
+      "status": "verified",
+      "usedFor": "Values the game specification states without a citation."
+    },
+    "holldobler1990": {
+      "type": "book",
+      "reference": "Hölldobler, B. & Wilson, E. O. (1990). *The Ants*. Belknap Press of Harvard University Press, Cambridge, MA.",
+      "status": "verified",
+      "usedFor": "General ant biology: trophallaxis and the crop, polyethism, brood care and cannibalism, necrophoresis and refuse, colony life cycle, queen longevity records."
+    },
+    "holldobler2009": {
+      "type": "book",
+      "reference": "Hölldobler, B. & Wilson, E. O. (2009). *The Superorganism: The Beauty, Elegance, and Strangeness of Insect Societies*. W. W. Norton, New York.",
+      "status": "verified",
+      "usedFor": "Background on colony-level organisation; not yet cited for a value."
+    },
+    "wilson1971": {
+      "type": "book",
+      "reference": "Wilson, E. O. (1971). *The Insect Societies*. Belknap Press of Harvard University Press, Cambridge, MA.",
+      "status": "verified",
+      "usedFor": "Crop and proventriculus as social stomach; general social-insect background."
+    },
+    "oster1978": {
+      "type": "book",
+      "reference": "Oster, G. F. & Wilson, E. O. (1978). *Caste and Ecology in the Social Insects*. Princeton University Press, Princeton, NJ.",
+      "status": "verified",
+      "usedFor": "Founding, ergonomic and reproductive phases of colony growth."
+    },
+    "seifert2007": {
+      "type": "book",
+      "reference": "Seifert, B. (2007). *Die Ameisen Mittel- und Nordeuropas*. lutra Verlags- und Vertriebsgesellschaft, Tauer. (English edition: Seifert, B. (2018). *The Ants of Central and North Europe*. lutra.)",
+      "status": "to-verify",
+      "usedFor": "*L. niger* worker and queen body size; colony size; species identity notes. Year, publisher place and edition to verify."
+    },
+    "boomsma1982": {
+      "type": "article",
+      "reference": "Boomsma, J. J., van der Lee, G. A. & van der Have, T. M. (1982). On the production ecology of *Lasius niger* (Hym., Formicidae) in successive coastal dune valleys. *Journal of Animal Ecology* 51, 975–991.",
+      "status": "to-verify",
+      "usedFor": "Lead for *L. niger* colony size and annual production; no figure taken from it yet."
+    },
+    "sommer1995": {
+      "type": "article",
+      "reference": "Sommer, K. & Hölldobler, B. (1995). Colony founding by queen association and determinants of reduction in queen number in the ant *Lasius niger*. *Animal Behaviour* 50, 287–294.",
+      "status": "to-verify",
+      "usedFor": "Pleometrosis (joint founding by several queens) in *L. niger* and reduction to one queen."
+    },
+    "kutter1969": {
+      "type": "article",
+      "reference": "Kutter, H. & Stumper, R. (1969). Hermann Appel, ein leidgeadelter Entomologe (1892–1966). *Proceedings of the VI Congress of the International Union for the Study of Social Insects*, Bern, 275–279.",
+      "status": "to-verify",
+      "usedFor": "Laboratory *L. niger* queen that lived about 28¾ years. The record itself is widely cited (e.g. in `holldobler1990`); the bibliographic details of the original are from memory."
+    },
+    "kramer2015": {
+      "type": "article",
+      "reference": "Kramer, B. H., Schrempf, A., Scheuerlein, A. & Heinze, J. (2015). Ant colonies do not trade-off reproduction against maintenance. *PLoS ONE* 10(9), e0137969.",
+      "status": "to-verify",
+      "usedFor": "Named by the owner as a study of *L. niger* worker lifespan. I could not confirm the species or what it reports; no value is taken from it."
+    },
+    "beckers1990": {
+      "type": "article",
+      "reference": "Beckers, R., Deneubourg, J. L., Goss, S. & Pasteels, J. M. (1990). Collective decision making through food recruitment. *Insectes Sociaux* 37, 258–267.",
+      "status": "to-verify",
+      "usedFor": "Collective choice of the richer food source in *Lasius niger* (field guide, trail recruitment)."
+    },
+    "beckers1992": {
+      "type": "article",
+      "reference": "Beckers, R., Deneubourg, J. L. & Goss, S. (1992). Trails and U-turns in the selection of a path by the ant *Lasius niger*. *Journal of Theoretical Biology* 159, 397–415.",
+      "status": "to-verify",
+      "usedFor": "Trail and path selection in *L. niger* (M0 background)."
+    },
+    "beckers1993": {
+      "type": "article",
+      "reference": "Beckers, R., Deneubourg, J. L. & Goss, S. (1993). Modulation of trail laying in the ant *Lasius niger* (Hymenoptera: Formicidae) and its role in the collective selection of a food source. *Journal of Insect Behavior* 6, 751–759.",
+      "status": "to-verify",
+      "usedFor": "Trail laying scaled to food quality (field guide; M0 deposit rule)."
+    },
+    "portha2002": {
+      "type": "article",
+      "reference": "Portha, S., Deneubourg, J. L. & Detrain, C. (2002). Self-organized asymmetries in ant foraging: a functional response to food type and colony needs. *Behavioral Ecology* 13, 776–781.",
+      "status": "to-verify",
+      "usedFor": "*L. niger* recruitment depending on food type and colony need (two forage stimuli, section 8)."
+    },
+    "mailleux2000": {
+      "type": "article",
+      "reference": "Mailleux, A.-C., Deneubourg, J. L. & Detrain, C. (2000). How do ants assess food volume? *Animal Behaviour* 59, 1061–1069.",
+      "status": "to-verify",
+      "usedFor": "Crop loads of *L. niger* foragers in relation to food drop size. No figure taken; reviewer to supply crop volume."
+    },
+    "dussutour2009": {
+      "type": "article",
+      "reference": "Dussutour, A. & Simpson, S. J. (2009). Communal nutrition in ants. *Current Biology* 19, 740–744.",
+      "status": "to-verify",
+      "usedFor": "Colony-level regulation of protein and carbohydrate intake; costs of excess protein to workers."
+    },
+    "dussutour2008": {
+      "type": "article",
+      "reference": "Dussutour, A. & Simpson, S. J. (2008). Carbohydrate regulation in relation to colony growth in ants. *Journal of Experimental Biology* 211, 2224–2232.",
+      "status": "to-verify",
+      "usedFor": "Background for carbohydrate regulation and colony growth; not yet cited for a value."
+    },
+    "cook2010": {
+      "type": "article",
+      "reference": "Cook, S. C., Eubanks, M. D., Gold, R. E. & Behmer, S. T. (2010). Colony-level macronutrient regulation in ants: mechanisms, hoarding and associated costs. *Animal Behaviour* 79, 429–437.",
+      "status": "to-verify",
+      "usedFor": "Macronutrient regulation in fire ants (field guide, two nutrients)."
+    },
+    "csata2019": {
+      "type": "article",
+      "reference": "Csata, E. & Dussutour, A. (2019). Nutrient regulation in ants (Hymenoptera: Formicidae): a review. *Myrmecological News* 29, 111–124.",
+      "status": "to-verify",
+      "usedFor": "Review of protein : carbohydrate regulation; place to look for a *Lasius* intake target."
+    },
+    "bonabeau1996": {
+      "type": "article",
+      "reference": "Bonabeau, E., Theraulaz, G. & Deneubourg, J.-L. (1996). Quantitative study of the fixed threshold model for the regulation of division of labour in insect societies. *Proceedings of the Royal Society of London B* 263, 1565–1569.",
+      "status": "to-verify",
+      "usedFor": "Fixed response-threshold model, response function s²/(s²+θ²)."
+    },
+    "theraulaz1998": {
+      "type": "article",
+      "reference": "Theraulaz, G., Bonabeau, E. & Deneubourg, J.-L. (1998). Response threshold reinforcement and division of labour in insect societies. *Proceedings of the Royal Society of London B* 265, 327–332.",
+      "status": "to-verify",
+      "usedFor": "Threshold variation and specialisation."
+    },
+    "gordon1996": {
+      "type": "article",
+      "reference": "Gordon, D. M. (1996). The organization of work in social insect colonies. *Nature* 380, 121–124.",
+      "status": "to-verify",
+      "usedFor": "Overview of task allocation without central control."
+    },
+    "robinson1992": {
+      "type": "article",
+      "reference": "Robinson, G. E. (1992). Regulation of division of labor in insect societies. *Annual Review of Entomology* 37, 637–665.",
+      "status": "to-verify",
+      "usedFor": "Age polyethism and its flexibility (accelerated foraging when foragers are lost)."
+    },
+    "seeley1982": {
+      "type": "article",
+      "reference": "Seeley, T. D. (1982). Adaptive significance of the age polyethism schedule in honeybee colonies. *Behavioral Ecology and Sociobiology* 11, 287–293.",
+      "status": "to-verify",
+      "usedFor": "Rationale \"risky work to older workers\" (honeybees); background, not yet cited for a value."
+    },
+    "mersch2013": {
+      "type": "article",
+      "reference": "Mersch, D. P., Crespi, A. & Keller, L. (2013). Tracking individuals shows spatial fidelity is a key regulator of ant social organization. *Science* 340, 1090–1093.",
+      "status": "to-verify",
+      "usedFor": "Nurse → cleaner → forager groups that change with age (*Camponotus fellah*)."
+    },
+    "charbonneau2015": {
+      "type": "article",
+      "reference": "Charbonneau, D. & Dornhaus, A. (2015). Workers \"specialized\" on inactivity: behavioral consistency of inactive workers and their role in task allocation. *Behavioral Ecology and Sociobiology* 69, 1459–1472.",
+      "status": "to-verify",
+      "usedFor": "Large and consistent inactive share of workers (*Temnothorax*)."
+    },
+    "charbonneau2017": {
+      "type": "article",
+      "reference": "Charbonneau, D., Sasaki, T. & Dornhaus, A. (2017). Who needs \"lazy\" workers? Inactive workers act as a \"reserve\" labor force replacing active workers, but inactive workers are not replaced when they are removed. *PLoS ONE* 12(9), e0184074.",
+      "status": "to-verify",
+      "usedFor": "Inactive workers as a reserve (field guide, idle reserve)."
+    },
+    "wilson1957": {
+      "type": "article",
+      "reference": "Wilson, E. O. & Eisner, T. (1957). Quantitative studies of liquid food transmission in ants. *Insectes Sociaux* 4, 157–166.",
+      "status": "to-verify",
+      "usedFor": "Spread of labelled liquid food through colonies."
+    },
+    "greenwald2015": {
+      "type": "article",
+      "reference": "Greenwald, E., Segre, E. & Feinerman, O. (2015). Ant trophallactic networks: simultaneous measurement of food intake by individual members of the colony. *Scientific Reports* 5, 12496.",
+      "status": "to-verify",
+      "usedFor": "Individual-level food flow through trophallaxis (*Camponotus*)."
+    },
+    "wilson1958": {
+      "type": "article",
+      "reference": "Wilson, E. O., Durlach, N. I. & Roth, L. M. (1958). Chemical releasers of necrophoric behavior in ants. *Psyche* 65, 108–114.",
+      "status": "to-verify",
+      "usedFor": "Oleic acid (decomposition products) releases corpse removal in harvester ants; live ants daubed with it are carried out; delay after death."
+    },
+    "choe2009": {
+      "type": "article",
+      "reference": "Choe, D.-H., Millar, J. G. & Rust, M. K. (2009). Chemical signals associated with life inhibit necrophoresis in Argentine ants. *Proceedings of the National Academy of Sciences USA* 106, 8251–8255.",
+      "status": "to-verify",
+      "usedFor": "\"Signals of life\" that fade after death (about an hour) in *Linepithema humile*."
+    },
+    "hart2002": {
+      "type": "article",
+      "reference": "Hart, A. G. & Ratnieks, F. L. W. (2002). Waste management in the leaf-cutting ant *Atta colombica*. *Behavioral Ecology* 13, 224–231.",
+      "status": "to-verify",
+      "usedFor": "Separation of waste workers and refuse from the rest of the colony (midden)."
+    },
+    "schmidhempel1984": {
+      "type": "article",
+      "reference": "Schmid-Hempel, P. & Schmid-Hempel, R. (1984). Life duration and turnover of foragers in the ant *Cataglyphis bicolor* (Hymenoptera, Formicidae). *Insectes Sociaux* 31, 345–360.",
+      "status": "to-verify",
+      "usedFor": "Short foraging life of desert-ant foragers (days to weeks); basis for an outside hazard."
+    },
+    "lighton1987": {
+      "type": "article",
+      "reference": "Lighton, J. R. B., Bartholomew, G. A. & Feener, D. H. (1987). Energetics of locomotion and load carriage and a model of the energy cost of foraging in the leaf-cutting ant *Atta colombica*. *Physiological Zoology* 60, 524–537.",
+      "status": "to-verify",
+      "usedFor": "Metabolic cost of walking and carrying loads in ants (activity factors)."
+    },
+    "lighton2008": {
+      "type": "book",
+      "reference": "Lighton, J. R. B. (2008). *Measuring Metabolic Rates: A Manual for Scientists*. Oxford University Press, Oxford.",
+      "status": "verified",
+      "usedFor": "Method: converting O₂ uptake to energy."
+    },
+    "chown2004": {
+      "type": "book",
+      "reference": "Chown, S. L. & Nicolson, S. W. (2004). *Insect Physiological Ecology: Mechanisms and Patterns*. Oxford University Press, Oxford.",
+      "status": "verified",
+      "usedFor": "Insect metabolic scaling and dry-matter fraction (order of magnitude)."
+    }
+  }
+}

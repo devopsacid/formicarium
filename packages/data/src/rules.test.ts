@@ -57,7 +57,7 @@ describe('tuning rules', () => {
     const t = tuning();
     t.ant.speedCmS = 16;
     ruleAntSpeedFitsUint16(t);
-    t.ant.speedCmS = 17;
+    t.ant.speedCmS = 160.1; // beyond the schema range, as a guard if the range is ever widened
     expect(() => ruleAntSpeedFitsUint16(t)).toThrow(/Uint16/);
   });
   it('solicit band lies below the offer band, slow below refill', () => {
@@ -181,14 +181,14 @@ describe('scenario rules', () => {
     it('accept a well-formed event of each kind', () => {
       ruleEvents(ev({ kind: 'cutNutrient', whenWorkersAtLeastCount: 1000, nutrient: 'sugar' }));
       ruleEvents(ev({ kind: 'removeQueen', atGameDays: 3, colony: 0 }));
-      ruleEvents(
-        ev({ kind: 'addPile', atGameDays: 1, pile: clone(living().piles![0]!) }),
-      );
+      ruleEvents(ev({ kind: 'addPile', atGameDays: 1, pile: clone(living().piles![0]!) }));
     });
     it('need exactly one trigger and the fields of their kind', () => {
       expect(() => ruleEvents(ev({ kind: 'removeQueen', colony: 0 }))).toThrow(/one trigger/);
       expect(() =>
-        ruleEvents(ev({ kind: 'removeQueen', colony: 0, atGameDays: 1, whenWorkersAtLeastCount: 5 })),
+        ruleEvents(
+          ev({ kind: 'removeQueen', colony: 0, atGameDays: 1, whenWorkersAtLeastCount: 5 }),
+        ),
       ).toThrow(/one trigger/);
       expect(() => ruleEvents(ev({ kind: 'cutNutrient', atGameDays: 1 }))).toThrow(/nutrient/);
       expect(() =>
@@ -285,7 +285,9 @@ describe('source coverage', () => {
     );
     const b = species();
     b.sources['/castes/worker/nope'] = { keys: ['spec'], conf: 'des', verify: false };
-    expect(() => ruleSources(SPECIES_SCHEMA, b, BIBLIOGRAPHY, 'species')).toThrow(/does not resolve/);
+    expect(() => ruleSources(SPECIES_SCHEMA, b, BIBLIOGRAPHY, 'species')).toThrow(
+      /does not resolve/,
+    );
     const c = species();
     c.sources['/castes/worker/speedCmS'] = { keys: ['nobody1999'], conf: 'des', verify: true };
     expect(() => ruleSources(SPECIES_SCHEMA, c, BIBLIOGRAPHY, 'species')).toThrow(/nobody1999/);

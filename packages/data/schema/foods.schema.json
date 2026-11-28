@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "FoodsDef",
+  "description": "Food types (ADR-005 section 6.4). In M1 a pile carries one nutrient.",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "foods": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "FoodTypes",
+      "description": "Food types and their composition (ADR-005 section 6.4).",
+      "properties": {
+        "honeydew": {
+          "$ref": "#/$defs/FoodDef"
+        },
+        "nectar": {
+          "$ref": "#/$defs/FoodDef"
+        },
+        "sugar": {
+          "$ref": "#/$defs/FoodDef"
+        },
+        "prey": {
+          "$ref": "#/$defs/FoodDef"
+        },
+        "seeds": {
+          "$ref": "#/$defs/FoodDef"
+        },
+        "human": {
+          "$ref": "#/$defs/FoodDef"
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "description": "JSON Pointer of a number to its source record.",
+      "x-nohash": true
+    }
+  },
+  "$defs": {
+    "FoodDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "FoodDef",
+      "x-optional": ["sugarFraction", "preyProteinFraction"],
+      "properties": {
+        "nutrient": {
+          "type": "string",
+          "enum": ["sugar", "prey"],
+          "description": "sugar: counted in ug of sucrose equivalent; prey: counted in ug of dry prey. The two never convert into each other in M1."
+        },
+        "sugarFraction": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "Sucrose equivalent per mass of food (sugar foods).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "preyProteinFraction": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "description": "Protein share of dry prey mass (N5.3 dryPreyProteinFraction).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        }
+      }
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}

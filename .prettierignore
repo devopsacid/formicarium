@@ -7,3 +7,4 @@ pnpm-lock.yaml
 docs
 packages/sim/src/generated/
 packages/protocol/fixtures/
+packages/data/src/generated/

@@ -5,8 +5,10 @@
  * Subset: type (object, array, number, integer, string, boolean), properties (all required unless
  * listed in `x-optional`), additionalProperties false on every object, minimum, maximum, enum,
  * const, items, minItems, maxItems, $ref to `#/$defs/...`, description, title, pattern.
- * Custom keywords: x-unit, x-class, x-sourced, x-nohash, x-min-ticks, x-values (an object whose
- * keys are free and whose values all match one schema; used for maps such as `sources`).
+ * Custom keywords: x-unit (`-` marks a dimensionless index whose M0 name has no suffix), x-class,
+ * x-sourced, x-nohash, x-min-ticks, x-verify (tuning row for the review list), x-values (an
+ * object whose keys are free and whose values all match one schema; used for maps such as
+ * `sources`).
  */
 import { UNIT_SUFFIXES, hasUnitSuffix } from './units.ts';
 
@@ -35,6 +37,7 @@ export interface JsonSchema {
   'x-sourced'?: boolean;
   'x-nohash'?: boolean;
   'x-min-ticks'?: number;
+  'x-verify'?: boolean;
   'x-values'?: JsonSchema;
 }
 
@@ -64,10 +67,14 @@ export const SUBSET_KEYWORDS: ReadonlySet<string> = new Set([
   'x-sourced',
   'x-nohash',
   'x-min-ticks',
+  'x-verify',
   'x-values',
 ]);
 
 type Obj = Record<string, unknown>;
+
+/** Module-level switch for the duration of one `checkSchema` call (the checker is synchronous). */
+let asciiOnly = true;
 
 function fail(path: string, message: string): never {
   throw new Error(`${path}: ${message}`);
@@ -87,6 +94,7 @@ function isPlainObject(v: unknown): v is Obj {
 }
 
 function checkAscii(path: string, s: string): void {
+  if (!asciiOnly) return;
   for (let i = 0; i < s.length; i++)
     if (s.charCodeAt(i) > 127) fail(path, 'must be ASCII (the data bundle is hashed as ASCII)');
 }
@@ -127,7 +135,8 @@ function check(root: SchemaDoc, schema: JsonSchema, v: unknown, path: string): v
       const hi = s.maxItems ?? Infinity;
       if (v.length < lo || v.length > hi)
         fail(path, `needs ${lo}..${hi === Infinity ? 'n' : hi} items, got ${v.length}`);
-      if (s.items !== undefined) v.forEach((e, i) => check(root, s.items as JsonSchema, e, `${path}[${i}]`));
+      if (s.items !== undefined)
+        v.forEach((e, i) => check(root, s.items as JsonSchema, e, `${path}[${i}]`));
       return;
     }
     case 'object': {
@@ -155,8 +164,18 @@ function check(root: SchemaDoc, schema: JsonSchema, v: unknown, path: string): v
 }
 
 /** Throws `Error("<path>: <message>")` for the first violation of `schema` by `value`. */
-export function checkSchema(schema: SchemaDoc, value: unknown, path: string): void {
-  check(schema, schema, value, path);
+export function checkSchema(
+  schema: SchemaDoc,
+  value: unknown,
+  path: string,
+  options: { ascii?: boolean } = {},
+): void {
+  asciiOnly = options.ascii ?? true;
+  try {
+    check(schema, schema, value, path);
+  } finally {
+    asciiOnly = true;
+  }
 }
 
 /**
@@ -175,9 +194,11 @@ export function lintSchema(doc: SchemaDoc): void {
     if (key !== undefined && (s.type === 'number' || s.type === 'integer')) {
       const unit = s['x-unit'];
       if (unit === undefined) fail(path, `numeric property ${key} needs x-unit`);
-      if (!(UNIT_SUFFIXES as readonly string[]).includes(unit))
-        fail(path, `x-unit ${unit} is not a known suffix`);
-      if (!hasUnitSuffix(key, unit)) fail(path, `key ${key} must end with its x-unit ${unit}`);
+      if (unit !== '-') {
+        if (!(UNIT_SUFFIXES as readonly string[]).includes(unit))
+          fail(path, `x-unit ${unit} is not a known suffix`);
+        if (!hasUnitSuffix(key, unit)) fail(path, `key ${key} must end with its x-unit ${unit}`);
+      }
     }
     if (s.type === 'object') {
       if (s['x-values'] !== undefined) {

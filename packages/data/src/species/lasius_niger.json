@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "id": "lasius_niger",
+  "commonName": "Black garden ant",
+  "queens": "single",
+  "founding": "claustral",
+  "maxColonySizeCount": 10000,
+  "activity": {
+    "minTempC": 6,
+    "optimumLowC": 24,
+    "optimumHighC": 30,
+    "diel": "day"
+  },
+  "developmentRefTempC": 25,
+  "activityFactor": {
+    "restRatio": 1,
+    "walkRatio": 3,
+    "carryRatio": 5,
+    "fightRatio": 8
+  },
+  "castes": {
+    "worker": {
+      "bodyLengthMm": 4,
+      "freshMassMg": 1,
+      "speedCmS": 3,
+      "lifespanPotentialRealDays": 500,
+      "lifespanJitterFraction": 0.2,
+      "metabolismRestUgSugarPerRealDay": 20,
+      "cropCapacityUgSugar": 100,
+      "reserveCapacityUgSugar": 10,
+      "sugarLoadUgSugar": 100,
+      "preyLoadUgPrey": 100,
+      "soloCarryMaxFreshMassRatio": 5,
+      "foragerHazardPerRealDay": 0.02,
+      "insideHazardPerRealDay": 0,
+      "callowRealDays": 5,
+      "nurseBiasEndRealDays": 30,
+      "forageBiasStartRealDays": 60,
+      "biteForceMn": 2,
+      "armourFraction": 0.1,
+      "role": "minor"
+    },
+    "queen": {
+      "bodyLengthMm": 9,
+      "freshMassMg": 12,
+      "lifespanRealYears": 20,
+      "metabolismRestUgSugarPerRealDay": 130,
+      "eggBaseRatePerRealDay": 1,
+      "eggsPerWorkerPerRealDay": 0.04,
+      "eggMaxRatePerRealDay": 100,
+      "proteinPerEggUgPrey": 40,
+      "role": "queen"
+    }
+  },
+  "brood": {
+    "eggDurationRealDays": 12,
+    "larvaDurationRealDays": 18,
+    "pupaDurationRealDays": 18,
+    "stageJitterFraction": 0.1,
+    "proteinPerWorkerRaisedRealUgPrey": 1000,
+    "larvaSugarPerWorkerRaisedRealUgSugar": 500,
+    "larvaStallLimitRealDays": 3,
+    "cannibalismRecoveryFraction": 0.5,
+    "cannibalismOrder": ["egg", "larvaYoung", "larvaOld"]
+  },
+  "diet": {
+    "honeydewRatio": 1,
+    "nectarRatio": 0.8,
+    "preyRatio": 0.7,
+    "seedsRatio": 0.2,
+    "humanRatio": 0.9
+  },
+  "pheromones": {
+    "foodTrail": {
+      "halfLifeS": 240
+    },
+    "home": {
+      "halfLifeS": 1200
+    },
+    "noEntry": {
+      "halfLifeS": 180
+    }
+  },
+  "recruitGain": 1.4,
+  "weapons": ["bite", "formic_dab"],
+  "aggression": {
+    "neutralGroundFraction": 0.3,
+    "homeGroundFraction": 0.8,
+    "raidSizeRatio": 3
+  },
+  "traits": ["aphid_farmer", "mass_recruiter", "hibernates"],
+  "sources": {
+    "/maxColonySizeCount": {
+      "keys": ["seifert2007", "boomsma1982"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/activity/minTempC": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/activity/optimumLowC": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/activity/optimumHighC": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/developmentRefTempC": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/activityFactor/restRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": false
+    },
+    "/activityFactor/walkRatio": {
+      "keys": ["spec", "lighton1987"],
+      "conf": "des",
+      "verify": true
+    },
+    "/activityFactor/carryRatio": {
+      "keys": ["spec", "lighton1987"],
+      "conf": "des",
+      "verify": true
+    },
+    "/activityFactor/fightRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": false
+    },
+    "/castes/worker/bodyLengthMm": {
+      "keys": ["seifert2007"],
+      "conf": "Ln",
+      "verify": true
+    },
+    "/castes/worker/freshMassMg": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/speedCmS": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/lifespanPotentialRealDays": {
+      "keys": ["holldobler1990", "kramer2015"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/castes/worker/lifespanJitterFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/castes/worker/metabolismRestUgSugarPerRealDay": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/cropCapacityUgSugar": {
+      "keys": ["mailleux2000"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/reserveCapacityUgSugar": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/castes/worker/sugarLoadUgSugar": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": false
+    },
+    "/castes/worker/preyLoadUgPrey": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/soloCarryMaxFreshMassRatio": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/foragerHazardPerRealDay": {
+      "keys": ["schmidhempel1984"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/castes/worker/insideHazardPerRealDay": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/castes/worker/callowRealDays": {
+      "keys": ["design-m1-numbers"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/castes/worker/nurseBiasEndRealDays": {
+      "keys": ["robinson1992", "mersch2013"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/castes/worker/forageBiasStartRealDays": {
+      "keys": ["robinson1992", "mersch2013"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/castes/worker/biteForceMn": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/armourFraction": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/bodyLengthMm": {
+      "keys": ["seifert2007"],
+      "conf": "Ln",
+      "verify": true
+    },
+    "/castes/queen/freshMassMg": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/lifespanRealYears": {
+      "keys": ["kutter1969", "holldobler1990"],
+      "conf": "Ln",
+      "verify": true
+    },
+    "/castes/queen/metabolismRestUgSugarPerRealDay": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/eggBaseRatePerRealDay": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/eggsPerWorkerPerRealDay": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/eggMaxRatePerRealDay": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/castes/queen/proteinPerEggUgPrey": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/brood/eggDurationRealDays": {
+      "keys": ["spec"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/brood/larvaDurationRealDays": {
+      "keys": ["spec"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/brood/pupaDurationRealDays": {
+      "keys": ["spec"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/brood/stageJitterFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/brood/proteinPerWorkerRaisedRealUgPrey": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": true
+    },
+    "/brood/larvaSugarPerWorkerRaisedRealUgSugar": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/brood/larvaStallLimitRealDays": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/brood/cannibalismRecoveryFraction": {
+      "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/brood/cannibalismOrder": {
+      "keys": ["holldobler1990"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/diet/honeydewRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/diet/nectarRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/diet/preyRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/diet/seedsRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/diet/humanRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/pheromones/foodTrail/halfLifeS": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/pheromones/home/halfLifeS": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/pheromones/noEntry/halfLifeS": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/recruitGain": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/aggression/neutralGroundFraction": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/aggression/homeGroundFraction": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/aggression/raidSizeRatio": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    }
+  }
+}
