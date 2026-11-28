@@ -15,6 +15,8 @@ import {
   decodeLogHeader,
   encodeLogHeader,
   isSpeedLevel,
+  readPolicyPayload,
+  writePolicyPayload,
 } from '@formicarium/protocol';
 import { MAX_CAPACITY } from './store.ts';
 import { GENERIC_BOUNDS, MAX_END_TICK, validateIntent } from './validate-intent.ts';
@@ -130,6 +132,11 @@ export class InputLogWriter {
       case 'pause': {
         const p = this.#begin(intent.tick, intent.seq, LogKind.Pause, LogPayloadBytes.Pause);
         this.#bytes[p] = intent.paused ? 1 : 0;
+        break;
+      }
+      case 'policy': {
+        const p = this.#begin(intent.tick, intent.seq, LogKind.Policy, LogPayloadBytes.Policy);
+        writePolicyPayload(v(), p, intent);
         break;
       }
       case 'focus': {
@@ -264,6 +271,16 @@ export function readInputLog(bytes: Uint8Array): InputLog {
           tick,
           seq,
         });
+        break;
+      case LogKind.Policy:
+        expectSize(LogPayloadBytes.Policy);
+        try {
+          records.push({ kind: 'policy', ...readPolicyPayload(v, p), tick, seq });
+        } catch (error) {
+          throw new InputLogError(
+            `${error instanceof Error ? error.message : String(error)} at byte ${at}`,
+          );
+        }
         break;
       case LogKind.Checkpoint:
         expectSize(LogPayloadBytes.Hash);

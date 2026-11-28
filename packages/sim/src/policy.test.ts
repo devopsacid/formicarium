@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LogKind, PolicyKey, type Intent } from '@formicarium/protocol';
-import { Lane } from './allocation.ts';
+import { Lane, engagementQ16 } from './allocation.ts';
 import { InputLogError, InputLogWriter, readInputLog } from './input-log.ts';
 import { applyAndLogIntent, recordRun, replayLog } from './replay.ts';
 import { createScenarioSim } from './scenario.ts';
 import { TaskId } from './tasks.ts';
 import { validateIntent } from './validate-intent.ts';
-import { DAY, colonyOf, hashOf, variant, workersOf } from './nest-test-util.ts';
+import { DAY, colonyOf, variant, workersOf } from './nest-test-util.ts';
 
 vi.setConfig({ testTimeout: 240_000 });
 
@@ -92,7 +92,7 @@ describe('policy intent replay test', () => {
     const log = readInputLog(bytes);
     expect(log.records.filter((r) => r.kind === 'policy')).toHaveLength(3);
     const result = replayLog(bytes, () => make());
-    expect(result).toMatchObject({ ok: true, checkpointsChecked: 10, endTick: 1000 });
+    expect(result).toMatchObject({ ok: true, checkpointsChecked: 11, endTick: 1000 });
   });
 
   it('replays ten times to the same final hash', () => {
@@ -115,51 +115,55 @@ describe('policy intent replay test', () => {
   });
 });
 
-describe('the forage slider shifts the forager share (ADR-008 g.2)', () => {
-  /** Average workers on FORAGE over `days` game days after the change, once per 100 ticks. */
-  function share(value: number, seed: number): { before: number; after: number } {
+describe('the forage slider shifts the engagement of idle workers (ADR-008 g.2)', () => {
+  /**
+   * Idle workers meet a balanced forage stimulus (128, numbers file section 8) after the slider
+   * has been at `value` for `days` game days (the stimulus is 0 meanwhile, so nobody leaves and the
+   * ramp runs on the idle pool). Returns how many engaged in one window, and how many the
+   * thresholds predict.
+   */
+  function engaged(value: number, days: number, seed = 5): { got: number; expect: number } {
     const c = colonyOf(
-      variant({
-        workers: 80,
-        queens: 0,
-        eggs: 0,
-        larvae: 0,
-        pupae: 0,
-        ageMinTicks: 20_000,
-        ageMaxTicks: 40_000,
-      }),
+      variant({ workers: 200, queens: 0, eggs: 0, larvae: 0, pupae: 0, piles: false }),
       seed,
     );
-    c.nests.storeSugar[0] = 0;
+    c.nests.storeSugar[0] = 50_000_000_000; // the idle pool is fed
+    const a = c.allocation!;
+    a.freezeStimuli = true;
+    a.setPolicy(0, PolicyKey.FORAGE_BIAS, value);
+    for (let t = 0; t < days * DAY; t++) c.sim.step();
+    a.setStimulus(0, Lane.FORAGE, 128);
     const cols = c.sim.world.ants.cols;
     const ws = workersOf(c);
-    const mean = (ticks: number): number => {
-      let s = 0;
-      let n = 0;
-      for (let t = 0; t < ticks; t++) {
-        c.sim.step();
-        if (t % 100 === 0) {
-          s += ws.filter((i) => cols.task[i] === TaskId.FORAGE).length;
-          n++;
-        }
-      }
-      return s / n;
-    };
-    mean(DAY / 2); // warm-up
-    const before = mean(DAY);
-    c.allocation!.setPolicy(0, PolicyKey.FORAGE_BIAS, value);
-    mean(DAY); // the ramp: one game day
-    const after = mean(DAY);
-    expect(c.allocation!.biasTargetQ8(0, Lane.FORAGE)).toBe(-value * 0.4);
-    return { before, after };
+    const tick = c.sim.nextTick;
+    let expectN = 0;
+    for (const i of ws) expectN += engagementQ16(128, a.theta(i, Lane.FORAGE, tick), 2) / 65_536;
+    for (let t = 0; t < 10; t++) c.sim.step();
+    return { got: ws.filter((i) => cols.task[i] === TaskId.FORAGE).length, expect: expectN };
   }
 
-  it('+100 raises and -100 lowers the number of foragers a day after the change', () => {
-    const up = share(100, 11);
-    const down = share(-100, 11);
-    // same colony and seed up to the change: the same level before it
-    expect(Math.abs(up.before - down.before)).toBeLessThan(0.5);
-    expect(up.after).toBeGreaterThan(down.after);
-    expect(hashOf(colonyOf(variant({ workers: 1 })))).toBeTypeOf('string');
+  it('moves the response of the workforce towards the numbers-file sizes after a game day', () => {
+    // the same days pass in every run, so the workers age alike
+    const none = engaged(0, 4);
+    const none1 = engaged(0, 1);
+    const up1 = engaged(100, 1);
+    const up4 = engaged(100, 4);
+    const down4 = engaged(-100, 4);
+    // after four days the bias has all but arrived: P(128, 88) = 0.68, P(128, 168) = 0.37 in
+    // the numbers file, against 0.5 without it (age bias and individual spread blur it)
+    expect(up4.got).toBeGreaterThan(1.2 * none.got);
+    expect(down4.got).toBeLessThan(0.8 * none.got);
+    // after one day it is on its way: between the two
+    expect(up1.got).toBeGreaterThan(none1.got);
+    expect(up1.got / none1.got).toBeLessThan(up4.got / none.got);
+    for (const r of [none, none1, up1, up4, down4])
+      expect(Math.abs(r.got - r.expect)).toBeLessThan(25);
+  });
+
+  it('shows nothing at once: a quarter day moves the bias by under half the target', () => {
+    const c = colonyOf(variant({ workers: 4, queens: 0, eggs: 0, larvae: 0, pupae: 0 }));
+    c.allocation!.setPolicy(0, PolicyKey.FORAGE_BIAS, 100);
+    for (let t = 0; t < DAY / 4; t++) c.sim.step();
+    expect(Math.abs(c.allocation!.biasEffQ16(0, Lane.FORAGE)) / 256).toBeLessThan(20);
   });
 });

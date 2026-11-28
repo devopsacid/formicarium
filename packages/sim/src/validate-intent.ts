@@ -12,6 +12,8 @@ import {
   BRUSH_STRENGTH_MAX,
   BRUSH_STRENGTH_MIN,
   PheromoneType,
+  isPolicyKey,
+  isPolicyValue,
   isSpeedLevel,
 } from '@formicarium/protocol';
 import type { Intent } from '@formicarium/protocol';
@@ -92,6 +94,13 @@ export function validateIntent(intent: Intent, bounds: WorldBounds): string | nu
       }
       return null;
     }
+    case 'policy':
+      if (!isUint(intent.colony, (bounds.colonyCount ?? MAX_COLONIES) - 1))
+        return `bad colony ${String(intent.colony)}`;
+      if (!isPolicyKey(intent.key)) return `bad policy key ${String(intent.key)}`;
+      return isPolicyValue(intent.key, intent.value)
+        ? null
+        : `bad policy value ${String(intent.value)} for key ${intent.key}`;
     default:
       return 'unknown intent kind';
   }

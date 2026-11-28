@@ -8,6 +8,7 @@ import {
   FIELD_CHUNK_CM,
   PU_PER_CM,
   PheromoneType,
+  isPolicyValue,
   isSpeedLevel,
   type IntentPayload,
 } from '@formicarium/protocol';
@@ -85,6 +86,11 @@ export function validateIntentPayload(payload: unknown, world: WorldBounds): str
       }
       return null;
     }
+    case 'policy':
+      return isInt(p['colony'], 0, MAX_COLONY) &&
+        isPolicyValue(p['key'] as number, p['value'] as number)
+        ? null
+        : 'bad policy intent';
     default:
       return 'unknown intent kind';
   }
