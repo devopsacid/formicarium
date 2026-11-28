@@ -9,10 +9,13 @@ import { cosQ14At, sinQ14At } from './detmath/angle.ts';
 import { isqrt } from './detmath/fixed.ts';
 import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
+import { AntSystem } from './ants.ts';
+import { FieldSet, installFields } from './fields.ts';
 import { createSim, type Sim } from './sim.ts';
 import { Kind } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
+import type { SpatialHash } from './spatial-hash.ts';
 import { ColonyStats, WorldTables, colonySection, worldSection } from './world.ts';
 
 const PU_PER_CM = 256;
@@ -30,6 +33,8 @@ export interface ScenarioSimOptions {
   antCount?: number;
   /** Override tunables (tests); defaults to the data file. */
   tuning?: Tuning;
+  /** Field chunk pool size; defaults to the tuning's `chunkCap` (1,024). */
+  maxFieldChunks?: number;
 }
 
 /** A sim with a scenario loaded. */
@@ -39,6 +44,10 @@ export interface Colony {
   readonly tuning: RuntimeTuning;
   readonly tables: WorldTables;
   readonly stats: ColonyStats;
+  /** Pheromone fields: deposit, sample, host chunk-read API. */
+  readonly fields: FieldSet;
+  /** Spatial hash of moving ants, rebuilt each tick (query API). */
+  readonly hash: SpatialHash;
 }
 
 export function createScenarioSim(options: ScenarioSimOptions): Colony {
@@ -56,7 +65,7 @@ export function createScenarioSim(options: ScenarioSimOptions): Colony {
 export function loadScenario(
   sim: Sim,
   scenario: ScenarioDef,
-  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning'> = {},
+  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks'> = {},
 ): Colony {
   const tuning = loadTuning(options.tuning ?? TUNING);
   const tables = new WorldTables(
@@ -77,7 +86,17 @@ export function loadScenario(
   const stats = new ColonyStats(scenario.colonyCount);
   sim.registerHashSection(worldSection(tables));
   sim.registerHashSection(colonySection(stats));
-  const colony: Colony = { sim, scenario, tuning, tables, stats };
+  const fields = new FieldSet({
+    widthPu: tables.widthPu,
+    heightPu: tables.heightPu,
+    colonyCount: scenario.colonyCount,
+    tuning,
+    ...(options.maxFieldChunks === undefined ? {} : { maxChunks: options.maxFieldChunks }),
+    pendingCapacity: 2 * sim.world.ants.capacity + 1024,
+  });
+  installFields(sim, fields);
+  const ants = new AntSystem(sim, tuning, tables, stats, fields);
+  const colony: Colony = { sim, scenario, tuning, tables, stats, fields, hash: ants.hash };
   spawnInitialAnts(colony, options.antCount ?? scenario.antCount);
   return colony;
 }

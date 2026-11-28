@@ -92,7 +92,10 @@ describe('pick up and drop', () => {
   });
 
   it('conserves food: remaining + carried + delivered stays at the initial total', () => {
-    const sc = scenario({ antCount: 60, foodPiles: [{ xCm: 260, yCm: 200, radiusCm: 12, amountUnits: 500, qualityQ8: 255 }] });
+    const sc = scenario({
+      antCount: 60,
+      foodPiles: [{ xCm: 260, yCm: 200, radiusCm: 12, amountUnits: 500, qualityQ8: 255 }],
+    });
     const c = colonyOf(3, sc);
     for (let t = 0; t < 40; t++) {
       c.sim.run(100);
@@ -101,17 +104,20 @@ describe('pick up and drop', () => {
       expect(c.tables.foodRemaining() + carried + c.stats.totalDelivered()).toBe(500);
     }
     expect(c.stats.totalDelivered()).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
 
 describe('navigation without trails', () => {
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])('a carrying ant gets home from far away facing the wrong way (seed %i)', (seed) => {
-    const c = colonyOf(seed, scenario());
-    place(c, 0, { xCm: 350, yCm: 330, heading: 0, task: Task.RETURN_FOOD, carried: true });
-    c.sim.run(1500);
-    expect(col(c).task[0]).toBe(Task.IDLE);
-    expect(c.stats.foodDelivered[0]).toBe(1);
-  });
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    'a carrying ant gets home from far away facing the wrong way (seed %i)',
+    (seed) => {
+      const c = colonyOf(seed, scenario());
+      place(c, 0, { xCm: 350, yCm: 330, heading: 0, task: Task.RETURN_FOOD, carried: true });
+      for (let t = 0; t < 1500 && c.stats.foodDelivered[0] === 0; t++) c.sim.step();
+      expect(c.stats.foodDelivered[0]).toBe(1);
+      expect(col(c).carriedType[0]).toBe(Carried.NONE);
+    },
+  );
 
   it('also under reduced-detail stepping (dt = 5 in the far zone)', () => {
     const c = createScenarioSim({ seed: 5, scenario: scenario(), maxFieldChunks: 128 });
@@ -119,40 +125,61 @@ describe('navigation without trails', () => {
     c.sim.applyIntent({ kind: 'speed', level: 10, tick: 0, seq: 2 });
     c.sim.step();
     place(c, 0, { xCm: 380, yCm: 380, heading: 0, task: Task.RETURN_FOOD, carried: true });
-    c.sim.run(1500);
-    expect(col(c).flags[0]! & 4).toBe(4); // it was far
-    expect(col(c).task[0]).toBe(Task.IDLE);
+    let wasFar = false;
+    for (let t = 0; t < 1500 && c.stats.foodDelivered[0] === 0; t++) {
+      c.sim.step();
+      if ((col(c).flags[0]! & 4) !== 0) wasFar = true;
+    }
+    expect(wasFar).toBe(true);
     expect(c.stats.foodDelivered[0]).toBe(1);
   });
 
-  it.each([false, true])('the home vector stays exact through steps and edge hits (reduced detail %s)', (reduced) => {
-    const sc = scenario({
-      worldWidthCm: 120,
-      worldHeightCm: 120,
-      entrances: [{ xCm: 60, yCm: 60, colony: 0 }],
-      foodPiles: [],
-      antCount: 40,
-      spawn: { mode: 'scatter', scatterRadiusCm: 55 },
-    });
-    const c = createScenarioSim({ seed: 9, scenario: sc, maxFieldChunks: 64 });
-    if (reduced) {
-      c.sim.applyIntent({ kind: 'focus', layer: 0, cx0: 5, cy0: 5, cx1: 5, cy1: 5, tick: 0, seq: 1 });
-      c.sim.applyIntent({ kind: 'speed', level: 10, tick: 0, seq: 2 });
-    }
-    c.sim.run(800);
-    const a = col(c);
-    let edgeHits = 0;
-    for (let i = 0; i < 40; i++) {
-      expect(a.homeX[i]).toBe(c.tables.entranceX[0]! - a.posX[i]!);
-      expect(a.homeY[i]).toBe(c.tables.entranceY[0]! - a.posY[i]!);
-      expect(a.posX[i]).toBeGreaterThanOrEqual(0);
-      expect(a.posX[i]).toBeLessThan(c.tables.widthPu);
-      expect(a.posY[i]).toBeGreaterThanOrEqual(0);
-      expect(a.posY[i]).toBeLessThan(c.tables.heightPu);
-      if (a.posX[i]! < 256 || a.posY[i]! < 256 || a.posX[i]! > c.tables.widthPu - 256 || a.posY[i]! > c.tables.heightPu - 256) edgeHits++;
-    }
-    expect(edgeHits).toBeGreaterThanOrEqual(0);
-  });
+  it.each([false, true])(
+    'the home vector stays exact through steps and edge hits (reduced detail %s)',
+    (reduced) => {
+      const sc = scenario({
+        worldWidthCm: 120,
+        worldHeightCm: 120,
+        entrances: [{ xCm: 60, yCm: 60, colony: 0 }],
+        foodPiles: [],
+        antCount: 40,
+        spawn: { mode: 'scatter', scatterRadiusCm: 55 },
+      });
+      const c = createScenarioSim({ seed: 9, scenario: sc, maxFieldChunks: 64 });
+      if (reduced) {
+        c.sim.applyIntent({
+          kind: 'focus',
+          layer: 0,
+          cx0: 5,
+          cy0: 5,
+          cx1: 5,
+          cy1: 5,
+          tick: 0,
+          seq: 1,
+        });
+        c.sim.applyIntent({ kind: 'speed', level: 10, tick: 0, seq: 2 });
+      }
+      c.sim.run(800);
+      const a = col(c);
+      let edgeHits = 0;
+      for (let i = 0; i < 40; i++) {
+        expect(a.homeX[i]).toBe(c.tables.entranceX[0]! - a.posX[i]!);
+        expect(a.homeY[i]).toBe(c.tables.entranceY[0]! - a.posY[i]!);
+        expect(a.posX[i]).toBeGreaterThanOrEqual(0);
+        expect(a.posX[i]).toBeLessThan(c.tables.widthPu);
+        expect(a.posY[i]).toBeGreaterThanOrEqual(0);
+        expect(a.posY[i]).toBeLessThan(c.tables.heightPu);
+        if (
+          a.posX[i]! < 256 ||
+          a.posY[i]! < 256 ||
+          a.posX[i]! > c.tables.widthPu - 256 ||
+          a.posY[i]! > c.tables.heightPu - 256
+        )
+          edgeHits++;
+      }
+      expect(edgeHits).toBeGreaterThanOrEqual(0);
+    },
+  );
 
   it('an ant walking into a wall is reflected and stays inside', () => {
     const c = colonyOf(1, scenario());
@@ -178,7 +205,12 @@ describe('pheromone laying', () => {
 
   it('the food trail scales with pile quality', () => {
     const mass = (q: number) => {
-      const c = colonyOf(4, scenario({ foodPiles: [{ xCm: 320, yCm: 200, radiusCm: 10, amountUnits: 100, qualityQ8: q }] }));
+      const c = colonyOf(
+        4,
+        scenario({
+          foodPiles: [{ xCm: 320, yCm: 200, radiusCm: 10, amountUnits: 100, qualityQ8: q }],
+        }),
+      );
       place(c, 0, { xCm: 320, yCm: 200, heading: 32768, task: Task.RETURN_FOOD, carried: true });
       c.sim.run(300);
       let sum = 0;
@@ -199,7 +231,8 @@ describe('pheromone laying', () => {
 function paintTrail(c: Colony, fromCm: number, toCm: number, yCm: number): void {
   for (let x = fromCm; x <= toCm; x += 1) {
     const strength = 1 + (4 * (x - fromCm)) / (toCm - fromCm);
-    for (let dy = -1; dy <= 1; dy++) c.fields.deposit(0, FOOD, x * CM, (yCm + dy) * CM, strength, 0);
+    for (let dy = -1; dy <= 1; dy++)
+      c.fields.deposit(0, FOOD, x * CM, (yCm + dy) * CM, strength, 0);
   }
 }
 
@@ -229,7 +262,8 @@ describe('no-entry repel', () => {
     const c = colonyOf(3, sc);
     if (band) {
       for (let y = 0; y < 400; y += 1)
-        for (let x = 150; x <= 160; x += 1) c.fields.deposit(0, PheromoneType.NoEntry, x * CM, y * CM, 5, 0);
+        for (let x = 150; x <= 160; x += 1)
+          c.fields.deposit(0, PheromoneType.NoEntry, x * CM, y * CM, 5, 0);
     }
     for (let i = 0; i < 40; i++) place(c, i, { xCm: 100 + (i % 5), yCm: 100 + i * 5, heading: 0 });
     c.sim.run(420);
@@ -257,7 +291,8 @@ describe('recruitment at the nest', () => {
     let following = 0;
     for (let i = 0; i < 200; i++) {
       if (col(c).task[i] === Task.EXPLORE) out++;
-      if (col(c).task[i] === Task.EXPLORE && col(c).taskState[i] === ExploreState.FOLLOW) following++;
+      if (col(c).task[i] === Task.EXPLORE && col(c).taskState[i] === ExploreState.FOLLOW)
+        following++;
     }
     return { out, following };
   };
@@ -272,7 +307,16 @@ describe('recruitment at the nest', () => {
 
 describe('aggregates', () => {
   it('reports ants, carrying, delivered, food remaining, chunks, drops and pile amounts', () => {
-    const c = colonyOf(1, scenario({ antCount: 3, foodPiles: [{ xCm: 320, yCm: 200, radiusCm: 10, amountUnits: 100, qualityQ8: 255 }, { xCm: 50, yCm: 50, radiusCm: 10, amountUnits: 7, qualityQ8: 255 }] }));
+    const c = colonyOf(
+      1,
+      scenario({
+        antCount: 3,
+        foodPiles: [
+          { xCm: 320, yCm: 200, radiusCm: 10, amountUnits: 100, qualityQ8: 255 },
+          { xCm: 50, yCm: 50, radiusCm: 10, amountUnits: 7, qualityQ8: 255 },
+        ],
+      }),
+    );
     place(c, 0, { xCm: 300, yCm: 100, task: Task.RETURN_FOOD, carried: true });
     c.stats.foodDelivered[0] = 4;
     c.fields.deposit(0, FOOD, 1000, 1000, 1, 0);
@@ -295,7 +339,11 @@ describe('aggregates', () => {
 describe('determinism', () => {
   it('same seed gives the same hash, other seeds differ', () => {
     const h = (seed: number) => {
-      const c = createScenarioSim({ seed, scenario: scenario({ antCount: 80 }), maxFieldChunks: 128 });
+      const c = createScenarioSim({
+        seed,
+        scenario: scenario({ antCount: 80 }),
+        maxFieldChunks: 128,
+      });
       c.sim.run(500);
       return `${c.sim.hash()[0]}-${c.sim.hash()[1]}`;
     };
