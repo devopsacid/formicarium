@@ -4,15 +4,15 @@
  */
 import {
   ENTITY_LAYOUT_VERSION,
-  INPUT_LOG_VERSION,
-  LOG_HEADER_BYTES,
-  LOG_MAGIC,
+  LOG_RECORD_HEADER_BYTES,
   LogKind,
   LogPayloadBytes,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
   alignRecord,
   brushPayloadBytes,
+  decodeLogHeader,
+  encodeLogHeader,
   isSpeedLevel,
 } from '@formicarium/protocol';
 import type {
@@ -22,13 +22,6 @@ import type {
   Intent,
   PheromoneType,
 } from '@formicarium/protocol';
-
-/**
- * Record header: u32 tick, u32 seq, u8 kind, u8 0, u16 payloadBytes = 12 bytes (ADR-004 section 8).
- * The protocol constant `LOG_RECORD_HEADER_BYTES` (8) omits the kind and length fields, so it is
- * not used here.
- */
-const RECORD_HEADER_BYTES = 12;
 
 export class InputLogError extends Error {
   constructor(message: string) {
@@ -42,6 +35,12 @@ export type LogRecord = Intent | CheckpointRecord | EndRecord;
 export interface InputLogInit {
   seed: number;
   dataHash: number;
+  /** Entity capacity of the run. */
+  capacity: number;
+  /** Initial ant count of the scenario (0 without a scenario). */
+  antCount: number;
+  /** Scenario id, "" without a scenario. */
+  scenario: string;
   startTick?: number;
   startHashA?: number;
   startHashB?: number;
@@ -53,19 +52,22 @@ export class InputLogWriter {
   #len = 0;
 
   constructor(init: InputLogInit) {
-    this.#reserve(LOG_HEADER_BYTES);
-    const v = this.#view;
-    v.setUint32(0, LOG_MAGIC, true);
-    v.setUint16(4, INPUT_LOG_VERSION, true);
-    v.setUint16(6, PROTOCOL_VERSION, true);
-    v.setUint32(8, init.seed, true);
-    v.setUint32(12, init.dataHash, true);
-    v.setUint32(16, init.startTick ?? 0, true);
-    v.setUint32(20, init.startHashA ?? 0, true);
-    v.setUint32(24, init.startHashB ?? 0, true);
-    v.setUint16(28, ENTITY_LAYOUT_VERSION, true);
-    v.setUint16(30, SNAPSHOT_LAYOUT_VERSION, true);
-    this.#len = LOG_HEADER_BYTES;
+    const head = encodeLogHeader({
+      protocolVersion: PROTOCOL_VERSION,
+      seed: init.seed,
+      dataHash: init.dataHash,
+      startTick: init.startTick ?? 0,
+      startHashA: init.startHashA ?? 0,
+      startHashB: init.startHashB ?? 0,
+      entityLayoutVersion: ENTITY_LAYOUT_VERSION,
+      snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
+      capacity: init.capacity,
+      antCount: init.antCount,
+      scenario: init.scenario,
+    });
+    this.#reserve(head.length);
+    this.#bytes.set(head);
+    this.#len = head.length;
   }
 
   get byteLength(): number {
@@ -85,7 +87,7 @@ export class InputLogWriter {
 
   /** Start a record; returns its byte offset. Padding bytes are already zero. */
   #begin(tick: number, seq: number, kind: number, payloadBytes: number): number {
-    const total = RECORD_HEADER_BYTES + alignRecord(payloadBytes);
+    const total = LOG_RECORD_HEADER_BYTES + alignRecord(payloadBytes);
     this.#reserve(total);
     const at = this.#len;
     this.#bytes.fill(0, at, at + total);
@@ -94,7 +96,7 @@ export class InputLogWriter {
     this.#bytes[at + 8] = kind;
     this.#view.setUint16(at + 10, payloadBytes, true);
     this.#len += total;
-    return at + RECORD_HEADER_BYTES;
+    return at + LOG_RECORD_HEADER_BYTES;
   }
 
   appendIntent(intent: Intent): void {
@@ -167,23 +169,14 @@ export interface InputLog {
 }
 
 export function readInputLog(bytes: Uint8Array): InputLog {
-  if (bytes.length < LOG_HEADER_BYTES) throw new InputLogError('truncated header');
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (v.getUint32(0, true) !== LOG_MAGIC) throw new InputLogError('bad magic (not an FLG1 log)');
-  const header: InputLogHeader = {
-    logVersion: v.getUint16(4, true),
-    protocolVersion: v.getUint16(6, true),
-    seed: v.getUint32(8, true),
-    dataHash: v.getUint32(12, true),
-    startTick: v.getUint32(16, true),
-    startHashA: v.getUint32(20, true),
-    startHashB: v.getUint32(24, true),
-    entityLayoutVersion: v.getUint16(28, true),
-    snapshotLayoutVersion: v.getUint16(30, true),
-  };
-  if (header.logVersion !== INPUT_LOG_VERSION) {
-    throw new InputLogError(`unsupported log version ${header.logVersion}`);
+  let header: InputLogHeader;
+  let headerBytes: number;
+  try {
+    ({ header, length: headerBytes } = decodeLogHeader(bytes));
+  } catch (error) {
+    throw new InputLogError(error instanceof Error ? error.message : String(error));
   }
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (header.protocolVersion !== PROTOCOL_VERSION) {
     throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
   }
@@ -191,14 +184,15 @@ export function readInputLog(bytes: Uint8Array): InputLog {
     throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
   }
   const records: LogRecord[] = [];
-  let at = LOG_HEADER_BYTES;
+  let at = headerBytes;
   while (at < bytes.length) {
-    if (at + RECORD_HEADER_BYTES > bytes.length) throw new InputLogError('truncated record header');
+    if (at + LOG_RECORD_HEADER_BYTES > bytes.length)
+      throw new InputLogError('truncated record header');
     const tick = v.getUint32(at, true);
     const seq = v.getUint32(at + 4, true);
     const kind = bytes[at + 8] as number;
     const payloadBytes = v.getUint16(at + 10, true);
-    const p = at + RECORD_HEADER_BYTES;
+    const p = at + LOG_RECORD_HEADER_BYTES;
     const next = p + alignRecord(payloadBytes);
     if (next > bytes.length) throw new InputLogError(`truncated record at byte ${at}`);
     const expectSize = (n: number): void => {

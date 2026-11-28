@@ -11,6 +11,9 @@ export interface RecordOptions {
   ticks: number;
   /** Stamped intents; those stamped `>= ticks` are not applied or recorded. */
   intents?: readonly Intent[];
+  /** Scenario id and initial ant count, stored in the log header so the log can rebuild the run. */
+  scenario?: string;
+  antCount?: number;
 }
 
 /**
@@ -21,7 +24,13 @@ export interface RecordOptions {
 export function recordRun(sim: Sim, options: RecordOptions): Uint8Array {
   if (sim.nextTick !== 0) throw new Error('recordRun needs a fresh sim (nextTick 0)');
   const sorted = [...(options.intents ?? [])].sort((a, b) => a.tick - b.tick || a.seq - b.seq);
-  const writer = new InputLogWriter({ seed: sim.world.seed, dataHash: sim.world.dataHash });
+  const writer = new InputLogWriter({
+    seed: sim.world.seed,
+    dataHash: sim.world.dataHash,
+    capacity: sim.world.ants.capacity,
+    antCount: options.antCount ?? 0,
+    scenario: options.scenario ?? '',
+  });
   const previous = sim.onCheckpoint;
   sim.onCheckpoint = (tick, a, b) => writer.appendCheckpoint(tick, a, b);
   let next = 0;
@@ -52,8 +61,8 @@ export interface ReplayResult {
 }
 
 /**
- * Feed a log into a sim made by `make` (which registers the same systems and scenario as the
- * recording) and compare every checkpoint and the end hash. Stops at the first mismatch.
+ * Feed a log into a sim made by `make` from the log header (seed, capacity, scenario and ant
+ * count, which must register the same systems as the recording) and compare every checkpoint and the end hash. Stops at the first mismatch.
  */
 export function replayLog(bytes: Uint8Array, make: (header: InputLogHeader) => Sim): ReplayResult {
   const log = readInputLog(bytes);

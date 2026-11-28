@@ -55,8 +55,8 @@ describe('recordRun and replayLog', () => {
   it('a tampered intent fails replay at the first diverging checkpoint', () => {
     const bytes = recordRun(make(), { ticks: 350, intents: script });
     const tampered = bytes.slice();
-    // record 1 is speed@30 (level byte): header 32 + focus record (12 + 12) + 12 header bytes
-    const levelOffset = 32 + 24 + 12;
+    // record 1 is speed@30 (level byte): header 44 + focus record (12 + 12) + 12 header bytes
+    const levelOffset = 44 + 24 + 12;
     expect(tampered[levelOffset]).toBe(10);
     tampered[levelOffset] = 3; // 10x -> 3x: no reduced detail any more
     const result = replayLog(tampered, () => make());
@@ -91,6 +91,9 @@ describe('recordRun and replayLog', () => {
     const w = new InputLogWriter({
       seed: 5,
       dataHash: 0,
+      capacity: 256,
+      antCount: 0,
+      scenario: '',
       startTick: 100,
       startHashA: 1,
       startHashB: 2,

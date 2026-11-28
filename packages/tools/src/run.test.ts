@@ -77,21 +77,22 @@ describe('replay', () => {
   const recorded = runCommand({ ...base, script });
 
   it('verifies every checkpoint of a recorded log', () => {
-    const r = replayCommand(recorded.log, base);
+    const r = replayCommand(recorded.log);
     expect(r.code).toBe(0);
     expect(r.lines.join('\n')).toMatch(/replay ok: 5 checkpoints, 450 ticks/);
   });
 
   it('a tampered log fails with a non-zero code and the diverging tick', () => {
     const tampered = recorded.log.slice();
-    tampered[32 + 24 + 12] = 1; // the first speed record's level: 10 -> 1
-    const r = replayCommand(tampered, base);
+    tampered[56 + 24 + 12] = 1; // 56 = header with "trail-toy"
+    // // the first speed record's level: 10 -> 1
+    const r = replayCommand(tampered);
     expect(r.code).toBe(1);
     expect(r.lines.join('\n')).toMatch(/replay FAILED at tick 99/);
   });
 
   it('a log that is not FLG1 fails with code 2', () => {
-    const r = replayCommand(new Uint8Array(64), base);
+    const r = replayCommand(new Uint8Array(64));
     expect(r.code).toBe(2);
     expect(r.lines.join('\n')).toMatch(/magic/);
   });
@@ -109,16 +110,21 @@ describe('scenarios', () => {
         script: [],
       });
       expect(r.lines).toHaveLength(3);
-      const back = replayCommand(r.log, { scenario, antCount: 50, capacity: 256 });
+      const back = replayCommand(r.log);
       expect(back.code).toBe(0);
     }
+  });
+
+  it('replay rebuilds the run from the header alone', () => {
+    const r = runCommand({ ...base, scenario: 'two-sources', ticks: 120, script: [] });
+    expect(replayCommand(r.log).code).toBe(0);
   });
 
   it('replay refuses a log recorded against different data (data hash in the FLG1 header)', () => {
     const r = runCommand({ ...base, ticks: 120, script: [] });
     const view = new DataView(r.log.buffer, r.log.byteOffset);
     view.setUint32(12, view.getUint32(12, true) ^ 1, true); // dataHash field of the header
-    const back = replayCommand(r.log, base);
+    const back = replayCommand(r.log);
     expect(back.code).toBe(2);
     expect(back.lines.join('\n')).toMatch(/data hash/);
   });

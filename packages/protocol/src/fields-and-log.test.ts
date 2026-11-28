@@ -12,9 +12,9 @@ import {
   LOG_HEADER_BYTES,
   LOG_RECORD_HEADER_BYTES,
   LogRecordOffset,
-  decodeLogHeaderV2,
-  encodeLogHeaderV2,
-  logHeaderV2Bytes,
+  decodeLogHeader,
+  encodeLogHeader,
+  logHeaderBytes,
   LOG_MAGIC,
   LogHeaderOffset,
   alignRecord,
@@ -72,7 +72,7 @@ describe('input log constants', () => {
   });
 });
 
-describe('log header v2', () => {
+describe('log header (version 2)', () => {
   const h = {
     protocolVersion: 2,
     seed: 0xdeadbeef,
@@ -83,29 +83,36 @@ describe('log header v2', () => {
     entityLayoutVersion: 1,
     snapshotLayoutVersion: 1,
     capacity: 32768,
+    antCount: 20000,
     scenario: 'stub:5000',
   };
-  it('keeps the v1 prefix and appends capacity and scenario', () => {
-    const bytes = encodeLogHeaderV2(h);
-    expect(bytes.length).toBe(logHeaderV2Bytes(9));
-    expect(bytes.length).toBe(52);
+  it('keeps the 32-byte prefix and appends capacity, ant count and scenario', () => {
+    const bytes = encodeLogHeader(h);
+    expect(bytes.length).toBe(logHeaderBytes(9));
+    expect(bytes.length).toBe(56);
     expect(bytes.length % 4).toBe(0);
     const v = new DataView(bytes.buffer);
     expect(v.getUint32(0, true)).toBe(LOG_MAGIC);
     expect(v.getUint16(4, true)).toBe(2);
     expect(v.getUint32(8, true)).toBe(0xdeadbeef);
     expect(v.getUint32(32, true)).toBe(32768);
+    expect(v.getUint32(36, true)).toBe(20000);
+    expect(v.getUint16(40, true)).toBe(9);
+    expect(String.fromCharCode(...bytes.subarray(44, 53))).toBe('stub:5000');
   });
-  it('round-trips', () => {
-    const { header, length } = decodeLogHeaderV2(encodeLogHeaderV2(h));
-    expect(length).toBe(52);
+  it('round-trips, also with an empty scenario', () => {
+    const { header, length } = decodeLogHeader(encodeLogHeader(h));
+    expect(length).toBe(56);
     expect(header).toEqual({ ...h, logVersion: 2 });
+    const e = decodeLogHeader(encodeLogHeader({ ...h, scenario: '' }));
+    expect(e.length).toBe(44);
+    expect(e.header.scenario).toBe('');
   });
   it('rejects v1 files and non-ASCII scenarios', () => {
-    const v1 = new Uint8Array(40);
+    const v1 = new Uint8Array(48);
     new DataView(v1.buffer).setUint32(0, LOG_MAGIC, true);
     new DataView(v1.buffer).setUint16(4, 1, true);
-    expect(() => decodeLogHeaderV2(v1)).toThrow();
-    expect(() => encodeLogHeaderV2({ ...h, scenario: 'gärten' })).toThrow();
+    expect(() => decodeLogHeader(v1)).toThrow();
+    expect(() => encodeLogHeader({ ...h, scenario: 'gärten' })).toThrow();
   });
 });

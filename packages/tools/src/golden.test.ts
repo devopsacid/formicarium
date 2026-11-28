@@ -32,8 +32,8 @@ const options = {
 };
 
 describe('golden replay (trail-toy)', () => {
-  it('the committed log replays with every checkpoint matching', () => {
-    const r = replayCommand(log, options);
+  it('the committed log replays from its header alone with every checkpoint matching', () => {
+    const r = replayCommand(log);
     expect(r.code).toBe(0);
     expect(r.lines.join('\n')).toContain(`${checkpoints} checkpoints, ${meta.ticks} ticks`);
   });
@@ -69,7 +69,7 @@ describe('golden replay (trail-toy)', () => {
     });
     const oneX = runCommand({ ...options, script: without });
     expect(tenX.lines.at(-1)).not.toBe(oneX.lines.at(-1));
-    const back = replayCommand(tenX.log, options);
+    const back = replayCommand(tenX.log);
     expect(back.code).toBe(0);
   });
 });

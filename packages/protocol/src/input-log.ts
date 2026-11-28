@@ -1,8 +1,12 @@
 /**
- * FLG1 input log: constants and record types only (ADR-004 section 8). The reader and writer
- * live in `packages/sim`. Binary, little-endian, append-only, records 4-byte aligned.
+ * FLG1 input log: constants, record types and the header codec (ADR-004 section 8). The record
+ * reader and writer live in `packages/sim`. Binary, little-endian, append-only, records 4-byte
+ * aligned.
  */
+import { INPUT_LOG_VERSION } from './versions.ts';
+
 export const LOG_MAGIC = 0x31474c46; // "FLG1" little-endian
+/** The fixed prefix shared by all log versions; version 2 appends more (see `logHeaderBytes`). */
 export const LOG_HEADER_BYTES = 32;
 /** u32 tick, u32 seq, u8 kind, u8 0, u16 payloadBytes (ADR-004 section 8). */
 export const LOG_RECORD_HEADER_BYTES = 12;
@@ -54,6 +58,12 @@ export interface InputLogHeader {
   startHashB: number;
   entityLayoutVersion: number;
   snapshotLayoutVersion: number;
+  /** Entity capacity of the run (slots; affects spawn rejection and the hash). */
+  capacity: number;
+  /** Ants spawned by the scenario at tick 0. */
+  antCount: number;
+  /** Scenario id (ASCII, at most 255 bytes); "" when the run did not use a scenario. */
+  scenario: string;
 }
 
 export interface CheckpointRecord {
@@ -88,36 +98,34 @@ export function brushPayloadBytes(pointCount: number): number {
 }
 
 /**
- * Log version 2 header: the 32-byte v1 header (with `LOG_VERSION` = 2) followed by the
- * information a replay needs to rebuild the world from the file alone. The v1 constants and
- * layout are unchanged (`INPUT_LOG_VERSION` stays 1 until the sim writer moves to v2).
+ * Log header, version 2: the 32-byte prefix above (with `LOG_VERSION` = 2) followed by what a
+ * replay needs to rebuild the run from the file alone.
  *
- *   32 u32 entity capacity | 36 u16 scenario byte length n | 38 u16 0 |
- *   40 n bytes of ASCII scenario id (e.g. "stub:5000"), zero padded to 4 bytes.
+ *   32 u32 entity capacity | 36 u32 initial ant count | 40 u16 scenario byte length n |
+ *   42 u16 0 | 44 n bytes of ASCII scenario id (e.g. "trail-toy"), zero padded to 4 bytes.
  *
- * Records start at `logHeaderV2Bytes(n)`.
+ * Records start at `logHeaderBytes(n)`. Version 1 logs (32-byte header) are not read any more.
  */
-export const INPUT_LOG_VERSION_2 = 2 as const;
-export const LOG_HEADER_V2_FIXED_BYTES = 40;
-export const LogHeaderV2Offset = { CAPACITY: 32, SCENARIO_BYTES: 36, SCENARIO: 40 } as const;
+export const LOG_HEADER_FIXED_BYTES = 44;
+export const LogHeaderExtOffset = {
+  CAPACITY: 32,
+  ANT_COUNT: 36,
+  SCENARIO_BYTES: 40,
+  SCENARIO: 44,
+} as const;
 export const LOG_SCENARIO_MAX_BYTES = 255;
 
-export function logHeaderV2Bytes(scenarioBytes: number): number {
-  return LOG_HEADER_V2_FIXED_BYTES + alignRecord(scenarioBytes);
+export function logHeaderBytes(scenarioBytes: number): number {
+  return LOG_HEADER_FIXED_BYTES + alignRecord(scenarioBytes);
 }
 
-export interface InputLogHeaderV2 extends InputLogHeader {
-  capacity: number;
-  scenario: string;
-}
-
-export function encodeLogHeaderV2(h: Omit<InputLogHeaderV2, 'logVersion'>): Uint8Array {
+export function encodeLogHeader(h: Omit<InputLogHeader, 'logVersion'>): Uint8Array {
   const n = h.scenario.length;
   if (n > LOG_SCENARIO_MAX_BYTES) throw new Error('scenario id too long');
-  const out = new Uint8Array(logHeaderV2Bytes(n));
+  const out = new Uint8Array(logHeaderBytes(n));
   const v = new DataView(out.buffer);
   v.setUint32(LogHeaderOffset.MAGIC, LOG_MAGIC, true);
-  v.setUint16(LogHeaderOffset.LOG_VERSION, INPUT_LOG_VERSION_2, true);
+  v.setUint16(LogHeaderOffset.LOG_VERSION, INPUT_LOG_VERSION, true);
   v.setUint16(LogHeaderOffset.PROTOCOL_VERSION, h.protocolVersion, true);
   v.setUint32(LogHeaderOffset.SEED, h.seed, true);
   v.setUint32(LogHeaderOffset.DATA_HASH, h.dataHash, true);
@@ -126,35 +134,36 @@ export function encodeLogHeaderV2(h: Omit<InputLogHeaderV2, 'logVersion'>): Uint
   v.setUint32(LogHeaderOffset.START_HASH_B, h.startHashB, true);
   v.setUint16(LogHeaderOffset.ENTITY_LAYOUT_VERSION, h.entityLayoutVersion, true);
   v.setUint16(LogHeaderOffset.SNAPSHOT_LAYOUT_VERSION, h.snapshotLayoutVersion, true);
-  v.setUint32(LogHeaderV2Offset.CAPACITY, h.capacity, true);
-  v.setUint16(LogHeaderV2Offset.SCENARIO_BYTES, n, true);
+  v.setUint32(LogHeaderExtOffset.CAPACITY, h.capacity, true);
+  v.setUint32(LogHeaderExtOffset.ANT_COUNT, h.antCount, true);
+  v.setUint16(LogHeaderExtOffset.SCENARIO_BYTES, n, true);
   for (let i = 0; i < n; i++) {
     const c = h.scenario.charCodeAt(i);
     if (c > 127) throw new Error('scenario id must be ASCII');
-    out[LogHeaderV2Offset.SCENARIO + i] = c;
+    out[LogHeaderExtOffset.SCENARIO + i] = c;
   }
   return out;
 }
 
-/** Decode a v2 header; `bytes` is the start of the file. Returns the header and its length. */
-export function decodeLogHeaderV2(bytes: Uint8Array): { header: InputLogHeaderV2; length: number } {
-  if (bytes.length < LOG_HEADER_V2_FIXED_BYTES) throw new Error('log header too short');
+/** Decode a version 2 header; `bytes` is the start of the file. Returns the header and its length. */
+export function decodeLogHeader(bytes: Uint8Array): { header: InputLogHeader; length: number } {
+  if (bytes.length < 8) throw new Error('log header too short');
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (v.getUint32(LogHeaderOffset.MAGIC, true) !== LOG_MAGIC) throw new Error('bad log magic');
-  if (v.getUint16(LogHeaderOffset.LOG_VERSION, true) !== INPUT_LOG_VERSION_2) {
-    throw new Error('not a version 2 log');
-  }
-  const n = v.getUint16(LogHeaderV2Offset.SCENARIO_BYTES, true);
-  const length = logHeaderV2Bytes(n);
+  const version = v.getUint16(LogHeaderOffset.LOG_VERSION, true);
+  if (version !== INPUT_LOG_VERSION) throw new Error(`unsupported log version ${version}`);
+  if (bytes.length < LOG_HEADER_FIXED_BYTES) throw new Error('log header too short');
+  const n = v.getUint16(LogHeaderExtOffset.SCENARIO_BYTES, true);
+  const length = logHeaderBytes(n);
   if (bytes.length < length) throw new Error('log header too short');
   let scenario = '';
   for (let i = 0; i < n; i++) {
-    scenario += String.fromCharCode(bytes[LogHeaderV2Offset.SCENARIO + i] as number);
+    scenario += String.fromCharCode(bytes[LogHeaderExtOffset.SCENARIO + i] as number);
   }
   return {
     length,
     header: {
-      logVersion: INPUT_LOG_VERSION_2,
+      logVersion: version,
       protocolVersion: v.getUint16(LogHeaderOffset.PROTOCOL_VERSION, true),
       seed: v.getUint32(LogHeaderOffset.SEED, true),
       dataHash: v.getUint32(LogHeaderOffset.DATA_HASH, true),
@@ -163,7 +172,8 @@ export function decodeLogHeaderV2(bytes: Uint8Array): { header: InputLogHeaderV2
       startHashB: v.getUint32(LogHeaderOffset.START_HASH_B, true),
       entityLayoutVersion: v.getUint16(LogHeaderOffset.ENTITY_LAYOUT_VERSION, true),
       snapshotLayoutVersion: v.getUint16(LogHeaderOffset.SNAPSHOT_LAYOUT_VERSION, true),
-      capacity: v.getUint32(LogHeaderV2Offset.CAPACITY, true),
+      capacity: v.getUint32(LogHeaderExtOffset.CAPACITY, true),
+      antCount: v.getUint32(LogHeaderExtOffset.ANT_COUNT, true),
       scenario,
     },
   };

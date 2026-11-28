@@ -1,5 +1,10 @@
 /** Headless `run` and `replay` over the sim kernel (library part of the `fm` CLI). */
-import { isSpeedLevel } from '@formicarium/protocol';
+import {
+  LOG_RECORD_HEADER_BYTES,
+  alignRecord,
+  decodeLogHeader,
+  isSpeedLevel,
+} from '@formicarium/protocol';
 import type { InputLogHeader, Intent } from '@formicarium/protocol';
 import {
   DATA_HASH,
@@ -12,10 +17,7 @@ import {
   type Sim,
 } from '@formicarium/sim';
 
-/**
- * What the FLG1 header does not store (it has seed and data hash only): the scenario id, the
- * entity capacity and the initial ant count. The CLI carries them as flags or a sidecar JSON.
- */
+/** What a run needs to build its world; the FLG1 header (version 2) stores all of it. */
 export interface ScenarioOptions {
   seed: number;
   /** Scenario id from the data package. */
@@ -31,7 +33,6 @@ export interface RunOptions extends ScenarioOptions {
   script: readonly Intent[];
 }
 
-/** The scenario is not stored in the FLG1 header, so `run` and `replay` must be given the same options. */
 export function buildColony(options: ScenarioOptions): Colony {
   return createScenarioSim({
     seed: options.seed,
@@ -112,7 +113,13 @@ export interface RunResult {
 }
 
 export function runCommand(options: RunOptions): RunResult {
-  const log = recordRun(buildScenario(options), { ticks: options.ticks, intents: options.script });
+  const colony = buildColony(options);
+  const log = recordRun(colony.sim, {
+    ticks: options.ticks,
+    intents: options.script,
+    scenario: colony.scenario.id,
+    antCount: options.antCount ?? colony.scenario.antCount,
+  });
   return { lines: describeLog(log), log };
 }
 
@@ -120,16 +127,19 @@ function describeLog(log: Uint8Array): string[] {
   const lines: string[] = [];
   // Re-read the recording so that printed hashes are exactly the logged ones.
   const view = new DataView(log.buffer, log.byteOffset, log.byteLength);
-  let at = 32;
+  let at = decodeLogHeader(log).length;
   while (at < log.length) {
     const tick = view.getUint32(at, true);
     const kind = log[at + 8] as number;
     const payload = view.getUint16(at + 10, true);
     if (kind === 0x70 || kind === 0x7f) {
-      const hash = hex16(view.getUint32(at + 12, true), view.getUint32(at + 16, true));
+      const hash = hex16(
+        view.getUint32(at + LOG_RECORD_HEADER_BYTES, true),
+        view.getUint32(at + LOG_RECORD_HEADER_BYTES + 4, true),
+      );
       lines.push(`${kind === 0x70 ? 'tick' : 'end'} ${tick} ${hash}`);
     }
-    at += 12 + ((payload + 3) & ~3);
+    at += LOG_RECORD_HEADER_BYTES + alignRecord(payload);
   }
   return lines;
 }
@@ -140,18 +150,24 @@ export interface ReplayOutcome {
   lines: string[];
 }
 
-export function replayCommand(
-  bytes: Uint8Array,
-  scenario: Omit<ScenarioOptions, 'seed'>,
-): ReplayOutcome {
+/** Replay a log: the header names the scenario, seed, capacity and ant count. */
+export function replayCommand(bytes: Uint8Array): ReplayOutcome {
   try {
     const result = replayLog(bytes, (header: InputLogHeader) => {
-      const sim = buildScenario({ ...scenario, seed: header.seed });
       if (header.dataHash !== DATA_HASH)
         throw new InputLogError(
           `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(DATA_HASH)}`,
         );
-      return sim;
+      if (header.scenario === '')
+        throw new InputLogError(
+          'the log has no scenario id, so it cannot be rebuilt from the file',
+        );
+      return buildScenario({
+        seed: header.seed,
+        scenario: header.scenario,
+        capacity: header.capacity,
+        antCount: header.antCount,
+      });
     });
     if (result.ok) {
       return {

@@ -92,7 +92,7 @@ describe('SimHost', () => {
     const r = rig();
     r.host.handle({
       type: 'init',
-      protocolVersion: 99 as 1,
+      protocolVersion: 99 as 2,
       seed: 1,
       scenario: 'x',
       data: new ArrayBuffer(0),

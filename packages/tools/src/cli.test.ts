@@ -42,7 +42,7 @@ describe('fm CLI', () => {
     expect(run.out).toMatch(/^tick 99 [0-9a-f]{16}$/m);
     expect(run.out).toMatch(/^end 250 [0-9a-f]{16}$/m);
 
-    const ok = fm('replay', log, '--ants', '100', '--capacity', '256');
+    const ok = fm('replay', log);
     expect(ok.code).toBe(0);
     expect(ok.out).toMatch(/replay ok/);
 
@@ -50,7 +50,7 @@ describe('fm CLI', () => {
     bytes[bytes.length - 3] = (bytes[bytes.length - 3] ?? 0) ^ 0xff; // corrupt the end record's hash
     const bad = join(dir, 'bad.flg');
     writeFileSync(bad, bytes);
-    const fail = fm('replay', bad, '--ants', '100', '--capacity', '256');
+    const fail = fm('replay', bad);
     expect(fail.code).toBe(1);
     expect(fail.out).toMatch(/replay FAILED/);
   });

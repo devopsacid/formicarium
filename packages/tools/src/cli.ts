@@ -3,18 +3,18 @@
  *
  *   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N]
  *          [--script intents.json] [--log out.flg]
- *   fm replay <log.flg> [--scenario ID] [--ants N] [--capacity N]
+ *   fm replay <log.flg>
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
  *   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
  *
  * `replay` exits 0 when every checkpoint matches, 1 on the first mismatch, 2 on bad input.
- * The FLG1 header stores the seed and the data hash but not the scenario, the capacity or the
- * initial ant count, so `run --log out.flg` also writes the sidecar `out.flg.json` with them;
- * `replay` reads the sidecar when present, and flags override it.
+ * The FLG1 header (version 2) stores the seed, data hash, scenario id, capacity and initial ant
+ * count, so `replay` needs nothing but the file. `run --log out.flg` also writes `out.flg.json`
+ * (a human-readable summary, not read by `replay`).
  * `emergence` exits 0 when the gate passes, 1 when not. `bench` exits 1 only with `--gate`
  * when the 20,000-ant mean tick is over 10 ms.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
 import { getScenario } from '@formicarium/data';
@@ -24,7 +24,7 @@ import { parseScript, replayCommand, runCommand } from './run.ts';
 
 const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
-  fm replay <log.flg> [--scenario ID] [--ants N] [--capacity N]
+  fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate]
 `;
@@ -78,7 +78,7 @@ function optInt(flags: Map<string, string>, name: string): number | undefined {
   return flags.has(name) ? intFlag(flags, name) : undefined;
 }
 
-/** Sidecar written next to a log: what the FLG1 header cannot carry. */
+/** Summary written next to a log (informational). */
 interface Sidecar {
   scenario: string;
   capacity: number;
@@ -86,12 +86,6 @@ interface Sidecar {
   seed: number;
   ticks: number;
   finalHash: string;
-}
-
-function readSidecar(path: string): Partial<Sidecar> {
-  return existsSync(`${path}.json`)
-    ? (JSON.parse(readFileSync(`${path}.json`, 'utf8')) as Partial<Sidecar>)
-    : {};
 }
 
 export function main(args: readonly string[], io: Io): number | Promise<number> {
@@ -130,14 +124,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
     if (command === 'replay') {
       const [file] = positional;
       if (file === undefined) throw new UsageError('replay needs a log file');
-      const side = readSidecar(file);
-      const capacity = optInt(flags, 'capacity') ?? side.capacity;
-      const antCount = optInt(flags, 'ants') ?? side.antCount;
-      const outcome = replayCommand(new Uint8Array(readFileSync(file)), {
-        scenario: flags.get('scenario') ?? side.scenario ?? 'trail-toy',
-        ...(capacity === undefined ? {} : { capacity }),
-        ...(antCount === undefined ? {} : { antCount }),
-      });
+      const outcome = replayCommand(new Uint8Array(readFileSync(file)));
       for (const line of outcome.lines) io.out(`${line}\n`);
       return outcome.code;
     }
