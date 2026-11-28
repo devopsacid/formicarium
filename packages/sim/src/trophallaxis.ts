@@ -7,9 +7,11 @@
  *    slot), is off its bout cooldown and whose crop fill is at or above `offerAbove` or at or
  *    below `solicitBelow` (a forager back from a source has a full crop; carrying a load does not
  *    matter, the load goes to the store and the crop is shared).
- * 2. **Partner search.** The 3 x 3 buckets around the initiator (`LayeredSpatialHash.query3x3`,
- *    runs in row-major bucket order, ascending slot inside a bucket), from the offset
- *    `rand(seed, TROPH, tick, id, 0) % total` and wrapping, at most `queryScanMax` entries.
+ * 2. **Partner search.** The buckets the contact disc of the initiator touches: its own, plus a
+ *    neighbour only when the ant stands within the contact radius of that bucket edge (taken from
+ *    `LayeredSpatialHash.query3x3`, runs in row-major bucket order, ascending slot inside a
+ *    bucket). The scan starts at the offset `rand(seed, TROPH, tick, id, 0) % total`, wraps, and
+ *    stops after `queryScanMax` x `TROPH_SCAN_FACTOR` entries.
  *    Eligible: another alive worker or the queen of the same colony, off cooldown, within the
  *    contact radius, whose fill differs so that the transfer is at least `minTransfer`. An
  *    eligible queen beats the first worker found. The queen only receives.
@@ -27,7 +29,7 @@
  * There is no global food counter: `TrophCounters` only counts exchanges for the panel.
  */
 import type { TrophallaxisView } from './colony.ts';
-import type { LayeredSpatialHash } from './spatial-hash.ts';
+import { BUCKET_SHIFT, type LayeredSpatialHash } from './spatial-hash.ts';
 import type { NestTable } from './nest.ts';
 import { FIRST_NEST_LAYER, NEST_ZONES } from './nest.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
@@ -38,14 +40,16 @@ import type { World } from './sim.ts';
 import { Flag, Kind } from './store.ts';
 import { ZoneKind } from '@formicarium/protocol';
 
+const BUCKET_MASK = (1 << BUCKET_SHIFT) - 1;
+
 /** Initiators are evaluated every this many ticks (ADR-008 d, staggered by slot). */
 export const TROPH_PERIOD_TICKS = 10;
 /**
- * TODO(data): entries scanned per initiator = `queryScanMax` x this. The ADR scans one 4 cm
- * bucket (about 13 ants at the real density); 3 x 3 buckets hold about 9 times as many, and a
- * 16 entry cap would find a contact within 0.6 cm only one time in seven.
+ * TODO(data): entries scanned per initiator = `queryScanMax` x this. ADR-008 d scans the own
+ * bucket (about 13 ants at one worker per cm2) up to `queryScanMax`; the buckets the contact disc
+ * touches hold about 22, so the cap is doubled.
  */
-export const TROPH_SCAN_FACTOR = 8;
+export const TROPH_SCAN_FACTOR = 1;
 
 /**
  * Exchange counters per colony. Diagnostics: derived from the exchanges, which are already in the
@@ -113,6 +117,14 @@ export class TrophallaxisSystem implements System<World> {
   readonly #minNg: number;
   readonly #boutTicks: number;
   readonly #radiusSq: number;
+  /** Per nest: bucket columns and rows of its grid, and its first bucket in the hash. */
+  readonly #bucketsX: Int32Array;
+  readonly #bucketsY: Int32Array;
+  readonly #bucketBase: Int32Array;
+  /** The runs of the buckets of one search (at most 2 x 2). */
+  readonly #rangeStart = new Int32Array(4);
+  readonly #rangeEnd = new Int32Array(4);
+  readonly #radius: number;
   readonly #scanMax: number;
   readonly #queenCap: number;
   /** Worker crop capacity by species index. */
@@ -129,6 +141,22 @@ export class TrophallaxisSystem implements System<World> {
     this.#minNg = ct.trophallaxisMinTransferNg;
     this.#boutTicks = ct.trophallaxisBoutTicks;
     this.#radiusSq = ct.contactRadiusSqPu;
+    this.#radius = ct.contactRadiusPu;
+    // the hash grids are the surface followed by one chamber per nest (`NestTable.hashLayers`)
+    const nn = o.nests.count;
+    this.#bucketsX = new Int32Array(nn);
+    this.#bucketsY = new Int32Array(nn);
+    this.#bucketBase = new Int32Array(nn);
+    let next = o.hash.bucketsX(0) * o.hash.bucketsY(0);
+    for (let n = 0; n < nn; n++) {
+      const layer = o.nests.layer[n] as number;
+      this.#bucketsX[n] = o.hash.bucketsX(layer);
+      this.#bucketsY[n] = o.hash.bucketsY(layer);
+      this.#bucketBase[n] = next;
+      next += o.hash.bucketsX(layer) * o.hash.bucketsY(layer);
+    }
+    if (next !== o.hash.bucketTotal)
+      throw new Error('the spatial hash must be built from the surface and the nests in order');
     this.#scanMax = ct.queryScanMax * TROPH_SCAN_FACTOR;
     this.#queenCap = ct.queenCropCapNg;
     let top = 0;
@@ -144,8 +172,9 @@ export class TrophallaxisSystem implements System<World> {
     const { flags, kind, stepDt, layer, posX, posY, crop, colony, species, contactTick } = cols;
     const hash = this.#hash;
     const entries = hash.entries;
-    const rangeStart = hash.rangeStart;
-    const rangeEnd = hash.rangeEnd;
+    const bucketStart = hash.bucketStart;
+    const rangeStart = this.#rangeStart;
+    const rangeEnd = this.#rangeEnd;
     const tick = ctx.tick;
     const stamp = tick + 1; // contactTick 0 means never
     const offer = this.#offerQ8;
@@ -154,19 +183,30 @@ export class TrophallaxisSystem implements System<World> {
     const minNg = this.#minNg;
     const bout = this.#boutTicks;
     const radiusSq = this.#radiusSq;
+    const radius = this.#radius;
     const scanMax = this.#scanMax;
     const workerCap = this.#workerCap;
     const queenCap = this.#queenCap;
     const nestCount = this.#nests.count;
     const hook = this.onExchange;
 
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    // At 1x every ant has dt = 1 and is due when (i + tick) % PERIOD = 0, so only every tenth slot
+    // is visited; at 10x (reduced detail) far ants have dt > 1 and `due` decides.
+    const reduced = ctx.reducedDetail;
+    const step = reduced ? 1 : TROPH_PERIOD_TICKS;
+    hash.order();
+    for (
+      let i = reduced ? 0 : (TROPH_PERIOD_TICKS - (tick % TROPH_PERIOD_TICKS)) % TROPH_PERIOD_TICKS,
+        hwm = ants.hwm;
+      i < hwm;
+      i += step
+    ) {
+      const dt = stepDt[i] as number;
+      if (dt === 0 || (reduced && !due(i, tick, dt, TROPH_PERIOD_TICKS))) continue;
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       if (kind[i] !== Kind.WORKER) continue;
       const lay = layer[i] as number;
       if (lay < FIRST_NEST_LAYER || lay - FIRST_NEST_LAYER >= nestCount) continue;
-      const dt = stepDt[i] as number;
-      if (dt === 0 || !due(i, tick, dt, TROPH_PERIOD_TICKS)) continue;
       const ci = contactTick[i] as number;
       if (ci !== 0 && stamp - ci < bout) continue;
       const capI = workerCap[species[i] as number] as number;
@@ -177,7 +217,33 @@ export class TrophallaxisSystem implements System<World> {
 
       const x = posX[i] as number;
       const y = posY[i] as number;
-      const runs = hash.query3x3(lay, x, y);
+      // the buckets the contact disc touches: own, plus an edge neighbour when within the radius
+      const n = lay - FIRST_NEST_LAYER;
+      const bx = this.#bucketsX[n] as number;
+      const by = this.#bucketsY[n] as number;
+      const base = this.#bucketBase[n] as number;
+      let cx = x >> BUCKET_SHIFT;
+      let cy = y >> BUCKET_SHIFT;
+      cx = cx < 0 ? 0 : cx >= bx ? bx - 1 : cx;
+      cy = cy < 0 ? 0 : cy >= by ? by - 1 : cy;
+      const ox = x & BUCKET_MASK;
+      const oy = y & BUCKET_MASK;
+      const j0 = oy < radius && cy > 0 ? -1 : 0;
+      const j1 = oy > BUCKET_MASK - radius && cy < by - 1 ? 1 : 0;
+      const i0 = ox < radius && cx > 0 ? -1 : 0;
+      const i1 = ox > BUCKET_MASK - radius && cx < bx - 1 ? 1 : 0;
+      let runs = 0;
+      for (let dj = j0; dj <= j1; dj++) {
+        for (let di = i0; di <= i1; di++) {
+          const b = base + (cy + dj) * bx + cx + di;
+          const from = bucketStart[b] as number;
+          const to = bucketStart[b + 1] as number;
+          if (to === from) continue;
+          rangeStart[runs] = from;
+          rangeEnd[runs] = to;
+          runs++;
+        }
+      }
       let total = 0;
       for (let r = 0; r < runs; r++) total += (rangeEnd[r] as number) - (rangeStart[r] as number);
       if (total < 2) continue;
@@ -208,11 +274,11 @@ export class TrophallaxisSystem implements System<World> {
         const queen = kj === Kind.QUEEN;
         if (!queen && kj !== Kind.WORKER) continue;
         if (colony[j] !== col) continue;
-        const cj = contactTick[j] as number;
-        if (cj !== 0 && stamp - cj < bout) continue;
         const dx = (posX[j] as number) - x;
         const dy = (posY[j] as number) - y;
         if (dx * dx + dy * dy > radiusSq) continue;
+        const cj = contactTick[j] as number;
+        if (cj !== 0 && stamp - cj < bout) continue;
         const capJ = queen ? queenCap : (workerCap[species[j] as number] as number);
         if (capJ <= 0) continue;
         const cropJ = crop[j] as number;

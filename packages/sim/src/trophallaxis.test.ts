@@ -116,6 +116,7 @@ function lattice(
   return { c, workers, queen, colOf: (n) => n % o.cols };
 }
 
+const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const hashOf = (c: Colony): string => {
   const l = c.sim.hash();
   return hex16(l[0] as number, l[1] as number);
@@ -239,6 +240,24 @@ describe('exchange rules', () => {
   });
 });
 
+describe('reduced detail (10x)', () => {
+  it('far ants step every fifth tick and still exchange, conserving crop', () => {
+    const g: Geometry = { widthCm: 10, heightCm: 6, workers: 80 };
+    const { c, workers, queen } = lattice(g, { cols: 10, crop: (n) => mixed(n) });
+    // focus on the surface only: the whole nest is far
+    c.sim.applyIntent({ kind: 'speed', level: 10, tick: 1, seq: 1 });
+    const k = c.sim.world.ants.cols;
+    const slots = [...workers, queen];
+    const before = slots.reduce((s, i) => s + (k.crop[i] as number), 0);
+    let exchanges = 0;
+    troph(c).onExchange = () => exchanges++;
+    for (let t = 0; t < 1500; t++) c.sim.step();
+    expect(c.sim.world.reducedDetail).toBe(true);
+    expect(exchanges).toBeGreaterThan(30);
+    expect(slots.reduce((s, i) => s + (k.crop[i] as number), 0)).toBe(before);
+  });
+});
+
 describe('determinism', () => {
   const g: Geometry = { widthCm: 10, heightCm: 6, workers: 80 };
   const run = (seed: number): string => {
@@ -289,7 +308,7 @@ describe('spread from returning foragers (B9 mechanism)', () => {
     const quarter = share();
     while (c.sim.nextTick < DAY) c.sim.step();
     const day = share();
-    console.log(`B9 harness: spread ${quarter.toFixed(3)} at 0.25 gd, ${day.toFixed(3)} at 1 gd`);
+    console.log(`B9 harness: spread ${r3(quarter)} at 0.25 gd, ${r3(day)} at 1 gd`);
     expect(quarter).toBeGreaterThanOrEqual(0.4); // ADR-008 k, B9 wide band
     expect(day).toBeGreaterThanOrEqual(0.7);
   });
@@ -334,8 +353,8 @@ describe('a long nest starves at the far end while the entrance is full', () => 
     const farthestAlive = Math.max(...survivors.map((n) => cmOf(L.colOf(n))));
     console.log(
       `gradient: ${dead.length}/${L.workers.length} dead after 1.2 gd, first death at tick ` +
-        `${firstDeathTick}; nearest death ${cmOf(Math.min(...dead)).toFixed(1)} cm, ` +
-        `farthest survivor ${farthestAlive.toFixed(1)} cm`,
+        `${firstDeathTick}; nearest death ${r3(cmOf(Math.min(...dead)))} cm, ` +
+        `farthest survivor ${r3(farthestAlive)} cm`,
     );
     // nobody within the store zone and its reach (7 cm) dies
     expect(Math.min(...dead.map(cmOf))).toBeGreaterThan(7);
@@ -362,7 +381,7 @@ describe('a long nest starves at the far end while the entrance is full', () => 
     };
     const without = farthest(false);
     const withIt = farthest(true);
-    console.log(`farthest survivor: ${without.toFixed(1)} cm without, ${withIt.toFixed(1)} cm with`);
+    console.log(`farthest survivor: ${r3(without)} cm without, ${r3(withIt)} cm with`);
     expect(withIt).toBeGreaterThan(without + 0.5);
   });
 
