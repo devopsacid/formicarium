@@ -171,3 +171,27 @@ jobs:
           set -o pipefail
           pnpm fm bench bench-20k --gate --max-ms 25 | tee bench.txt
           { echo '### Benchmark'; echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Short living-colony gate (ADR-008 k): 4 seeds, 12 game days, judged on B1 (100 workers in
+  # 5.5-12 game days). The full 20-seed, 40-day run is the nightly-style command in the README.
+  living-colony:
+    name: Living colony gate (4 seeds, 12 game days)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Colony growth bands on a short run
+        run: |
+          set -o pipefail
+          pnpm fm colony m1-colony --seeds 4 --days 12 --jobs 4 --gate | tee colony.txt
+          { echo '### Living colony gate'; echo '```'; cat colony.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
