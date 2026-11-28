@@ -7,6 +7,8 @@
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+ *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
+ *   fm data-report                review list from the sources and verify flags
  *
  * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
  * The FLG1 header (version 2) stores the seed, data hash, scenario id, capacity and initial ant
@@ -19,6 +21,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
 import { getScenario } from '@formicarium/data';
+import { budgetCommand } from './budget.ts';
+import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
 import { deliveryTimes, formatDelivery } from './first-delivery.ts';
@@ -29,6 +33,8 @@ const USAGE = `usage:
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+  fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
+  fm data-report                myrmecologist review list from the sources and verify flags
 `;
 
 class UsageError extends Error {}
@@ -174,6 +180,16 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         rows.push(deliveryTimes(scenario, seed, intFlag(flags, 'max-s', 1200), ants));
       io.out(formatDelivery(scenario, rows));
       return 0;
+    }
+    if (command === 'budget') {
+      const outcome = budgetCommand(positional);
+      for (const line of outcome.lines) io.out(`${line}\n`);
+      return outcome.code;
+    }
+    if (command === 'data-report') {
+      const outcome = dataReportCommand(positional);
+      for (const line of outcome.lines) io.out(`${line}\n`);
+      return outcome.code;
     }
     if (command === 'bench') {
       const [scenario] = positional;

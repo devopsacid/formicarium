@@ -70,4 +70,18 @@ describe('fm CLI', () => {
     expect(fm('run', '--ticks', 'abc').code).toBe(2);
     expect(fm('replay').code).toBe(2);
   });
+
+  it('budget prints the forager balance of the living scenarios and exits 0; a toy scenario exits 2', () => {
+    const ok = fm('budget');
+    expect(ok.code).toBe(0);
+    expect(ok.out).toMatch(/scenario m1-colony \(lasius_niger\): OK/);
+    expect(fm('budget', 'trail-toy').code).toBe(2);
+  });
+
+  it('data-report prints the review list', () => {
+    const r = fm('data-report');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/values by confidence: Ln 3,/);
+    expect(r.out).toMatch(/values to review \(\d+\):/);
+  });
 });
