@@ -1,0 +1,139 @@
+/**
+ * Runtime tuning: the data file converted once at load to integers (ticks, pu, BAM, Q16) and
+ * float32 values (ADR-001 and ADR-002). No conversion happens inside a tick.
+ */
+import { TUNING, type Tuning } from '@formicarium/data';
+import { buildEvaporation, type EvaporationTable } from './detmath/evap.ts';
+import { behaviourTicks } from './time.ts';
+
+const PU_PER_CM = 256;
+
+export interface RuntimeFieldType {
+  typeId: number;
+  halfLifeTicks: number;
+  evap: EvaporationTable;
+  diffusionD: number;
+  floor: number;
+  chunkFreeSum: number;
+  max: number;
+  brushMax: number;
+  /** A border cell at or above this value spreads at least `floor` into the next chunk. */
+  borderAllocMin: number;
+}
+
+export interface RuntimeAnt {
+  speedUnits: number;
+  /** Antenna reach as a "speed" argument of `dispX`/`dispY` (1/4096 cm). */
+  antennaReachUnits: number;
+  searchTurnNoiseBam: number;
+  searchMaxTicks: number;
+  followTurnBam: number;
+  followGain: number;
+  followNoiseBam: number;
+  followDetect: number;
+  trailLossBaseQ16: number;
+  trailLossHalf: number;
+  foodDeposit: number;
+  foodDepositFadeTicks: number;
+  foodDepositMinQ8: number;
+  homeDeposit: number;
+  returnTurnMaxBam: number;
+  returnNoiseBam: number;
+  returnMarkerTurnBam: number;
+  homeMarkerMin: number;
+  entranceRadiusPu: number;
+  loadUnits: number;
+  noEntryTurnBam: number;
+  noEntryMin: number;
+  idleLeaveQ16: number;
+  recruitLeaveQ16: number;
+  recruitSenseRadiusPu: number;
+  recruitMin: number;
+  crowdThresholdAnts: number;
+  crowdSpeedQ8: number;
+  /** `sqrtDtQ8[dt] = round(256 * sqrt(dt))`, dt 0..5: noise scale for multi-tick steps. */
+  sqrtDtQ8: Int32Array;
+}
+
+export interface RuntimeTuning {
+  chunkCap: number;
+  diffusionPeriodTicks: number;
+  /** Protocol type ids of the configured field types, ascending. */
+  fieldTypeIds: readonly number[];
+  fields: { foodTrail: RuntimeFieldType; home: RuntimeFieldType; noEntry: RuntimeFieldType };
+  ant: RuntimeAnt;
+}
+
+const q16 = (p: number): number => Math.round(p * 65536);
+
+function fieldType(t: Tuning['fields']['types']['foodTrail']): RuntimeFieldType {
+  const diffusionD = Math.fround(t.diffusionD);
+  const floor = Math.fround(t.floorUnits);
+  const halfLifeTicks = behaviourTicks(t.halfLifeS);
+  return {
+    typeId: t.typeId,
+    halfLifeTicks,
+    evap: buildEvaporation(halfLifeTicks),
+    diffusionD,
+    floor,
+    chunkFreeSum: Math.fround(t.chunkFreeSumUnits),
+    max: Math.fround(t.maxUnits),
+    brushMax: Math.fround(t.brushMaxDepositUnits),
+    borderAllocMin: diffusionD > 0 ? Math.fround(floor / diffusionD) : 3.4e38,
+  };
+}
+
+export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
+  const a = t.ant;
+  const f = t.fields.types;
+  const sqrtDtQ8 = new Int32Array(6);
+  for (let dt = 0; dt < 6; dt++) {
+    // round(256 * sqrt(dt)) = round(sqrt(dt * 65536)), integer square root with rounding
+    const n = dt * 65536;
+    let r = Math.floor(Math.sqrt(n));
+    if (r * r > n) r--;
+    if ((r + 1) * (r + 1) - n <= n - r * r) r++;
+    sqrtDtQ8[dt] = r;
+  }
+  return {
+    chunkCap: t.fields.chunkCap,
+    diffusionPeriodTicks: t.fields.diffusionPeriodTicks,
+    fieldTypeIds: [f.foodTrail.typeId, f.home.typeId, f.noEntry.typeId].sort((x, y) => x - y),
+    fields: {
+      foodTrail: fieldType(f.foodTrail),
+      home: fieldType(f.home),
+      noEntry: fieldType(f.noEntry),
+    },
+    ant: {
+      speedUnits: Math.round((a.speedCmS * 4096) / 10),
+      antennaReachUnits: Math.round(a.antennaReachCm * 4096),
+      searchTurnNoiseBam: a.searchTurnNoiseBam,
+      searchMaxTicks: behaviourTicks(a.searchMaxS),
+      followTurnBam: a.followTurnBam,
+      followGain: a.followGain,
+      followNoiseBam: a.followNoiseBam,
+      followDetect: a.followDetectUnits,
+      trailLossBaseQ16: q16(a.trailLossBaseProb),
+      trailLossHalf: a.trailLossHalfUnits,
+      foodDeposit: a.foodDepositUnits,
+      foodDepositFadeTicks: behaviourTicks(a.foodDepositFadeS),
+      foodDepositMinQ8: Math.round(a.foodDepositMinFraction * 256),
+      homeDeposit: a.homeDepositUnits,
+      returnTurnMaxBam: a.returnTurnMaxBam,
+      returnNoiseBam: a.returnNoiseBam,
+      returnMarkerTurnBam: a.returnMarkerTurnBam,
+      homeMarkerMin: a.homeMarkerMinUnits,
+      entranceRadiusPu: Math.round(a.entranceRadiusCm * PU_PER_CM),
+      loadUnits: a.loadUnits,
+      noEntryTurnBam: a.noEntryTurnBam,
+      noEntryMin: a.noEntryMinUnits,
+      idleLeaveQ16: q16(a.idleLeaveProb),
+      recruitLeaveQ16: q16(a.recruitLeaveProb),
+      recruitSenseRadiusPu: Math.round(a.recruitSenseRadiusCm * PU_PER_CM),
+      recruitMin: a.recruitMinUnits,
+      crowdThresholdAnts: a.crowdThresholdAnts,
+      crowdSpeedQ8: Math.round(a.crowdSpeedFraction * 256),
+      sqrtDtQ8,
+    },
+  };
+}

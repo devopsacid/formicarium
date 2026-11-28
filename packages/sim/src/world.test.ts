@@ -75,7 +75,12 @@ describe('scenario loading', () => {
   });
 
   it('antCount and capacity can be overridden; scatter spawns spread around the entrance', () => {
-    const colony = createScenarioSim({ seed: 2, scenario: 'bench-20k', antCount: 500, capacity: 1024 });
+    const colony = createScenarioSim({
+      seed: 2,
+      scenario: 'bench-20k',
+      antCount: 500,
+      capacity: 1024,
+    });
     colony.sim.step();
     expect(colony.sim.world.ants.capacity).toBe(1024);
     expect(colony.sim.world.ants.liveCount).toBe(500);
@@ -85,7 +90,7 @@ describe('scenario loading', () => {
       expect(task[i]).toBe(1);
       const dx = posX[i]! - 1000 * 256;
       const dy = posY[i]! - 1000 * 256;
-      if (Math.hypot(dx, dy) > 100 * 256) far++;
+      if (dx * dx + dy * dy > 25_600 * 25_600) far++;
     }
     expect(far).toBeGreaterThan(300);
   });
