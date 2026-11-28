@@ -196,7 +196,7 @@ export class TrophallaxisSystem implements System<World> {
     // is visited; at 10x (reduced detail) far ants have dt > 1 and `due` decides.
     const reduced = ctx.reducedDetail;
     const step = reduced ? 1 : TROPH_PERIOD_TICKS;
-    hash.order();
+    let ordered = false; // the hash's counting sort is paid only when someone searches
     for (
       let i = reduced ? 0 : (TROPH_PERIOD_TICKS - (tick % TROPH_PERIOD_TICKS)) % TROPH_PERIOD_TICKS,
         hwm = ants.hwm;
@@ -219,6 +219,10 @@ export class TrophallaxisSystem implements System<World> {
 
       const x = posX[i] as number;
       const y = posY[i] as number;
+      if (!ordered) {
+        hash.order();
+        ordered = true;
+      }
       // the buckets the contact disc touches: own, plus an edge neighbour when within the radius
       const n = lay - FIRST_NEST_LAYER;
       const bx = this.#bucketsX[n] as number;
