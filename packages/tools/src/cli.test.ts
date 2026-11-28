@@ -44,7 +44,7 @@ describe('fm CLI', () => {
     expect(ok.out).toMatch(/replay ok/);
 
     const bytes = readFileSync(log);
-    bytes[bytes.length - 3] ^= 0xff; // corrupt the end record's hash
+    bytes[bytes.length - 3] = (bytes[bytes.length - 3] ?? 0) ^ 0xff; // corrupt the end record's hash
     const bad = join(dir, 'bad.flg');
     writeFileSync(bad, bytes);
     const fail = fm('replay', bad, '--ants', '100', '--capacity', '256');
