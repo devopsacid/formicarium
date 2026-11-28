@@ -399,8 +399,8 @@ type RendererHook = {
   setViewLayer(l: number): void;
 };
 /** Centre the view on a world point (cm) at an exact zoom (px per cm). */
-export const frame = (page: Page, x: number, y: number, zoom: number): Promise<void> =>
-  page.evaluate(
+export async function frame(page: Page, x: number, y: number, zoom: number): Promise<void> {
+  await page.evaluate(
     ([wx, wy, z]) => {
       const r = (globalThis as unknown as { __formicarium: { renderer: RendererHook } })
         .__formicarium.renderer;
@@ -409,6 +409,14 @@ export const frame = (page: Page, x: number, y: number, zoom: number): Promise<v
     },
     [x, y, zoom],
   );
+  // let two animation frames draw the new view before a screenshot (webkit is slower to present)
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
 
 /** Which layer the renderer draws (0 surface, 2 first nest). */
 export const setViewLayer = (page: Page, layer: number): Promise<void> =>
