@@ -390,7 +390,29 @@ export class BroodSystem implements System<World> {
       if (L.famine[colony] === 0 && this.#anyStalled(colony)) L.famine[colony] = 1;
     } else if (store >= ct.larvaFeedPortionNg * FAMINE_CLEAR_PORTIONS) {
       L.famine[colony] = 0;
+    } else if (
+      L.famine[colony] !== 0 &&
+      store >= ct.larvaFeedPortionNg &&
+      !this.#anyLarva(colony)
+    ) {
+      // nothing is left to starve: the queen (who is fed only outside a famine) comes first now
+      L.famine[colony] = 0;
     }
+  }
+
+  /** True when a living larva of the colony exists. */
+  #anyLarva(colony: number): boolean {
+    const ants = this.#ants;
+    const { flags, kind, broodStage } = ants.cols;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++)
+      if (
+        kind[i] === Kind.BROOD &&
+        broodStage[i] === BroodStage.LARVA &&
+        ants.cols.colony[i] === colony &&
+        ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE
+      )
+        return true;
+    return false;
   }
 
   /** True when a living larva of the colony has been stalled for the stall limit. */
