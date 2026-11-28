@@ -8,8 +8,8 @@
         "typeId": 0,
         "halfLifeS": 240,
         "diffusionD": 0.02,
-        "floorUnits": 0.001,
-        "chunkFreeSumUnits": 0.02,
+        "floorUnits": 0.01,
+        "chunkFreeSumUnits": 0.2,
         "maxUnits": 100,
         "brushMaxDepositUnits": 10
       },
@@ -17,8 +17,8 @@
         "typeId": 1,
         "halfLifeS": 1200,
         "diffusionD": 0.02,
-        "floorUnits": 0.001,
-        "chunkFreeSumUnits": 0.02,
+        "floorUnits": 0.05,
+        "chunkFreeSumUnits": 0.5,
         "maxUnits": 100,
         "brushMaxDepositUnits": 10
       },

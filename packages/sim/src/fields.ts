@@ -99,6 +99,9 @@ export class FieldSet {
   /** Per padded row, the inclusive nonzero extent `[lo, hi]` in padded x (lo > hi = empty). */
   readonly #rowLo: Int16Array;
   readonly #rowHi: Int16Array;
+  /** Per pool row, a superset of the nonzero extent in cell x (0..63); lo > hi = empty. */
+  readonly #extLo: Int16Array;
+  readonly #extHi: Int16Array;
   readonly #slotUsed: Uint8Array;
   readonly #slotKey: Float64Array;
   readonly #slotField: Int32Array;
@@ -119,6 +122,8 @@ export class FieldSet {
   readonly #pendAmount: Float32Array;
   #pendCount = 0;
 
+  readonly #f32 = new Float32Array(1);
+  readonly #u32tmp = new Uint32Array(this.#f32.buffer);
   #brushStamp = 0;
   #stamps: Uint16Array | null = null;
 
@@ -154,6 +159,10 @@ export class FieldSet {
     this.#scratch = new Float32Array(n * PAD_AREA);
     this.#rowLo = new Int16Array(n * PAD);
     this.#rowHi = new Int16Array(n * PAD);
+    this.#rowLo.fill(100);
+    this.#rowHi.fill(-1);
+    this.#extLo = new Int16Array(n * CHUNK_CELLS).fill(100);
+    this.#extHi = new Int16Array(n * CHUNK_CELLS).fill(-1);
     this.#slotUsed = new Uint8Array(n);
     this.#slotKey = new Float64Array(n);
     this.#slotField = new Int32Array(n);
@@ -210,6 +219,11 @@ export class FieldSet {
     this.#slotCy[s] = cy;
     this.#slotLast[s] = tick;
     this.#slotDirty[s] = 1;
+    this.#extLo.fill(100, s * CHUNK_CELLS, (s + 1) * CHUNK_CELLS);
+    this.#extHi.fill(-1, s * CHUNK_CELLS, (s + 1) * CHUNK_CELLS);
+    this.#rowLo.fill(100, s * PAD, (s + 1) * PAD);
+    this.#rowHi.fill(-1, s * PAD, (s + 1) * PAD);
+    this.#scratch.fill(0, s * PAD_AREA, (s + 1) * PAD_AREA);
     this.#grid[gi] = s;
     this.#fieldChunks[field] = (this.#fieldChunks[field] as number) + 1;
     // insert into the sorted table by binary search
@@ -258,11 +272,16 @@ export class FieldSet {
     if (f !== 1) {
       const pool = this.#pool;
       const floor = ft.floor;
-      for (let i = s * CHUNK_AREA, end = i + CHUNK_AREA; i < end; i++) {
-        let v = pool[i] as number;
-        if (v !== 0) {
-          v = Math.fround(v * f);
-          pool[i] = v < floor ? 0 : v;
+      for (let y = 0; y < CHUNK_CELLS; y++) {
+        const e = s * CHUNK_CELLS + y;
+        const eh = this.#extHi[e] as number;
+        const row = s * CHUNK_AREA + y * CHUNK_CELLS;
+        for (let x = this.#extLo[e] as number; x <= eh; x++) {
+          let v = pool[row + x] as number;
+          if (v !== 0) {
+            v = Math.fround(v * f);
+            pool[row + x] = v < floor ? 0 : v;
+          }
         }
       }
     }
@@ -275,6 +294,10 @@ export class FieldSet {
     if (v > ft.max) v = ft.max;
     this.#pool[idx] = v;
     this.#slotDirty[s] = 1;
+    const row = s * CHUNK_CELLS + (cell >> 6);
+    const x = cell & 63;
+    if (x < (this.#extLo[row] as number)) this.#extLo[row] = x;
+    if (x > (this.#extHi[row] as number)) this.#extHi[row] = x;
   }
 
   /** Deposit now: flush evaporation, add, clamp. False if outside the world or dropped at the cap. */
@@ -327,7 +350,7 @@ export class FieldSet {
     this.#pendCount = n + 1;
   }
 
-  /** Add the queued deposits in queue order (each chunk is flushed once). */
+  /** Add the queued deposits in queue order (each chunk is flushed once per call). */
   applyPending(tick: number): void {
     const n = this.#pendCount;
     for (let k = 0; k < n; k++) {
@@ -362,9 +385,15 @@ export class FieldSet {
 
   // ---- diffusion ---------------------------------------------------------------------------
 
-  /** Fields phase: every `diffusionPeriodTicks`-th tick evaporate and diffuse all chunks. */
+  /**
+   * Fields phase: every `diffusionPeriodTicks`-th tick apply the queued agent deposits, then
+   * evaporate and diffuse all chunks. Agent deposits therefore become visible up to 4 ticks
+   * after they are laid (and are flushed once per chunk instead of once per tick).
+   */
   step(tick: number): void {
-    if (tick % this.#tuning.diffusionPeriodTicks !== 0 || this.chunkCount === 0) return;
+    if (tick % this.#tuning.diffusionPeriodTicks !== 0) return;
+    this.applyPending(tick);
+    if (this.chunkCount === 0) return;
     this.#allocateBorderNeighbours(tick);
     const n = this.chunkCount;
     const work = this.#work;
@@ -384,26 +413,33 @@ export class FieldSet {
       const floor = ft.floor;
       const base = s * PAD_AREA;
       for (let y = 0; y < CHUNK_CELLS; y++) {
-        let src = s * CHUNK_AREA + y * CHUNK_CELLS;
-        let dst = base + (y + 1) * PAD + 1;
+        const r = s * PAD + y + 1;
+        const rowBase = base + (y + 1) * PAD;
+        // clear what the previous pass left in this scratch row (centre cells only)
+        let cl = rowLo[r] as number;
+        let ch = rowHi[r] as number;
+        if (cl < 1) cl = 1;
+        if (ch > CHUNK_CELLS) ch = CHUNK_CELLS;
+        for (let x = cl; x <= ch; x++) scratch[rowBase + x] = 0;
         let lo = 100;
         let hi = -1;
-        for (let x = 1; x <= CHUNK_CELLS; x++, src++, dst++) {
-          let v = pool[src] as number;
-          if (v !== 0) {
-            if (f !== 1) {
-              v = Math.fround(v * f);
-              if (v < floor) v = 0;
-            }
-            if (v !== 0) {
-              if (lo === 100) lo = x;
-              hi = x;
-            }
+        const e = s * CHUNK_CELLS + y;
+        const el = this.#extLo[e] as number;
+        const eh = this.#extHi[e] as number;
+        const src = s * CHUNK_AREA + y * CHUNK_CELLS;
+        for (let x = el; x <= eh; x++) {
+          let v = pool[src + x] as number;
+          if (v === 0) continue;
+          if (f !== 1) {
+            v = Math.fround(v * f);
+            if (v < floor) continue;
           }
-          scratch[dst] = v;
+          scratch[rowBase + x + 1] = v;
+          if (lo === 100) lo = x + 1;
+          hi = x + 1;
         }
-        rowLo[s * PAD + y + 1] = lo;
-        rowHi[s * PAD + y + 1] = hi;
+        rowLo[r] = lo;
+        rowHi[r] = hi;
       }
     }
     // B2: halo from the neighbours' frozen centres (missing chunk reads as 0)
@@ -480,7 +516,12 @@ export class FieldSet {
         if (lo2 < lo) lo = lo2;
         if (hi1 > hi) hi = hi1;
         if (hi2 > hi) hi = hi2;
+        const e = s * CHUNK_CELLS + y;
+        this.#extLo[e] = 100;
+        this.#extHi[e] = -1;
         if (lo > hi) continue;
+        let outLo = 100;
+        let outHi = -1;
         let x0 = lo - 1; // padded x of the first cell to compute
         let x1 = hi + 1;
         if (x0 < 1) x0 = 1;
@@ -497,9 +538,15 @@ export class FieldSet {
           );
           let v = Math.fround(c + Math.fround(D * lap));
           if (v < floor) v = 0;
-          pool[dst] = v;
-          sum = Math.fround(sum + v);
+          else {
+            pool[dst] = v;
+            sum = Math.fround(sum + v);
+            if (outLo === 100) outLo = x - 1;
+            outHi = x - 1;
+          }
         }
+        this.#extLo[e] = outLo;
+        this.#extHi[e] = outHi;
       }
       this.#slotLast[s] = tick;
       this.#slotDirty[s] = 1;
@@ -726,10 +773,11 @@ export class FieldSet {
   hashSection(): HashSection {
     return {
       tag: HashTag.FIELDS,
-      wordCount: () => 2 + this.chunkCount * (3 + CHUNK_AREA),
+      wordCount: () => 3 + this.chunkCount * (3 + CHUNK_AREA) + this.#pendCount * 4,
       write: (h: StateHasher) => {
         h.word(this.chunkCount);
         h.word(this.droppedDeposits);
+        h.word(this.#pendCount);
         for (let k = 0; k < this.chunkCount; k++) {
           const s = this.#sortedSlots[k] as number;
           const key = this.#sortedKeys[k] as number;
@@ -738,20 +786,25 @@ export class FieldSet {
           h.word(this.#slotLast[s] as number);
           h.bytes(this.#poolU32, this.#poolU8, s * CHUNK_AREA * 4, CHUNK_AREA * 4);
         }
+        // queued deposits (agent deposits of the last ticks, applied at the next diffusion tick)
+        for (let k = 0; k < this.#pendCount; k++) {
+          const key = this.#slotKey[this.#pendSlot[k] as number] as number;
+          h.word(key % TWO32);
+          h.word(Math.floor(key / TWO32));
+          h.word(this.#pendCell[k] as number);
+          this.#f32[0] = this.#pendAmount[k] as number;
+          h.word(this.#u32tmp[0] as number);
+        }
       },
     };
   }
 }
 
-/** Register the fields phase, the pending-deposit flush, the brush handler and the hash section. */
+/** Register the fields phase (which also applies queued deposits), the brush handler and the hash section. */
 export function installFields(sim: Sim, fields: FieldSet): void {
   sim.register('fields', {
     id: SystemId.FIELDS,
     run: (ctx) => fields.step(ctx.tick),
-  });
-  sim.register('colony', {
-    id: SystemId.FIELDS,
-    run: (ctx) => fields.applyPending(ctx.tick),
   });
   sim.setIntentHandler('brush', (intent) => fields.applyBrush(intent, sim.nextTick));
   sim.registerHashSection(fields.hashSection());

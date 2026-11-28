@@ -92,7 +92,7 @@ export function loadScenario(
     colonyCount: scenario.colonyCount,
     tuning,
     ...(options.maxFieldChunks === undefined ? {} : { maxChunks: options.maxFieldChunks }),
-    pendingCapacity: 2 * sim.world.ants.capacity + 1024,
+    pendingCapacity: 5 * sim.world.ants.capacity + 1024,
   });
   installFields(sim, fields);
   const ants = new AntSystem(sim, tuning, tables, stats, fields);

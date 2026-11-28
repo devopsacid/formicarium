@@ -18,44 +18,54 @@ export interface HashColumns {
 export class SpatialHash {
   readonly bucketsX: number;
   readonly bucketsY: number;
-  /** `bucketStart[b] .. bucketStart[b + 1]` index into `entries`. */
+  /** `bucketStart[b] .. bucketStart[b + 1]` index into `entries` (valid after `sort()`). */
   readonly bucketStart: Int32Array;
-  /** Slot indices sorted by bucket. */
+  /** Slot indices sorted by bucket (valid after `sort()`). */
   readonly entries: Int32Array;
   /** Number of entries in the last rebuild. */
   size = 0;
+  /** Entries per bucket, valid right after `rebuild`. */
+  readonly counts: Int32Array;
   readonly #cursor: Int32Array;
   readonly #bucketOf: Int32Array;
+  #prevHwm = 0;
+  #sorted = true;
+  #hwm = 0;
 
   constructor(widthPu: number, heightPu: number, capacity = 32_768) {
     this.bucketsX = (widthPu + (1 << BUCKET_SHIFT) - 1) >> BUCKET_SHIFT;
     this.bucketsY = (heightPu + (1 << BUCKET_SHIFT) - 1) >> BUCKET_SHIFT;
     const nb = this.bucketsX * this.bucketsY;
+    this.counts = new Int32Array(nb);
     this.bucketStart = new Int32Array(nb + 1);
     this.#cursor = new Int32Array(nb);
     this.entries = new Int32Array(capacity);
-    this.#bucketOf = new Int32Array(capacity);
+    this.#bucketOf = new Int32Array(capacity).fill(-1);
   }
 
   /**
-   * Rebuild from slots `[0, hwm)`. Alive, non-dying slots are included; ants with `task === 0`
-   * (idle inside the nest) are left out unless `includeIdle`.
+   * First half of the counting sort: bucket every alive, non-dying slot of `[0, hwm)` (ants with
+   * `task === 0`, idle inside the nest, are left out unless `includeIdle`) and count per bucket.
+   * Costs O(ants): only the buckets used last time are cleared. The prefix sum and scatter that
+   * order the entries run lazily in `sort()`, when a query needs them.
    */
   rebuild(cols: HashColumns, hwm: number, includeIdle = false): void {
     const { posX, posY, flags, task } = cols;
-    const start = this.bucketStart;
+    const counts = this.counts;
     const bx = this.bucketsX;
     const maxX = bx - 1;
     const maxY = this.bucketsY - 1;
     const bucketOf = this.#bucketOf;
-    start.fill(0);
+    for (let i = 0, m = this.#prevHwm; i < m; i++) {
+      const b = bucketOf[i] as number;
+      if (b >= 0) counts[b] = 0;
+    }
     let n = 0;
     for (let i = 0; i < hwm; i++) {
-      if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) {
-        bucketOf[i] = -1;
-        continue;
-      }
-      if (!includeIdle && task[i] === 0) {
+      if (
+        ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
+        (!includeIdle && task[i] === 0)
+      ) {
         bucketOf[i] = -1;
         continue;
       }
@@ -65,22 +75,39 @@ export class SpatialHash {
       y = y < 0 ? 0 : y > maxY ? maxY : y;
       const b = y * bx + x;
       bucketOf[i] = b;
-      start[b + 1] = (start[b + 1] as number) + 1;
+      counts[b] = (counts[b] as number) + 1;
       n++;
     }
-    const nb = bx * this.bucketsY;
-    for (let b = 0; b < nb; b++) start[b + 1] = (start[b + 1] as number) + (start[b] as number);
+    this.#prevHwm = hwm;
+    this.#hwm = hwm;
+    this.size = n;
+    this.#sorted = false;
+  }
+
+  /** Second half of the counting sort (stable): `bucketStart` and `entries`. Idempotent. */
+  sort(): void {
+    if (this.#sorted) return;
+    const start = this.bucketStart;
+    const counts = this.counts;
+    const nb = this.bucketsX * this.bucketsY;
+    let run = 0;
+    for (let b = 0; b < nb; b++) {
+      start[b] = run;
+      run += counts[b] as number;
+    }
+    start[nb] = run;
     const cursor = this.#cursor;
     cursor.set(start.subarray(0, nb));
     const entries = this.entries;
-    for (let i = 0; i < hwm; i++) {
+    const bucketOf = this.#bucketOf;
+    for (let i = 0, hwm = this.#hwm; i < hwm; i++) {
       const b = bucketOf[i] as number;
       if (b < 0) continue;
       const at = cursor[b] as number;
       entries[at] = i;
       cursor[b] = at + 1;
     }
-    this.size = n;
+    this.#sorted = true;
   }
 
   /** Entries in the bucket containing the position (0 off the map). */
@@ -88,8 +115,7 @@ export class SpatialHash {
     const x = xPu >> BUCKET_SHIFT;
     const y = yPu >> BUCKET_SHIFT;
     if (xPu < 0 || yPu < 0 || x >= this.bucketsX || y >= this.bucketsY) return 0;
-    const b = y * this.bucketsX + x;
-    return (this.bucketStart[b + 1] as number) - (this.bucketStart[b] as number);
+    return this.counts[y * this.bucketsX + x] as number;
   }
 
   /** Entries in the 3 x 3 buckets around the position. */
@@ -101,8 +127,7 @@ export class SpatialHash {
       if (by < 0 || by >= this.bucketsY) continue;
       for (let bx = x - 1; bx <= x + 1; bx++) {
         if (bx < 0 || bx >= this.bucketsX) continue;
-        const b = by * this.bucketsX + bx;
-        n += (this.bucketStart[b + 1] as number) - (this.bucketStart[b] as number);
+        n += this.counts[by * this.bucketsX + bx] as number;
       }
     }
     return n;
@@ -113,6 +138,7 @@ export class SpatialHash {
    * buckets, ascending index inside each), at most `max`; returns how many were written.
    */
   collectNear(xPu: number, yPu: number, out: Int32Array, max: number): number {
+    this.sort();
     const x = xPu >> BUCKET_SHIFT;
     const y = yPu >> BUCKET_SHIFT;
     let n = 0;

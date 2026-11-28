@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ScenarioDef } from '@formicarium/data';
+import { TUNING, type ScenarioDef } from '@formicarium/data';
 import { PheromoneType } from '@formicarium/protocol';
 import { headingDiff } from './detmath/angle.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
@@ -205,12 +205,18 @@ describe('pheromone laying', () => {
 
   it('the food trail scales with pile quality', () => {
     const mass = (q: number) => {
-      const c = colonyOf(
-        4,
-        scenario({
+      const tiny = JSON.parse(JSON.stringify(TUNING)) as typeof TUNING;
+      tiny.fields.types.foodTrail.floorUnits = 1e-9; // keep the floor out of the comparison
+      tiny.fields.types.foodTrail.chunkFreeSumUnits = 0;
+      const c = createScenarioSim({
+        seed: 4,
+        scenario: scenario({
           foodPiles: [{ xCm: 320, yCm: 200, radiusCm: 10, amountUnits: 100, qualityQ8: q }],
         }),
-      );
+        tuning: tiny,
+        maxFieldChunks: 128,
+      });
+      c.sim.step();
       place(c, 0, { xCm: 320, yCm: 200, heading: 32768, task: Task.RETURN_FOOD, carried: true });
       c.sim.run(300);
       let sum = 0;
