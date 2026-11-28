@@ -91,6 +91,8 @@ describe('interpolateAnts', () => {
     y: new Float32Array(C),
     rot: new Float32Array(C),
     carrying: new Uint8Array(C),
+    visual: new Uint8Array(C),
+    flags: new Uint8Array(C),
   });
   it('lerps position and heading by the shortest arc and reports cm and radians', () => {
     const prev = slot();
@@ -100,12 +102,15 @@ describe('interpolateAnts', () => {
     prev.heading[0] = 65_500; // -36
     latest.heading[0] = 36; // +36: shortest arc crosses zero
     latest.flags[0] = (latest.flags[0] as number) | EntityFlag.CARRYING;
+    latest.visual[0] = 0x31;
     const out = mk();
     expect(interpolateAnts(latest, prev, 0.5, out, null, 0)).toBe(1);
     expect(out.x[0]).toBeCloseTo(5);
     expect(out.y[0]).toBeCloseTo(10);
     expect(Math.abs(Math.sin(out.rot[0] as number))).toBeLessThan(1e-3); // halfway across zero
     expect(out.carrying[0]).toBe(1);
+    expect(out.visual[0]).toBe(0x31);
+    expect((out.flags[0] as number) & EntityFlag.CARRYING).toBe(EntityFlag.CARRYING);
   });
   it('converts a quarter turn to pi/2', () => {
     const latest = slot();

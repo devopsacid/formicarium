@@ -18,6 +18,7 @@ import {
   FIELD_OP_DATA,
   HDR_FLAG_PAUSED,
   Hdr,
+  Nutrient,
   PU_PER_CM,
   decodeFieldKey,
   type FieldChunkEntry,
@@ -47,6 +48,17 @@ import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor } from './field-col
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
 import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS } from './tokens.ts';
+import {
+  CLASS_LENGTH_FACTOR,
+  Crumb,
+  MARKER_COUNT,
+  Marker,
+  SPRITE_CLASS_COUNT,
+  SpriteClass,
+  crumbOf,
+  markerOf,
+  spriteClassOf,
+} from './visual-style.ts';
 
 export interface RendererOptions {
   /** World size in cm; replaced when the worker's `world` message arrives. */
@@ -71,6 +83,17 @@ export interface RenderInfo {
   piles: number;
   entrances: number;
   pileRadiiCm: number[];
+  /** Per pile: nutrient id (0 sugar, 1 prey) and stock as a share of its capacity (0..1). */
+  pileNutrients: number[];
+  pileFill: number[];
+  /** Nests (world objects v2) and the layer whose entities are drawn (0 = surface). */
+  nests: number;
+  viewLayer: number;
+  /** Entities drawn per sprite class (worker, queen, egg, larva, pupa, corpse). */
+  drawnByClass: number[];
+  /** Crumbs drawn at close zoom: sugar, prey. Markers drawn: starving, hungry, stalled. */
+  drawnCrumbs: number[];
+  drawnMarkers: number[];
   /** Brush stroke previews still shown. */
   previews: number;
 }
@@ -80,6 +103,9 @@ const TEX_ANT_H = 40;
 const TEX_CRUMB = 16;
 const TEX_DOT_W = 4;
 const TEX_DOT_H = 2;
+const TEX_MARKER = 32;
+/** Marker ring diameters in cm (starving worker, hungry or stalled larva). */
+const MARKER_CM = [0, 0.9, 0.6, 0.6] as const;
 /** Food crumb carried at the ant's mandibles, cm. */
 const CRUMB_CM = 0.2;
 const CRUMB_OFFSET_CM = 0.3;
@@ -152,9 +178,16 @@ export class Renderer {
   private readonly densitySprite: Sprite;
   private densityGrid: DensityGrid;
   private densitySource: BufferImageSource;
-  private readonly closePool: Pool;
-  private readonly carryPool: Pool;
-  private readonly midPool: Pool;
+  /** Close band: one pool per sprite class, then crumbs (sugar, prey) and state markers. */
+  private readonly classPools: Pool[];
+  private readonly crumbPools: Pool[];
+  private readonly markerPools: Pool[];
+  /** Mid band: one dot pool per sprite class. */
+  private readonly dotPools: Pool[];
+  private viewLayer = 0;
+  private classDrawn = new Array<number>(SPRITE_CLASS_COUNT).fill(0);
+  private crumbDrawn = [0, 0];
+  private markerDrawn = [0, 0, 0];
   private readonly chunks = new Map<number, OverlayChunk>();
   private visibleTypes = new Set<number>();
   private worldObjects: WorldObjects | null = null;
@@ -166,6 +199,8 @@ export class Renderer {
     y: new Float32Array(0),
     rot: new Float32Array(0),
     carrying: new Uint8Array(0),
+    visual: new Uint8Array(0),
+    flags: new Uint8Array(0),
   };
   private lastSeq = -1;
   private arrivalMs = 0;
@@ -177,7 +212,7 @@ export class Renderer {
   private constructor(
     app: Application,
     cam: CameraState,
-    textures: { ant: Texture; crumb: Texture; dot: Texture },
+    textures: Textures,
     options: RendererOptions,
   ) {
     this.app = app;
@@ -185,9 +220,10 @@ export class Renderer {
     this.previews = new StrokePreviews(() => options.reducedMotion === true);
     this.labelText = options.labels?.nest ?? '';
     this.canvas = app.canvas;
-    this.closePool = new Pool(makeContainer(textures.ant, true, false), textures.ant);
-    this.carryPool = new Pool(makeContainer(textures.crumb, false, false), textures.crumb);
-    this.midPool = new Pool(makeContainer(textures.dot, true, true), textures.dot);
+    this.classPools = textures.classes.map((t) => new Pool(makeContainer(t, true, false), t));
+    this.crumbPools = textures.crumbs.map((t) => new Pool(makeContainer(t, false, false), t));
+    this.markerPools = textures.markers.map((t) => new Pool(makeContainer(t, false, false), t));
+    this.dotPools = textures.dots.map((t) => new Pool(makeContainer(t, true, true), t));
     this.densityGrid = new DensityGrid(cam.worldW, cam.worldH);
     this.densitySource = makeDensitySource(this.densityGrid);
     this.densitySprite = new Sprite(new Texture({ source: this.densitySource }));
@@ -199,14 +235,15 @@ export class Renderer {
       this.previewGfx,
       this.objects,
       this.densitySprite,
-      this.midPool.container,
-      this.closePool.container,
-      this.carryPool.container,
+      ...this.dotPools.map((p) => p.container),
+      ...this.markerPools.map((p) => p.container),
+      // brood under workers, the queen above them; crumbs on top
+      ...CLOSE_DRAW_ORDER.map((c) => (this.classPools[c] as Pool).container),
+      ...this.crumbPools.map((p) => p.container),
     );
     app.stage.addChild(wl, this.labelLayer, this.ring);
-    this.midPool.container.visible = false;
-    this.closePool.container.visible = false;
-    this.carryPool.container.visible = false;
+    for (const p of [...this.dotPools, ...this.markerPools, ...this.classPools, ...this.crumbPools])
+      p.container.visible = false;
     this.layoutDensitySprite();
     this.drawGround();
   }
@@ -224,16 +261,14 @@ export class Renderer {
     });
     app.ticker.stop();
     parent.appendChild(app.canvas);
-    const ant = antTexture(app);
-    const crumb = discTexture(app, COLORS.food);
-    const dot = dotTexture(app);
+    const textures = makeTextures(app);
     const cam = createCamera(
       options.worldWidthCm,
       options.worldHeightCm,
       app.screen.width,
       app.screen.height,
     );
-    return new Renderer(app, cam, { ant, crumb, dot }, options);
+    return new Renderer(app, cam, textures, options);
   }
 
   // ------------------------------------------------------------------ camera
@@ -260,6 +295,21 @@ export class Renderer {
     this.cam = fitCamera(this.cam);
   }
 
+  /**
+   * Layer whose entities are drawn: 0 is the surface (default), 2 and up are nest cross-sections
+   * (ADR-008 b.1). Entities of other layers are never drawn. The nest view itself (chamber,
+   * zones, its own camera) is the nest-view lane's job; here only the filter exists.
+   */
+  setViewLayer(layer: number): void {
+    if (layer === this.viewLayer) return;
+    this.viewLayer = layer;
+    this.objectsZoom = 0; // surface objects appear or vanish
+  }
+
+  get currentViewLayer(): number {
+    return this.viewLayer;
+  }
+
   /** Current zoom as the "whole world fits" zoom, for the page (scale bar, reset button). */
   get isFitted(): boolean {
     return this.cam.zoom <= minZoom(this.cam) * 1.0001;
@@ -267,6 +317,11 @@ export class Renderer {
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
     return screenToWorld(this.cam, sx, sy);
+  }
+
+  /** Debug and test hook: centre the view on a world point (cm), clamped to the world. */
+  lookAt(xCm: number, yCm: number): void {
+    this.cam = clampCamera({ ...this.cam, x: xCm, y: yCm });
   }
 
   /** Debug and test hook: jump to an exact zoom (px per cm) about the view centre. */
@@ -297,7 +352,7 @@ export class Renderer {
     this.worldObjects = world;
     while (this.pileMax.length < world.piles.length) this.pileMax.push(0);
     world.piles.forEach((p, i) => {
-      this.pileMax[i] = Math.max(this.pileMax[i] as number, p.amount);
+      this.pileMax[i] = Math.max(this.pileMax[i] as number, p.amount, p.capUg ?? 0);
     });
     this.objectsZoom = 0; // force a redraw
   }
@@ -362,6 +417,13 @@ export class Renderer {
       piles: this.worldObjects?.piles.length ?? 0,
       entrances: this.worldObjects?.entrances.length ?? 0,
       pileRadiiCm: this.pileRadii(),
+      pileNutrients: (this.worldObjects?.piles ?? []).map((p) => p.nutrient ?? Nutrient.SUGAR),
+      pileFill: this.pileFill(),
+      nests: this.worldObjects?.nests?.length ?? 0,
+      viewLayer: this.viewLayer,
+      drawnByClass: [...this.classDrawn],
+      drawnCrumbs: [...this.crumbDrawn],
+      drawnMarkers: [...this.markerDrawn],
       previews: this.previews.list.length,
     };
   }
@@ -422,17 +484,24 @@ export class Renderer {
         y: new Float32Array(cap),
         rot: new Float32Array(cap),
         carrying: new Uint8Array(cap),
+        visual: new Uint8Array(cap),
+        flags: new Uint8Array(cap),
       };
     }
     const band = this.lod;
     const rect = band === 'far' ? null : padRect(visibleRectCm(this.cam), 1);
-    const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, 0);
-    this.midPool.container.visible = band === 'mid';
-    this.closePool.container.visible = band === 'close';
-    this.carryPool.container.visible = band === 'close';
+    const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
+    for (const p of this.dotPools) p.container.visible = band === 'mid';
+    for (const p of [...this.classPools, ...this.crumbPools, ...this.markerPools])
+      p.container.visible = band === 'close';
     this.densitySprite.visible = band === 'far';
-    if (band === 'far') this.drawDensity(n);
-    else if (band === 'mid') this.drawMid(n);
+    this.classDrawn.fill(0);
+    this.crumbDrawn.fill(0);
+    this.markerDrawn.fill(0);
+    if (band === 'far') {
+      this.drawDensity(n);
+      this.countClasses(n);
+    } else if (band === 'mid') this.drawMid(n);
     else this.drawClose(n);
     this.drawn = n;
   }
@@ -457,55 +526,91 @@ export class Renderer {
   }
   private xy = new Float32Array(0);
 
+  private countClasses(n: number): void {
+    const { visual } = this.cols;
+    for (let i = 0; i < n; i++) this.classDrawn[spriteClassOf(visual[i] as number)]!++;
+  }
+
   private drawMid(n: number): void {
-    const pool = this.midPool;
-    pool.ensure(n);
     const zoom = this.cam.zoom;
-    // 1.5 to 3 px long, half as wide, constant on screen.
-    const lenPx = Math.min(3, Math.max(1.5, ANT_LENGTH_CM * zoom));
-    const sx = lenPx / (zoom * TEX_DOT_W);
-    const sy = lenPx / 2 / (zoom * TEX_DOT_H);
-    const { x, y, rot } = this.cols;
+    // 1.5 to 3 px long (workers), half as wide, constant on screen; brood and queen scale by body size.
+    const baseLenPx = Math.min(3, Math.max(1.5, ANT_LENGTH_CM * zoom));
+    const { x, y, rot, visual } = this.cols;
+    const counts = this.classDrawn;
     for (let i = 0; i < n; i++) {
-      const p = pool.particles[i] as Particle;
+      const cls = spriteClassOf(visual[i] as number);
+      const pool = this.dotPools[cls] as Pool;
+      const c = counts[cls] as number;
+      pool.ensure(c + 1);
+      const lenPx = Math.max(1.2, baseLenPx * (CLASS_LENGTH_FACTOR[cls] as number));
+      const p = pool.particles[c] as Particle;
       p.x = x[i] as number;
       p.y = y[i] as number;
       p.rotation = rot[i] as number;
-      p.scaleX = sx;
-      p.scaleY = sy;
-      p.tint = COLORS.ant;
+      p.scaleX = lenPx / (zoom * TEX_DOT_W);
+      p.scaleY = lenPx / 2 / (zoom * TEX_DOT_H);
+      counts[cls] = c + 1;
     }
-    pool.use(n);
+    for (let k = 0; k < SPRITE_CLASS_COUNT; k++)
+      (this.dotPools[k] as Pool).use(counts[k] as number);
   }
 
   private drawClose(n: number): void {
-    const ants = this.closePool;
-    const crumbs = this.carryPool;
-    ants.ensure(n);
-    crumbs.ensure(n);
-    const s = ANT_LENGTH_CM / TEX_ANT_W;
-    const sc = CRUMB_CM / TEX_CRUMB;
-    const { x, y, rot, carrying } = this.cols;
-    let c = 0;
+    const { x, y, rot, visual, flags } = this.cols;
+    const counts = this.classDrawn;
+    const crumbs = this.crumbDrawn;
+    const markers = this.markerDrawn;
     for (let i = 0; i < n; i++) {
-      const p = ants.particles[i] as Particle;
+      const v = visual[i] as number;
+      const f = flags[i] as number;
+      const cls = spriteClassOf(v);
+      const pool = this.classPools[cls] as Pool;
+      const c = counts[cls] as number;
+      pool.ensure(c + 1);
+      const len = ANT_LENGTH_CM * (CLASS_LENGTH_FACTOR[cls] as number);
+      const s = len / TEX_ANT_W;
       const r = rot[i] as number;
-      p.x = x[i] as number;
-      p.y = y[i] as number;
+      const px = x[i] as number;
+      const py = y[i] as number;
+      const p = pool.particles[c] as Particle;
+      p.x = px;
+      p.y = py;
       p.rotation = r;
       p.scaleX = s;
       p.scaleY = s;
-      p.tint = 0xffffff;
-      if (carrying[i] === 1) {
-        const q = crumbs.particles[c++] as Particle;
-        q.x = (x[i] as number) + Math.cos(r) * CRUMB_OFFSET_CM;
-        q.y = (y[i] as number) + Math.sin(r) * CRUMB_OFFSET_CM;
+      counts[cls] = c + 1;
+      const crumb = cls === SpriteClass.WORKER ? crumbOf(v, f) : Crumb.NONE;
+      if (crumb !== Crumb.NONE) {
+        const cp = this.crumbPools[crumb - 1] as Pool;
+        const k = crumbs[crumb - 1] as number;
+        cp.ensure(k + 1);
+        const q = cp.particles[k] as Particle;
+        q.x = px + Math.cos(r) * CRUMB_OFFSET_CM;
+        q.y = py + Math.sin(r) * CRUMB_OFFSET_CM;
+        const sc = CRUMB_CM / TEX_CRUMB;
         q.scaleX = sc;
         q.scaleY = sc;
+        crumbs[crumb - 1] = k + 1;
+      }
+      const marker = markerOf(v, f);
+      if (marker !== Marker.NONE) {
+        const mp = this.markerPools[marker - 1] as Pool;
+        const k = markers[marker - 1] as number;
+        mp.ensure(k + 1);
+        const q = mp.particles[k] as Particle;
+        q.x = px;
+        q.y = py;
+        const sc = (MARKER_CM[marker] as number) / TEX_MARKER;
+        q.scaleX = sc;
+        q.scaleY = sc;
+        markers[marker - 1] = k + 1;
       }
     }
-    ants.use(n);
-    crumbs.use(c);
+    for (let k = 0; k < SPRITE_CLASS_COUNT; k++)
+      (this.classPools[k] as Pool).use(counts[k] as number);
+    for (let k = 0; k < 2; k++) (this.crumbPools[k] as Pool).use(crumbs[k] as number);
+    for (let k = 0; k < MARKER_COUNT - 1; k++)
+      (this.markerPools[k] as Pool).use(markers[k] as number);
   }
 
   // ------------------------------------------------------------------ world layers
@@ -537,10 +642,21 @@ export class Renderer {
     const w = this.worldObjects;
     if (w === null) return [];
     return w.piles.map((p, i) => {
-      const max = this.pileMax[i] || 1;
-      const r = (p.radiusPu / PU_PER_CM) * Math.sqrt(Math.max(0, p.amount) / max);
+      const r = (p.radiusPu / PU_PER_CM) * Math.sqrt(this.pileShare(p, i));
       return Math.round(r * 1000) / 1000;
     });
+  }
+
+  /** Stock as a share of capacity (the largest stock seen when the sim sends no capacity). */
+  private pileShare(p: { amount: number; capUg?: number }, i: number): number {
+    const cap = Math.max(this.pileMax[i] || 1, p.capUg ?? 0, 1);
+    return Math.min(1, Math.max(0, p.amount) / cap);
+  }
+
+  private pileFill(): number[] {
+    const w = this.worldObjects;
+    if (w === null) return [];
+    return w.piles.map((p, i) => Math.round(this.pileShare(p, i) * 1000) / 1000);
   }
 
   private drawObjects(): void {
@@ -553,14 +669,23 @@ export class Renderer {
     const px = 1 / this.cam.zoom;
     const radii = this.pileRadii();
     w.piles.forEach((p, i) => {
-      if (p.layer !== 0 || p.amount <= 0) return;
+      if (p.layer !== this.viewLayer || p.amount <= 0) return;
+      const cx = p.x / PU_PER_CM;
+      const cy = p.y / PU_PER_CM;
+      const prey = p.nutrient === Nutrient.PREY;
+      const fill = prey ? COLORS.prey : COLORS.food;
+      const edge = prey ? COLORS.preyEdge : COLORS.foodEdge;
+      const full = Math.max(p.radiusPu / PU_PER_CM, minCm);
       const r = Math.max(radii[i] as number, minCm);
-      g.circle(p.x / PU_PER_CM, p.y / PU_PER_CM, r).fill({ color: COLORS.food, alpha: 0.9 });
-      g.circle(p.x / PU_PER_CM, p.y / PU_PER_CM, r).stroke({
-        width: 1.5 * px,
-        color: COLORS.foodEdge,
-      });
+      // capacity: a thin outline of the full-pile size; stock: the filled shape inside it
+      pileShape(g, prey, cx, cy, full);
+      g.stroke({ width: 1 * px, color: fill, alpha: 0.55 });
+      pileShape(g, prey, cx, cy, r);
+      g.fill({ color: fill, alpha: 0.9 });
+      pileShape(g, prey, cx, cy, r);
+      g.stroke({ width: 1.5 * px, color: edge });
     });
+    if (this.viewLayer !== 0) return;
     for (const e of w.entrances) {
       if (e.layer !== 0) continue;
       const cx = e.x / PU_PER_CM;
@@ -569,6 +694,16 @@ export class Renderer {
       g.circle(cx, cy, r * 1.35).fill({ color: COLORS.entranceRing, alpha: 0.25 });
       g.circle(cx, cy, r).fill(COLORS.entranceHole);
       g.circle(cx, cy, r).stroke({ width: 3 * px, color: COLORS.entranceRing });
+    }
+    // midden of each nest (surface point where corpses are dumped): a ring with a cross
+    for (const n of w.nests ?? []) {
+      const cx = n.middenX / PU_PER_CM;
+      const cy = n.middenY / PU_PER_CM;
+      const r = Math.max(1.2, 6 * px);
+      g.circle(cx, cy, r).stroke({ width: 1.5 * px, color: COLORS.corpseBody, alpha: 0.8 });
+      g.moveTo(cx - r * 0.6, cy - r * 0.6).lineTo(cx + r * 0.6, cy + r * 0.6);
+      g.moveTo(cx - r * 0.6, cy + r * 0.6).lineTo(cx + r * 0.6, cy - r * 0.6);
+      g.stroke({ width: 1.5 * px, color: COLORS.corpseBody, alpha: 0.8 });
     }
   }
 
@@ -691,14 +826,73 @@ function makeDensitySource(grid: DensityGrid): BufferImageSource {
   });
 }
 
+interface Textures {
+  /** One per `SpriteClass`: all drawn in a 64 x 40 frame pointing +x. */
+  classes: Texture[];
+  /** Sugar, prey. */
+  crumbs: Texture[];
+  /** Starving, hungry, stalled. */
+  markers: Texture[];
+  /** One white-tinted-by-colour dot per `SpriteClass`. */
+  dots: Texture[];
+}
+
+/** Draw order at close zoom: brood and corpses first, workers, the queen last. */
+const CLOSE_DRAW_ORDER: readonly number[] = [
+  SpriteClass.CORPSE,
+  SpriteClass.EGG,
+  SpriteClass.PUPA,
+  SpriteClass.LARVA,
+  SpriteClass.WORKER,
+  SpriteClass.QUEEN,
+];
+
+function makeTextures(app: Application): Textures {
+  const classes: Texture[] = [];
+  classes[SpriteClass.WORKER] = antTexture(app, ANT_BODY, ANT_HALO);
+  classes[SpriteClass.QUEEN] = antTexture(app, COLORS.queenBody, COLORS.queenHalo);
+  // a corpse is a pale body in a dark outline: the reverse of a live worker
+  classes[SpriteClass.CORPSE] = antTexture(app, COLORS.corpseBody, COLORS.corpseHalo);
+  classes[SpriteClass.EGG] = broodTexture(app, 'egg');
+  classes[SpriteClass.LARVA] = broodTexture(app, 'larva');
+  classes[SpriteClass.PUPA] = broodTexture(app, 'pupa');
+  return {
+    classes,
+    crumbs: [discTexture(app, COLORS.food), diamondTexture(app, COLORS.prey)],
+    markers: [
+      markerTexture(app, COLORS.markerStarving, false),
+      markerTexture(app, COLORS.markerHungry, false),
+      markerTexture(app, COLORS.markerStalled, true),
+    ],
+    dots: [
+      dotTexture(app, COLORS.ant),
+      dotTexture(app, COLORS.queenHalo),
+      dotTexture(app, COLORS.egg),
+      dotTexture(app, COLORS.larva),
+      dotTexture(app, COLORS.pupa),
+      dotTexture(app, COLORS.corpseBody),
+    ],
+  };
+}
+
+/** Outline of a pile: a disc for sugar, a diamond (rotated square) for prey. */
+function pileShape(g: Graphics, prey: boolean, cx: number, cy: number, r: number): void {
+  if (!prey) {
+    g.circle(cx, cy, r);
+    return;
+  }
+  const d = r * 1.15;
+  g.poly([cx, cy - d, cx + d, cy, cx, cy + d, cx - d, cy], true);
+}
+
 /**
  * Procedural vector ant pointing +x: gaster, thorax, head, three leg pairs, antennae. The
  * colours are baked in (the sprites are not tinted): a dark body inside a light halo.
  */
-function antTexture(app: Application): Texture {
+function antTexture(app: Application, body: number, halo: number): Texture {
   const g = new Graphics();
-  drawAnt(g, ANT_HALO, 5);
-  drawAnt(g, ANT_BODY, 0);
+  drawAnt(g, halo, 5);
+  drawAnt(g, body, 0);
   const frame = new Rectangle(0, 0, TEX_ANT_W, TEX_ANT_H);
   const t = app.renderer.generateTexture({ target: g, resolution: 2, frame });
   g.destroy();
@@ -739,10 +933,71 @@ function discTexture(app: Application, color: number): Texture {
   return t;
 }
 
-function dotTexture(app: Application): Texture {
+function dotTexture(app: Application, color: number): Texture {
   const g = new Graphics().ellipse(TEX_DOT_W / 2, TEX_DOT_H / 2, TEX_DOT_W / 2, TEX_DOT_H / 2);
-  g.fill(0xffffff);
+  g.fill(color);
   const t = app.renderer.generateTexture({ target: g, resolution: 4 });
+  g.destroy();
+  return t;
+}
+
+function diamondTexture(app: Application, color: number): Texture {
+  const c = TEX_CRUMB / 2;
+  const g = new Graphics().poly([c, 0, TEX_CRUMB, c, c, TEX_CRUMB, 0, c], true).fill(color);
+  const t = app.renderer.generateTexture({ target: g, resolution: 2 });
+  g.destroy();
+  return t;
+}
+
+/** Ring marker; the stalled one is dashed so shape, not only hue, tells the states apart. */
+function markerTexture(app: Application, color: number, dashed: boolean): Texture {
+  const g = new Graphics();
+  const c = TEX_MARKER / 2;
+  const r = c - 2;
+  if (dashed) {
+    const seg = (Math.PI * 2) / 8;
+    for (let k = 0; k < 8; k += 2)
+      g.arc(c, c, r, k * seg, (k + 1) * seg).stroke({ width: 3, color });
+  } else {
+    g.circle(c, c, r).stroke({ width: 3, color });
+  }
+  const t = app.renderer.generateTexture({
+    target: g,
+    resolution: 2,
+    frame: new Rectangle(0, 0, TEX_MARKER, TEX_MARKER),
+  });
+  g.destroy();
+  return t;
+}
+
+/**
+ * Brood in the same 64 x 40 frame as the ants: an egg is a small pale oval, a larva a curved
+ * row of segments, a pupa a long tan oval with a dark midline.
+ */
+function broodTexture(app: Application, kind: 'egg' | 'larva' | 'pupa'): Texture {
+  const g = new Graphics();
+  const cy = TEX_ANT_H / 2;
+  if (kind === 'egg') {
+    g.ellipse(32, cy, 22, 14).fill(COLORS.egg).stroke({ width: 2, color: 0x8a8a7a });
+  } else if (kind === 'larva') {
+    const segs = [
+      [12, 4],
+      [22, 0],
+      [32, -2],
+      [42, 0],
+      [52, 4],
+    ] as const;
+    for (const [x, dy] of segs) {
+      g.circle(x, cy + dy, 9)
+        .fill(COLORS.larva)
+        .stroke({ width: 2, color: COLORS.larvaEdge });
+    }
+  } else {
+    g.ellipse(32, cy, 30, 12).fill(COLORS.pupa).stroke({ width: 2, color: COLORS.pupaEdge });
+    g.moveTo(8, cy).lineTo(56, cy).stroke({ width: 2, color: COLORS.pupaEdge });
+  }
+  const frame = new Rectangle(0, 0, TEX_ANT_W, TEX_ANT_H);
+  const t = app.renderer.generateTexture({ target: g, resolution: 2, frame });
   g.destroy();
   return t;
 }

@@ -22,5 +22,6 @@ export {
   pheromoneColor,
 } from './field-colors.ts';
 export { COLORS } from './tokens.ts';
+export * from './visual-style.ts';
 export { attachControls } from './controls.ts';
 export type { ControlsOptions } from './controls.ts';

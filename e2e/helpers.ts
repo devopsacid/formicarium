@@ -40,6 +40,13 @@ export interface Info {
   piles: number;
   entrances: number;
   pileRadiiCm: number[];
+  pileNutrients: number[];
+  pileFill: number[];
+  nests: number;
+  viewLayer: number;
+  drawnByClass: number[];
+  drawnCrumbs: number[];
+  drawnMarkers: number[];
   previews: number;
 }
 export interface Stats {
@@ -306,3 +313,107 @@ export async function countChanged(page: Page, a: Buffer, b: Buffer): Promise<nu
     [a.toString('base64'), b.toString('base64')] as const,
   );
 }
+
+/** The stub that speaks protocol v3 (fixture colony), in both bridge modes. */
+export const STUB_V2_MODES = [
+  { mode: 'shared', url: '/?scenario=stub:v2' },
+  { mode: 'copy', url: '/?scenario=stub:v2&bridge=copy' },
+] as const;
+
+/**
+ * Per colour of `palette` (0xRRGGBB), how many pixels of the PNG are within `tol` per channel.
+ */
+export async function countColors(
+  page: Page,
+  png: Buffer,
+  palette: readonly number[],
+  tol = 28,
+): Promise<number[]> {
+  return page.evaluate(
+    async ([b64, colors, tolerance]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64 as string}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      if (!ctx) return (colors as number[]).map(() => -1);
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const out = (colors as number[]).map(() => 0);
+      for (let i = 0; i < d.length; i += 4) {
+        (colors as number[]).forEach((col, k) => {
+          if (
+            Math.abs((d[i] ?? 0) - ((col >> 16) & 255)) <= (tolerance as number) &&
+            Math.abs((d[i + 1] ?? 0) - ((col >> 8) & 255)) <= (tolerance as number) &&
+            Math.abs((d[i + 2] ?? 0) - (col & 255)) <= (tolerance as number)
+          )
+            out[k] = (out[k] ?? 0) + 1;
+        });
+      }
+      return out;
+    },
+    [png.toString('base64'), [...palette], tol] as const,
+  );
+}
+
+/** Screenshot of a square window of the page centred on the canvas centre. */
+export async function centerShot(page: Page, half = 40): Promise<Buffer> {
+  const vp = page.viewportSize() ?? { width: 1280, height: 720 };
+  return page.screenshot({
+    ...SHOT,
+    clip: { x: vp.width / 2 - half, y: vp.height / 2 - half, width: 2 * half, height: 2 * half },
+  });
+}
+
+/** Colours (0xRRGGBB) of the pixels at `points` (px, relative to the screenshot). */
+export async function pixelsAt(
+  page: Page,
+  png: Buffer,
+  points: readonly { x: number; y: number }[],
+): Promise<number[]> {
+  return page.evaluate(
+    async ([b64, pts]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64 as string}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      if (!ctx) return [];
+      ctx.drawImage(img, 0, 0);
+      return (pts as { x: number; y: number }[]).map((p) => {
+        const d = ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data;
+        return ((d[0] ?? 0) << 16) | ((d[1] ?? 0) << 8) | (d[2] ?? 0);
+      });
+    },
+    [png.toString('base64'), [...points]] as const,
+  );
+}
+
+type RendererHook = {
+  lookAt(x: number, y: number): void;
+  setZoom(z: number): void;
+  setViewLayer(l: number): void;
+};
+/** Centre the view on a world point (cm) at an exact zoom (px per cm). */
+export const frame = (page: Page, x: number, y: number, zoom: number): Promise<void> =>
+  page.evaluate(
+    ([wx, wy, z]) => {
+      const r = (globalThis as unknown as { __formicarium: { renderer: RendererHook } })
+        .__formicarium.renderer;
+      r.setZoom(z as number);
+      r.lookAt(wx as number, wy as number);
+    },
+    [x, y, zoom],
+  );
+
+/** Which layer the renderer draws (0 surface, 2 first nest). */
+export const setViewLayer = (page: Page, layer: number): Promise<void> =>
+  page.evaluate((l) => {
+    (
+      globalThis as unknown as { __formicarium: { renderer: RendererHook } }
+    ).__formicarium.renderer.setViewLayer(l);
+  }, layer);
