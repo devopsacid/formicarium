@@ -130,7 +130,7 @@ describe('a depleted food pile', () => {
     const cols = c.sim.world.ants.cols;
     const hwm = c.sim.world.ants.hwm;
     let antTicks = 0;
-    const r2 = (12 * CM) ** 2;
+    const r2 = 12 * CM * (12 * CM);
     for (let k = 0; k < 1800; k++) {
       c.sim.step();
       for (let i = 0; i < hwm; i++) {
