@@ -555,6 +555,46 @@
           "x-unit": "Q8",
           "x-verify": true
         },
+        "preyNeedHungryPerWorkerQ8": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048,
+          "description": "Hungry larvae per worker (Q8) at which the prey forage need reaches 255; the need is demand-proportional to the colony size and so cannot recruit the whole colony for a few larvae (forage-need lane; M1.9 tunes it).",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "preyStorePortionsPerLarvaCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Larva portions of prey per hungry larva that the prey store must hold for the prey need to reach 0 (forage-need lane; M1.9 tunes it).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
+        "larvaSugarDemandQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024,
+          "description": "Sugar demand of one larva as a fraction of a worker's, Q8 (27.8 against 35 ug per game day = 0.79, N5); sizes the sugar store target of the forage need.",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "forageShareFloorQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Least share of the workers (Q8) that the forage stimulus may send out: the pool of foragers is the workers past the forage bias start, but at least this share, so that a young colony still forages (forage-need lane; M1.9 tunes it).",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "trailNeedFloorQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Least relative weight of a food trail deposit for a nutrient that is not in deficit (ADR-008 a.5 need-weighted trail).",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
         "storeBufferGameDays": {
           "type": "number",
           "minimum": 0,

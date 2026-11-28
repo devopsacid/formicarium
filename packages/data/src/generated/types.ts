@@ -317,6 +317,16 @@ export interface ColonyTuning {
   corpsesPerUndertakerCount: number;
   /** Recruitment stimulus added per delivery in the last window (provisional; M1.9 tunes it). Unit Q8. */
   recruitPerDeliveryQ8: number;
+  /** Hungry larvae per worker (Q8) at which the prey forage need reaches 255; the need is demand-proportional to the colony size and so cannot recruit the whole colony for a few larvae (forage-need lane; M1.9 tunes it). Unit Q8. */
+  preyNeedHungryPerWorkerQ8: number;
+  /** Larva portions of prey per hungry larva that the prey store must hold for the prey need to reach 0 (forage-need lane; M1.9 tunes it). Unit Count. */
+  preyStorePortionsPerLarvaCount: number;
+  /** Sugar demand of one larva as a fraction of a worker's, Q8 (27.8 against 35 ug per game day = 0.79, N5); sizes the sugar store target of the forage need. Unit Q8. */
+  larvaSugarDemandQ8: number;
+  /** Least share of the workers (Q8) that the forage stimulus may send out: the pool of foragers is the workers past the forage bias start, but at least this share, so that a young colony still forages (forage-need lane; M1.9 tunes it). Unit Q8. */
+  forageShareFloorQ8: number;
+  /** Least relative weight of a food trail deposit for a nutrient that is not in deficit (ADR-008 a.5 need-weighted trail). Unit Q8. */
+  trailNeedFloorQ8: number;
   /** Store level, in game days of demand, at which the forage need falls to 0 (ADR-008 a.4). Unit GameDays, class design. */
   storeBufferGameDays: number;
   /** Delay after death before a corpse is sensed; a design value, not converted (N7, N0.1 C5). Unit Sec, class design. */

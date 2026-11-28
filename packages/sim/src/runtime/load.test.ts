@@ -148,7 +148,8 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(c.forageQuitQ16).toBe(6554);
     expect(c.contactRadiusPu).toBe(154);
     expect(c.middenMinDistancePu).toBe(7680);
-    expect(c.storeBufferTicks).toBe(7200);
+    // working decision of the forage-need lane: 2 game days (ADR a.4 default 1 let a brood-heavy start run dry)
+    expect(c.storeBufferTicks).toBe(14_400);
     expect(c.queenCropCapNg).toBe(130_000);
     expect(Array.from(c.loadMultiplier)).toEqual([1, 1, 1, 1, 1, 1]);
   });

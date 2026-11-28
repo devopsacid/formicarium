@@ -9,10 +9,17 @@
  * sums are reset.
  *
  * Stimuli per colony (Q8, one nest per colony in M1):
- *  - FORAGE: `max(sugarNeed, preyNeed) + recruit`. `sugarNeed` is the larger of the store need
- *    (the store against `storeBufferGameDays` of the colony's metabolism) and the crop need (ADR
- *    e.2: `1 - meanCropFill / 0.6`); `preyNeed` follows the hungry larvae against the prey store;
- *    `recruit` scales the deliveries of the window by the need.
+ *  - FORAGE: `(max(sugarNeed, preyNeed) + recruit) * room`. `sugarNeed` is the larger of the store
+ *    need (the store against `storeBufferGameDays` of the colony's metabolism: workers, larvae at
+ *    `larvaSugarDemandQ8` of a worker, the queen) and the crop need (ADR e.2: `1 - meanCropFill /
+ *    0.6`). `preyNeed` is demand-proportional (`preyNeedQ8`): hungry larvae plus the queen's
+ *    hunger per worker, damped by the prey store, so it no longer saturates on a handful of
+ *    larvae. `recruit` scales the deliveries of the window by the need. `room` (`forageRoomQ8`)
+ *    closes the loop on the foragers already out: it falls to 0 as they fill the pool of
+ *    forager-age workers, so a shortage cannot send the whole colony outside.
+ *  - Need-weighted trails (ADR a.5): the same window publishes `trailWeightQ8` per colony and
+ *    nutrient, the nutrient's need relative to the larger of the two (floor `trailNeedFloorQ8`);
+ *    the forager's food-trail deposit in ants.ts is multiplied by the weight of its load.
  *  - NURSE: hungry larvae plus queen hunger, per engaged nurse; 0 while the prey store holds less
  *    than one portion (a nurse has nothing to carry).
  *  - UNDERTAKE: cue-active corpses in the nest per undertaker.
@@ -37,6 +44,7 @@ import type { HashSection, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
+import { BroodStage } from './brood.ts';
 import { CorpseState } from './death.ts';
 import { Carried, ForageState, IdleState, TaskId, type TaskRegistry } from './tasks.ts';
 import { amount64Words } from './world.ts';
@@ -121,6 +129,76 @@ export function engagementQ16(s: number, theta: number, n: number): number {
   return Math.floor((sn * 65_536) / (sn + tn));
 }
 
+/**
+ * Prey forage need, Q8, demand-proportional (forage-need lane; replaces the ADR e.2 formula
+ * `hungry / (store / 100 + 1)`, which saturated on a handful of hungry larvae).
+ *
+ * `demand` is the hungry larvae per worker against `satQ8` (hungry larvae per worker, Q8, at which
+ * the need is 255): a bigger colony needs a smaller share of its workers to feed the same larvae,
+ * so the need falls with the workers, not only with the store. `deficit` is the part of a buffer
+ * of `bufferPortions` larva portions per hungry larva that the prey store does not yet hold.
+ * Together the need is a proportional term (no integral wind-up on a stock that is empty because
+ * nobody has delivered yet) damped by the store. Integers only.
+ */
+export function preyNeedQ8(
+  hungry: number,
+  workers: number,
+  preyNg: number,
+  portionNg: number,
+  satQ8: number,
+  bufferPortions: number,
+): number {
+  if (hungry <= 0) return 0;
+  const w = workers > 1 ? workers : 1;
+  const demandQ8 = Math.floor((255 * hungry * 256) / (w * satQ8));
+  const demand = demandQ8 > 255 ? 255 : demandQ8;
+  const buffer = hungry * bufferPortions * portionNg;
+  if (preyNg >= buffer) return 0;
+  const deficitQ8 = Math.floor(((buffer - preyNg) * 256) / buffer);
+  return Math.floor((demand * deficitQ8) / 256);
+}
+
+/**
+ * Room left for foragers, Q8 (256 = all of it, 0 = none): the loop that closes the FORAGE
+ * stimulus on the foragers already engaged. The pool is the workers past the forage bias start
+ * (`old`), at least `floorQ8 / 255` of the colony; the room is the share of that pool that is not
+ * yet outside, `(pool - foragers) / pool`. The stimulus is multiplied by it, as the nurse
+ * stimulus is divided by its engaged nurses (ADR-008 e.2: "engaging more workers lowers the
+ * stimulus"). A need that stays saturated (hungry larvae, empty stores) would otherwise engage
+ * almost every worker whatever its age, because a response threshold engages in seconds and a trip
+ * lasts minutes; with the room term the share outside settles below the pool and the outside
+ * hazard cannot empty the colony. The idle share is not read: it is what the others leave.
+ */
+export function forageRoomQ8(
+  foragers: number,
+  old: number,
+  workers: number,
+  floorQ8: number,
+): number {
+  if (workers <= 0) return 256;
+  const floor = Math.ceil((floorQ8 * workers) / 255);
+  const pool = old > floor ? old : floor;
+  if (pool <= 0 || foragers >= pool) return 0;
+  return Math.floor((256 * (pool - foragers)) / pool);
+}
+
+/**
+ * Relative trail weight of one nutrient, Q8 (ADR-008 a.5): `need` against the larger of the two
+ * needs (`top`), never under `floorQ8`; the nutrient in the larger deficit gets the full trail
+ * (255). With no need at all (`top` 0) the trail is full.
+ */
+export function trailWeightQ8(need: number, top: number, floorQ8: number): number {
+  if (top <= 0) return 255;
+  const w = Math.floor((need * 255) / top);
+  return w < floorQ8 ? floorQ8 : w;
+}
+
+/** `[sugar, prey]` weights (allocating; tests only, the system calls `trailWeightQ8`). */
+export function trailWeightsQ8(sugarNeed: number, preyNeed: number, floorQ8: number): number[] {
+  const top = sugarNeed > preyNeed ? sugarNeed : preyNeed;
+  return [trailWeightQ8(sugarNeed, top, floorQ8), trailWeightQ8(preyNeed, top, floorQ8)];
+}
+
 // window sums, per colony (Float64, exact integers)
 const A_HUNGRY = 0;
 const A_QUEEN_HUNGRY = 1;
@@ -131,7 +209,11 @@ const A_DELIVERIES = 5;
 const A_CROP = 6;
 const A_CROP_CAP = 7;
 const A_WORKERS = 8;
-const ACC_N = 9;
+const A_LARVAE = 9;
+const A_QUEENS = 10;
+const A_OLD = 11;
+const A_FORAGERS = 12;
+const ACC_N = 13;
 
 /** The policy key that drives a lane, or -1. */
 const KEY_OF_LANE = [
@@ -154,6 +236,11 @@ export class AllocationState {
   readonly biasEffQ16: Int32Array;
   /** Policy sliders per `colony * 7 + key`. */
   readonly policy: Int8Array;
+  /**
+   * Relative food-trail deposit weight per `colony * 2 + nutrient` (0 sugar, 1 prey), Q8
+   * (ADR-008 a.5); 255 until the first window closes. Shared with the task registry.
+   */
+  readonly trailWeightQ8: Uint8Array;
   /** Window sums per `colony * ACC_N + k`. */
   readonly acc: Float64Array;
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
@@ -165,12 +252,18 @@ export class AllocationState {
     this.biasEffQ16 = new Int32Array(colonyCount * LANE_COUNT);
     this.policy = new Int8Array(colonyCount * POLICY_KEY_COUNT);
     this.acc = new Float64Array(colonyCount * ACC_N);
+    this.trailWeightQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.bufferNg = new Float64Array(colonyCount);
   }
 
   wordCount(): number {
     return (
-      1 + this.stimulus.length + this.biasEffQ16.length + this.policy.length + 2 * this.acc.length
+      1 +
+      this.stimulus.length +
+      this.biasEffQ16.length +
+      this.policy.length +
+      this.trailWeightQ8.length +
+      2 * this.acc.length
     );
   }
 
@@ -179,6 +272,7 @@ export class AllocationState {
     for (let k = 0; k < this.stimulus.length; k++) h.word(this.stimulus[k] as number);
     for (let k = 0; k < this.biasEffQ16.length; k++) h.word(this.biasEffQ16[k] as number);
     for (let k = 0; k < this.policy.length; k++) h.word(this.policy[k] as number);
+    for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
     for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.acc[k] as number);
   }
 }
@@ -218,6 +312,7 @@ export class AllocationSystem implements System<World> {
   readonly #ageBounds: AgeBounds[] = [];
   readonly #cropCap: number[] = [];
   readonly #bufferPerWorkerNg: number;
+  readonly #queenBufferNg: number;
   readonly #ct: Runtime['tuning']['colony'];
   readonly #n: number;
   readonly #portionNg: number;
@@ -247,6 +342,10 @@ export class AllocationSystem implements System<World> {
     this.#bufferPerWorkerNg = Math.floor(
       (this.#speciesRestQ8 * ct.storeBufferTicks * AVG_ACTIVITY_Q4) / (256 * 16),
     );
+    this.#queenBufferNg = Math.floor(
+      (o.rt.tuning.colony.queenReserveCapNg * ct.storeBufferTicks) / 7200,
+    );
+    o.registry.trailWeightQ8 = this.state.trailWeightQ8;
     o.registry.afterTrip = (i, ctx) => this.#afterTrip(i, ctx);
   }
 
@@ -264,6 +363,11 @@ export class AllocationSystem implements System<World> {
   /** The sugar store level at which the forage need is 0, ng, from the last window's workers. */
   sugarBufferNg(colony: number): number {
     return this.state.bufferNg[colony] as number;
+  }
+
+  /** Food-trail deposit weight of a nutrient (0 sugar, 1 prey), Q8. */
+  trailWeightQ8(colony: number, nutrient: number): number {
+    return this.state.trailWeightQ8[colony * 2 + nutrient] as number;
   }
 
   /** Slot of the colony's queen as of her last visit (-1 before it); check `kind` before use. */
@@ -330,10 +434,13 @@ export class AllocationSystem implements System<World> {
       const k = kind[i] as number;
       if (k === Kind.WORKER) this.#worker(i, ctx);
       else if (k === Kind.BROOD) {
+        if (c.broodStage[i] === BroodStage.LARVA)
+          acc[(c.colony[i] as number) * ACC_N + A_LARVAE]!++;
         if (hooks !== null && hooks.brood !== null && hooks.brood.hungry(i))
           acc[(c.colony[i] as number) * ACC_N + A_HUNGRY]!++;
       } else if (k === Kind.QUEEN) {
         this.#queenSlot[c.colony[i] as number] = i;
+        acc[(c.colony[i] as number) * ACC_N + A_QUEENS]!++;
         if (hooks !== null && hooks.queen !== null && hooks.queen.hungry(i))
           acc[(c.colony[i] as number) * ACC_N + A_QUEEN_HUNGRY]!++;
       } else if (k === Kind.CORPSE) {
@@ -356,7 +463,13 @@ export class AllocationSystem implements System<World> {
     const acc = this.state.acc;
     const task = c.task[i] as number;
     acc[base + A_WORKERS]!++;
-    if (task === TaskId.NURSE) acc[base + A_NURSES]!++;
+    if (
+      (tick - (c.birthTick[i] as number)) >>> 0 >=
+      this.#ageBounds[c.species[i] as number]!.forageStart
+    )
+      acc[base + A_OLD]!++;
+    if (task === TaskId.FORAGE) acc[base + A_FORAGERS]!++;
+    else if (task === TaskId.NURSE) acc[base + A_NURSES]!++;
     else if (task === TaskId.UNDERTAKE) acc[base + A_UNDERTAKERS]!++;
     if (this.#nests.nestOfLayer(c.layer[i] as number) < 0) return;
     acc[base + A_CROP]! += c.crop[i] as number;
@@ -440,7 +553,18 @@ export class AllocationSystem implements System<World> {
       }
       const nest = this.#nests.nestOfColony(col);
       if (nest >= 0) {
-        s.bufferNg[col] = (s.acc[base + A_WORKERS] as number) * this.#bufferPerWorkerNg;
+        // the colony's sugar demand: workers, plus a larva counts `larvaSugarDemandQ8` of a worker
+        // and the queen her reserve capacity (a buffer of workers alone ran dry on a brood-heavy
+        // colony, switched the sugar need off, and starved the workers)
+        s.bufferNg[col] =
+          (s.acc[base + A_WORKERS] as number) * this.#bufferPerWorkerNg +
+          Math.floor(
+            ((s.acc[base + A_LARVAE] as number) *
+              this.#bufferPerWorkerNg *
+              this.#ct.larvaSugarDemandQ8) /
+              256,
+          ) +
+          (s.acc[base + A_QUEENS] as number) * this.#queenBufferNg;
         if (!this.freezeStimuli) this.#stimuli(col, nest);
       }
       s.acc.fill(0, base, base + ACC_N);
@@ -473,13 +597,31 @@ export class AllocationSystem implements System<World> {
     }
     const sugarNeed = storeNeed > cropNeed ? storeNeed : cropNeed;
     const hungry = a[base + A_HUNGRY] as number;
-    let preyNeed = Math.floor((255 * hungry * 100_000) / (prey + 100_000));
-    if (preyNeed > 255) preyNeed = 255;
+    // protein demand: hungry larvae and the queen's hunger (she lays only on protein), weighted as
+    // the nurse stimulus does
+    const preyNeed = preyNeedQ8(
+      hungry + (a[base + A_QUEEN_HUNGRY] as number) * ct.queenCareWeight,
+      a[base + A_WORKERS] as number,
+      prey,
+      this.#portionNg,
+      ct.preyNeedHungryPerWorkerQ8,
+      ct.preyStorePortionsPerLarva,
+    );
+    const top = sugarNeed > preyNeed ? sugarNeed : preyNeed;
+    s.trailWeightQ8[col * 2] = trailWeightQ8(sugarNeed, top, ct.trailNeedFloorQ8);
+    s.trailWeightQ8[col * 2 + 1] = trailWeightQ8(preyNeed, top, ct.trailNeedFloorQ8);
     const need = sugarNeed > preyNeed ? sugarNeed : preyNeed;
     let recruit = (a[base + A_DELIVERIES] as number) * ct.recruitPerDeliveryQ8;
     if (recruit > 255) recruit = 255;
     recruit = Math.floor((recruit * need) / 255);
-    out[at + Lane.FORAGE] = clamp255(need + recruit);
+    const room = forageRoomQ8(
+      a[base + A_FORAGERS] as number,
+      a[base + A_OLD] as number,
+      a[base + A_WORKERS] as number,
+      ct.forageShareFloorQ8,
+    );
+    const total = need + recruit;
+    out[at + Lane.FORAGE] = clamp255(Math.floor((total * room) / 256));
 
     // NURSE
     const nurses = a[base + A_NURSES] as number;

@@ -56,6 +56,11 @@ export interface RuntimeColonyTuning {
   queenCareWeight: number;
   corpsesPerUndertaker: number;
   recruitPerDeliveryQ8: number;
+  preyNeedHungryPerWorkerQ8: number;
+  preyStorePortionsPerLarva: number;
+  larvaSugarDemandQ8: number;
+  forageShareFloorQ8: number;
+  trailNeedFloorQ8: number;
   storeBufferTicks: number;
   deathCueDelayTicks: number;
   undertakerPickupTicks: number;
@@ -143,6 +148,11 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     queenCareWeight: c.queenCareWeightCount,
     corpsesPerUndertaker: c.corpsesPerUndertakerCount,
     recruitPerDeliveryQ8: c.recruitPerDeliveryQ8,
+    preyNeedHungryPerWorkerQ8: c.preyNeedHungryPerWorkerQ8,
+    preyStorePortionsPerLarva: c.preyStorePortionsPerLarvaCount,
+    larvaSugarDemandQ8: c.larvaSugarDemandQ8,
+    forageShareFloorQ8: c.forageShareFloorQ8,
+    trailNeedFloorQ8: c.trailNeedFloorQ8,
     storeBufferTicks: Math.round(c.storeBufferGameDays * 7200),
     deathCueDelayTicks: designSecTicks(c.deathCueDelaySec, p('deathCueDelaySec')),
     undertakerPickupTicks: behaviourTicksOf(p('undertakerPickupS'), c.undertakerPickupS),

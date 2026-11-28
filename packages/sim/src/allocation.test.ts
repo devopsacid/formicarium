@@ -5,7 +5,7 @@ import {
   Lane,
   ageBiasQ8,
   engagementQ16,
-  forageCapQ8,
+  forageRoomQ8,
   preyNeedQ8,
   trailWeightsQ8,
   type AgeBounds,
@@ -365,11 +365,16 @@ describe('the colony publishes the weights', () => {
   });
 });
 
-describe('forage stimulus cap by the forager-age share', () => {
-  it('is the share of workers past the forage bias start, in Q8, never under the floor', () => {
-    expect(forageCapQ8(42, 100, 96)).toBe(107);
-    expect(forageCapQ8(100, 100, 96)).toBe(255);
-    expect(forageCapQ8(10, 100, 96)).toBe(96);
-    expect(forageCapQ8(0, 0, 96)).toBe(96);
+describe('room left for foragers (forage stimulus damping)', () => {
+  it('is the share of the forager-age pool that is not yet outside, Q8', () => {
+    expect(forageRoomQ8(0, 40, 100, 51)).toBe(256);
+    expect(forageRoomQ8(20, 40, 100, 51)).toBe(128);
+    expect(forageRoomQ8(40, 40, 100, 51)).toBe(0);
+    expect(forageRoomQ8(60, 40, 100, 51)).toBe(0);
+  });
+  it('the pool is at least the floor share of the colony', () => {
+    // 5 old of 100, floor 51/255 = 20 workers
+    expect(forageRoomQ8(10, 5, 100, 51)).toBe(128);
+    expect(forageRoomQ8(0, 0, 0, 51)).toBe(256);
   });
 });

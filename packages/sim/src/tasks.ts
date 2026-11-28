@@ -122,6 +122,12 @@ export class TaskRegistry {
   afterTrip: (i: number, ctx: TickContext | null) => void = (i, ctx) =>
     this.setTask(i, TaskId.IDLE, IdleState.REST, ctx);
 
+  /**
+   * Food-trail deposit weight per `colony * 2 + nutrient`, Q8 (ADR-008 a.5), owned by the
+   * allocation state; null (full trails) when there is no allocation.
+   */
+  trailWeightQ8: Uint8Array | null = null;
+
   readonly #cols: AntColumns;
   readonly #handlers: (TaskHandler | undefined)[] = [];
 
