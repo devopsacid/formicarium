@@ -460,6 +460,31 @@ test.describe('inspect', () => {
     await expect(page.locator('#inspect-card')).toHaveCount(0);
   });
 
+  test('N switches between the surface and the nest, and inspect picks in the nest view', async ({
+    page,
+  }) => {
+    await ready(page);
+    await needCanvas(page);
+    await pauseSim(page);
+    const toggle = page.locator('#btn-view-toggle');
+    await expect(toggle).toHaveAttribute('data-layer', '0');
+    await page.keyboard.press('n');
+    await expect(toggle).toHaveAttribute('data-layer', '2');
+    // the queen lives on the nest layer: inspecting from the nest view finds her
+    await page.keyboard.press('i');
+    const q = await entityAt(page, IDX.queen);
+    await clickPoint(page, q.x, q.y);
+    await expect(page.locator('#inspect-card-title')).toHaveText('Queen');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('N');
+    await expect(toggle).toHaveAttribute('data-layer', '0');
+    // not while typing
+    await page.locator('#world-seed').focus();
+    await page.keyboard.type('n');
+    await expect(toggle).toHaveAttribute('data-layer', '0');
+  });
+
   test('the toolbar button selects the tool and a drag still pans', async ({ page }) => {
     await ready(page);
     await needCanvas(page);

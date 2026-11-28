@@ -43,6 +43,8 @@ describe('shortcuts and overlays', () => {
     expect(shortcutFor('I')).toEqual({ kind: 'tool', tool: 'inspect' });
     expect(shortcutFor('c')).toEqual({ kind: 'colony' });
     expect(shortcutFor('C')).toEqual({ kind: 'colony' });
+    expect(shortcutFor('n')).toEqual({ kind: 'nest' });
+    expect(shortcutFor('N')).toEqual({ kind: 'nest' });
     expect(shortcutFor('0')).toEqual({ kind: 'view' });
     expect(shortcutFor('Home')).toEqual({ kind: 'view' });
     expect(toggleOverlay([0, 4], 1)).toEqual([0, 1, 4]);

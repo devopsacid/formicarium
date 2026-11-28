@@ -214,9 +214,9 @@ export const en = {
   'view.toNest': 'Show nest view',
   'view.toSurface': 'Show surface view',
   'view.toggleHint':
-    'Tab switches the view while the map has focus; Escape or Shift+Tab leaves the map',
+    'N switches the view, as does Tab while the map has focus; Escape or Shift+Tab leaves the map',
   'app.canvasHelpNest':
-    'Tab switches between the surface and the nest cross-section. Escape or Shift+Tab leaves the view for the other controls.',
+    'N or Tab switches between the surface and the nest cross-section. Escape or Shift+Tab leaves the view for the other controls.',
   'nest.zone.queen': 'Queen',
   'nest.zone.brood': 'Brood',
   'nest.zone.store': 'Store',

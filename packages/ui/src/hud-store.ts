@@ -147,12 +147,13 @@ export function createHudStore(initial: HudState = initialHudState): HudStore {
   };
 }
 
-/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, C colony panel, 0 or Home reset the view. Null if the key is not bound. */
+/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, C colony panel, N nest or surface view, 0 or Home reset the view. Null if the key is not bound. */
 export type ShortcutAction =
   | { kind: 'overlay'; type: number }
   | { kind: 'tool'; tool: ToolId }
   | { kind: 'view' }
-  | { kind: 'colony' };
+  | { kind: 'colony' }
+  | { kind: 'nest' };
 
 export function shortcutFor(key: string): ShortcutAction | null {
   if (key === '0' || key === 'Home') return { kind: 'view' };
@@ -162,6 +163,7 @@ export function shortcutFor(key: string): ShortcutAction | null {
   if (key === 'v' || key === 'V') return { kind: 'tool', tool: 'pan' };
   if (key === 'i' || key === 'I') return { kind: 'tool', tool: 'inspect' };
   if (key === 'c' || key === 'C') return { kind: 'colony' };
+  if (key === 'n' || key === 'N') return { kind: 'nest' };
   return null;
 }
 

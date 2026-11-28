@@ -54,7 +54,7 @@ export function ViewToggle(props: {
       onClick={props.onToggle}
     >
       {t(viewToggleLabel(viewLayer))}
-      <kbd>Tab</kbd>
+      <kbd>N</kbd>
     </button>
   );
 }

@@ -215,8 +215,11 @@ async function boot(): Promise<void> {
     if (nest === null) showLayer(0);
     const help = document.getElementById(CANVAS_HELP_ID);
     if (help !== null) {
-      help.textContent =
-        nest === null ? t('app.canvasHelp') : `${t('app.canvasHelp')} ${t('app.canvasHelpNest')}`;
+      help.textContent = [
+        t('app.canvasHelp'),
+        t('inspect.canvasHelp'),
+        ...(nest === null ? [] : [t('app.canvasHelpNest')]),
+      ].join(' ');
     }
   };
   store.set({
@@ -559,6 +562,8 @@ async function boot(): Promise<void> {
       if (action.kind === 'overlay') {
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
       } else if (action.kind === 'view') r?.resetView();
+      else if (action.kind === 'nest')
+        toggleView(); // N: the same switch as Tab and the button
       else if (action.kind === 'colony') {
         if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
       } else store.set({ tool: action.tool });
