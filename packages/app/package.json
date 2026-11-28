@@ -1,0 +1,26 @@
+{
+  "name": "@formicarium/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@formicarium/data": "workspace:*",
+    "@formicarium/protocol": "workspace:*",
+    "@formicarium/render": "workspace:*",
+    "@formicarium/sim": "workspace:*",
+    "@formicarium/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

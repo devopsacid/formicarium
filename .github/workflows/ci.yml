@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-dist
+          path: packages/app/dist
+          retention-days: 7
+
+  e2e:
+    name: Playwright (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm build
+      # Build already done above; call playwright directly instead of `pnpm e2e` (which rebuilds).
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # PLACEHOLDER (not active): gates added by later milestones. Uncomment when the
+  # corresponding lane lands. See docs/implementation-plan.md section 4.
+  # ---------------------------------------------------------------------------
+  #
+  # golden-replay:
+  #   # Golden replays must hash identically in Chromium, Firefox and WebKit.
+  #   name: Golden replay (${{ matrix.browser }})
+  #   runs-on: ubuntu-latest
+  #   strategy:
+  #     matrix:
+  #       browser: [chromium, firefox, webkit]
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: pnpm/action-setup@v4
+  #     - uses: actions/setup-node@v4
+  #       with: { node-version: 22, cache: pnpm }
+  #     - run: pnpm install --frozen-lockfile
+  #     - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+  #     - run: pnpm build
+  #     - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --grep @golden
+  #
+  # benchmark:
+  #   # Benchmark scene must stay under the tick budget.
+  #   name: Benchmark scene
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: pnpm/action-setup@v4
+  #     - uses: actions/setup-node@v4
+  #       with: { node-version: 22, cache: pnpm }
+  #     - run: pnpm install --frozen-lockfile
+  #     - run: pnpm --filter @formicarium/tools run bench   # fails over budget

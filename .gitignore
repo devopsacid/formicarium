@@ -5,3 +5,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
+.vite/
+*.tsbuildinfo
+.env
+.env.*

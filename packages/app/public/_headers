@@ -1,0 +1,16 @@
+# Cloudflare Pages headers. Keep the isolation pair in sync with vite.config.ts.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+
+# Vite emits content-hashed files under /assets/
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Entry document must always revalidate so new hashes are picked up
+/
+  Cache-Control: public, max-age=0, must-revalidate
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
