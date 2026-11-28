@@ -6,9 +6,12 @@ import { expect, test } from '@playwright/test';
 import {
   MODES,
   countChanged,
+  expectTickStill,
+  settledTick,
   hud,
   info,
   num,
+  scenarioFacts,
   setZoom,
   stats,
   stepTicks,
@@ -34,11 +37,16 @@ for (const { mode, url } of MODES) {
     }) => {
       const errors = watchErrors(page);
       await page.goto(url);
-      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
-      await expect.poll(async () => (await info(page)).piles).toBe(4);
+      await expect(page.locator('#hud-entities')).toHaveAttribute(
+        'data-value',
+        String(scenarioFacts('trail-toy').antCount),
+      );
+      await expect
+        .poll(async () => (await info(page)).piles)
+        .toBe(scenarioFacts('trail-toy').foodPiles.length);
       expect((await info(page)).entrances).toBe(1);
       await expect.poll(() => num(page, 'remaining')).toBeGreaterThan(0);
-      await page.waitForTimeout(500);
+      await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(3);
       expect(errors).toEqual([]);
       await expect(page.locator('#hud-error')).toHaveCount(0);
     });
@@ -85,7 +93,9 @@ for (const { mode, url } of MODES) {
       const errors = watchErrors(page);
       await page.goto(withParams(url, 'ants=10'));
       await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(1);
-      await expect.poll(async () => (await info(page)).piles).toBe(4);
+      await expect
+        .poll(async () => (await info(page)).piles)
+        .toBe(scenarioFacts('trail-toy').foodPiles.length);
       await page.keyboard.press('b');
       await setZoom(page, 8);
       await expect.poll(() => num(page, 'chunks')).toBeGreaterThanOrEqual(0);
@@ -113,9 +123,15 @@ for (const { mode, url } of MODES) {
     }) => {
       const errors = watchErrors(page);
       await page.goto(url);
-      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
+      await expect(page.locator('#hud-entities')).toHaveAttribute(
+        'data-value',
+        String(scenarioFacts('trail-toy').antCount),
+      );
       await page.reload();
-      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
+      await expect(page.locator('#hud-entities')).toHaveAttribute(
+        'data-value',
+        String(scenarioFacts('trail-toy').antCount),
+      );
       await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(2);
       expect(errors).toEqual([]);
     });
@@ -124,10 +140,9 @@ for (const { mode, url } of MODES) {
       await page.goto(url);
       await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(2);
       await page.locator('#btn-pause').click();
-      await page.waitForTimeout(500);
-      const t = await tickOf(page);
-      await page.waitForTimeout(1000);
-      expect(await tickOf(page)).toBe(t);
+      await expect(page.locator('#btn-pause')).toHaveAttribute('aria-pressed', 'true');
+      const t = await settledTick(page);
+      await expectTickStill(page, 1000);
       await page.locator('#btn-speed-10').click();
       await expect(page.locator('#btn-speed-10')).toHaveAttribute('aria-pressed', 'true');
       await expect.poll(() => tickOf(page), { timeout: 8000 }).toBeGreaterThan(t + 20);
@@ -177,7 +192,10 @@ for (const { mode, url } of MODES) {
     test('New world restarts with the chosen scenario, seed and ant count', async ({ page }) => {
       const errors = watchErrors(page);
       await page.goto(url);
-      await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', '300');
+      await expect(page.locator('#hud-entities')).toHaveAttribute(
+        'data-value',
+        String(scenarioFacts('trail-toy').antCount),
+      );
       await page.locator('#world-scenario').selectOption('two-sources');
       await page.locator('#world-seed').fill('42');
       await page.locator('#world-ants').fill('1200');
@@ -189,7 +207,9 @@ for (const { mode, url } of MODES) {
       expect(await page.evaluate(() => new URLSearchParams(location.search).get('bridge'))).toBe(
         new URL(url, 'http://x').searchParams.get('bridge'),
       );
-      await expect.poll(async () => (await info(page)).piles).toBe(2);
+      await expect
+        .poll(async () => (await info(page)).piles)
+        .toBe(scenarioFacts('two-sources').foodPiles.length);
       // out of range values disable the button
       await page.locator('#world-ants').fill('20001');
       await expect(page.locator('#btn-new-world')).toBeDisabled();

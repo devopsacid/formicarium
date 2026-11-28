@@ -15,7 +15,20 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
   reporter: process.env['CI'] ? [['github'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'on-first-retry' },
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: 'on-first-retry',
+    // The first-run intro card would sit over the view in pixel tests; intro.spec.ts opts out.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${PORT}`,
+          localStorage: [{ name: 'formicarium.intro.dismissed.v1', value: '1' }],
+        },
+      ],
+    },
+  },
   webServer: {
     // Serves the already built app (pnpm build); `pnpm e2e` builds first.
     command: `pnpm --filter @formicarium/app exec vite preview --port ${PORT} --strictPort`,

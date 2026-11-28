@@ -1,4 +1,21 @@
-import { type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, type Page } from '@playwright/test';
+
+interface ScenarioFacts {
+  id: string;
+  antCount: number;
+  foodPiles: unknown[];
+}
+const scenarios = JSON.parse(
+  readFileSync(new URL('../packages/data/src/scenarios.json', import.meta.url), 'utf8'),
+) as ScenarioFacts[];
+
+/** Facts of a scenario from the data file, so tests follow retuning instead of hard-coding it. */
+export function scenarioFacts(id: string): ScenarioFacts {
+  const s = scenarios.find((x) => x.id === id);
+  if (!s) throw new Error(`no scenario ${id}`);
+  return s;
+}
 
 /** Real sim (default scenario trail-toy), in both bridge modes. */
 export const MODES = [
@@ -23,6 +40,7 @@ export interface Info {
   piles: number;
   entrances: number;
   pileRadiiCm: number[];
+  previews: number;
 }
 export interface Stats {
   brushIntents: number;
@@ -71,7 +89,11 @@ export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+    if (m.type() !== 'error') return;
+    // WebKit's page.screenshot injects a stylesheet that our CSP refuses; the page's own CSP
+    // behaviour is covered by csp.spec.ts, which never takes screenshots.
+    if (/^Refused to apply a stylesheet/.test(m.text())) return;
+    errors.push(`console: ${m.text()}`);
   });
   return errors;
 }
@@ -117,19 +139,35 @@ export async function countPixels(
   );
 }
 
-/** Screenshot of the part of the view that no panel covers (panels sit at the edges). */
+/** Screenshot of the part of the view that no panel covers (panels at the sides, the dock below). */
 export async function viewShot(page: Page): Promise<Buffer> {
   const vp = page.viewportSize() ?? { width: 1280, height: 720 };
   return page.screenshot({
-    clip: { x: 300, y: 70, width: vp.width - 600, height: vp.height - 160 },
+    ...SHOT,
+    clip: { x: 300, y: 70, width: vp.width - 600, height: vp.height - 240 },
   });
 }
 
+/**
+ * Screenshot options that add nothing to the page: by default WebKit's screenshots inject a
+ * stylesheet (hide caret, freeze animations), which the page's CSP refuses and logs.
+ */
+export const SHOT = { animations: 'allow', caret: 'initial' } as const;
+
 export const num = async (page: Page, id: string): Promise<number> => Number(await hud(page, id));
 
-/** Run ticks while paused (debug `step` message, at most 100 per message) and wait until done. */
-export async function stepTicks(page: Page, ticks: number): Promise<void> {
-  const target = (await tickOf(page)) + ticks;
+type Fm = {
+  client: {
+    status: { tick: number } | null;
+    step(n: number): void;
+    setPaused(p: boolean): void;
+    world: { piles: { amount: number }[] } | null;
+  };
+  store: { get(): { paused: boolean; tick: number } };
+};
+
+/** Pause the sim and wait until the worker confirmed it. */
+export async function pauseSim(page: Page): Promise<void> {
   await page.evaluate(() => {
     (
       globalThis as unknown as { __formicarium: { client: { setPaused(p: boolean): void } } }
@@ -141,26 +179,102 @@ export async function stepTicks(page: Page, ticks: number): Promise<void> {
         globalThis as unknown as { __formicarium: { store: { get(): { paused: boolean } } } }
       ).__formicarium.store.get().paused,
   );
-  for (let left = ticks; left > 0; left -= 100) {
+}
+
+/** The worker's own tick (status messages), unlike the HUD tick which updates at 4 Hz. */
+export const workerTick = (page: Page): Promise<number> =>
+  page.evaluate(
+    () => (globalThis as unknown as { __formicarium: Fm }).__formicarium.client.status?.tick ?? -1,
+  );
+
+/** Run ticks while paused (debug `step` message, at most 100 per message) and wait until done. */
+export async function stepTicks(page: Page, ticks: number): Promise<void> {
+  await pauseSim(page);
+  let target = await workerTick(page);
+  const end = target + ticks;
+  while (target < end) {
+    const n = Math.min(100, end - target);
+    target += n;
     await page.evaluate(
-      (n) => {
-        (
-          globalThis as unknown as { __formicarium: { client: { step(n: number): void } } }
-        ).__formicarium.client.step(n);
-      },
-      Math.min(100, left),
+      (n) => (globalThis as unknown as { __formicarium: Fm }).__formicarium.client.step(n),
+      n,
     );
-    await page.waitForTimeout(20);
+    // the worker answers every step with a status message that carries its tick
+    await page.waitForFunction(
+      (t) =>
+        ((globalThis as unknown as { __formicarium: Fm }).__formicarium.client.status?.tick ??
+          -1) >= t,
+      target,
+      {
+        timeout: 60_000,
+      },
+    );
   }
   await page.waitForFunction(
-    (t) =>
-      (
-        globalThis as unknown as { __formicarium: { store: { get(): { tick: number } } } }
-      ).__formicarium.store.get().tick >= t,
-    target,
+    (t) => (globalThis as unknown as { __formicarium: Fm }).__formicarium.store.get().tick >= t,
+    end,
     { timeout: 60_000 },
   );
 }
+
+/**
+ * After a pause: wait until the HUD tick equals the worker's final tick. (Two equal HUD reads
+ * are not enough: the HUD updates at 4 Hz, so a running sim shows equal values too.)
+ */
+export async function settledTick(page: Page): Promise<number> {
+  await page.waitForFunction(
+    () => (globalThis as unknown as { __formicarium: Fm }).__formicarium.store.get().paused,
+  );
+  await expect.poll(async () => (await tickOf(page)) === (await workerTick(page))).toBe(true);
+  return tickOf(page);
+}
+
+/** Assert that the HUD tick does not move for `ms` (the wait ends early only by failing). */
+export async function expectTickStill(page: Page, ms: number): Promise<void> {
+  const t = await tickOf(page);
+  await expect(
+    page.waitForFunction(
+      (from) =>
+        (globalThis as unknown as { __formicarium: Fm }).__formicarium.store.get().tick > from,
+      t,
+      { timeout: ms },
+    ),
+  ).rejects.toThrow(/Timeout/);
+}
+
+/** Pile amounts (sim fixed point) as the page last received them. */
+export const pileAmounts = (page: Page): Promise<number[]> =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { __formicarium: Fm }).__formicarium.client.world?.piles.map(
+        (p) => p.amount,
+      ) ?? [],
+  );
+
+/** World cm to screen px with the current camera. */
+export const worldToScreen = (
+  page: Page,
+  x: number,
+  y: number,
+): Promise<{ x: number; y: number }> =>
+  page.evaluate(
+    ([wx, wy]) => {
+      const cam = (
+        globalThis as unknown as {
+          __formicarium: {
+            renderer: {
+              camera: { x: number; y: number; zoom: number; viewW: number; viewH: number };
+            };
+          };
+        }
+      ).__formicarium.renderer.camera;
+      return {
+        x: ((wx as number) - cam.x) * cam.zoom + cam.viewW / 2,
+        y: ((wy as number) - cam.y) * cam.zoom + cam.viewH / 2,
+      };
+    },
+    [x, y],
+  );
 
 /** Number of pixels whose colour differs noticeably between two PNG screenshots of equal size. */
 export async function countChanged(page: Page, a: Buffer, b: Buffer): Promise<number> {

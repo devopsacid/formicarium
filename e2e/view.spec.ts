@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import {
   STUB_MODES,
   countPixels,
+  expectTickStill,
+  settledTick,
   info,
   screenToWorld,
   setZoom,
@@ -58,14 +60,12 @@ for (const { mode, url } of STUB_MODES) {
       expect(c2.centerX).toBeGreaterThan(c1.centerX);
 
       await page.keyboard.down('ArrowRight');
-      await page.waitForTimeout(400);
+      await expect.poll(async () => (await info(page)).centerX).toBeGreaterThan(c2.centerX + 1);
       await page.keyboard.up('ArrowRight');
       const c3 = await info(page);
-      expect(c3.centerX).toBeGreaterThan(c2.centerX + 1);
       await page.keyboard.down('a');
-      await page.waitForTimeout(400);
+      await expect.poll(async () => (await info(page)).centerX).toBeLessThan(c3.centerX - 1);
       await page.keyboard.up('a');
-      expect((await info(page)).centerX).toBeLessThan(c3.centerX - 1);
     });
 
     test('space + drag pans without toggling pause', async ({ page }) => {
@@ -177,8 +177,9 @@ for (const { mode, url } of STUB_MODES) {
       expect(s0).toBeGreaterThanOrEqual(1); // initial viewport
       await setZoom(page, 20);
       for (let i = 0; i < 6; i++) {
+        const x = (await info(page)).centerX;
         await page.keyboard.down('ArrowRight');
-        await page.waitForTimeout(150);
+        await expect.poll(async () => (await info(page)).centerX).toBeGreaterThan(x);
         await page.keyboard.up('ArrowRight');
       }
       const s1 = (await stats(page)).focusIntents;
@@ -197,10 +198,8 @@ for (const { mode, url } of STUB_MODES) {
       await page.locator('#btn-speed-10').evaluate((el) => (el as HTMLElement).blur());
       await page.keyboard.press(' ');
       await expect(page.locator('#btn-pause')).toHaveAttribute('aria-pressed', 'true');
-      await page.waitForTimeout(600);
-      const t = await tickOf(page);
-      await page.waitForTimeout(800);
-      expect(await tickOf(page)).toBe(t);
+      const t = await settledTick(page);
+      await expectTickStill(page, 800);
       await page.keyboard.press(' ');
       await expect(page.locator('#btn-pause')).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(() => tickOf(page), { timeout: 5000 }).toBeGreaterThan(t + 2);
