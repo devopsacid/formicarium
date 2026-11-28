@@ -35,6 +35,12 @@ import type { SimBackend, SimInitOptions } from './backend.ts';
  */
 export const DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6 } as const;
 
+/**
+ * Sim `flags` column bit 4 (`STARVING_FLAG` in packages/sim/src/physiology.ts, not exported from
+ * the package index); a test keeps this equal to the sim's constant.
+ */
+export const SIM_STARVING_FLAG = 16;
+
 /** Smoothing of the per-phase time (about the last 20 ticks). */
 const PHASE_ALPHA = 0.05;
 
@@ -166,7 +172,8 @@ export class SimBackendReal implements SimBackend {
           ? 0
           : EntityFlag.ALIVE |
             (carries ? EntityFlag.CARRYING : 0) |
-            ((f & Flag.FAR) !== 0 ? EntityFlag.FAR : 0);
+            ((f & Flag.FAR) !== 0 ? EntityFlag.FAR : 0) |
+            ((f & SIM_STARVING_FLAG) !== 0 ? EntityFlag.STARVING : 0);
       visual[i] = carries ? carrying : outbound;
     }
     const h = slot.header;

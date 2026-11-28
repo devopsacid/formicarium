@@ -27,7 +27,8 @@ import {
   type Colony,
 } from '@formicarium/sim';
 import { describe, expect, it, vi } from 'vitest';
-import { SimBackendReal } from './real-backend.ts';
+import { STARVING_FLAG } from '../../../sim/src/physiology.ts';
+import { SIM_STARVING_FLAG, SimBackendReal } from './real-backend.ts';
 import { runReplay } from './replay-run.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -356,5 +357,18 @@ describe('SimBackendReal with the living scenarios and per-run data hashes', () 
     const bytes = new Uint8Array(b.exportLog());
     expect(readInputLog(bytes).header.dataHash).toBe(dataHashFor('two-sources'));
     expect(runReplay(bytes, () => 0)).toMatchObject({ ok: true, scenario: 'two-sources' });
+  });
+});
+
+describe('starving flag mapping', () => {
+  it('matches the sim constant and reaches the snapshot as EntityFlag.STARVING', () => {
+    expect(SIM_STARVING_FLAG).toBe(STARVING_FLAG);
+    const { b, slot } = make('trail-toy', 20);
+    run(b, 2);
+    const flags = (b as unknown as { c: Colony }).c.sim.world.ants.cols.flags;
+    flags[3] = (flags[3] as number) | STARVING_FLAG;
+    b.writeSnapshot(slot);
+    expect((slot.flags[3] as number) & EntityFlag.STARVING).toBe(EntityFlag.STARVING);
+    expect((slot.flags[4] as number) & EntityFlag.STARVING).toBe(0);
   });
 });
