@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DeathCause } from '@formicarium/protocol';
 import { hex16 } from './hash.ts';
-import { loadDefaultRuntime, Activity, Nutrient } from './runtime/index.ts';
+import { loadDefaultRuntime, Activity, Nutrient, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { STARVING_FLAG } from './physiology.ts';
 import { Flag, Kind } from './store.ts';
@@ -9,7 +9,9 @@ import { NestStores } from './stores.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
-const rt = loadDefaultRuntime('m1-colony');
+const rt0 = loadDefaultRuntime('m1-colony');
+// no piles: a forager that left the nest in these tests must not find food (the shipped piles are near)
+const rt: Runtime = { ...rt0, scenario: { ...rt0.scenario, piles: [] } };
 const sp = rt.species[0]!;
 const DAY = 7200;
 const hashOf = (c: Colony): string => {

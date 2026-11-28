@@ -182,15 +182,15 @@ describe('famine cannibalism (ADR-008 c.5)', () => {
     expect(g.brood.famineCannibalism(0, g.c.sim.nextTick)).toBe(0);
   });
 
-  it('ends when no larva is left to starve and the store holds a portion, so the queen is fed again', () => {
+  it('ends when no brood is left and the store holds a portion, so the queen is fed again', () => {
     const f = famine();
     const L = handles(f.c).ledger;
     L.famine[0] = 1;
-    for (const i of f.larvae) f.cols.flags[i] = 0; // no larva alive
+    for (const i of [...f.larvae, ...f.eggs, ...f.pupae]) f.cols.flags[i] = 0; // no brood alive
     f.stores.depositNutrient(0, Nutrient.PREY, 30_000);
     f.brood.updateFamine(0);
     expect(L.famine[0]).toBe(0);
-    // with a larva alive the old rule stands: 30 ug is less than 20 portions
+    // with brood alive the old rule stands: 30 ug is less than 20 portions
     const g = famine();
     handles(g.c).ledger.famine[0] = 1;
     g.stores.depositNutrient(0, Nutrient.PREY, 30_000);

@@ -393,21 +393,22 @@ export class BroodSystem implements System<World> {
     } else if (
       L.famine[colony] !== 0 &&
       store >= ct.larvaFeedPortionNg &&
-      !this.#anyLarva(colony)
+      !this.#anyBrood(colony)
     ) {
-      // nothing is left to starve: the queen (who is fed only outside a famine) comes first now
+      // no brood is left, so nothing starves and nothing is eaten: the queen (who is fed only
+      // outside a famine) comes first. While brood remains (a protein cut) the famine stands, as
+      // the protein that cannibalism returns must not restart the laying (N10 P1)
       L.famine[colony] = 0;
     }
   }
 
-  /** True when a living larva of the colony exists. */
-  #anyLarva(colony: number): boolean {
+  /** True when a living egg, larva or pupa of the colony exists. */
+  #anyBrood(colony: number): boolean {
     const ants = this.#ants;
-    const { flags, kind, broodStage } = ants.cols;
+    const { flags, kind } = ants.cols;
     for (let i = 0, hwm = ants.hwm; i < hwm; i++)
       if (
         kind[i] === Kind.BROOD &&
-        broodStage[i] === BroodStage.LARVA &&
         ants.cols.colony[i] === colony &&
         ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE
       )
