@@ -172,20 +172,14 @@ describe('lazy evaporation', () => {
 });
 
 describe('diffusion', () => {
-  it('matches the ADR-002 stencil exactly for one pass (reference implementation)', () => {
+  /** One diffusion pass of `cells` against the reference stencil, bit for bit. */
+  function expectOnePassMatchesReference(cells: [number, number, number][]) {
     const fs = make(NO_DECAY, 3);
-    const cells: [number, number, number][] = [
-      [70, 70, 8],
-      [71, 70, 3],
-      [70, 71, 1.25],
-      [100, 90, 40],
-      [64, 64, 2],
-    ];
     const SIZE = 192;
     const ref = new Float32Array(SIZE * SIZE);
     for (const [x, y, v] of cells) {
       fs.deposit(0, FOOD, x * CELL, y * CELL, v, 0);
-      ref[y * SIZE + x] = v;
+      ref[y * SIZE + x] = Math.fround((ref[y * SIZE + x] as number) + v);
     }
     run(fs, 0, 1); // tick 0 is a diffusion tick
     const D = Math.fround(TUNING.fields.types.foodTrail.diffusionD);
@@ -207,6 +201,29 @@ describe('diffusion', () => {
       for (let x = 0; x < SIZE; x++) {
         expect(fs.sample(f, x * CELL, y * CELL, 0)).toBe(out[y * SIZE + x]);
       }
+  }
+
+  it('matches the ADR-002 stencil exactly for one pass (reference implementation)', () => {
+    expectOnePassMatchesReference([
+      [70, 70, 8],
+      [71, 70, 3],
+      [70, 71, 1.25],
+      [100, 90, 40],
+      [64, 64, 2],
+    ]);
+  });
+
+  it('matches the stencil bit for bit with non-dyadic values, so a reassociated sum fails', () => {
+    // 0.1, 0.37, 7.3 ... are not exactly representable: (a + b) + (c + d) rounds differently
+    // from ((a + b) + c) + d, and a sum minus 4c rounds differently from a - 4c + ...
+    const cells: [number, number, number][] = [];
+    let seed = 12345;
+    for (let y = 66; y < 76; y++)
+      for (let x = 66; x < 76; x++) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; // fixed LCG: reproducible
+        cells.push([x, y, Math.fround(0.01 + (seed >>> 8) / 1_000_003)]);
+      }
+    expectOnePassMatchesReference(cells);
   });
 
   it('only runs on every fifth tick', () => {

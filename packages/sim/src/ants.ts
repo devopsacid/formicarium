@@ -35,6 +35,26 @@ import type { ColonyStats, WorldTables } from './world.ts';
 
 const ID_SCALE = 262_144; // 2^18, see makeId
 
+/**
+ * Draws 0 and 1 of `rand(seed, keyDecision, tick, id, draw)` into `out[0]`, `out[1]`, with the
+ * common prefix hashed once. Results leave through a typed array so no boxed number crosses a
+ * call boundary (checked against `rand` in the hash-coverage test).
+ */
+export function decisionDraw(
+  seed: number,
+  keyDecision: number,
+  tick: number,
+  id: number,
+  out: Uint32Array,
+): void {
+  let h = seed | 0;
+  h = mixH(h, keyDecision);
+  h = mixH(h, tick);
+  h = mixH(h, id);
+  out[0] = fmix32(mixH(h, 0) ^ 20);
+  out[1] = fmix32(mixH(h, 1) ^ 20);
+}
+
 export class AntSystem {
   readonly hash: SpatialHash;
 
@@ -105,18 +125,9 @@ export class AntSystem {
     });
   }
 
-  /**
-   * Same values as `rand(seed, DECISION key, tick, id, draw)` for draws 0 and 1, written into
-   * `#u`: results leave through a typed array so no boxed number crosses a call boundary.
-   */
+  /** Draws 0 and 1 of the current ant into `#u` (see `decisionDraw`). */
   #draw(seed: number, tick: number, id: number): void {
-    let h = seed | 0;
-    h = mixH(h, this.#keyDecision);
-    h = mixH(h, tick);
-    h = mixH(h, id);
-    const u = this.#u;
-    u[0] = fmix32(mixH(h, 0) ^ 20);
-    u[1] = fmix32(mixH(h, 1) ^ 20);
+    decisionDraw(seed, this.#keyDecision, tick, id, this.#u);
   }
 
   /** Sample both antennas of heading `h` at (x, y); results in `#sL` and `#sR`. */
