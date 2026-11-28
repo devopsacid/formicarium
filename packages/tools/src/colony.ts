@@ -36,6 +36,11 @@ export interface Band {
   group?: BandGroup;
   /** Reported only, never judged. */
   info?: boolean;
+  /**
+   * Run length (game days) from which a seed without a value counts as a miss (it never reached the
+   * milestone), instead of being skipped. Shorter runs cannot say.
+   */
+  reachByDays?: number;
 }
 
 const g = (
@@ -55,16 +60,16 @@ const g = (
 
 /** ADR-008 section k, one row per measured number. */
 export const BANDS: readonly Band[] = [
-  g('B1', 'game days to 100 workers', 6.5, 10.5, 5.5, 12),
-  g('B2', 'game days to 1,000 workers', 17, 25, 15, 28),
-  g('B3', 'doubling time 100 to 1,000 (gd)', 3.0, 4.6, 2.6, 5.5),
+  { ...g('B1', 'game days to 100 workers', 6.5, 10.5, 5.5, 12), reachByDays: 12 },
+  { ...g('B2', 'game days to 1,000 workers', 17, 25, 15, 28), reachByDays: 28 },
+  { ...g('B3', 'doubling time 100 to 1,000 (gd)', 3.0, 4.6, 2.6, 5.5), reachByDays: 28 },
   g('B4', 'idle share (>= 300 workers, 1 gd)', 0.3, 0.45, 0.25, 0.5),
-  g('B5', 'forager share at 1,000 (task FORAGE)', 0.15, 0.3, 0.12, 0.35),
-  g('B6', 'brood : worker at 1,000', 1.0, 1.6, 0.8, 1.9),
-  g('B7e', 'egg share of brood at 1,000', 0.28, 0.4, 0.24, 0.44),
-  g('B7l', 'larva share of brood at 1,000', 0.32, 0.44, 0.28, 0.48),
-  g('B7p', 'pupa share of brood at 1,000', 0.21, 0.33, 0.17, 0.37),
-  g('B8', 'sugar : prey intake at 1,000 (mass)', 1.2, 2.2, 1.0, 2.8),
+  { ...g('B5', 'forager share at 1,000 (task FORAGE)', 0.15, 0.3, 0.12, 0.35), reachByDays: 28 },
+  { ...g('B6', 'brood : worker at 1,000', 1.0, 1.6, 0.8, 1.9), reachByDays: 28 },
+  { ...g('B7e', 'egg share of brood at 1,000', 0.28, 0.4, 0.24, 0.44), reachByDays: 28 },
+  { ...g('B7l', 'larva share of brood at 1,000', 0.32, 0.44, 0.28, 0.48), reachByDays: 28 },
+  { ...g('B7p', 'pupa share of brood at 1,000', 0.21, 0.33, 0.17, 0.37), reachByDays: 28 },
+  { ...g('B8', 'sugar : prey intake at 1,000 (mass)', 1.2, 2.2, 1.0, 2.8), reachByDays: 28 },
   { ...g('B9', 'trophallaxis spread (needs S2-D)', 0.5, INF, 0.4, INF), info: true },
   g('B10', 'workers, last game day mean (run >= 40 gd)', 1300, 2300, 1100, 2600),
   { ...g('S1', 'sugar cut: first starvation death (t)', 0.5, 2.5), group: 'sugar' as const },
@@ -104,8 +109,16 @@ export interface Judgement {
 }
 
 /** Median in the band and, with a wide band, at least 90 % of the seeds inside it. */
-export function judge(band: Band, values: readonly (number | null)[]): Judgement {
-  const v = values.filter((x): x is number => x !== null).sort((a, b) => a - b);
+export function judge(
+  band: Band,
+  values: readonly (number | null)[],
+  days = Number.POSITIVE_INFINITY,
+): Judgement {
+  const miss = band.reachByDays !== undefined && days >= band.reachByDays;
+  const v = values
+    .filter((x): x is number => x !== null || miss)
+    .map((x) => (x === null ? INF : x))
+    .sort((a, b) => a - b);
   if (v.length === 0) return { median: null, n: 0, inWide: 0, pass: null };
   const median = v[v.length >> 1] as number;
   const wlo = band.wideLo ?? band.lo;
@@ -362,7 +375,7 @@ export function buildColonyReport(
   const sorted = [...seedMeasures].sort((a, b) => a.seed - b.seed);
   const rows = BANDS.filter((b) => groups.has(b.group)).map((band) => {
     const values = sorted.map((m) => m.values[band.id] ?? null);
-    return { band, values, judgement: judge(band, values) };
+    return { band, values, judgement: judge(band, values, o.days) };
   });
   const failed = rows.some((r) => r.judgement.pass === false);
   return {

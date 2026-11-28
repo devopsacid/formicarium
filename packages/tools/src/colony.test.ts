@@ -29,6 +29,18 @@ describe('judge (median in the band and at least 90 % of seeds in the wide band)
     expect(judge(b, [null, null]).pass).toBeNull();
     expect(judge(b, [15, null]).median).toBe(15);
   });
+  it('a seed that never reached the milestone in a long enough run counts as a miss', () => {
+    const r: Band = { id: 'R', label: 'r', lo: 10, hi: 20, wideLo: 5, wideHi: 25, reachByDays: 28 };
+    const reached = Array<number>(14).fill(15);
+    const nulls = Array<null>(6).fill(null);
+    // 14 of 20 in the wide band: fails once the run is long enough to expect every seed there
+    expect(judge(r, [...reached, ...nulls], 40).pass).toBe(false);
+    expect(judge(r, [...reached, ...nulls], 40).n).toBe(20);
+    // a short run cannot say: the nulls are just not measured
+    expect(judge(r, [...reached, ...nulls], 10).pass).toBe(true);
+    // 19 of 20 passes
+    expect(judge(r, [...Array<number>(19).fill(15), null], 40).pass).toBe(true);
+  });
   it('a band without a wide band judges the median only', () => {
     const one: Band = { id: 'Y', label: 'y', lo: 0, hi: 0 };
     expect(judge(one, [0, 0, 3]).pass).toBe(true);
