@@ -139,3 +139,33 @@ describe('foraging traffic of a living colony (response-threshold allocation)', 
     expect(chunkSamples).toBeGreaterThan(20);
   });
 });
+
+describe('a forager drinks from the store on its way out', () => {
+  it('crosses to the surface with a full crop when the sugar store has it, and takes it from the store', () => {
+    const rt = tiny(1, 25, 12);
+    const c = colonyOf(rt);
+    const cols = c.sim.world.ants.cols;
+    const cap = rt.species[0]!.worker.cropCapNg;
+    c.nests.storeSugar[0] = 10 * cap;
+    cols.crop[0] = 0;
+    cols.reserve[0] = rt.species[0]!.worker.reserveCapNg; // no self-feeding at the store
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let t = 0;
+    while (cols.layer[0] !== 0 && t++ < 5000) c.sim.step();
+    expect(cols.layer[0]).toBe(0);
+    expect(cols.crop[0]).toBeGreaterThan(cap - cap / 10);
+    expect(c.nests.storeSugar[0]).toBeLessThan(10 * cap - cap / 2);
+  });
+  it('leaves with what the store has when it holds less than the room', () => {
+    const rt = tiny(1, 25, 12);
+    const c = colonyOf(rt);
+    const cols = c.sim.world.ants.cols;
+    c.nests.storeSugar[0] = 0;
+    cols.crop[0] = 0;
+    cols.reserve[0] = rt.species[0]!.worker.reserveCapNg;
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let t = 0;
+    while (cols.layer[0] !== 0 && t++ < 5000) c.sim.step();
+    expect(cols.crop[0]).toBe(0);
+  });
+});
