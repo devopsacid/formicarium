@@ -1,0 +1,255 @@
+# Formicarium implementation plan
+
+Source spec: [Formicarium — ant colony simulation game spec](https://claude.ai/artifact/BVPz7RnxUQM9Mhzeviqcuc) (rev 17, read 2026-11-28).
+Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Releases 1.1 to 2.0 are only outlined in section 9.
+
+## 1. Summary
+
+- Build order follows the spec roadmap: simulation core first, emergence proven by headless tests, content last.
+- The plan adds a bootstrap step, seven architecture decision records (ADRs) written before the code they govern, and a 20,000-ant benchmark at the end of M0 (the spec decides on Rust/WebAssembly only after M1).
+- Spec effort is 26 to 37 weeks part-time. Starting 2026-11-30, the MVP lands between 2027-05-31 and 2027-08-16.
+- Five decisions are needed from the owner (section 2). Only D1 blocks M0.
+
+| Milestone | Deliverable | Effort (spec) | Cumulative weeks | Latest end date |
+| --- | --- | --- | --- | --- |
+| M0 Trail toy | Ants find the shortest path on a flat map, in the browser | 2–3 | 3 | 2026-12-21 |
+| M1 Living colony | Queen, brood, two nutrients, tasks, death | 4–6 | 9 | 2027-02-01 |
+| M2 Nest | Underground cross-section, digging, founding, saves | 4–6 | 15 | 2027-03-15 |
+| M3 Ecosystem | Plants, aphids, prey, predators, seasons, weather | 5–7 | 22 | 2027-05-03 |
+| M4 Rivals | AI colonies, combat, territory, fog of war | 5–7 | 29 | 2027-06-21 |
+| M5 Humans and MVP | House, humans, nuptial flight, tutorial, field guide, audio | 6–8 | 37 | 2027-08-16 |
+
+## 2. Decisions needed before or during the build
+
+| # | Decision | Needed by | Recommendation |
+| --- | --- | --- | --- |
+| D1 | Time scales. The spec says movement and pheromone decay "run on" the 120:1 day clock, but an ant at 3 cm/s compressed 120:1 would cover 36 cm per 100 ms tick, which makes trail following impossible. | Start of M0 | One sim clock where 1 sim second is 1 real second at 1×. Speeds and pheromone half-lives use real values (this matches `trailHalfLifeS: 240` and the 4 min half-life). A day is 720 sim seconds. Life-history durations are scaled by 28/365 in days. Daily energy rates (metabolism, plant growth) are multiplied by 120 so a day's budget fits a 12-minute day. Record as ADR-001. |
+| D2 | Art direction (spec open question 2) | Start of M5 | Use procedural vector placeholders through M4. Decide after M2, when both views exist. |
+| D3 | Underground model (spec open question 3) | Start of M2 | Keep the side cross-section. M0 and M1 already carry a layer id on every position, so a change later costs only M2 work. |
+| D4 | Languages (spec open question 5) | Start of M1 | All UI and field-guide text goes through message keys from M1. Ship English first; adding Slovak and Czech is then content work. |
+| D5 | Business model and telemetry (spec open questions 4 and 8) | Start of M5 | Telemetry needs an endpoint, consent and a privacy page, which conflicts with "no backend". Leave it out of the MVP unless the business model needs it. |
+
+## 3. Spec points that need care
+
+These are places where the spec is achievable only with a specific technique. Each is covered by an ADR or a test.
+
+1. **Cross-browser determinism.** Golden replays must hash identically in Chrome, Firefox and Safari. `Math.sin`, `Math.pow`, `Math.exp` and `Math.atan2` are not bit-identical across engines. The sim uses integer and fixed-point maths, lookup tables for trigonometry and the sigmoid, and `Math.fround` with only `+ − × ÷ sqrt` for Float32 fields. Lazy evaporation `k^Δt` uses a precomputed table, not `Math.pow`.
+2. **Memory.** A dense pheromone field for one colony and type is 1,500 × 1,500 Float32 = 9 MB; nine types and five colonies would be 405 MB. Fields must be sparse from the first version (16 KB per 64 × 64 chunk), with a hard chunk cap and a test for the freeing rule.
+3. **Environment fields per 1 cm cell** (temperature, moisture, light) would cost 9 million cells per field. Store them on a coarse grid (16 cm cells, 188 × 188) and sample by lookup.
+4. **SharedArrayBuffer** needs COOP and COEP headers on the dev server and the host. The snapshot fallback (transferable copy per tick) is built in M0 and tested in CI, not left for later.
+5. **No global food counter.** Panel totals are sums over ants and stores. The colony panel must read aggregates the sim publishes once per tick, not scan entities on the main thread.
+6. **Energy conservation.** "Nothing is spawned from nothing" becomes an invariant test in M3: a ledger of energy in (sun, human food) and out (respiration, decay) must balance against the total stored in organisms.
+7. **10× speed.** 100 ticks per second at 25 ms each does not fit in real time. The reduced-detail path (far agents at one fifth rate) must be deterministic too, so it is part of the tick scheduler in M0, with a replay test at mixed speeds.
+
+## 4. Repository and tooling
+
+```
+formicarium/
+  packages/
+    sim/        simulation kernel and systems; no DOM, no dependencies
+    data/       species, animals, plants, maps, tuning as JSON + schemas + generated types
+    protocol/   intents, snapshot layout, save header (shared by sim, render, ui, server)
+    render/     PixiJS 8 renderer; reads snapshots, never writes state
+    ui/         Preact panels, tools, time bar, i18n messages
+    app/        Vite entry, worker bootstrap, service worker, storage
+    tools/      headless CLI: run, replay, bench, emergence, balance
+    server/     empty until 2.0
+  docs/
+    adr/        architecture decision records
+    spec.md     exported copy of the spec, so agents and CI can read it
+  e2e/          Playwright: golden replays, UI flows, performance scene
+```
+
+- pnpm workspace, TypeScript strict, Vite, Vitest, Playwright (Chromium, Firefox, WebKit).
+- Lint rules in `packages/sim`: no `Math.random`, `Date`, `performance`, no DOM globals, no transcendental `Math` functions, no imports outside `sim`, `data` and `protocol`.
+- UI library: Preact (the spec allows Preact or Solid; Preact has the smaller runtime and wider tooling).
+- CI gates on every branch: typecheck, lint, unit tests, emergence tests (short set), golden replay on three browsers, benchmark scene under the tick budget. Nightly: long emergence tests and balance runs.
+
+## 5. Architecture contracts (ADRs, written before the code)
+
+| ADR | Fixes | Written in |
+| --- | --- | --- |
+| 001 Time scales | Sim second, day, year, life-history scaling, energy-rate scaling (D1) | M0 week 1 |
+| 002 Determinism | Numeric types, fixed-point formats, lookup tables, RNG, iteration order, state hash | M0 week 1 |
+| 003 Entity storage | Structure-of-arrays columns from spec section 13, fixed capacity, free list, id + generation | M0 week 1 |
+| 004 Sim-render bridge | Double-buffered snapshot in SharedArrayBuffer, fallback copy, aggregates channel, intent queue, input log | M0 week 1 |
+| 005 Data schema and units | One JSON schema per data kind, units in field names, mandatory `sources`, generated types | M1 start |
+| 006 Layers and navigation | Surface, underground and indoor as layers linked by portals; flow fields; home vector | M2 start (layer id exists from M0) |
+| 007 Save format | Header, columns, sparse chunk tables, input log, version migration | M2 start |
+
+Core rules these ADRs encode:
+
+- **RNG:** counter-based hash of (seed, system id, tick, entity id). Results do not depend on iteration order or on which agents were skipped by level of detail.
+- **Positions:** Int32 fixed-point at 1/256 cm; heading as uint16 (65,536 steps per turn).
+- **Tick:** 100 ms of sim time, system order exactly as in spec section 13; staggered work is scheduled by `(entity id + tick) mod n`.
+- **Intents:** the only write path into the sim. Each is stamped with the tick it applies on and appended to the input log.
+- **State hash:** computed over all component columns and chunk tables every N ticks; the unit of comparison for replays and saves.
+
+## 6. Milestones
+
+Each work package (WP) is one lane: it has an owner agent, tests written first, and ends with a review by `tester` (sim) or `tester-ui` (browser) and `code-reviewer` before merge.
+
+### M0 Trail toy (2–3 weeks)
+
+| WP | Scope | Owner | Tests |
+| --- | --- | --- | --- |
+| M0.1 Bootstrap | Workspace, lint rules, CI, COOP/COEP headers, export spec to `docs/spec.md` | devops | CI green on an empty sim |
+| M0.2 ADRs 001–004 | Section 5 | architect | Reviewed by owner |
+| M0.3 Kernel | Fixed-point maths, lookup tables, RNG, entity store, tick scheduler with speed levels, intent queue, input log, state hash | developer | Unit tests; same seed and log give the same hash twice |
+| M0.4 World | Flat surface grid in 64 × 64 chunks, one nest entrance, finite food piles | developer | Unit |
+| M0.5 Pheromone fields | Sparse chunks at 2 cm, deposit, lazy evaporation, 5-point diffusion across chunk borders, allocation and freeing; food and home types | developer | Half-life within 1 %; mass conserved by diffusion; chunks freed |
+| M0.6 Ant agent | Correlated random walk, two-antenna sampling, sigmoid turn, pick up and drop, home vector, spatial hash by counting sort | developer | Unit; ant returns home with no trail |
+| M0.7 Headless CLI | `run`, `replay`, `bench`, `emergence` commands | developer | Used by CI |
+| M0.8 Worker bridge | Sim in a Worker, snapshot buffers, fallback path, pause/1×/3×/10× | frontend-dev | Both paths in e2e |
+| M0.9 Renderer | Pixi 8 stage, pan and zoom camera, ant sprites with interpolation, pheromone overlay textures per chunk, food | frontend-dev | Screenshot and frame-time e2e |
+| M0.10 UI shell | Time bar, pheromone brush (food trail, no-entry; size and strength), debug HUD | frontend-dev | Brush stroke appears in input log and replays |
+
+Exit gate:
+- Two food sources at unequal distance: over 80 % of traffic ends on the shorter path (headless, 20 seeds).
+- Golden replay hash identical on three browsers and Node.
+- 5,000 ants at 60 fps on the reference laptop.
+- **Added:** 20,000-ant benchmark of the M0 systems. If the tick is over 10 ms (40 % of the 25 ms budget, with most systems still missing), prototype the Rust/WebAssembly field and agent step now instead of after M1.
+
+### M1 Living colony (4–6 weeks)
+
+The nest is a single flat chamber on its own layer until M2, so all nest logic is written against the layer interface.
+
+| WP | Scope | Owner |
+| --- | --- | --- |
+| M1.1 Data package | ADR-005, species schema, `lasius_niger.json` with sources, tuning file, schema validation in CI | game-designer + developer |
+| M1.2 Physiology | Crop, private reserve, metabolism by activity, ageing, death causes | developer |
+| M1.3 Two nutrients | Carbohydrate and protein items, carrying, stores | developer |
+| M1.4 Trophallaxis | Contact transfer, no global counter, published aggregates | developer |
+| M1.5 Queen and brood | Laying from food, egg, larva and pupa stages, feeding, caste by nutrition, famine cannibalism | developer |
+| M1.6 Task allocation | Stimulus maps, eight thresholds per ant, age bands, idle reserve, policy sliders with brood-cycle delay | developer |
+| M1.7 Death and hygiene | Corpses, death cue, undertakers, midden | developer |
+| M1.8 Colony panel and inspect | Population pyramid, stores, brood pipeline, births and deaths by cause; click-to-inspect; i18n keys (D4) | frontend-dev + ui-designer |
+| M1.9 Balance pass | Tune growth curve against published L. niger colony growth | game-designer |
+
+Exit gate (headless emergence tests):
+- A colony grows from 10 to 1,000 workers.
+- Sugar cut: forager deaths rise, brood continues. Protein cut: workforce survives, no new brood.
+- Queen removed: no new workers after one brood cycle.
+- 30–40 % of workers idle in a fed colony.
+- Final Rust/WebAssembly decision, as in the spec.
+
+### M2 Nest (4–6 weeks)
+
+| WP | Scope | Owner |
+| --- | --- | --- |
+| M2.1 ADRs 006–007 | Layers, portals, navigation, save format; confirm D3 | architect |
+| M2.2 Underground grid | Cross-section per nest, 1 cm cells, materials with hardness and stability, roots and stones | developer |
+| M2.3 Digging | Dig sites, grain removal (8 per cell), soil carrying, mound built from displaced cells, entrance sealing | developer |
+| M2.4 Collapse and flooding | Support-span rule, moisture and vibration triggers | developer |
+| M2.5 Navigation | Portals between layers, flow field to the entrance recomputed on tunnel change, tunnel capacity and congestion | developer |
+| M2.6 Chambers | Room detection, tags, stimulus per tag, coarse climate per chamber (temperature, humidity, CO₂), brood moved to follow warmth | developer |
+| M2.7 Disease | Infection from corpses and waste, contact spread, grooming | developer |
+| M2.8 Founding phase | Queen lands, digs, seals in, raises nanitics from reserves; threats end the run | developer + game-designer |
+| M2.9 Save and load | Binary snapshot, compression, IndexedDB slots, file export and import, version header | frontend-dev + developer |
+| M2.10 Nest view and blueprint tool | Cross-section rendering, split screen, tunnel and chamber marking, tags | frontend-dev + ui-designer |
+
+Exit gate:
+- A player founds, digs and runs a nest for a full game year (28 days) in the browser.
+- Save, load, and continue gives the same state hash as an uninterrupted run; save and load each take 2 s or less.
+- A chamber wider than the span collapses in the rain test.
+
+### M3 Ecosystem (5–7 weeks)
+
+| WP | Scope | Owner |
+| --- | --- | --- |
+| M3.1 Clock and environment | Day, season and year; temperature, moisture and light on the coarse grid; activity and brood speed by temperature (lookup table for Q10) | developer |
+| M3.2 Weather | Rain, heatwave, frost, wind, thunderstorm; rain multiplies surface evaporation by 10 | developer |
+| M3.3 Garden map | Seeded generator for the 30 × 30 m plot: lawn, beds, paving, compost, tree, pond (house shell only) | developer + game-designer |
+| M3.4 Plants | Biomass, sap, flowering, roots, nectar, seed fall, seeds sprouting at the midden | developer |
+| M3.5 Animal framework | Shared stat block, behaviour templates grazer, ambusher, hunter and flyer; data files for MVP animals | developer + game-designer |
+| M3.6 Aphids | Herd growth, tending, honeydew, guarding, relocation, overwintering eggs | developer |
+| M3.7 Population model | Counts per unloaded chunk with logistic growth and predation; deterministic conversion to agents and back | developer |
+| M3.8 Hibernation | Retreat, laying stops, fat reserves, winter fast-forward with a loss summary | developer + frontend-dev |
+| M3.9 Energy ledger | Invariant test from section 3, point 6 | developer |
+| M3.10 Overlays and art | Temperature, moisture and food overlays; biome tiles; weather effects | frontend-dev + illustrator |
+
+Exit gate:
+- The food web stays within target bands for 10 game years headless, both without ants and with one colony.
+- Energy ledger balances to rounding error over the same runs.
+- Chunk unload and reload does not change species totals.
+
+### M4 Rivals (5–7 weeks)
+
+| WP | Scope | Owner |
+| --- | --- | --- |
+| M4.1 Colony identity | Scent vectors, contact comparison, per-colony pheromone sets, territory marks | developer |
+| M4.2 Combat | Engagement lists, up to six holders, local-advantage factor, home-ground aggression, stings and repellents, injury | developer |
+| M4.3 Escalation ladder | Encounter, contest, border, ritual display, battle, raid, elimination, orphaned colony | developer + game-designer |
+| M4.4 AI policy controller | Rule set per species driving the same sliders and brushes as the player | developer |
+| M4.5 Species data | Tetramorium caespitum, Lasius flavus, Myrmica rubra, each with sources | game-designer |
+| M4.6 Statistical level of detail | Far colonies as a population model; re-expansion into agents | developer |
+| M4.7 Fog of war and scouting | Reveal by sensing range, fade after a day, automatic pins, scout slider | developer + frontend-dev |
+| M4.8 Balance harness | 1,000 headless AI-only gardens per night, survival curves per species, report | developer + devops |
+| M4.9 UI | Rally and alarm brushes, risk policy, territory and danger overlays, edge alerts, far-zoom density view | frontend-dev + ui-designer |
+
+Exit gate:
+- AI-only gardens produce borders, battles and eliminations at the target rates set by game-designer.
+- Battle outcomes follow the square law on open ground and the linear law in a one-cell tunnel (headless test).
+- 20,000 ants in five colonies stay under 25 ms per tick; memory under 600 MB.
+
+### M5 Humans and MVP (6–8 weeks)
+
+| WP | Scope | Owner |
+| --- | --- | --- |
+| M5.1 House and patio | Indoor chunk set, cracks and door gaps, human food sources | developer + game-designer |
+| M5.2 Humans | Daily and weekly routines, vibration and shadow warning, giant behaviour template, mower, hose, pets, child | developer |
+| M5.3 Awareness | Meter per area, five response bands, trail wiping, sealing, bait, nest attack | developer |
+| M5.4 Poison | Toxin load carried in the crop and spread by trophallaxis; detection alert | developer |
+| M5.5 Relocation | Scout assessment, quorum, brood and queen transport | developer |
+| M5.6 Reproduction and scoring | Gynes and males, flight-day conditions, fitness score, end states, queen-loss play | developer + game-designer |
+| M5.7 Modes | Colony life; sandbox and observatory with god tools | frontend-dev |
+| M5.8 Tutorial | Founding-phase onboarding, one lever at a time | game-designer + frontend-dev |
+| M5.9 Field guide | Entry unlock events, sourced texts, book UI | game-designer + frontend-dev |
+| M5.10 Art pass | Direction from D2, ant and animal sprites, three zoom levels | illustrator + ui-designer |
+| M5.11 Audio | Ambient beds driven by sim state | sound-designer |
+| M5.12 Access and input | Key remapping, colour-blind palettes, UI scale 80–150 %, touch controls for tablets | frontend-dev + mobile-developer |
+| M5.13 Offline and release | Service worker, installable PWA, hashed assets, load under 15 MB, save migrations, privacy page | devops + frontend-dev |
+| M5.14 Data review | Every number in data files has a source; myrmecologist review requested | game-designer |
+
+Exit gate:
+- A new player can go from founding to a nuptial flight in colony-life mode without reading documentation.
+- All earlier gates still pass; first load is 15 MB or less and playable in under 5 s.
+- Full UI pass by `tester-ui` on desktop and tablet sizes.
+
+## 7. Parallel lanes
+
+From M1 onward three lanes can run at once, because `protocol` and `data` are the only shared surfaces:
+
+1. **Sim lane** (`developer`): systems in `packages/sim`, tested headless.
+2. **Client lane** (`frontend-dev`, `ui-designer`, `illustrator`): `render`, `ui` and `app`, developed against recorded snapshots so it does not wait for the sim.
+3. **Content lane** (`game-designer`): data files, sources, balance targets and field-guide text.
+
+Changes to `protocol` or to a schema in `data` go through `architect` first. Each lane works in its own worktree and is merged after `tester` or `tester-ui` and `code-reviewer` pass it.
+
+## 8. Risks specific to implementation
+
+| Risk | Signal | Response |
+| --- | --- | --- |
+| Tick budget missed | M0 benchmark over 10 ms, or M1 over 20 ms at 20,000 ants | Move fields and the agent step to Rust/WebAssembly behind the existing module boundary; lower the default ant cap |
+| Replay hashes differ between browsers | Golden replay fails in CI | Bisect by per-system hash; the lint rules in section 4 should make this rare |
+| Shortest-path test passes only at tuned values | Pass rate drops when seeds or distances change | Test over 20 seeds and three layouts from the start |
+| Client lane blocked by sim changes | Snapshot layout changes weekly | Version the snapshot layout in `protocol`; keep recorded fixtures per version |
+| Balance work never converges | Survival curves swing after each new system | Fix target bands per milestone; balance only at milestone ends |
+| Scope growth in M5 | M5 exceeds 8 weeks | Cut order: relocation, child and pet events, tablet touch, audio layers beyond one bed |
+
+## 9. After the MVP
+
+| Release | Scope | New engine work |
+| --- | --- | --- |
+| 1.1 | Messor and Camponotus playable, thief ants, scenarios, lineage mode | Distinct major castes, seed stores, wood nesting, scenario scripting, burrower template |
+| 1.2 | Formica group, slave raiding, social parasites, daily garden | Many-queen colonies, scent imprinting, spray weapon, leaderboard backend and accounts |
+| 1.3 | Supercolony and pharaoh ant, forest-edge map | Shared scent across nests, colony budding |
+| 2.0 | Multiplayer gardens | `packages/server`, state streaming per revealed area, server-side fog of war |
+
+## 10. First week
+
+1. Owner confirms D1.
+2. `devops`: M0.1 bootstrap, including the spec export to `docs/spec.md`.
+3. `architect`: ADRs 001 to 004.
+4. `developer`: M0.3 kernel, starting with the state hash and replay test.
+5. `frontend-dev`: M0.8 worker bridge against a stub sim that moves dots.
