@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { DATA_HASH, InputLogWriter } from '@formicarium/sim';
+import { dataHashFor, InputLogWriter } from '@formicarium/sim';
 import { MAX_REPLAY_BYTES, MAX_REPLAY_TICKS } from '../replay-limits.ts';
 import { runReplay } from './replay-run.ts';
 
@@ -51,7 +51,7 @@ describe('runReplay', () => {
   const logWith = (capacity: number, antCount: number, endTick: number): Uint8Array =>
     new InputLogWriter({
       seed: 1,
-      dataHash: DATA_HASH,
+      dataHash: dataHashFor('trail-toy'),
       capacity,
       antCount,
       scenario: 'trail-toy',

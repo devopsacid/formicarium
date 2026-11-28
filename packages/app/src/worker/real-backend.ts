@@ -16,7 +16,8 @@ import {
 } from '@formicarium/protocol';
 import {
   Carried,
-  DATA_HASH,
+  buildWorldObjects,
+  dataHashFor,
   Flag,
   InputLogWriter,
   applyAndLogIntent,
@@ -93,7 +94,7 @@ export class SimBackendReal implements SimBackend {
     this.displayMax[types.noEntry.typeId] = DISPLAY_MAX_UNITS.noEntry;
     this.log = new InputLogWriter({
       seed,
-      dataHash: DATA_HASH,
+      dataHash: dataHashFor(colony.scenario.id),
       capacity: options.capacity,
       antCount: antCount ?? colony.scenario.antCount,
       scenario: colony.scenario.id,
@@ -181,27 +182,7 @@ export class SimBackendReal implements SimBackend {
   }
 
   readWorldObjects(): WorldObjects {
-    const t = this.c.tables;
-    const entrances: WorldObjects['entrances'] = [];
-    for (let i = 0; i < t.entranceCount; i++) {
-      entrances.push({
-        x: t.entranceX[i] as number,
-        y: t.entranceY[i] as number,
-        layer: t.entranceLayer[i] as number,
-        colony: t.entranceColony[i] as number,
-      });
-    }
-    const piles: WorldObjects['piles'] = [];
-    for (let i = 0; i < t.pileCount; i++) {
-      piles.push({
-        x: t.pileX[i] as number,
-        y: t.pileY[i] as number,
-        layer: t.pileLayer[i] as number,
-        radiusPu: t.pileRadiusPu[i] as number,
-        amount: t.pileAmount[i] as number,
-      });
-    }
-    return { widthPu: t.widthPu, heightPu: t.heightPu, entrances, piles };
+    return buildWorldObjects(this.c.tables, this.c.nests);
   }
 
   forEachFieldChunk(

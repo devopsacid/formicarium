@@ -1,6 +1,6 @@
 import type { ReplayReport } from '@formicarium/protocol';
 import {
-  DATA_HASH,
+  dataHashFor,
   InputLogError,
   createScenarioSim,
   readInputLog,
@@ -40,12 +40,13 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
         );
       }
     }
-    if (header.dataHash !== DATA_HASH) {
+    if (scenario === '') throw new InputLogError('the log has no scenario id');
+    const expected = dataHashFor(scenario);
+    if (header.dataHash !== expected) {
       throw new InputLogError(
-        `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(DATA_HASH)}`,
+        `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(expected)}`,
       );
     }
-    if (scenario === '') throw new InputLogError('the log has no scenario id');
     const result = replayLog(bytes, (h) => {
       const colony = createScenarioSim({
         seed: h.seed,

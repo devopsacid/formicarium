@@ -19,7 +19,7 @@ import {
 } from '@formicarium/protocol';
 import { interpolateAnts } from '@formicarium/render';
 import {
-  DATA_HASH,
+  dataHashFor,
   createScenarioSim,
   readInputLog,
   replayLog,
@@ -28,6 +28,7 @@ import {
 } from '@formicarium/sim';
 import { describe, expect, it, vi } from 'vitest';
 import { SimBackendReal } from './real-backend.ts';
+import { runReplay } from './replay-run.ts';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -315,7 +316,7 @@ describe('SimBackendReal input log', () => {
       scenario: 'trail-toy',
       capacity: CAP,
       antCount: 150,
-      dataHash: DATA_HASH,
+      dataHash: dataHashFor('trail-toy'),
     });
     const kinds = log.records.map((r) => r.kind);
     expect(kinds.filter((k) => k === 'speed')).toHaveLength(2); // the rejected one is not logged
@@ -336,5 +337,24 @@ describe('SimBackendReal input log', () => {
     expect(readInputLog(new Uint8Array(b.exportLog())).records.length).toBeGreaterThan(
       log.records.length,
     );
+  });
+});
+
+describe('SimBackendReal with the living scenarios and per-run data hashes', () => {
+  it('reports the nest and both nutrient piles of a living scenario in world objects v2', () => {
+    const { b } = make('m1-colony', 10);
+    const w = b.readWorldObjects();
+    expect(w.nests?.length).toBe(1);
+    expect(w.nests?.[0]?.layer).toBe(2);
+    expect(w.piles.every((p) => (p.capUg ?? 0) >= p.amount)).toBe(true);
+    expect(new Set(w.piles.map((p) => p.nutrient)).size).toBeGreaterThan(0);
+  });
+
+  it('logs and replays a scenario other than trail-toy with its own data hash', () => {
+    const { b } = make('two-sources', 50);
+    run(b, 40);
+    const bytes = new Uint8Array(b.exportLog());
+    expect(readInputLog(bytes).header.dataHash).toBe(dataHashFor('two-sources'));
+    expect(runReplay(bytes, () => 0)).toMatchObject({ ok: true, scenario: 'two-sources' });
   });
 });
