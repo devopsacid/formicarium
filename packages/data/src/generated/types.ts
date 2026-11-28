@@ -317,6 +317,10 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** Probability that a forager leaving the nest scouts: it ignores an existing food trail for scoutIgnoreTrailS and searches, so a nutrient without a trail (prey, once sugar has one) is still found. Unit Prob. */
+  scoutExitProb: number;
+  /** How long a scout ignores a trail it meets while searching. Unit Sec, class behaviour. */
+  scoutIgnoreTrailS: number;
   /** Hungry larvae that keep one nurse busy; sets the nurse stimulus (provisional; M1.9 tunes it). Unit Count. */
   larvaePerNurseCount: number;
   /** Weight of a hungry queen in the nurse stimulus, in larvae (provisional; M1.9 tunes it). Unit Count. */

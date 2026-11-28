@@ -55,6 +55,8 @@ import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
 import type { ColonyStats, WorldTables } from './world.ts';
 
 const ID_SCALE = 262_144; // 2^18, see makeId
+/** `taskTarget` of a searching forager that scouts (a pile target is `TARGET_TABLE + p`, never 1). */
+const SCOUT_MARK = 1;
 const SUGAR_FOOD = foodIndex('sugar');
 const PREY_FOOD = foodIndex('prey');
 
@@ -121,6 +123,8 @@ export class AntSystem {
   /** Crowding slowdown on nest layers (tuning `nestCrowdSlowdown`). */
   readonly #nestCrowd: boolean;
   readonly #sourceFeedTicks: number;
+  readonly #scoutQ16: number;
+  readonly #scoutIgnoreTicks: number;
   /** Per species index: worker crop capacity, ng. */
   readonly #cropCap: number[] = [];
 
@@ -136,6 +140,8 @@ export class AntSystem {
     this.#living = living ?? null;
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
     this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
+    this.#scoutQ16 = tuning.colony.scoutQ16;
+    this.#scoutIgnoreTicks = tuning.colony.scoutIgnoreTicks;
     this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
@@ -326,7 +332,11 @@ export class AntSystem {
     if (c.taskState[i] === this.#stSearch) {
       const tri = (u0 & 0xffff) + (u0 >>> 16) - 65_535;
       h += (((tri * a.searchTurnNoiseBam) >> 16) * sq) >> 8;
-      if (foodActive && !blocked) {
+      if (
+        foodActive &&
+        !blocked &&
+        !(c.taskTarget[i] === SCOUT_MARK && timer < this.#scoutIgnoreTicks)
+      ) {
         this.#sense(food, x, y, h, tick);
         const l = this.#sense2[0] as number;
         const r = this.#sense2[1] as number;
@@ -811,13 +821,16 @@ export class AntSystem {
     this.#draw(ctx.seed, ctx.tick, id);
     const u = this.#u[0] as number;
     c.taskTimer[i] = 0;
-    if (best >= a.recruitMin) {
+    const scout = best >= a.recruitMin && this.#u[1]! >>> 16 < this.#scoutQ16;
+    if (best >= a.recruitMin && !scout) {
       c.taskState[i] = ForageState.FOLLOW;
       c.heading[i] = (this.#ringK * 8192 + (u & 0x7ff) - 1024) & 0xffff;
       c.lastTrail[i] = best;
     } else {
       c.taskState[i] = ForageState.SEARCH;
       c.heading[i] = u & 0xffff;
+      // a scout leaves the trail corridor: it ignores trails for `scoutIgnoreTicks`
+      c.taskTarget[i] = scout ? SCOUT_MARK : 0;
     }
   }
 

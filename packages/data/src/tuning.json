@@ -99,6 +99,8 @@
     "forageQuitPerTripProb": 0.1,
     "policyTaskBiasMaxShiftQ8": 40,
     "policyRampGameDays": 1,
+    "scoutExitProb": 0.15,
+    "scoutIgnoreTrailS": 300,
     "millProb": 0.1,
     "millStopProb": 0.05,
     "millSpeedFraction": 0.4,

@@ -555,6 +555,23 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "scoutExitProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Probability that a forager leaving the nest scouts: it ignores an existing food trail for scoutIgnoreTrailS and searches, so a nutrient without a trail (prey, once sugar has one) is still found.",
+          "x-unit": "Prob",
+          "x-verify": true
+        },
+        "scoutIgnoreTrailS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3600,
+          "description": "How long a scout ignores a trail it meets while searching.",
+          "x-unit": "Sec",
+          "x-class": "behaviour",
+          "x-verify": true
+        },
         "larvaePerNurseCount": {
           "type": "integer",
           "minimum": 1,
