@@ -88,3 +88,30 @@ describe('packages/sim lint rules', () => {
     expect(await lintCode(code, path)).toEqual([]);
   });
 });
+
+describe('main-thread import boundary', () => {
+  const code =
+    "import { createScenarioSim } from '@formicarium/sim';\nexport const x = createScenarioSim;\n";
+  const data = "import { SCENARIOS } from '@formicarium/data';\nexport const x = SCENARIOS;\n";
+  const at = (p: string): string => `${root}packages/${p}`;
+
+  it('rejects sim and data imports in render, ui and the app outside the worker path', async () => {
+    for (const file of [
+      'render/src/__fixture__.ts',
+      'ui/src/__fixture__.tsx',
+      'app/src/main.ts',
+      'app/src/client/__fixture__.ts',
+    ]) {
+      expect((await lintCode(code, at(file))).map((m) => m.message).join(), file).toMatch(
+        /main thread must not import the sim/,
+      );
+      expect((await lintCode(data, at(file))).length, file).toBeGreaterThan(0);
+    }
+  });
+
+  it('allows them in the worker entry and worker directory', async () => {
+    for (const file of ['app/src/worker.ts', 'app/src/worker/__fixture__.ts']) {
+      expect(await lintCode(code, at(file)), file).toEqual([]);
+    }
+  });
+});

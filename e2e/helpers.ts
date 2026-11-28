@@ -1,8 +1,15 @@
 import { type Page } from '@playwright/test';
 
+/** Real sim (default scenario trail-toy), in both bridge modes. */
 export const MODES = [
   { mode: 'shared', url: '/' },
   { mode: 'copy', url: '/?bridge=copy' },
+] as const;
+
+/** The stub backend (5,000 random-walk dots): visual and tool tests that need many dots. */
+export const STUB_MODES = [
+  { mode: 'shared', url: '/?scenario=stub:5000' },
+  { mode: 'copy', url: '/?scenario=stub:5000&bridge=copy' },
 ] as const;
 
 export interface Info {
@@ -116,4 +123,41 @@ export async function viewShot(page: Page): Promise<Buffer> {
   return page.screenshot({
     clip: { x: 300, y: 70, width: vp.width - 600, height: vp.height - 160 },
   });
+}
+
+export const num = async (page: Page, id: string): Promise<number> => Number(await hud(page, id));
+
+/** Run ticks while paused (debug `step` message, at most 100 per message) and wait until done. */
+export async function stepTicks(page: Page, ticks: number): Promise<void> {
+  const target = (await tickOf(page)) + ticks;
+  await page.evaluate(() => {
+    (
+      globalThis as unknown as { __formicarium: { client: { setPaused(p: boolean): void } } }
+    ).__formicarium.client.setPaused(true);
+  });
+  await page.waitForFunction(
+    () =>
+      (
+        globalThis as unknown as { __formicarium: { store: { get(): { paused: boolean } } } }
+      ).__formicarium.store.get().paused,
+  );
+  for (let left = ticks; left > 0; left -= 100) {
+    await page.evaluate(
+      (n) => {
+        (
+          globalThis as unknown as { __formicarium: { client: { step(n: number): void } } }
+        ).__formicarium.client.step(n);
+      },
+      Math.min(100, left),
+    );
+    await page.waitForTimeout(20);
+  }
+  await page.waitForFunction(
+    (t) =>
+      (
+        globalThis as unknown as { __formicarium: { store: { get(): { tick: number } } } }
+      ).__formicarium.store.get().tick >= t,
+    target,
+    { timeout: 60_000 },
+  );
 }

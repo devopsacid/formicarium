@@ -1,0 +1,231 @@
+import {
+  EntityFlag,
+  HDR_FLAG_REDUCED_DETAIL,
+  Hdr,
+  PHASE_COUNT,
+  TICKS_PER_DAY,
+  decodeFieldKey,
+  FIELD_CHUNK_BYTES,
+  type Intent,
+  type PheromoneType,
+  type SlotViews,
+  type WorldObjects,
+} from '@formicarium/protocol';
+import {
+  Carried,
+  DATA_HASH,
+  Flag,
+  InputLogWriter,
+  createScenarioSim,
+  writeAggregates,
+  type Colony,
+} from '@formicarium/sim';
+import type { SimBackend, SimInitOptions } from './backend.ts';
+
+/** Smoothing of the per-phase time (about the last 20 ticks). */
+const PHASE_ALPHA = 0.05;
+
+export interface RealBackendOptions {
+  /** Monotonic ms, for the per-phase timing. Defaults to `performance.now`. */
+  now?: () => number;
+}
+
+/**
+ * `SimBackend` over the real kernel (`packages/sim`): the scenario's colony, snapshot columns,
+ * aggregates, world objects, field chunk encoding for the overlay and the input log of the
+ * run. Lives in the worker path only (the main thread never imports `sim`).
+ */
+export class SimBackendReal implements SimBackend {
+  capacity = 0;
+  /** Chunk keys the sim reported freed (drained from the sim's list; cumulative count). */
+  freedChunkCount = 0;
+
+  private colony: Colony | null = null;
+  private log: InputLogWriter | null = null;
+  private readonly now: () => number;
+  /** Display scale per field type id (units at full brightness). */
+  private readonly displayMax = new Float64Array(16);
+  private readonly phaseT0 = new Float64Array(PHASE_COUNT);
+  private readonly phaseNow = new Float64Array(PHASE_COUNT);
+  private readonly phaseAvg = new Float64Array(PHASE_COUNT);
+  private phaseSeen = false;
+
+  constructor(options: RealBackendOptions = {}) {
+    this.now = options.now ?? ((): number => performance.now());
+  }
+
+  get nextTick(): number {
+    return this.colony?.sim.nextTick ?? 0;
+  }
+
+  private get c(): Colony {
+    if (this.colony === null) throw new Error('backend not initialised');
+    return this.colony;
+  }
+
+  init(options: SimInitOptions): void {
+    const seed = options.seed >>> 0;
+    const antCount =
+      options.antCount === undefined ? undefined : Math.min(options.antCount, options.capacity);
+    const colony = createScenarioSim({
+      seed,
+      scenario: options.scenario,
+      capacity: options.capacity,
+      ...(antCount === undefined ? {} : { antCount }),
+    });
+    this.colony = colony;
+    this.capacity = options.capacity;
+    const types = colony.tuning.fields;
+    for (const ft of [types.foodTrail, types.home, types.noEntry]) {
+      this.displayMax[ft.typeId] = ft.max;
+    }
+    this.log = new InputLogWriter({
+      seed,
+      dataHash: DATA_HASH,
+      capacity: options.capacity,
+      antCount: antCount ?? colony.scenario.antCount,
+      scenario: colony.scenario.id,
+    });
+    const log = this.log;
+    colony.sim.onCheckpoint = (tick, a, b): void => log.appendCheckpoint(tick, a, b);
+    colony.sim.phaseHook = (phase, begin): void => {
+      const t = this.now();
+      if (begin) this.phaseT0[phase] = t;
+      else this.phaseNow[phase] = (t - (this.phaseT0[phase] as number)) * 1000;
+    };
+  }
+
+  applyIntent(intent: Intent): boolean {
+    const ok = this.c.sim.applyIntent(intent);
+    if (ok) (this.log as InputLogWriter).appendIntent(intent);
+    return ok;
+  }
+
+  step(): void {
+    this.c.sim.step();
+    const avg = this.phaseAvg;
+    const cur = this.phaseNow;
+    if (!this.phaseSeen) {
+      avg.set(cur);
+      this.phaseSeen = true;
+    } else {
+      for (let p = 0; p < PHASE_COUNT; p++) {
+        avg[p] = (avg[p] as number) + ((cur[p] as number) - (avg[p] as number)) * PHASE_ALPHA;
+      }
+    }
+  }
+
+  phaseMicros(): Float64Array {
+    return this.phaseAvg;
+  }
+
+  writeSnapshot(slot: SlotViews): void {
+    const { sim } = this.c;
+    const ants = sim.world.ants;
+    const n = ants.hwm;
+    const cols = ants.cols;
+    slot.posX.set(cols.posX.subarray(0, n));
+    slot.posY.set(cols.posY.subarray(0, n));
+    slot.heading.set(cols.heading.subarray(0, n));
+    slot.gen.set(cols.gen.subarray(0, n));
+    slot.layer.set(cols.layer.subarray(0, n));
+    slot.colony.set(cols.colony.subarray(0, n));
+    slot.visual.set(cols.task.subarray(0, n));
+    const src = cols.flags;
+    const carried = cols.carriedType;
+    const out = slot.flags;
+    for (let i = 0; i < n; i++) {
+      const f = src[i] as number;
+      out[i] =
+        (f & Flag.ALIVE) === 0
+          ? 0
+          : EntityFlag.ALIVE |
+            (carried[i] === Carried.FOOD ? EntityFlag.CARRYING : 0) |
+            ((f & Flag.FAR) !== 0 ? EntityFlag.FAR : 0);
+    }
+    const h = slot.header;
+    h[Hdr.TICK] = sim.nextTick;
+    h[Hdr.HWM] = n;
+    h[Hdr.LIVE_COUNT] = ants.liveCount;
+    h[Hdr.FLAGS] = sim.world.reducedDetail ? HDR_FLAG_REDUCED_DETAIL : 0;
+    h[Hdr.TICK_OF_DAY] = sim.nextTick % TICKS_PER_DAY;
+  }
+
+  writeAggregates(out: Int32Array): void {
+    writeAggregates(this.c, out);
+  }
+
+  readWorldObjects(): WorldObjects {
+    const t = this.c.tables;
+    const entrances: WorldObjects['entrances'] = [];
+    for (let i = 0; i < t.entranceCount; i++) {
+      entrances.push({
+        x: t.entranceX[i] as number,
+        y: t.entranceY[i] as number,
+        layer: t.entranceLayer[i] as number,
+        colony: t.entranceColony[i] as number,
+      });
+    }
+    const piles: WorldObjects['piles'] = [];
+    for (let i = 0; i < t.pileCount; i++) {
+      piles.push({
+        x: t.pileX[i] as number,
+        y: t.pileY[i] as number,
+        layer: t.pileLayer[i] as number,
+        radiusPu: t.pileRadiusPu[i] as number,
+        amount: t.pileAmount[i] as number,
+      });
+    }
+    return { widthPu: t.widthPu, heightPu: t.heightPu, entrances, piles };
+  }
+
+  forEachFieldChunk(
+    colony: number,
+    types: readonly PheromoneType[],
+    visit: (key: number, lastUpdateTick: number) => void,
+  ): void {
+    const fields = this.c.fields;
+    // Per type the sim enumerates in ascending key order, and the type is the major part of
+    // the key after layer and colony, so ascending types give ascending keys overall.
+    const sorted = [...types].sort((a, b) => a - b);
+    for (const type of sorted) {
+      // The streamer finds removed chunks by their absence; draining only empties the sim's list.
+      fields.drainFreedChunks(colony, type, () => {
+        this.freedChunkCount++;
+      });
+      fields.forEachChunk(colony, type, (key, _data, last) => visit(key, last));
+    }
+  }
+
+  encodeFieldChunk(key: number, out: Uint8Array): boolean {
+    const fields = this.c.fields;
+    const data = fields.readChunk(key);
+    if (data === undefined) return false;
+    const type = decodeFieldKey(key).type;
+    const vmax = this.displayMax[type] || 1;
+    const decay = fields.chunkDecayFactor(key, this.c.sim.nextTick);
+    // byte = min(255, round(255 * sqrt(min(v, vmax) / vmax))), v the value decayed to nextTick
+    const k = decay / vmax;
+    for (let i = 0; i < FIELD_CHUNK_BYTES; i++) {
+      const raw = data[i] as number;
+      if (raw <= 0) {
+        out[i] = 0;
+        continue;
+      }
+      const r = raw * k;
+      out[i] = r >= 1 ? 255 : Math.min(255, Math.round(255 * Math.sqrt(r)));
+    }
+    return true;
+  }
+
+  exportLog(): ArrayBuffer {
+    const { sim } = this.c;
+    const lanes = sim.hash();
+    const bytes = (this.log as InputLogWriter).finishWithEnd(
+      sim.nextTick,
+      lanes[0] as number,
+      lanes[1] as number,
+    );
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  }
+}

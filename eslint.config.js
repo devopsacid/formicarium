@@ -157,6 +157,26 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
+    // Import boundary (ADR-004 section 1): the main thread never imports the engine. Only the
+    // worker path (`app/src/worker.ts` and `app/src/worker/**`) may load `sim` and `data`.
+    files: ['packages/{render,ui}/**/*.{ts,tsx}', 'packages/app/src/**/*.{ts,tsx}'],
+    ignores: ['packages/app/src/worker.ts', 'packages/app/src/worker/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@formicarium/(sim|data)(/|$)',
+              message:
+                'The main thread must not import the sim or its data; only the worker path (app/src/worker*) may.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['packages/sim/**/*.ts'],
     languageOptions: { globals: {} },
     rules: simRules,

@@ -35,6 +35,8 @@ export interface SimClientOptions {
   worker: WorkerLike;
   seed?: number;
   scenario?: string;
+  /** Initial ants for the real sim (undefined = the scenario's count). */
+  antCount?: number;
   capacity?: number;
   data?: ArrayBuffer;
   /** Defaults to the current page. */
@@ -146,6 +148,7 @@ export class SimClient {
         protocolVersion: PROTOCOL_VERSION,
         seed: options.seed ?? 1,
         scenario: options.scenario ?? 'stub:5000',
+        ...(options.antCount === undefined ? {} : { antCount: options.antCount }),
         data,
         capacity,
       };

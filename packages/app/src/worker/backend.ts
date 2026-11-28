@@ -3,6 +3,8 @@ import type { Intent, PheromoneType, SlotViews, WorldObjects } from '@formicariu
 export interface SimInitOptions {
   seed: number;
   scenario: string;
+  /** Initial ants; undefined = the scenario's own count. */
+  antCount?: number;
   /** Data bundle bytes as sent in `init`. */
   data: ArrayBuffer;
   /** Entity capacity; the snapshot buffers are sized for it. */
@@ -60,6 +62,12 @@ export interface SimBackend {
   encodeFieldChunk(key: number, out: Uint8Array): boolean;
   /** Serialise the input log (FLG1) recorded so far; may be empty for a stub. */
   exportLog(): ArrayBuffer;
+  /**
+   * Smoothed time per tick phase in microseconds (`PHASE_COUNT` entries), or null if the backend
+   * does not measure it. The host copies it into aggregate words 205 to 216.
+   */
+  phaseMicros?(): Float64Array | null;
 }
 
-export type SimBackendFactory = () => SimBackend;
+/** Creates the backend for a scenario id (`stub:N` selects the stub). */
+export type SimBackendFactory = (scenario: string) => SimBackend;

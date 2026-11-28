@@ -3,6 +3,7 @@ import {
   ENTITY_LAYOUT_VERSION,
   HDR_FLAG_PAUSED,
   Hdr,
+  PHASE_COUNT,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
   encodeWorldObjects,
@@ -22,6 +23,7 @@ import {
 import type { SimBackend, SimBackendFactory } from './backend.ts';
 import { FieldStreamer } from './field-stream.ts';
 import { Pacer } from './pacer.ts';
+import { runReplay } from './replay-run.ts';
 
 /** Wall time spent on ticks in one loop iteration before yielding. */
 export const BATCH_BUDGET_MS = 40;
@@ -94,6 +96,12 @@ export class SimHost {
         case 'exportLog':
           this.onExportLog();
           break;
+        case 'replay':
+          this.io.post({
+            type: 'replayResult',
+            result: runReplay(new Uint8Array(message.log), () => this.io.now()),
+          });
+          break;
         case 'overlay':
           this.fields.setOverlay(message.colony, message.types);
           break;
@@ -142,10 +150,11 @@ export class SimHost {
       });
       return;
     }
-    const backend = this.createBackend();
+    const backend = this.createBackend(message.scenario);
     backend.init({
       seed: message.seed,
       scenario: message.scenario,
+      ...(message.antCount === undefined ? {} : { antCount: message.antCount }),
       data: message.data,
       capacity: message.capacity,
     });
@@ -259,6 +268,11 @@ export class SimHost {
     a[Agg.LAG_TICKS] = this.pacer.lagTicks;
     a[Agg.SKIPPED_PUBLISHES] = writer.skipped;
     a[Agg.INTENTS_APPLIED] = this.intentsApplied;
+    const phases = backend.phaseMicros?.();
+    if (phases) {
+      for (let p = 0; p < PHASE_COUNT; p++)
+        a[Agg.PHASE_US_FIRST + p] = Math.round(phases[p] as number);
+    }
   }
 
   private pumpFields(backend: SimBackend): void {

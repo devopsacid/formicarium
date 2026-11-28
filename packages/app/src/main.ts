@@ -1,4 +1,5 @@
 import {
+  Agg,
   Hdr,
   PU_PER_CM,
   focusRectForViewCm,
@@ -13,8 +14,17 @@ import {
   cssColor,
   visibleRectCm,
 } from '@formicarium/render';
-import { createHudStore, mountHud, shortcutFor, toggleOverlay } from '@formicarium/ui';
+import {
+  createHudStore,
+  formatHash,
+  mountHud,
+  shortcutFor,
+  toggleOverlay,
+  type HudStore,
+} from '@formicarium/ui';
+import { replayInWorker } from './client/replay-client.ts';
 import { SimClient, type WorkerLike } from './client/sim-client.ts';
+import { parseWorldParams, worldSearch } from './client/world-params.ts';
 import './style.css';
 
 const FPS_WINDOW_MS = 250;
@@ -33,26 +43,90 @@ function wantsShortcuts(target: EventTarget | null): boolean {
   return el.closest('textarea, select, input:not([type="range"])') === null;
 }
 
+function downloadBytes(buffer: ArrayBuffer, name: string): void {
+  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** `?replay=/path.flg`: replay a log headless in the worker and show the verification result. */
+async function replayMode(store: HudStore, url: string): Promise<void> {
+  store.set({ mode: 'replay' });
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`fetch ${url}: ${response.status}`);
+    const report = await replayInWorker(
+      worker as unknown as WorkerLike,
+      await response.arrayBuffer(),
+    );
+    Object.assign(globalThis, { __formicariumReplay: report });
+    store.set({ replay: report });
+  } catch (error) {
+    const report = {
+      ok: false,
+      checkpointsChecked: 0,
+      endTick: 0,
+      finalHash: '',
+      elapsedMs: 0,
+      scenario: '',
+      seed: 0,
+      error: error instanceof Error ? error.message : String(error),
+    };
+    Object.assign(globalThis, { __formicariumReplay: report });
+    store.set({ replay: report });
+  } finally {
+    worker.terminate();
+  }
+}
+
 async function boot(): Promise<void> {
   applyPaletteTokens();
+  const params = parseWorldParams(location.search);
   const store = createHudStore();
   const view = document.getElementById('view');
   const hud = document.getElementById('hud');
   if (!view || !hud) throw new Error('missing mount points');
 
   let client: SimClient | null = null;
+  store.set({
+    scenario: params.scenario,
+    seed: params.seed,
+    draftScenario: params.scenario,
+    draftSeed: String(params.seed),
+    draftAnts: params.antCount === undefined ? '' : String(params.antCount),
+  });
   mountHud(hud, store, {
     onPause: (paused) => client?.setPaused(paused),
     onSpeed: (level) => client?.setSpeed(level),
+    onExportLog: () => {
+      void client?.exportLog().then((buffer) => {
+        const tick = store.get().tick;
+        downloadBytes(buffer, `formicarium-${params.scenario}-seed${params.seed}-t${tick}.flg`);
+      });
+    },
+    onNewWorld: (choice) => {
+      location.search = worldSearch(location.search, choice);
+    },
   });
 
+  if (params.replay !== null) {
+    await replayMode(store, params.replay);
+    return;
+  }
+
   try {
-    const params = new URLSearchParams(location.search);
-    const dots = Number(params.get('dots'));
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     const c = await SimClient.create({
       worker: worker as unknown as WorkerLike,
-      scenario: dots > 0 ? `stub:${Math.floor(dots)}` : 'stub:5000',
+      scenario: params.scenario,
+      seed: params.seed,
+      ...(params.antCount === undefined ? {} : { antCount: params.antCount }),
     });
     client = c;
     const world = await c.whenWorld();
@@ -68,7 +142,23 @@ async function boot(): Promise<void> {
     c.onStatus((s) =>
       store.set({ speed: s.speed, paused: s.paused, lagTicks: s.lagTicks, tickMs: s.tickMsAvg }),
     );
-    c.onAggregates((a) => store.set({ skipped: a[203] ?? 0 }));
+    c.onAggregates((a) => {
+      const none =
+        (a[Agg.CHECKPOINT_TICK] as number) < 0 ||
+        ((a[Agg.CHECKPOINT_HASH_A] as number) === 0 && (a[Agg.CHECKPOINT_HASH_B] as number) === 0);
+      store.set({
+        skipped: a[Agg.SKIPPED_PUBLISHES] ?? 0,
+        carrying: a[Agg.ANTS_CARRYING] ?? 0,
+        delivered: a[Agg.FOOD_DELIVERED] ?? 0,
+        remaining: a[Agg.FOOD_REMAINING] ?? 0,
+        chunks: a[Agg.ACTIVE_FIELD_CHUNKS] ?? 0,
+        checkpointTick: none ? -1 : (a[Agg.CHECKPOINT_TICK] as number),
+        checkpointHash: none
+          ? ''
+          : formatHash(a[Agg.CHECKPOINT_HASH_A] as number, a[Agg.CHECKPOINT_HASH_B] as number),
+        phaseUs: Array.from(a.subarray(Agg.PHASE_US_FIRST, Agg.PHASE_US_LAST + 1)),
+      });
+    });
     c.onError((code, message) => store.set({ error: `${code}: ${message}` }));
     c.onWorld((w) => renderer.setWorld(w));
     c.onFields((_tick, entries) => renderer.applyFields(entries));

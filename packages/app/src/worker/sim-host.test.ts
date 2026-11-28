@@ -2,6 +2,7 @@ import {
   Agg,
   FIELD_OP_DATA,
   Hdr,
+  PHASE_COUNT,
   PROTOCOL_VERSION,
   PheromoneType,
   decodeFieldMessage,
@@ -17,7 +18,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { SimHost } from './sim-host.ts';
 import { STUB_WORLD_PU, StubBackend } from './stub-backend.ts';
-import type { SimBackend } from './backend.ts';
+import type { SimBackendFactory } from './backend.ts';
 
 const CAP = 256;
 
@@ -28,7 +29,7 @@ interface Rig {
   advance(ms: number): void;
 }
 
-function rig(factory: () => SimBackend = () => new StubBackend(), clock = { t: 0 }): Rig {
+function rig(factory: SimBackendFactory = () => new StubBackend(), clock = { t: 0 }): Rig {
   const out: Rig['out'] = [];
   const host = new SimHost(
     { post: (message, transfer) => out.push({ message, transfer }), now: () => clock.t },
@@ -271,5 +272,57 @@ describe('SimHost', () => {
     initCopy(r);
     r.advance(1000);
     expect(types(r)).not.toContain('fields');
+  });
+
+  it('hands the scenario and ant count to the backend factory', () => {
+    const seen: { scenario?: string; antCount?: number | undefined }[] = [];
+    const r = rig((scenario) => {
+      const b = new StubBackend();
+      const init = b.init.bind(b);
+      b.init = (o): void => {
+        seen.push({ scenario, antCount: o.antCount });
+        init(o);
+      };
+      return b;
+    });
+    r.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 5,
+      scenario: 'stub:10',
+      antCount: 77,
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      bridge: 'copy',
+    });
+    expect(seen).toEqual([{ scenario: 'stub:10', antCount: 77 }]);
+  });
+
+  it('copies the backend phase times into aggregate words 205 to 216', () => {
+    const r = rig(() => {
+      class Timed extends StubBackend {
+        phaseMicros(): Float64Array {
+          return Float64Array.from({ length: PHASE_COUNT }, (_, i) => i * 10 + 0.4);
+        }
+      }
+      return new Timed();
+    });
+    const sab = initShared(r);
+    const reader = new SharedSnapshotReader(sab);
+    const f = reader.acquire() as SnapshotFrame;
+    const a = f.latest.aggregates;
+    for (let p = 0; p < PHASE_COUNT; p++) expect(a[Agg.PHASE_US_FIRST + p]).toBe(p * 10);
+    expect(Agg.PHASE_US_LAST - Agg.PHASE_US_FIRST + 1).toBe(PHASE_COUNT);
+    reader.release();
+  });
+
+  it('answers a replay message with a replayResult and needs no init', () => {
+    const r = rig();
+    r.host.handle({ type: 'replay', log: new ArrayBuffer(64) });
+    const m = r.out.find((o) => o.message.type === 'replayResult')?.message as {
+      result: { ok: boolean; error?: string };
+    };
+    expect(m.result.ok).toBe(false);
+    expect(m.result.error).toMatch(/magic/);
   });
 });
