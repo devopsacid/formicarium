@@ -12,6 +12,8 @@ import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
 import { TaskRegistry } from './tasks.ts';
 import { AllocationSystem, allocationSection } from './allocation.ts';
+import { NestWalker } from './nest-walk.ts';
+import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
@@ -398,6 +400,37 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   const allocation = c.allocation as AllocationSystem;
   sim.register('decision', allocation);
   sim.setIntentHandler('policy', (intent) => allocation.handleIntent(intent));
+  // S2-C nest tasks: nurses carry the protein while the allocation is on, and the brood and the
+  // queen stop drawing it from the store themselves
+  const walker = new NestWalker(
+    sim.world.ants.cols,
+    c.tuning.ant,
+    rt.species,
+    rt.tuning.colony.starveSpeedQ8,
+    systemKey(SystemId.TASKS, 0),
+  );
+  const nurseHooks: NurseHooks = {
+    brood: living.brood,
+    queen: queenHooks(sim.world.ants, rt, living.ledger),
+  };
+  allocation.nurse = nurseHooks;
+  new NurseTask({
+    ants: sim.world.ants,
+    nests: c.nests,
+    stores,
+    registry: tasks,
+    rt,
+    hash,
+    walker,
+    hooks: nurseHooks,
+    queenSlot: (colony) => allocation.queenSlot(colony),
+  });
+  const feedDirectly = (on: boolean): void => {
+    living.brood.directFeeding = !on;
+    living.queen.directFeeding = !on;
+  };
+  tasks.onAllocationEnabled = feedDirectly;
+  feedDirectly(tasks.allocationEnabled);
   new AntSystem(sim, c.tuning, tables, c.stats, fields, hash, {
     nests: c.nests,
     registry: tasks,

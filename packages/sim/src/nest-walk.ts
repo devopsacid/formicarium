@@ -1,0 +1,75 @@
+/**
+ * Walking inside a nest chamber, shared by the nest tasks (nurse, undertaker). The ant system
+ * (`AntSystem`) moves every non-idle ant along its heading at its `speed`; a task steers by
+ * writing `heading` here and stops by writing `speed` 0 (`stand`) and starts with `walk`.
+ * No allocation.
+ */
+import { atan2Bam, headingDiff } from './detmath/angle.ts';
+import { rand } from './rng.ts';
+import type { TickContext } from './scheduler.ts';
+import type { RuntimeAnt } from './tuning.ts';
+import { Flag, type AntColumns } from './store.ts';
+import type { RuntimeSpecies } from './runtime/species.ts';
+
+export class NestWalker {
+  readonly #cols: AntColumns;
+  readonly #a: RuntimeAnt;
+  readonly #species: readonly RuntimeSpecies[];
+  readonly #starveSpeedQ8: number;
+  readonly #key: number;
+
+  constructor(
+    cols: AntColumns,
+    a: RuntimeAnt,
+    species: readonly RuntimeSpecies[],
+    starveSpeedQ8: number,
+    key: number,
+  ) {
+    this.#cols = cols;
+    this.#a = a;
+    this.#species = species;
+    this.#starveSpeedQ8 = starveSpeedQ8;
+    this.#key = key;
+  }
+
+  /** Turn toward the vector (dx, dy) with the return-trip turn limit, plus heading noise. */
+  steer(i: number, dt: number, id: number, ctx: TickContext, dx: number, dy: number): void {
+    const c = this.#cols;
+    const a = this.#a;
+    const u = rand(ctx.seed, this.#key, ctx.tick, id, 16);
+    let h = c.heading[i] as number;
+    if (dx !== 0 || dy !== 0) {
+      const diff = headingDiff(h, atan2Bam(dy, dx));
+      let maxTurn = a.returnTurnMaxBam * dt;
+      if (maxTurn > 16_384) maxTurn = 16_384;
+      h += diff > maxTurn ? maxTurn : diff < -maxTurn ? -maxTurn : diff;
+    }
+    const tri = (u & 0xffff) + (u >>> 16) - 65_535;
+    h += (((tri * a.returnNoiseBam) >> 16) * (a.sqrtDtQ8[dt] as number)) >> 8;
+    c.heading[i] = h & 0xffff;
+  }
+
+  /** The speed of a walking worker: the species speed, slowed while it starves. */
+  walkSpeed(i: number): number {
+    const c = this.#cols;
+    const sp = this.#species[c.species[i] as number];
+    if (sp === undefined) return 0;
+    const full = sp.worker.speedUnits;
+    return ((c.flags[i] as number) & Flag.STARVING) !== 0
+      ? (full * this.#starveSpeedQ8) >> 8
+      : full;
+  }
+
+  walk(i: number): void {
+    this.#cols.speed[i] = this.walkSpeed(i);
+  }
+
+  stand(i: number): void {
+    this.#cols.speed[i] = 0;
+  }
+
+  /** True while the ant stands still (`speed` 0). */
+  standing(i: number): boolean {
+    return this.#cols.speed[i] === 0;
+  }
+}

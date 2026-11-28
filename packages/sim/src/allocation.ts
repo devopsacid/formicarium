@@ -209,6 +209,7 @@ export class AllocationSystem implements System<World> {
   /** Test switch: keep the stimuli as set (`setStimulus`) instead of recomputing them. */
   freezeStimuli = false;
 
+  readonly #queenSlot: Int32Array;
   readonly #ants: AntStore;
   readonly #nests: NestTable;
   readonly #stores: NestStores;
@@ -228,6 +229,7 @@ export class AllocationSystem implements System<World> {
     this.#stores = o.stores;
     this.#reg = o.registry;
     this.state = new AllocationState(o.colonyCount);
+    this.#queenSlot = new Int32Array(o.colonyCount).fill(-1);
     const ct = o.rt.tuning.colony;
     this.#ct = ct;
     this.#n = ct.thresholdExponent;
@@ -262,6 +264,11 @@ export class AllocationSystem implements System<World> {
   /** The sugar store level at which the forage need is 0, ng, from the last window's workers. */
   sugarBufferNg(colony: number): number {
     return this.state.bufferNg[colony] as number;
+  }
+
+  /** Slot of the colony's queen as of her last visit (-1 before it); check `kind` before use. */
+  queenSlot(colony: number): number {
+    return this.#queenSlot[colony] as number;
   }
 
   policy(colony: number, key: number): number {
@@ -326,6 +333,7 @@ export class AllocationSystem implements System<World> {
         if (hooks !== null && hooks.brood !== null && hooks.brood.hungry(i))
           acc[(c.colony[i] as number) * ACC_N + A_HUNGRY]!++;
       } else if (k === Kind.QUEEN) {
+        this.#queenSlot[c.colony[i] as number] = i;
         if (hooks !== null && hooks.queen !== null && hooks.queen.hungry(i))
           acc[(c.colony[i] as number) * ACC_N + A_QUEEN_HUNGRY]!++;
       } else if (k === Kind.CORPSE) {

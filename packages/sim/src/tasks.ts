@@ -101,8 +101,18 @@ export class TaskRegistry {
   /**
    * Switch of the response-threshold allocation (allocation.ts, S2-C). On by default; the
    * tests of lanes that need resting ants (physiology, brood) turn it off before the first step.
+   * `onAllocationEnabled` lets the colony follow it: with nurses off, the brood and the queen draw
+   * their protein from the store themselves again.
    */
-  allocationEnabled = true;
+  get allocationEnabled(): boolean {
+    return this.#allocationEnabled;
+  }
+  set allocationEnabled(on: boolean) {
+    this.#allocationEnabled = on;
+    this.onAllocationEnabled?.(on);
+  }
+  onAllocationEnabled: ((on: boolean) => void) | null = null;
+  #allocationEnabled = true;
 
   /**
    * Called when a forager finishes a trip (load unloaded, or back empty-handed). The default

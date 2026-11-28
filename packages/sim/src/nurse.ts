@@ -1,7 +1,31 @@
 /**
  * NURSE task (ADR-008 sections e.1 and c): carries prey portions from the nest store to hungry
- * larvae and to the queen. This file holds the hook interfaces first; the task follows.
+ * larvae and to the queen. S1-C's brood and queen systems give up their direct draw from the
+ * store while nurses are allocated (`directFeeding` off) and credit what a nurse brings through
+ * the hooks below.
+ *
+ * States (`taskState`): FETCH takes a portion at the STORE zone (carried as `Carried.PREY_PORTION`),
+ * SEEK wanders over the BROOD zone looking for a hungry, unclaimed larva (or the hungry queen),
+ * GO walks to the claimed target, stands for `larvaFeedBoutTicks` and credits the portion, and
+ * RETURN_PORTION brings a portion nobody wanted back to the store.
+ *
+ * A claim is the target's `taskTarget` = the nurse's id (and the nurse's `taskTarget` = the target's
+ * id). A claim is only believed while its holder is alive, a nurse, and points back: a nurse that
+ * dies or quits leaves nothing to clean up.
  */
+import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
+import type { NestTable } from './nest.ts';
+import type { NestWalker } from './nest-walk.ts';
+import type { ColonyLedger } from './queen.ts';
+import { EGG_Q24 } from './queen.ts';
+import { rand, systemKey, SystemId } from './rng.ts';
+import { Nutrient } from './runtime/foods.ts';
+import type { Runtime } from './runtime/load.ts';
+import type { TickContext } from './scheduler.ts';
+import { Flag, Kind, idIndex, type AntStore } from './store.ts';
+import type { NestStores } from './stores.ts';
+import type { LayeredSpatialHash } from './spatial-hash.ts';
+import { Carried, IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 
 /** What nurses need from the brood system (S1-C `BroodSystem` implements both methods). */
 export interface BroodHooks {
@@ -25,4 +49,337 @@ export interface QueenHooks {
 export interface NurseHooks {
   brood: BroodHooks | null;
   queen: QueenHooks | null;
+}
+
+export const NurseState = { FETCH: 0, SEEK: 1, GO: 2, RETURN_PORTION: 3 } as const;
+
+/**
+ * The queen's side of nursing on the columns S1-C's queen system keeps: her protein buffer is
+ * `broodFed`, sized to two satiety windows of laying (queen.ts). She is hungry while the buffer is
+ * under half of it (her satiety fill is 1 above that), and not while the colony is in famine
+ * (the larvae come first).
+ */
+export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): QueenHooks {
+  const sp = rt.species[rt.scenario.speciesIndex];
+  if (sp === undefined) throw new Error('queenHooks needs a living scenario with a species');
+  const window = rt.tuning.colony.queenLayingSatietyWindowTicks;
+  const capOf = (i: number): number => {
+    const target = ledger.targetRateQ24[ants.cols.colony[i] as number] as number;
+    const eggsWindow = Math.max(1, Math.ceil((target * window) / EGG_Q24));
+    return 2 * eggsWindow * sp.queen.proteinPerEggNg;
+  };
+  return {
+    hungry(i) {
+      const c = ants.cols;
+      if (c.kind[i] !== Kind.QUEEN || ledger.famine[c.colony[i] as number] !== 0) return false;
+      return (c.broodFed[i] as number) * 2 < capOf(i);
+    },
+    feed(i, ng) {
+      const c = ants.cols;
+      const room = capOf(i) - (c.broodFed[i] as number);
+      const take = room < ng ? room : ng;
+      if (take <= 0) return 0;
+      c.broodFed[i] = (c.broodFed[i] as number) + take;
+      return take;
+    },
+  };
+}
+
+/** TODO(data): a nurse with a portion gives up looking for a hungry larva after 60 s. */
+const SEEK_TIMEOUT_TICKS = 600;
+/** TODO(data): a searching nurse picks a new waypoint in the brood zone every 10 s. */
+const WAYPOINT_TICKS = 100;
+/** TODO(data): a nurse feeds from this far, in contact radii. */
+const FEED_RADIUS_FACTOR = 2;
+
+export interface NurseOptions {
+  ants: AntStore;
+  nests: NestTable;
+  stores: NestStores;
+  registry: TaskRegistry;
+  rt: Runtime;
+  hash: LayeredSpatialHash;
+  walker: NestWalker;
+  hooks: NurseHooks;
+  /** Slot of the queen of a colony (`AllocationSystem.queenSlot`), -1 when unknown. */
+  queenSlot: (colony: number) => number;
+}
+
+export class NurseTask {
+  readonly #o: NurseOptions;
+  readonly #key = systemKey(SystemId.TASKS, 0);
+  readonly #pt = new Int32Array(2);
+  readonly #portionNg: number;
+  readonly #sugarPortionNg: number;
+  readonly #boutTicks: number;
+  readonly #feedRadiusSq: number;
+  readonly #scanMax: number;
+
+  constructor(o: NurseOptions) {
+    this.#o = o;
+    const ct = o.rt.tuning.colony;
+    this.#portionNg = ct.larvaFeedPortionNg;
+    this.#sugarPortionNg = ct.larvaSugarPortionNg;
+    this.#boutTicks = ct.larvaFeedBoutTicks;
+    const r = ct.contactRadiusPu * FEED_RADIUS_FACTOR;
+    this.#feedRadiusSq = r * r;
+    this.#scanMax = ct.queryScanMax;
+    o.registry.register(this.#handler());
+  }
+
+  #handler(): TaskHandler {
+    const c = this.#o.ants.cols;
+    return {
+      task: TaskId.NURSE,
+      leave: (i) => this.#leave(i),
+      decide: (i, dt, id, ctx) => this.#decide(i, dt, id, ctx),
+      interact: (i, ctx) => this.#interact(i, ctx),
+      visual: (i) =>
+        c.carriedType[i] === Carried.PREY_PORTION
+          ? WorkerVisual.NURSE_WITH_PORTION
+          : WorkerVisual.NURSE,
+    };
+  }
+
+  /** Is `j` claimed by a living nurse other than `me` (an id)? */
+  #claimedByOther(j: number, me: number): boolean {
+    const { ants } = this.#o;
+    const c = ants.cols;
+    const t = c.taskTarget[j] as number;
+    if (t === 0 || t === me) return false;
+    if (!ants.isAlive(t)) return false;
+    const k = idIndex(t);
+    return (
+      ((c.flags[k] as number) & Flag.DYING) === 0 &&
+      c.task[k] === TaskId.NURSE &&
+      c.taskTarget[k] === ants.idOf(j)
+    );
+  }
+
+  /** A target is still good: alive, a hungry larva or the queen, claimed by `me`. */
+  #valid(j: number, tid: number, me: number): boolean {
+    const { ants, hooks } = this.#o;
+    const c = ants.cols;
+    if (!ants.isAlive(tid) || ((c.flags[j] as number) & Flag.DYING) !== 0) return false;
+    if (c.taskTarget[j] !== me) return false;
+    if (c.kind[j] === Kind.QUEEN) return hooks.queen !== null && hooks.queen.hungry(j);
+    return (
+      c.kind[j] === Kind.BROOD &&
+      c.broodStage[j] === 1 &&
+      hooks.brood !== null &&
+      hooks.brood.hungry(j)
+    );
+  }
+
+  #leave(i: number): void {
+    const { ants, stores, nests } = this.#o;
+    const c = ants.cols;
+    const me = ants.idOf(i);
+    const tid = c.taskTarget[i] as number;
+    if (tid !== 0 && c.taskState[i] === NurseState.GO && ants.isAlive(tid)) {
+      const j = idIndex(tid);
+      if (c.taskTarget[j] === me) c.taskTarget[j] = 0;
+    }
+    if (c.carriedType[i] === Carried.PREY_PORTION) {
+      const nest = nests.nestOfLayer(c.layer[i] as number);
+      if (nest >= 0) stores.depositNutrient(nest, Nutrient.PREY, c.carriedAmount[i] as number);
+      c.carriedType[i] = Carried.NONE;
+      c.carriedAmount[i] = 0;
+    }
+    this.#o.walker.walk(i);
+  }
+
+  #decide(i: number, dt: number, id: number, ctx: TickContext): void {
+    const { ants, nests, walker } = this.#o;
+    const c = ants.cols;
+    const nest = nests.nestOfLayer(c.layer[i] as number);
+    if (nest < 0) return;
+    const st = c.taskState[i] as number;
+    const pt = this.#pt;
+    if (st === NurseState.FETCH || st === NurseState.RETURN_PORTION) {
+      if (nests.zoneCentre(nest, ZoneKind.STORE, pt))
+        walker.steer(
+          i,
+          dt,
+          id,
+          ctx,
+          (pt[0] as number) - (c.posX[i] as number),
+          (pt[1] as number) - (c.posY[i] as number),
+        );
+      return;
+    }
+    if (st === NurseState.SEEK) {
+      let timer = (c.taskTimer[i] as number) + dt;
+      if (timer > 65_535) timer = 65_535;
+      c.taskTimer[i] = timer;
+      if (timer >= SEEK_TIMEOUT_TICKS) {
+        c.taskState[i] = NurseState.RETURN_PORTION;
+        c.taskTimer[i] = 0;
+        return;
+      }
+      if (this.#findTarget(i, id)) {
+        c.taskState[i] = NurseState.GO;
+        c.taskTimer[i] = 0;
+        return;
+      }
+      // wander over the brood zone: a waypoint that changes every WAYPOINT_TICKS
+      const word = rand(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 20);
+      if (!nests.pointInZone(nest, ZoneKind.BROOD, word, pt)) nests.pointInChamber(nest, word, pt);
+      walker.steer(
+        i,
+        dt,
+        id,
+        ctx,
+        (pt[0] as number) - (c.posX[i] as number),
+        (pt[1] as number) - (c.posY[i] as number),
+      );
+      return;
+    }
+    // GO
+    const tid = c.taskTarget[i] as number;
+    const j = idIndex(tid);
+    if (!this.#valid(j, tid, id)) {
+      this.#drop(i, tid, id);
+      return;
+    }
+    if (walker.standing(i)) {
+      const timer = (c.taskTimer[i] as number) + dt;
+      c.taskTimer[i] = timer > 65_535 ? 65_535 : timer;
+      return;
+    }
+    const dx = (c.posX[j] as number) - (c.posX[i] as number);
+    const dy = (c.posY[j] as number) - (c.posY[i] as number);
+    if (dx * dx + dy * dy <= this.#feedRadiusSq) {
+      walker.stand(i);
+      c.taskTimer[i] = 0;
+    } else walker.steer(i, dt, id, ctx, dx, dy);
+  }
+
+  /** The target is gone or no longer wants food: look for another one with the portion. */
+  #drop(i: number, tid: number, me: number): void {
+    const { ants, walker } = this.#o;
+    const c = ants.cols;
+    if (tid !== 0 && ants.isAlive(tid)) {
+      const j = idIndex(tid);
+      if (c.taskTarget[j] === me) c.taskTarget[j] = 0;
+    }
+    c.taskTarget[i] = 0;
+    c.taskState[i] = NurseState.SEEK;
+    c.taskTimer[i] = 0;
+    walker.walk(i);
+  }
+
+  /** Claim the hungry queen, else a hungry larva within the 3 x 3 buckets. */
+  #findTarget(i: number, me: number): boolean {
+    const { ants, hooks, hash, queenSlot } = this.#o;
+    const c = ants.cols;
+    let j = -1;
+    if (hooks.queen !== null) {
+      const q = queenSlot(c.colony[i] as number);
+      if (
+        q >= 0 &&
+        c.kind[q] === Kind.QUEEN &&
+        ((c.flags[q] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE &&
+        c.layer[q] === c.layer[i] &&
+        hooks.queen.hungry(q) &&
+        !this.#claimedByOther(q, me)
+      )
+        j = q;
+    }
+    if (j < 0 && hooks.brood !== null) {
+      const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
+      let seen = 0;
+      for (let r = 0; r < runs && j < 0 && seen < this.#scanMax; r++) {
+        for (let k = hash.rangeStart[r] as number, e = hash.rangeEnd[r] as number; k < e; k++) {
+          const l = hash.entries[k] as number;
+          if (c.kind[l] !== Kind.BROOD || c.broodStage[l] !== 1) continue;
+          if (++seen > this.#scanMax) break;
+          if (hooks.brood.hungry(l) && !this.#claimedByOther(l, me)) {
+            j = l;
+            break;
+          }
+        }
+      }
+    }
+    if (j < 0) return false;
+    c.taskTarget[j] = me;
+    c.taskTarget[i] = ants.idOf(j);
+    return true;
+  }
+
+  #interact(i: number, ctx: TickContext): void {
+    const { ants, nests, stores, walker } = this.#o;
+    const c = ants.cols;
+    const nest = nests.nestOfLayer(c.layer[i] as number);
+    if (nest < 0) return;
+    const st = c.taskState[i] as number;
+    if (st === NurseState.FETCH || st === NurseState.RETURN_PORTION) {
+      if (!this.#inStore(nest, c.posX[i] as number, c.posY[i] as number)) return;
+      if (st === NurseState.RETURN_PORTION) {
+        stores.depositNutrient(nest, Nutrient.PREY, c.carriedAmount[i] as number);
+        c.carriedType[i] = Carried.NONE;
+        c.carriedAmount[i] = 0;
+        c.taskState[i] = NurseState.FETCH;
+        c.taskTimer[i] = 0;
+        return;
+      }
+      const got = stores.withdraw(nest, Nutrient.PREY, this.#portionNg);
+      if (got <= 0) {
+        // nothing to carry: back to rest (the stimulus is 0 while the store is short anyway)
+        this.#o.registry.setTask(i, TaskId.IDLE, IdleState.REST, ctx);
+        return;
+      }
+      c.carriedType[i] = Carried.PREY_PORTION;
+      c.carriedAmount[i] = got;
+      c.taskState[i] = NurseState.SEEK;
+      c.taskTimer[i] = 0;
+      return;
+    }
+    if (st !== NurseState.GO || !walker.standing(i) || (c.taskTimer[i] as number) < this.#boutTicks)
+      return;
+    this.#feed(i);
+  }
+
+  /** The bout is over: credit the portion to the larva or the queen. */
+  #feed(i: number): void {
+    const { ants, hooks, walker } = this.#o;
+    const c = ants.cols;
+    const me = ants.idOf(i);
+    const tid = c.taskTarget[i] as number;
+    const j = idIndex(tid);
+    if (!this.#valid(j, tid, me)) {
+      this.#drop(i, tid, me);
+      return;
+    }
+    const amount = c.carriedAmount[i] as number;
+    let accepted: number;
+    if (c.kind[j] === Kind.QUEEN) accepted = (hooks.queen as QueenHooks).feed(j, amount);
+    else {
+      const sugar = Math.min(c.crop[i] as number, this.#sugarPortionNg);
+      const before = c.crop[j] as number;
+      accepted = (hooks.brood as BroodHooks).feedLarva(j, amount, sugar);
+      const used = (c.crop[j] as number) - before; // larval sugar is its crop column
+      if (used > 0) c.crop[i] = (c.crop[i] as number) - used;
+    }
+    c.taskTarget[j] = 0;
+    c.taskTarget[i] = 0;
+    c.taskTimer[i] = 0;
+    const left = amount - accepted;
+    if (left > 0) {
+      c.carriedAmount[i] = left;
+      c.taskState[i] = NurseState.SEEK;
+    } else {
+      c.carriedType[i] = Carried.NONE;
+      c.carriedAmount[i] = 0;
+      c.taskState[i] = NurseState.FETCH;
+    }
+    walker.walk(i);
+  }
+
+  #inStore(nest: number, x: number, y: number): boolean {
+    const { nests } = this.#o;
+    return (
+      nests.zoneIndexOfKind(nest, ZoneKind.STORE) < 0 || nests.zoneAt(nest, x, y) === ZoneKind.STORE
+    );
+  }
 }
