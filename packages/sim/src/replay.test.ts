@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { LogKind, type Intent } from '@formicarium/protocol';
+import { createSim, type Sim } from './sim.ts';
+import { recordRun, replayLog } from './replay.ts';
+import { InputLogWriter, readInputLog } from './input-log.ts';
+import { installToyWalk, spawnToyAnts } from './toy-walk.ts';
+
+function make(seed = 5): Sim {
+  const sim = createSim({ seed, capacity: 256 });
+  installToyWalk(sim);
+  spawnToyAnts(sim, 120);
+  return sim;
+}
+const script: Intent[] = [
+  { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 0, cy1: 0, tick: 30, seq: 1 },
+  { kind: 'speed', level: 10, tick: 30, seq: 2 },
+  { kind: 'speed', level: 1, tick: 250, seq: 3 },
+  { kind: 'pause', paused: true, tick: 260, seq: 4 },
+];
+
+describe('recordRun and replayLog', () => {
+  it('records a checkpoint every 100 ticks, intents before their tick checkpoint, and an end record', () => {
+    const log = readInputLog(recordRun(make(), { ticks: 350, intents: script }));
+    const name = (k: string | number) =>
+      k === LogKind.Checkpoint ? 'checkpoint' : k === LogKind.End ? 'end' : k;
+    const kinds = log.records.map((r) => `${name(r.kind)}@${r.tick}`);
+    expect(kinds).toEqual([
+      'focus@30', 'speed@30', 'checkpoint@99', 'checkpoint@199', 'speed@250', 'pause@260',
+      'checkpoint@299', 'end@350',
+    ]); // prettier-ignore
+  });
+
+  it('same seed and same log give the same recording twice', () => {
+    const a = recordRun(make(), { ticks: 350, intents: script });
+    const b = recordRun(make(), { ticks: 350, intents: script });
+    expect(b).toEqual(a);
+  });
+
+  it('replays a recording including a 1x to 10x to 1x switch', () => {
+    const bytes = recordRun(make(), { ticks: 350, intents: script });
+    const result = replayLog(bytes, () => make());
+    expect(result).toMatchObject({ ok: true, checkpointsChecked: 4, endTick: 350 });
+  });
+
+  it('a different 10x script gives different checkpoints', () => {
+    const a = readInputLog(recordRun(make(), { ticks: 200, intents: script }));
+    const b = readInputLog(recordRun(make(), { ticks: 200, intents: [] }));
+    const hashes = (l: typeof a) =>
+      l.records
+        .filter((r) => r.kind === LogKind.Checkpoint)
+        .map((r) => (r as { hashA: number }).hashA);
+    expect(hashes(a)[1]).not.toBe(hashes(b)[1]);
+  });
+
+  it('a tampered intent fails replay at the first diverging checkpoint', () => {
+    const bytes = recordRun(make(), { ticks: 350, intents: script });
+    const tampered = bytes.slice();
+    // record 1 is speed@30 (level byte): header 32 + focus record (8 + 12) + 8 header bytes
+    const levelOffset = 32 + 20 + 8;
+    expect(tampered[levelOffset]).toBe(10);
+    tampered[levelOffset] = 3; // 10x -> 3x: no reduced detail any more
+    const result = replayLog(tampered, () => make());
+    expect(result.ok).toBe(false);
+    expect(result.divergedAtTick).toBe(99);
+    expect(result.expected).toMatch(/^[0-9a-f]{16}$/);
+    expect(result.actual).toMatch(/^[0-9a-f]{16}$/);
+    expect(result.expected).not.toBe(result.actual);
+  });
+
+  it('a tampered checkpoint fails and names its tick', () => {
+    const bytes = recordRun(make(), { ticks: 350, intents: script });
+    const log = readInputLog(bytes);
+    const w = new InputLogWriter(log.header);
+    for (const r of log.records) {
+      if (r.kind === LogKind.Checkpoint)
+        w.appendCheckpoint(r.tick, r.tick === 199 ? r.hashA ^ 1 : r.hashA, r.hashB);
+      else if (r.kind === LogKind.End) w.appendEnd(r.tick, r.hashA, r.hashB);
+      else w.appendIntent(r);
+    }
+    const result = replayLog(w.finish(), () => make());
+    expect(result).toMatchObject({ ok: false, divergedAtTick: 199 });
+  });
+
+  it('a wrong seed in the header fails', () => {
+    const bytes = recordRun(make(5), { ticks: 120, intents: [] });
+    const result = replayLog(bytes, () => make(6));
+    expect(result.ok).toBe(false);
+  });
+
+  it('refuses logs that start from a saved state', () => {
+    const w = new InputLogWriter({
+      seed: 5,
+      dataHash: 0,
+      startTick: 100,
+      startHashA: 1,
+      startHashB: 2,
+    });
+    w.appendEnd(100, 1, 2);
+    expect(() => replayLog(w.finish(), () => make())).toThrow(/startTick/);
+  });
+});

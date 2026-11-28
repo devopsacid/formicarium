@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { LOG_HEADER_BYTES, LOG_MAGIC, LogKind } from '@formicarium/protocol';
+import type { Intent } from '@formicarium/protocol';
+import { InputLogError, InputLogWriter, readInputLog } from './input-log.ts';
+
+const header = { seed: 0xdeadbeef, dataHash: 0x12345678 };
+
+const brush: Intent = {
+  kind: 'brush', pheromone: 4, colony: 1, layer: 0, strength: 200, radiusCells: 3,
+  points: new Int32Array([100, 200, -300, 400, 70000, 80000]), tick: 17, seq: 1,
+}; // prettier-ignore
+
+describe('InputLogWriter and readInputLog', () => {
+  it('writes the 32-byte FLG1 header at the specified offsets', () => {
+    const bytes = new InputLogWriter({ ...header, startTick: 0 }).finish();
+    expect(bytes.length).toBe(LOG_HEADER_BYTES);
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(dv.getUint32(0, true)).toBe(LOG_MAGIC);
+    expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x46, 0x4c, 0x47, 0x31]); // "FLG1"
+    expect(dv.getUint16(4, true)).toBe(1); // log version
+    expect(dv.getUint16(6, true)).toBe(1); // protocol version
+    expect(dv.getUint32(8, true)).toBe(0xdeadbeef);
+    expect(dv.getUint32(12, true)).toBe(0x12345678);
+    expect(dv.getUint32(16, true)).toBe(0);
+    expect(dv.getUint32(20, true)).toBe(0);
+    expect(dv.getUint32(24, true)).toBe(0);
+    expect(dv.getUint16(28, true)).toBe(1); // entity layout
+    expect(dv.getUint16(30, true)).toBe(1); // snapshot layout
+  });
+
+  it('round-trips every record kind', () => {
+    const w = new InputLogWriter(header);
+    w.appendIntent(brush);
+    w.appendIntent({ kind: 'speed', level: 10, tick: 17, seq: 2 });
+    w.appendIntent({ kind: 'pause', paused: true, tick: 18, seq: 3 });
+    w.appendIntent({
+      kind: 'focus',
+      layer: 1,
+      cx0: -2,
+      cy0: 3,
+      cx1: 400,
+      cy1: 500,
+      tick: 20,
+      seq: 4,
+    });
+    w.appendCheckpoint(99, 0xaaaaaaaa, 0xbbbbbbbb);
+    w.appendEnd(150, 1, 0xffffffff);
+    const log = readInputLog(w.finish());
+    expect(log.header).toMatchObject({
+      logVersion: 1, protocolVersion: 1, seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
+      startHashA: 0, startHashB: 0, entityLayoutVersion: 1, snapshotLayoutVersion: 1,
+    }); // prettier-ignore
+    expect(log.records).toHaveLength(6);
+    const [r0, r1, r2, r3, r4, r5] = log.records;
+    expect(r0).toMatchObject({
+      kind: 'brush',
+      pheromone: 4,
+      colony: 1,
+      layer: 0,
+      strength: 200,
+      radiusCells: 3,
+      tick: 17,
+      seq: 1,
+    });
+    expect([...(r0 as { points: Int32Array }).points]).toEqual([100, 200, -300, 400, 70000, 80000]);
+    expect(r1).toEqual({ kind: 'speed', level: 10, tick: 17, seq: 2 });
+    expect(r2).toEqual({ kind: 'pause', paused: true, tick: 18, seq: 3 });
+    expect(r3).toEqual({
+      kind: 'focus',
+      layer: 1,
+      cx0: -2,
+      cy0: 3,
+      cx1: 400,
+      cy1: 500,
+      tick: 20,
+      seq: 4,
+    });
+    expect(r4).toEqual({
+      kind: LogKind.Checkpoint,
+      tick: 99,
+      seq: 0,
+      hashA: 0xaaaaaaaa,
+      hashB: 0xbbbbbbbb,
+    });
+    expect(r5).toEqual({ kind: LogKind.End, tick: 150, seq: 0, hashA: 1, hashB: 0xffffffff });
+  });
+
+  it('keeps every record 4-byte aligned with the documented sizes', () => {
+    const w = new InputLogWriter(header);
+    w.appendIntent({ kind: 'speed', level: 3, tick: 1, seq: 1 });
+    expect(w.finish().length).toBe(32 + 8 + 4);
+    const w2 = new InputLogWriter(header);
+    w2.appendIntent(brush); // 8 + (8 + 8 * 3)
+    expect(w2.finish().length).toBe(32 + 8 + 8 + 24);
+    const w3 = new InputLogWriter(header);
+    w3.appendIntent({ kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 0, cy1: 0, tick: 0, seq: 1 });
+    w3.appendCheckpoint(99, 1, 2);
+    expect(w3.finish().length).toBe(32 + 8 + 12 + 8 + 8);
+  });
+
+  it('encodes the record header and kind bytes as in ADR-004', () => {
+    const w = new InputLogWriter(header);
+    w.appendIntent({ kind: 'speed', level: 3, tick: 0x01020304, seq: 0x0a0b0c0d });
+    const b = w.finish();
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    expect(dv.getUint32(32, true)).toBe(0x01020304);
+    expect(dv.getUint32(36, true)).toBe(0x0a0b0c0d);
+    expect(b[40]).toBe(LogKind.Speed);
+    expect(b[41]).toBe(0);
+    expect(dv.getUint16(42, true)).toBe(4);
+    expect([b[44], b[45], b[46], b[47]]).toEqual([3, 0, 0, 0]);
+  });
+
+  it('grows beyond its initial buffer', () => {
+    const w = new InputLogWriter(header);
+    for (let i = 0; i < 5000; i++) w.appendIntent({ kind: 'speed', level: 1, tick: i, seq: i + 1 });
+    const log = readInputLog(w.finish());
+    expect(log.records).toHaveLength(5000);
+    expect(log.records[4999]).toMatchObject({ tick: 4999, seq: 5000 });
+  });
+
+  it('supports a 256-point brush (maximum payload)', () => {
+    const pts = new Int32Array(512);
+    for (let i = 0; i < 512; i++) pts[i] = i * 3 - 100;
+    const w = new InputLogWriter(header);
+    w.appendIntent({ ...brush, points: pts });
+    const [r] = readInputLog(w.finish()).records;
+    expect([...(r as { points: Int32Array }).points]).toEqual([...pts]);
+  });
+
+  it('reports malformed input with InputLogError', () => {
+    const good = (() => {
+      const w = new InputLogWriter(header);
+      w.appendIntent(brush);
+      w.appendCheckpoint(99, 1, 2);
+      return w.finish();
+    })();
+    expect(() => readInputLog(good.subarray(0, 20))).toThrow(InputLogError);
+    const badMagic = good.slice();
+    badMagic[0] = 0x41;
+    expect(() => readInputLog(badMagic)).toThrow(/magic/);
+    const badVersion = good.slice();
+    badVersion[4] = 9;
+    expect(() => readInputLog(badVersion)).toThrow(/version/);
+    expect(() => readInputLog(good.subarray(0, good.length - 4))).toThrow(InputLogError); // truncated
+    const badKind = good.slice();
+    badKind[32 + 8] = 0x55;
+    expect(() => readInputLog(badKind)).toThrow(/kind/);
+    const badLen = good.slice();
+    badLen[32 + 10] = 99; // brush payload size lies
+    expect(() => readInputLog(badLen)).toThrow(InputLogError);
+  });
+});
