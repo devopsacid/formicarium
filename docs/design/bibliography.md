@@ -2,7 +2,8 @@
 
 - Status: Draft, started for M1. Owner: game-designer.
 - Date: 2026-11-28
-- Used by: `docs/design/m1-colony-numbers.md`; later every `sources` field in `packages/data`
+- Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
+  `species-messor-structor.md`, `species-player-content.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
 
 ## Rules
