@@ -11,15 +11,20 @@ import {
   TaskId,
   type ColonyPanel,
 } from './aggregates-v2.ts';
-import { encodeInspectWords, INSPECT_WORDS, type InspectInfo } from './inspect.ts';
+import {
+  encodeInspectWords,
+  INSPECT_WORDS_V3,
+  InspectKindId,
+  type InspectInfo,
+} from './inspect.ts';
 import { PolicyKey } from './policy.ts';
 import {
   Agg,
   EntityFlag,
   Hdr,
-  createSlotViews,
-  slotByteLength,
-  type SlotViews,
+  createSlotViewsV2,
+  slotByteLengthV2,
+  type SlotViewsV2,
 } from './snapshot-layout.ts';
 import { KindCode, CorpseVisual, LarvaVisual, WorkerVisual, packVisual } from './visual.ts';
 import { ZoneKind, encodeWorldObjects, type WorldObjects } from './world-objects.ts';
@@ -29,7 +34,12 @@ export const FIXTURE_TICK_A = 3 * 7200 + 1200; // game day 3, 2 min in
 export const FIXTURE_TICK_B = FIXTURE_TICK_A + 1;
 const PU = 256;
 
-interface Ent {
+/**
+ * The v2 fixture is frozen at snapshot layout 2 (256 aggregate words, 16 entity bytes) so the
+ * committed `fixtures/snapshot-v2/` files stay valid for old clients. The v3 builders live in
+ * `snapshot-v3-fixture.ts`.
+ */
+export interface Ent {
   x: number;
   y: number;
   heading: number;
@@ -39,7 +49,7 @@ interface Ent {
 }
 
 /** Fixed entity list: queen, brood, workers of every visual detail, a corpse, one hungry ant. */
-function entities(step: number): Ent[] {
+export function fixtureEntitiesV2(step: number): Ent[] {
   const out: Ent[] = [];
   const alive = EntityFlag.ALIVE;
   const add = (
@@ -175,8 +185,8 @@ export function fixtureColonyPanel(): Partial<ColonyPanel> {
 }
 
 /** Fill the slot (header, aggregates, columns) for step 0 (tick A) or 1 (tick B). */
-function fillSlot(v: SlotViews, step: 0 | 1): void {
-  const ents = entities(step);
+function fillSlot(v: SlotViewsV2, step: 0 | 1): void {
+  const ents = fixtureEntitiesV2(step);
   const tick = step === 0 ? FIXTURE_TICK_A : FIXTURE_TICK_B;
   v.header[Hdr.TICK] = tick;
   v.header[Hdr.HWM] = ents.length;
@@ -208,8 +218,8 @@ function fillSlot(v: SlotViews, step: 0 | 1): void {
 
 /** One slot (header, aggregates, columns) as bytes, for `step` 0 (tick A) or 1 (tick B). */
 export function buildSnapshotV2Slot(step: 0 | 1): ArrayBuffer {
-  const buf = new ArrayBuffer(slotByteLength(FIXTURE_CAPACITY));
-  fillSlot(createSlotViews(buf, 0, FIXTURE_CAPACITY), step);
+  const buf = new ArrayBuffer(slotByteLengthV2(FIXTURE_CAPACITY));
+  fillSlot(createSlotViewsV2(buf, 0, FIXTURE_CAPACITY), step);
   return buf;
 }
 
@@ -267,7 +277,7 @@ export function buildSnapshotV2World(): ArrayBuffer {
 
 export function fixtureInspectWorker(): InspectInfo {
   return {
-    kind: 0,
+    kind: InspectKindId.WORKER,
     caste: 0,
     colony: 0,
     layer: 0,
@@ -291,13 +301,15 @@ export function fixtureInspectWorker(): InspectInfo {
     deathCause: 0,
     thetaInd: [40, 60, 80, 90, 100, 100, 100, 100],
     thetaEff: [35, 62, 80, 90, 100, 100, 100, 100],
+    nest: 0,
+    sizeTenthMm: 0,
   };
 }
 
 export function fixtureInspectLarva(): InspectInfo {
   return {
     ...fixtureInspectWorker(),
-    kind: 3,
+    kind: InspectKindId.BROOD,
     layer: 2,
     task: 0,
     taskState: 0,
@@ -315,7 +327,7 @@ export function fixtureInspectLarva(): InspectInfo {
 export function buildSnapshotV2Inspect(): Int32Array[] {
   const out: Int32Array[] = [];
   for (const info of [fixtureInspectWorker(), fixtureInspectLarva()]) {
-    out.push(encodeInspectWords(info, new Int32Array(INSPECT_WORDS)));
+    out.push(encodeInspectWords(info, new Int32Array(INSPECT_WORDS_V3)));
   }
   return out;
 }

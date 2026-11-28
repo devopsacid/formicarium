@@ -31,7 +31,13 @@ describe('world objects message', () => {
     const buf = encodeWorldObjects(sample);
     expect(decodeWorldObjects(buf)).toEqual({
       ...sample,
-      piles: sample.piles.map((p) => ({ ...p, nutrient: 0, capUg: p.amount })),
+      piles: sample.piles.map((p) => ({
+        ...p,
+        nutrient: 0,
+        storeKind: 0,
+        food: 0,
+        capUg: p.amount,
+      })),
       nests: [],
     });
   });

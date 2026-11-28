@@ -20,20 +20,20 @@ import {
   snapshotByteLength,
 } from './snapshot-layout.ts';
 
-describe('snapshot layout v1', () => {
+describe('snapshot layout (version 3)', () => {
   it('matches the ADR numbers', () => {
-    expect(ENTITY_COLUMNS_OFFSET).toBe(1088);
-    expect(AGGREGATE_BYTES).toBe(1024);
-    expect(slotByteLength(32768)).toBe(1088 + 16 * 32768);
-    expect(slotByteLength(32768) / (1024 * 1024)).toBeCloseTo(0.5, 2);
+    expect(ENTITY_COLUMNS_OFFSET).toBe(2112);
+    expect(AGGREGATE_BYTES).toBe(2048);
+    expect(slotByteLength(32768)).toBe(2112 + 17 * 32768);
+    expect(slotByteLength(32768) / (1024 * 1024)).toBeCloseTo(0.5, 1);
     expect(snapshotByteLength(32768)).toBe(64 + 5 * slotByteLength(32768));
   });
 
   it('keeps slot sizes multiples of 64 for any capacity', () => {
     for (const c of [0, 1, 3, 4, 5, 63, 100, 5000, 32768]) {
       expect(slotByteLength(c) % 64).toBe(0);
-      expect(slotByteLength(c)).toBeGreaterThanOrEqual(1088 + 16 * c);
-      expect(slotByteLength(c)).toBeLessThan(1088 + 16 * c + 64);
+      expect(slotByteLength(c)).toBeGreaterThanOrEqual(2112 + 17 * c);
+      expect(slotByteLength(c)).toBeLessThan(2112 + 17 * c + 64);
     }
   });
 
@@ -49,7 +49,8 @@ describe('snapshot layout v1', () => {
       expect(o.flags).toBe(o.layer + c);
       expect(o.colony).toBe(o.flags + c);
       expect(o.visual).toBe(o.colony + c);
-      expect(o.visual + c).toBe(1088 + 16 * c);
+      expect(o.size).toBe(o.visual + c);
+      expect(o.size + c).toBe(2112 + 17 * c);
     }
   });
 
@@ -71,6 +72,7 @@ describe('snapshot layout v1', () => {
       v.flags.fill(s + 60);
       v.colony.fill(s + 70);
       v.visual.fill(s + 80);
+      v.size.fill(s + 90);
     });
     slots.forEach((v, s) => {
       expect(v.header[0]).toBe(s + 1);
@@ -83,6 +85,7 @@ describe('snapshot layout v1', () => {
       expect(new Set(v.flags)).toEqual(new Set([s + 60]));
       expect(new Set(v.colony)).toEqual(new Set([s + 70]));
       expect(new Set(v.visual)).toEqual(new Set([s + 80]));
+      expect(new Set(v.size)).toEqual(new Set([s + 90]));
     });
     expect(CONTROL_BYTES).toBe(64);
   });

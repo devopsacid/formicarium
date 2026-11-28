@@ -3,6 +3,14 @@
  * reader and writer live in `packages/sim`. Binary, little-endian, append-only, records 4-byte
  * aligned.
  */
+import {
+  isDifficulty,
+  isSetupId,
+  parseSetupId,
+  setupId,
+  type Difficulty,
+  type GameSetup,
+} from './setup.ts';
 import { INPUT_LOG_VERSION } from './versions.ts';
 
 export const LOG_MAGIC = 0x31474c46; // "FLG1" little-endian
@@ -19,6 +27,8 @@ export const LogKind = {
   Focus: 4,
   /** ADR-008 section i.5; log version 3. */
   Policy: 5,
+  /** ADR-009 section 6.3; log version 4. */
+  NestSite: 6,
   Checkpoint: 0x70,
   End: 0x7f,
 } as const;
@@ -48,6 +58,7 @@ export const LogPayloadBytes = {
   Pause: 4,
   Focus: 12, // u8 layer, 3 zero, i16 cx0, cy0, cx1, cy1
   Policy: 4, // u8 colony, u8 key, i8 value, u8 0 (see policy.ts)
+  NestSite: 12, // u8 colony, u8 0, u16 0, i32 x, i32 y (see nest-site.ts)
   Hash: 8,
 } as const;
 
@@ -67,6 +78,12 @@ export interface InputLogHeader {
   antCount: number;
   /** Scenario id (ASCII, at most 255 bytes); "" when the run did not use a scenario. */
   scenario: string;
+  /**
+   * Composed setup (log version 4, setupKind 1); null or absent for a named scenario. A decoded
+   * header always has it (null for named scenarios) and then `scenario` is "". The encoder
+   * takes either; with a setup it ignores `scenario`.
+   */
+  setup?: GameSetup | null;
 }
 
 export interface CheckpointRecord {
@@ -88,7 +105,8 @@ export type IntentLogKind =
   | typeof LogKind.Speed
   | typeof LogKind.Pause
   | typeof LogKind.Focus
-  | typeof LogKind.Policy;
+  | typeof LogKind.Policy
+  | typeof LogKind.NestSite;
 
 /** Round up to the 4-byte record alignment. */
 export function alignRecord(bytes: number): number {
@@ -108,26 +126,42 @@ export function brushPayloadBytes(pointCount: number): number {
  * Log header, version 2: the 32-byte prefix above (with `LOG_VERSION` = 2) followed by what a
  * replay needs to rebuild the run from the file alone.
  *
- *   32 u32 entity capacity | 36 u32 initial ant count | 40 u16 scenario byte length n |
- *   42 u16 0 | 44 n bytes of ASCII scenario id (e.g. "trail-toy"), zero padded to 4 bytes.
+ *   32 u32 entity capacity | 36 u32 initial ant count | 40 u16 id byte length n |
+ *   42 u8 setupKind | 43 u8 difficulty | 44 n bytes of ASCII id, zero padded to 4 bytes.
  *
- * Records start at `logHeaderBytes(n)`. Version 1 logs (32-byte header) are not read any more.
+ * Log version 4 (ADR-009 section 6.3) reinterprets bytes 42..43 (a zero u16 before):
+ * setupKind 0 = named scenario, the id is the scenario id (e.g. "trail-toy") and difficulty is
+ * 0; setupKind 1 = composed setup, the id is `<biome>/<start>` and byte 43 is the difficulty.
+ *
+ * Records start at `logHeaderBytes(n)`. Older logs (versions 1..3) are not read any more.
  */
 export const LOG_HEADER_FIXED_BYTES = 44;
 export const LogHeaderExtOffset = {
   CAPACITY: 32,
   ANT_COUNT: 36,
   SCENARIO_BYTES: 40,
+  /** u8: 0 named scenario, 1 composed setup (log version 4). */
+  SETUP_KIND: 42,
+  /** u8: difficulty 0..2 for setupKind 1, else 0 (log version 4). */
+  DIFFICULTY: 43,
   SCENARIO: 44,
 } as const;
 export const LOG_SCENARIO_MAX_BYTES = 255;
+export const SetupKind = { SCENARIO: 0, SETUP: 1 } as const;
 
 export function logHeaderBytes(scenarioBytes: number): number {
   return LOG_HEADER_FIXED_BYTES + alignRecord(scenarioBytes);
 }
 
 export function encodeLogHeader(h: Omit<InputLogHeader, 'logVersion'>): Uint8Array {
-  const n = h.scenario.length;
+  const setup = h.setup ?? null;
+  if (
+    setup !== null &&
+    (!isSetupId(setup.biome) || !isSetupId(setup.start) || !isDifficulty(setup.difficulty))
+  )
+    throw new Error('bad game setup');
+  const id = setup !== null ? setupId(setup) : h.scenario;
+  const n = id.length;
   if (n > LOG_SCENARIO_MAX_BYTES) throw new Error('scenario id too long');
   const out = new Uint8Array(logHeaderBytes(n));
   const v = new DataView(out.buffer);
@@ -144,8 +178,10 @@ export function encodeLogHeader(h: Omit<InputLogHeader, 'logVersion'>): Uint8Arr
   v.setUint32(LogHeaderExtOffset.CAPACITY, h.capacity, true);
   v.setUint32(LogHeaderExtOffset.ANT_COUNT, h.antCount, true);
   v.setUint16(LogHeaderExtOffset.SCENARIO_BYTES, n, true);
+  v.setUint8(LogHeaderExtOffset.SETUP_KIND, setup !== null ? SetupKind.SETUP : SetupKind.SCENARIO);
+  v.setUint8(LogHeaderExtOffset.DIFFICULTY, setup !== null ? setup.difficulty : 0);
   for (let i = 0; i < n; i++) {
-    const c = h.scenario.charCodeAt(i);
+    const c = id.charCodeAt(i);
     if (c > 127) throw new Error('scenario id must be ASCII');
     out[LogHeaderExtOffset.SCENARIO + i] = c;
   }
@@ -163,9 +199,22 @@ export function decodeLogHeader(bytes: Uint8Array): { header: InputLogHeader; le
   const n = v.getUint16(LogHeaderExtOffset.SCENARIO_BYTES, true);
   const length = logHeaderBytes(n);
   if (bytes.length < length) throw new Error('log header too short');
-  let scenario = '';
+  let id = '';
   for (let i = 0; i < n; i++) {
-    scenario += String.fromCharCode(bytes[LogHeaderExtOffset.SCENARIO + i] as number);
+    id += String.fromCharCode(bytes[LogHeaderExtOffset.SCENARIO + i] as number);
+  }
+  const kind = v.getUint8(LogHeaderExtOffset.SETUP_KIND);
+  const difficulty = v.getUint8(LogHeaderExtOffset.DIFFICULTY);
+  let scenario = id;
+  let setup: GameSetup | null = null;
+  if (kind === SetupKind.SETUP) {
+    const parts = parseSetupId(id);
+    if (parts === null) throw new Error('bad setup id in log header');
+    if (!isDifficulty(difficulty)) throw new Error('bad difficulty in log header');
+    setup = { biome: parts.biome, start: parts.start, difficulty: difficulty as Difficulty };
+    scenario = '';
+  } else if (kind !== SetupKind.SCENARIO || difficulty !== 0) {
+    throw new Error('bad setup kind in log header');
   }
   return {
     length,
@@ -182,6 +231,7 @@ export function decodeLogHeader(bytes: Uint8Array): { header: InputLogHeader; le
       capacity: v.getUint32(LogHeaderExtOffset.CAPACITY, true),
       antCount: v.getUint32(LogHeaderExtOffset.ANT_COUNT, true),
       scenario,
+      setup,
     },
   };
 }

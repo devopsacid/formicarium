@@ -30,9 +30,25 @@ export const InspectWord = {
   THETA_IND_FIRST: 22,
   /** theta_eff[0..7] at 30..37. */
   THETA_EFF_FIRST: 30,
+  /** Protocol 4 (ADR-009 section 8.1): nest row of the entity (0 until the sim writes it). */
+  NEST: 38,
+  /** Body length in 0.1 mm (0 = unknown). */
+  SIZE_TENTH_MM: 39,
 } as const;
 export const INSPECT_THETA_COUNT = 8;
-export const INSPECT_WORDS = 38;
+/** Words in an inspect vector (protocol 4). Protocol 3 sent `INSPECT_WORDS_V3` = 38; decoded too. */
+export const INSPECT_WORDS = 40;
+export const INSPECT_WORDS_V3 = 38;
+
+/** `kind` word values: the sim's store `Kind` (1 worker .. 6 corpse; 0 is a free slot). */
+export const InspectKindId = {
+  WORKER: 1,
+  QUEEN: 2,
+  MALE: 3,
+  GYNE: 4,
+  BROOD: 5,
+  CORPSE: 6,
+} as const;
 
 /** Entity id 0 is "none" in an inspect request (ids carry a generation, ADR-003). */
 export const INSPECT_STOP_ID = 0;
@@ -62,10 +78,14 @@ export interface InspectInfo {
   deathCause: number;
   thetaInd: number[];
   thetaEff: number[];
+  nest: number;
+  sizeTenthMm: number;
 }
 
 export function decodeInspectWords(words: Int32Array): InspectInfo {
-  if (words.length !== INSPECT_WORDS) throw new Error(`inspect needs ${INSPECT_WORDS} words`);
+  if (words.length !== INSPECT_WORDS && words.length !== INSPECT_WORDS_V3)
+    throw new Error(`inspect needs ${INSPECT_WORDS} words`);
+  const hasTail = words.length === INSPECT_WORDS;
   const w = (i: number): number => words[i] as number;
   return {
     kind: w(InspectWord.KIND),
@@ -96,6 +116,8 @@ export function decodeInspectWords(words: Int32Array): InspectInfo {
     thetaEff: Array.from(
       words.subarray(InspectWord.THETA_EFF_FIRST, InspectWord.THETA_EFF_FIRST + 8),
     ),
+    nest: hasTail ? w(InspectWord.NEST) : 0,
+    sizeTenthMm: hasTail ? w(InspectWord.SIZE_TENTH_MM) : 0,
   };
 }
 
@@ -128,6 +150,10 @@ export function encodeInspectWords(
   for (let k = 0; k < INSPECT_THETA_COUNT; k++) {
     out[InspectWord.THETA_IND_FIRST + k] = info.thetaInd[k] ?? 0;
     out[InspectWord.THETA_EFF_FIRST + k] = info.thetaEff[k] ?? 0;
+  }
+  if (out.length >= INSPECT_WORDS) {
+    out[InspectWord.NEST] = info.nest;
+    out[InspectWord.SIZE_TENTH_MM] = info.sizeTenthMm;
   }
   return out;
 }

@@ -1,5 +1,5 @@
 /**
- * Snapshot buffer layout, version 2 (ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
+ * Snapshot buffer layout, version 3 (layout 2 helpers are kept as `*V2`; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
  * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
  */
 
@@ -37,9 +37,11 @@ export const Hdr = {
 export const HDR_FLAG_REDUCED_DETAIL = 1;
 export const HDR_FLAG_PAUSED = 2;
 
-/** Aggregates, 256 Int32 words at slot byte 64. */
-export const AGGREGATE_WORDS = 256;
-export const AGGREGATE_BYTES = 1024;
+/** Aggregates, 512 Int32 words at slot byte 64 (layout 3; layout 2 had 256, see `*_V2`). */
+export const AGGREGATE_WORDS = 512;
+export const AGGREGATE_BYTES = 2048;
+export const AGGREGATE_WORDS_V2 = 256;
+export const AGGREGATE_BYTES_V2 = 1024;
 export const AGGREGATE_OFFSET = HEADER_BYTES;
 export const SIM_AGGREGATE_WORDS = 200;
 export const Agg = {
@@ -126,6 +128,34 @@ export const Agg = {
   LOADS_PREY_CUM: 157,
   LOAD_MULTIPLIER_SUGAR: 158,
   LOAD_MULTIPLIER_PREY: 159,
+  // Layout 3 (ADR-009 section 8.1). Colony block words 0..199 are sums over the colony's nests.
+  STORE_SEED_UG: 160,
+  TARGET_SEED_UG: 161,
+  CARRIED_SEED_UG: 162,
+  LOADS_SEED_CUM: 163,
+  LOAD_MULTIPLIER_SEED: 164,
+  /** Husk = opened - yields. */
+  SEED_OPENED_UG_CUM: 165,
+  PROCESS_YIELD_SUGAR_UG_CUM: 166,
+  PROCESS_YIELD_PREY_UG_CUM: 167,
+  /** Active nests. */
+  NEST_COUNT: 168,
+  NESTS_FOUNDED_CUM: 169,
+  NESTS_ABANDONED_CUM: 170,
+  WORKERS_RELOCATING: 171,
+  QUEENS_REARED_CUM: 172,
+  /** Biome temperature x 256. */
+  TEMPERATURE_CQ8: 173,
+  WORKERS_BY_CASTE_FIRST: 174,
+  WORKERS_BY_CASTE_LAST: 181,
+  /** Larvae and pupae by destined caste. */
+  BROOD_DESTINED_BY_CASTE_FIRST: 182,
+  BROOD_DESTINED_BY_CASTE_LAST: 189,
+  // 190..199 reserved (leaf, fungus: 1.2). A 143rd policy word: target of key 7 (EXPANSION).
+  POLICY_TARGET_EXPANSION: 143,
+  /** Per-nest block: `MAX_NESTS` rows of `NEST_ROW_WORDS` words (see `aggregates-v3.ts`). */
+  NEST_BLOCK_FIRST: 256,
+  NEST_BLOCK_LAST: 447,
   // Written by the bridge (words 200 to 255).
   LAST_TICK_US: 200,
   AVG_TICK_US: 201,
@@ -158,9 +188,12 @@ export const PHASE_COUNT = PHASE_NAMES.length;
 /** Entity flags column bits (snapshot copy). */
 export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4, STARVING: 8 } as const;
 
-export const ENTITY_BYTES = 16;
+/** Bytes per entity in the snapshot (layout 3 adds the u8 `size`; layout 2 had 16). */
+export const ENTITY_BYTES = 17;
+export const ENTITY_BYTES_V2 = 16;
 /** Slot bytes before the entity columns: header + aggregates. */
-export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 1088
+export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 2112
+export const ENTITY_COLUMNS_OFFSET_V2 = HEADER_BYTES + AGGREGATE_BYTES_V2; // 1088
 
 export function ceil64(n: number): number {
   return Math.ceil(n / 64) * 64;
@@ -181,6 +214,11 @@ export function snapshotByteLength(capacity: number): number {
   return CONTROL_BYTES + SLOT_COUNT * slotByteLength(capacity);
 }
 
+/** Bytes per slot for layout 2 (kept for the frozen snapshot-v2 fixtures). */
+export function slotByteLengthV2(capacity: number): number {
+  return ceil64(ENTITY_COLUMNS_OFFSET_V2 + ENTITY_BYTES_V2 * capacity);
+}
+
 export interface SlotColumnOffsets {
   posX: number;
   posY: number;
@@ -190,6 +228,8 @@ export interface SlotColumnOffsets {
   flags: number;
   colony: number;
   visual: number;
+  /** Body length in 0.1 mm (layout 3). */
+  size: number;
 }
 
 /** Column byte offsets relative to the slot start. */
@@ -205,6 +245,7 @@ export function slotColumnOffsets(capacity: number): SlotColumnOffsets {
     flags: b + 13 * c,
     colony: b + 14 * c,
     visual: b + 15 * c,
+    size: b + 16 * c,
   };
 }
 
@@ -221,7 +262,12 @@ export interface SlotViews {
   readonly flags: Uint8Array;
   readonly colony: Uint8Array;
   readonly visual: Uint8Array;
+  /** Body length in 0.1 mm; 0 = unknown (a sim that does not publish sizes yet). */
+  readonly size: Uint8Array;
 }
+
+/** Layout 2 slot views (no `size` column, 256 aggregate words); for the frozen v2 fixtures. */
+export type SlotViewsV2 = Omit<SlotViews, 'size'>;
 
 /** Create views over the slot that starts at `byteOffset` (a multiple of 4, in practice 64). */
 export function createSlotViews(
@@ -243,6 +289,31 @@ export function createSlotViews(
     flags: new Uint8Array(buffer, at(o.flags), capacity),
     colony: new Uint8Array(buffer, at(o.colony), capacity),
     visual: new Uint8Array(buffer, at(o.visual), capacity),
+    size: new Uint8Array(buffer, at(o.size), capacity),
+  };
+}
+
+/** Views over a layout 2 slot (read-only helper for old fixtures; the writer no longer exists). */
+export function createSlotViewsV2(
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  capacity: number,
+): SlotViewsV2 {
+  const b = ENTITY_COLUMNS_OFFSET_V2;
+  const c = capacity;
+  const at = (rel: number): number => byteOffset + rel;
+  return {
+    capacity,
+    header: new Uint32Array(buffer, at(0), HEADER_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS_V2),
+    posX: new Int32Array(buffer, at(b), c),
+    posY: new Int32Array(buffer, at(b + 4 * c), c),
+    heading: new Uint16Array(buffer, at(b + 8 * c), c),
+    gen: new Uint16Array(buffer, at(b + 10 * c), c),
+    layer: new Uint8Array(buffer, at(b + 12 * c), c),
+    flags: new Uint8Array(buffer, at(b + 13 * c), c),
+    colony: new Uint8Array(buffer, at(b + 14 * c), c),
+    visual: new Uint8Array(buffer, at(b + 15 * c), c),
   };
 }
 

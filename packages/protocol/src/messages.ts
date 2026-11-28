@@ -1,4 +1,5 @@
 import type { IntentKind, IntentPayload, PheromoneType } from './intents.ts';
+import type { GameSetup } from './setup.ts';
 import type { SpeedLevel } from './time.ts';
 import type {
   ENTITY_LAYOUT_VERSION,
@@ -29,7 +30,14 @@ interface InitBase {
   type: 'init';
   protocolVersion: typeof PROTOCOL_VERSION;
   seed: number;
+  /**
+   * Named scenario (as before). Exactly one of `scenario` and `setup` selects the world: when
+   * `setup` is present `scenario` is "" (decided in MS-P0 so `message.scenario` stays a string
+   * for existing callers).
+   */
   scenario: string;
+  /** Composed setup (ADR-009 section 6.3); protocol 4. */
+  setup?: GameSetup;
   /** Initial ant count (real sim only; undefined = the scenario's own count). */
   antCount?: number;
   /** Data bundle bytes (transferred). */

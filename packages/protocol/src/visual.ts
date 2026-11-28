@@ -29,7 +29,14 @@ export const WorkerVisual = {
   DIG: 10,
   TROPHALLAXIS: 11,
   CALLOW: 12,
+  /** Layout 3 (ADR-009 section 8.1). */
+  CARRYING_SEED: 13,
+  PROCESSING: 14,
+  RELOCATING: 15,
 } as const;
+
+/** Queen detail nibble: 0 = in the chamber, 1 = walking (layout 3, emigrating). */
+export const QueenVisual = { STILL: 0, WALKING: 1 } as const;
 
 /** Larva detail bits. */
 export const LarvaVisual = { HUNGRY: 1, STALLED: 2 } as const;
@@ -53,9 +60,13 @@ export interface VisualDecoded {
 export function decodeVisual(visual: number): VisualDecoded {
   return { kind: visualKind(visual), detail: visualDetail(visual) };
 }
-/** True for a worker carrying a load (sugar or prey). */
+/** True for a worker carrying a load (sugar, prey or, from layout 3, a seed). */
 export function isCarryingVisual(visual: number): boolean {
   if (visualKind(visual) !== KindCode.WORKER) return false;
   const d = visualDetail(visual);
-  return d === WorkerVisual.CARRYING_SUGAR || d === WorkerVisual.CARRYING_PREY;
+  return (
+    d === WorkerVisual.CARRYING_SUGAR ||
+    d === WorkerVisual.CARRYING_PREY ||
+    d === WorkerVisual.CARRYING_SEED
+  );
 }

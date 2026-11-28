@@ -28,7 +28,6 @@ import {
   buildSnapshotV2Inspect,
   buildSnapshotV2Slot,
   buildSnapshotV2World,
-  createSlotViews,
   decodeInspectWords,
   decodeVisual,
   decodeWorldObjects,
@@ -44,6 +43,8 @@ import {
   readColonyPanel,
   readPolicyPayload,
   slotByteLength,
+  slotByteLengthV2,
+  createSlotViewsV2,
   writeColonyPanel,
   writePolicyPayload,
   NEST_WORDS,
@@ -51,19 +52,20 @@ import {
 } from './index.ts';
 
 describe('versions', () => {
-  it('are the ADR-008 section i.1 values', () => {
-    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([3, 2, 3]);
+  it('are the ADR-009 section 8.1 values (protocol 4, layout 3, log 4)', () => {
+    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([4, 3, 4]);
   });
 });
 
 describe('policy', () => {
   it('fixes key ids', () => {
-    expect(Object.values(PolicyKey)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(Object.values(PolicyKey)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(PolicyKey.RISK).toBe(6);
   });
   it('validates keys and ranges', () => {
     expect(isPolicyKey(6)).toBe(true);
-    expect(isPolicyKey(7)).toBe(false);
+    expect(isPolicyKey(7)).toBe(true);
+    expect(isPolicyKey(8)).toBe(false);
     expect(isPolicyKey(-1)).toBe(false);
     expect(isPolicyKey(1.5)).toBe(false);
     expect(isPolicyValue(PolicyKey.FORAGE_BIAS, -100)).toBe(true);
@@ -109,7 +111,7 @@ describe('aggregates layout 2', () => {
     const simWords = Object.entries(Agg).filter(([, v]) => v < 200);
     for (const [, v] of simWords) expect(v).toBeLessThan(SIM_AGGREGATE_WORDS);
     expect(Agg.LAST_TICK_US).toBe(200);
-    expect(AGGREGATE_WORDS).toBe(256);
+    expect(AGGREGATE_WORDS).toBe(512);
   });
   it('has the ADR word indices', () => {
     expect(Agg.PANEL_COLONY).toBe(27);
@@ -182,56 +184,73 @@ describe('entity flags and visual codes', () => {
     expect(isCarryingVisual(packVisual(KindCode.WORKER, WorkerVisual.NURSE))).toBe(false);
     expect(isCarryingVisual(packVisual(KindCode.LARVA, 2))).toBe(false);
   });
-  it('slot size is unchanged by layout 2', () => {
-    expect(slotByteLength(64)).toBe(2112);
+  it('slot size is 64 + 2048 + 17 per entity, rounded to 64 (layout 3)', () => {
+    expect(slotByteLength(64)).toBe(3200);
+    expect(slotByteLengthV2(64)).toBe(2112);
   });
 });
 
 describe('inspect words', () => {
   it('has the ADR word order and size', () => {
-    expect(INSPECT_WORDS).toBe(38);
+    expect(INSPECT_WORDS).toBe(40);
     expect(InspectWord.POS_Y).toBe(5);
     expect(InspectWord.LIFESPAN_TICKS).toBe(9);
     expect(InspectWord.CARRIED_AMOUNT).toBe(15);
     expect(InspectWord.DEATH_CAUSE).toBe(21);
-    expect(InspectWord.THETA_EFF_FIRST + 7).toBe(INSPECT_WORDS - 1);
+    expect(InspectWord.THETA_EFF_FIRST + 7).toBe(INSPECT_WORDS - 3);
+    expect(InspectWord.SIZE_TENTH_MM).toBe(INSPECT_WORDS - 1);
   });
   it('round-trips', () => {
     const info = fixtureInspectWorker();
     expect(decodeInspectWords(encodeInspectWords(info))).toEqual(info);
+    const v3Words = encodeInspectWords({ ...info, nest: 5, sizeTenthMm: 9 }, new Int32Array(38));
+    expect(decodeInspectWords(v3Words)).toEqual(info); // 38 words decode with nest and size 0
     expect(() => decodeInspectWords(new Int32Array(5))).toThrow();
   });
 });
 
-describe('world objects format 2', () => {
+describe('world objects (fixture world through format 3)', () => {
   it('round-trips piles with nutrient and cap, and nests', () => {
     const w = fixtureWorld();
-    expect(decodeWorldObjects(encodeWorldObjects(w))).toEqual(w);
+    const d = decodeWorldObjects(encodeWorldObjects(w));
+    expect(d.piles).toEqual(w.piles.map((p) => ({ ...p, storeKind: p.nutrient, food: 0 })));
+    expect(d.nests).toEqual((w.nests ?? []).map((n) => ({ ...n, flags: 1 })));
+    expect(d.entrances).toEqual(w.entrances);
   });
   it('has the ADR sizes', () => {
     expect(NEST_WORDS).toBe(51);
     const buf = encodeWorldObjects(fixtureWorld());
     const i = new Int32Array(buf);
-    expect(i[0]).toBe(2);
+    expect(i[0]).toBe(3);
     expect(i[5]).toBe(1);
-    expect(i.length).toBe(8 + 4 + 2 * 7 + 51);
+    expect(i.length).toBe(8 + 4 + 2 * 8 + 51);
   });
   it('upgrades a format 1 message', () => {
     const v1 = new Int32Array([1, 100, 200, 1, 1, 0, 0, 0, 1, 2, 0, 0, 10, 20, 0, 5, 777]);
     const w = decodeWorldObjects(v1.buffer);
     expect(w.nests).toEqual([]);
     expect(w.piles).toEqual([
-      { x: 10, y: 20, layer: 0, radiusPu: 5, amount: 777, nutrient: 0, capUg: 777 },
+      {
+        x: 10,
+        y: 20,
+        layer: 0,
+        radiusPu: 5,
+        amount: 777,
+        nutrient: 0,
+        storeKind: 0,
+        food: 0,
+        capUg: 777,
+      },
     ]);
   });
   it('rejects bad zone counts, sizes and formats', () => {
     const good = new Int32Array(encodeWorldObjects(fixtureWorld()));
     const badZones = good.slice();
-    badZones[8 + 4 + 14 + 9] = 9;
+    badZones[8 + 4 + 16 + 9] = 9;
     expect(() => decodeWorldObjects(badZones.buffer)).toThrow();
     expect(() => decodeWorldObjects(good.slice(0, good.length - 1).buffer)).toThrow();
     const badFormat = good.slice();
-    badFormat[0] = 3;
+    badFormat[0] = 4;
     expect(() => decodeWorldObjects(badFormat.buffer)).toThrow();
   });
 });
@@ -254,10 +273,10 @@ describe('snapshot-v2 fixtures', () => {
     'manifest.json':
       JSON.stringify(
         {
-          layout: SNAPSHOT_LAYOUT_VERSION,
-          protocol: PROTOCOL_VERSION,
+          layout: 2, // frozen: the snapshot-v2 slots keep layout 2; world.bin is format 3
+          protocol: 3,
           capacity: FIXTURE_CAPACITY,
-          slotBytes: slotByteLength(FIXTURE_CAPACITY),
+          slotBytes: slotByteLengthV2(FIXTURE_CAPACITY),
           tickA: FIXTURE_TICK_A,
           tickB: FIXTURE_TICK_B,
           files: ['slot-a.bin', 'slot-b.bin', 'world.bin', 'inspect.json'],
@@ -282,7 +301,7 @@ describe('snapshot-v2 fixtures', () => {
   it('decode as a consistent layout 2 slot', () => {
     const bytes = readFileSync(dir + 'slot-a.bin');
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    const v = createSlotViews(buf, 0, FIXTURE_CAPACITY);
+    const v = createSlotViewsV2(buf, 0, FIXTURE_CAPACITY);
     expect(v.header[0]).toBe(FIXTURE_TICK_A);
     const p = readColonyPanel(v.aggregates);
     expect(p.workers).toBe(p.ageBands.reduce((s, x) => s + x, 0));

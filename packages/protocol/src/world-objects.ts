@@ -4,6 +4,15 @@
  * the message after `ready` and again whenever its content changes (checked at the status rate,
  * 4 Hz), so pile amounts shrink on screen as ants carry food away.
  *
+ * Wire format 3 (ADR-009 section 8.1, protocol 4) is written by the encoder. It differs from
+ * format 2 only in content: `MAX_NESTS` is 16; piles are 8 words `x, y, layer, radiusPu, stockUg,
+ * storeKind, capUg, food` (`storeKind` replaces `nutrient` with the same values 0 and 1, `food`
+ * is the food index, 0 without a food table); nest word 10 is `flags` (bit0 active, bit1 mobile,
+ * reserved) and zone kinds GRANARY 8, GARDEN 9 and WASTE 10 exist. Format 2 and 1 are still
+ * decoded: format 2 gives `food` 0 and nest `flags` ACTIVE. In `FoodPile`, `nutrient` is kept as
+ * the alias of `storeKind` for callers written against format 2: the encoder writes
+ * `storeKind ?? nutrient ?? 0` and a decoded pile has both set to the same value.
+ *
  * Wire format 2 (ADR-008 section i.5): Int32 little-endian words. Header 8 words: [0 format (2),
  * 1 widthPu, 2 heightPu, 3 entrance count, 4 pile count, 5 nest count, 6..7 reserved 0]; then, in
  * this order (the ADR names the blocks but not their order; decided here), entrances (x, y,
@@ -20,13 +29,14 @@
  */
 export const MAX_ENTRANCES = 16;
 export const MAX_FOOD_PILES = 64;
-export const MAX_NESTS = 8;
+export const MAX_NESTS = 16;
 export const MAX_NEST_ZONES = 8;
-export const WORLD_OBJECTS_FORMAT = 2;
+export const WORLD_OBJECTS_FORMAT = 3;
 const HEADER_WORDS = 8;
 const ENTRANCE_WORDS = 4;
 const PILE_WORDS_V1 = 5;
-const PILE_WORDS = 7;
+const PILE_WORDS_V2 = 7;
+const PILE_WORDS = 8;
 export const NEST_ZONE_WORDS = 5;
 export const NEST_WORDS = 11 + MAX_NEST_ZONES * NEST_ZONE_WORDS; // 51
 
@@ -40,7 +50,14 @@ export const ZoneKind = {
   ENTRY: 5,
   PUPA: 6,
   GUARD: 7,
+  /** Format 3. GARDEN and WASTE are reserved (1.2). */
+  GRANARY: 8,
+  GARDEN: 9,
+  WASTE: 10,
 } as const;
+
+/** Nest `flags` bits (format 3). */
+export const NestWorldFlag = { ACTIVE: 1, MOBILE: 2 } as const;
 export type ZoneKind = (typeof ZoneKind)[keyof typeof ZoneKind];
 
 export interface Entrance {
@@ -56,8 +73,12 @@ export interface FoodPile {
   radiusPu: number;
   /** Stock: ug in format 2 (sim fixed point in format 1). */
   amount: number;
-  /** `Nutrient` id (0 sugar, 1 prey); default 0. */
+  /** `Nutrient` id (0 sugar, 1 prey); default 0. Alias of `storeKind` (see the header). */
   nutrient?: number;
+  /** Store kind of the pile's stock (format 3; same values as `nutrient` for 0 and 1). */
+  storeKind?: number;
+  /** Food index (format 3; 0 default). */
+  food?: number;
   /** Stock cap in ug; default `amount`. */
   capUg?: number;
 }
@@ -81,6 +102,8 @@ export interface Nest {
   middenX: number;
   middenY: number;
   zones: NestZone[];
+  /** `NestWorldFlag` bits (format 3); default ACTIVE. */
+  flags?: number;
 }
 export interface WorldObjects {
   widthPu: number;
@@ -92,8 +115,8 @@ export interface WorldObjects {
 }
 /** Decoded form: `nutrient`, `capUg` and `nests` are always present. */
 export interface DecodedWorldObjects extends WorldObjects {
-  piles: (FoodPile & { nutrient: number; capUg: number })[];
-  nests: Nest[];
+  piles: (FoodPile & { nutrient: number; capUg: number; storeKind: number; food: number })[];
+  nests: (Nest & { flags: number })[];
 }
 
 export function encodeWorldObjects(world: WorldObjects): ArrayBuffer {
@@ -125,8 +148,9 @@ export function encodeWorldObjects(world: WorldObjects): ArrayBuffer {
     words[at++] = p.layer;
     words[at++] = p.radiusPu;
     words[at++] = p.amount;
-    words[at++] = p.nutrient ?? 0;
+    words[at++] = p.storeKind ?? p.nutrient ?? 0;
     words[at++] = p.capUg ?? p.amount;
+    words[at++] = p.food ?? 0;
   }
   for (let i = 0; i < nn; i++) {
     const n = nests[i] as Nest;
@@ -141,7 +165,7 @@ export function encodeWorldObjects(world: WorldObjects): ArrayBuffer {
     words[at++] = n.middenX;
     words[at++] = n.middenY;
     words[at++] = zc;
-    words[at++] = 0;
+    words[at++] = n.flags ?? NestWorldFlag.ACTIVE;
     for (let z = 0; z < MAX_NEST_ZONES; z++) {
       const zone = z < zc ? (n.zones[z] as NestZone) : null;
       words[at++] = zone?.kind ?? 0;
@@ -163,9 +187,9 @@ export function decodeWorldObjects(buffer: ArrayBuffer): DecodedWorldObjects {
   const ne = w[3] as number;
   const np = w[4] as number;
   const nn = format === 1 ? 0 : (w[5] as number);
-  const pileWords = format === 1 ? PILE_WORDS_V1 : PILE_WORDS;
+  const pileWords = format === 1 ? PILE_WORDS_V1 : format === 2 ? PILE_WORDS_V2 : PILE_WORDS;
   if (
-    (format !== 1 && format !== 2) ||
+    (format !== 1 && format !== 2 && format !== 3) ||
     ne < 0 ||
     np < 0 ||
     nn < 0 ||
@@ -178,7 +202,7 @@ export function decodeWorldObjects(buffer: ArrayBuffer): DecodedWorldObjects {
   }
   const entrances: Entrance[] = [];
   const piles: DecodedWorldObjects['piles'] = [];
-  const nests: Nest[] = [];
+  const nests: DecodedWorldObjects['nests'] = [];
   let at = HEADER_WORDS;
   for (let i = 0; i < ne; i++) {
     entrances.push({
@@ -198,7 +222,9 @@ export function decodeWorldObjects(buffer: ArrayBuffer): DecodedWorldObjects {
       radiusPu: w[at + 3] as number,
       amount,
       nutrient: format === 1 ? 0 : (w[at + 5] as number),
+      storeKind: format === 1 ? 0 : (w[at + 5] as number),
       capUg: format === 1 ? amount : (w[at + 6] as number),
+      food: format === 3 ? (w[at + 7] as number) : 0,
     });
     at += pileWords;
   }
@@ -227,6 +253,7 @@ export function decodeWorldObjects(buffer: ArrayBuffer): DecodedWorldObjects {
       middenX: w[at + 7] as number,
       middenY: w[at + 8] as number,
       zones,
+      flags: format === 3 ? (w[at + 10] as number) : NestWorldFlag.ACTIVE,
     });
     at += NEST_WORDS;
   }

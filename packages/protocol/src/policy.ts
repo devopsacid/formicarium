@@ -12,9 +12,11 @@ export const PolicyKey = {
   CASTE_MAJOR_PCT: 4,
   CASTE_REPRO_PCT: 5,
   RISK: 6,
+  /** ADR-009 section 6.4: scales the budding threshold; ignored without the `budding` mechanic. */
+  EXPANSION: 7,
 } as const;
 export type PolicyKey = (typeof PolicyKey)[keyof typeof PolicyKey];
-export const POLICY_KEY_COUNT = 7;
+export const POLICY_KEY_COUNT = 8;
 
 export interface PolicyIntent {
   kind: 'policy';
@@ -25,8 +27,8 @@ export interface PolicyIntent {
 }
 
 /** Inclusive integer range per key, indexed by key id. */
-export const POLICY_MIN: readonly number[] = [-100, -100, -100, -100, 0, 0, -100];
-export const POLICY_MAX: readonly number[] = [100, 100, 100, 100, 100, 100, 100];
+export const POLICY_MIN: readonly number[] = [-100, -100, -100, -100, 0, 0, -100, -100];
+export const POLICY_MAX: readonly number[] = [100, 100, 100, 100, 100, 100, 100, 100];
 
 export function isPolicyKey(key: unknown): key is PolicyKey {
   return typeof key === 'number' && Number.isInteger(key) && key >= 0 && key < POLICY_KEY_COUNT;

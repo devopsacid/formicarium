@@ -13,3 +13,7 @@ export * from './aggregates-v2.ts';
 export * from './visual.ts';
 export * from './inspect.ts';
 export * from './snapshot-v2-fixture.ts';
+export * from './setup.ts';
+export * from './nest-site.ts';
+export * from './aggregates-v3.ts';
+export * from './snapshot-v3-fixture.ts';
