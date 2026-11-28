@@ -24,7 +24,7 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 | Milestone | State | Evidence |
 | --- | --- | --- |
 | M0 Trail toy | Built; review fixes in progress; preview deploy pending | Sim, fields, ants, worker bridge, renderer, UI on `main`. CI green at `5220a8a` (three-browser e2e, golden replay in Node and three browsers, emergence, 20k bench under 25 ms). Review findings fixed in sim (`7eb211a`); app/UI fixes (CSP, error handling, intent validation, first-run guidance, layout) in a running lane. |
-| M1 Living colony | Design in progress | ADR-005 (data schema), ADR-008 (colony model) and `docs/design/m1-colony-numbers.md` being written in parallel lanes. |
+| M1 Living colony | Built; balance pass and exit scenarios in progress | ADR-005, ADR-008 (with its as-built addendum) and `docs/design/m1-colony-numbers.md`. Sim systems, colony panel, nest view, policy sliders and inspect are on `main` (`1f42b76`). |
 | M2–M5 | Not started | |
 
 M0 exit gate:
@@ -44,6 +44,26 @@ Decisions taken while building M0 (recorded in ADR addenda):
 - Open for the owner:
   - Play length: a full colony life of 5–15 game years is 21–84 h at 1×, against the spec's 8–15 h.
   - The human weekly routine: one 7-day week is one season.
+
+### Species roster (2026-11-28)
+
+The owner wants the player to choose the species at the start. `docs/design/species-research.md`
+picks six species by Blue Ocean value; `docs/adr/009-species-and-biomes.md` fixes the structures
+and the lane split. Proposed scope, pending owner decisions O1–O8 in ADR-009 §10:
+
+| Release | Playable species | Biome | New engine work |
+| --- | --- | --- | --- |
+| MVP | *Lasius niger* (built in M1), *Linepithema humile*, *Messor structor* | `garden`, `garden_warm` | species schema v2 with castes and mechanics; several queens and up to 16 nests per colony; budding and relocation; seeds, granary and seed opening; minor and major castes; biome and start data; New Game screen (EN/SK) |
+| 1.1 | *Cataglyphis fortis* | `arid_saltpan` | M3 temperature field, trails off, path integration with error, swept movement tests at 50 cm/s |
+| 1.2 | *Atta* | `rainforest` | fungus garden, 4+ castes, aggregate populations (ADR-010) |
+| 1.3 | *Eciton burchellii* | `rainforest` | mobile bivouac nest, brood cycle, swarm raids, fission |
+
+- **New milestone MS (species roster)**, recommended after the M1 exit gate and before M2:
+  about 3–5 weeks (estimate). Work packages P0, D1, S-A, S-B, S-C1, S-C2, F1, F2, C1 and S-E
+  (ADR-009 §8.2), after a two-nest cost spike (ADR-009 §9).
+- This replaces the spec's "MVP: one playable species" and moves *Messor* from 1.1 and the
+  supercolony from 1.3 into the MVP. The spec doc needs the same update (ADR-009 §10, O2).
+- If MS goes before M2, the MVP end moves by the same 3–5 weeks.
 
 ## 2. Decisions needed before or during the build
 

@@ -1184,3 +1184,92 @@ worktree and branch, is written test-first, and is fast-forward merged after rev
 3. The larva/pupa split: 18/18 or 12/22/14 (N§3.1); on the review list.
 4. Whether the 10-worker start can supply its 39 % forager need from young workers, or whether B1
    needs the "nest of 100" start (N§12.1 item 6).
+
+---
+
+## Addendum 2026-11-28: as built by the M1 lanes
+
+Checked against main `1f42b76` (commits `e8a081b`…`ef99b4b`, after `6644c14`). The text above is
+not changed; where the two disagree, this addendum wins. ADR-009 builds on the as-built rules.
+
+### Hash sections (§j)
+
+| Tag | Section | Change |
+| --- | --- | --- |
+| 5 | COLONY | Also holds the queen ledger (`ColonyLedger`: queen id and state, satiety EMAs, laying rates, eggs laid, eclosed, cannibalised, famine flag; `writeLedger`, 13 words per colony), the colony book (census, day windows, orphan flag) and the stores' load counters (`livingColonySection`, `colony.ts`). The separate ledger section 8 of lane S1-C is gone; tag 8 is unused |
+| 9 | DEATH | Death counters (`DEATH_HASH_TAG = EVENTS + 2`, `death.ts`): per colony and cause, cumulative, current and previous day, adults and brood, surface starvation, food lost in deaths |
+| 10 | ALLOC | Allocation state (`ALLOC_HASH_TAG = EVENTS + 3`, `allocation.ts`): window sums, stimuli, trail weights, policy targets and effective biases |
+
+### Energy and foraging (§a, §e.2)
+
+1. **Need-weighted trails act on the deposit only** (§a.5). There is no acceptance probability at
+   a pile: a forager takes what it finds. The weight is relative, not absolute:
+   `trailWeightQ8 = max(trailNeedFloorQ8, need × 255 / max(sugarNeed, preyNeed))` per colony and
+   nutrient (floor 16, *tuning*), 255 when there is no need; the deposit is multiplied by
+   `weight / 255` of the carried nutrient (`allocation.ts` `trailWeightQ8`, `ants.ts`).
+2. **Forage room damping.** The FORAGE stimulus is `(max(sugarNeed, preyNeed) + recruit) × room`,
+   with `room = (pool − foragers) / pool` in Q8 and `pool` = workers past the forager age, at least
+   `forageShareFloorQ8` (153 = 0.6) of the colony (`forageRoomQ8`). Without it a saturated need
+   sends almost every worker out, because engaging takes seconds and a trip takes minutes.
+3. **Prey need** is demand-proportional (`preyNeedQ8`), replacing
+   `255 × min(1, hungry / (storePrey / 100 + 1))`: demand = hungry larvae plus the queen's hunger
+   per worker against `preyNeedHungryPerWorkerQ8` (128); damped by the part of a buffer of
+   `preyStorePortionsPerLarvaCount` (3) portions per hungry larva that the prey store does not yet
+   hold.
+4. **Sugar need** is the larger of the crop need of §e.2 and a store need: the sugar store against
+   `storeBufferGameDays` of the colony's demand, counting larvae at `larvaSugarDemandQ8` (203, about
+   0.8 of a worker) and the queen.
+5. **`storeBufferGameDays` = 2** (was 1): a working decision of the allocation lane; M1.9 retunes.
+6. **NURSE stimulus** is 0 while the prey store holds less than one portion.
+7. **Foragers top up their crops from the store at LEAVE**, at the portal, before crossing
+   (`ants.ts`). A forager that meets only prey, or no pile, would otherwise run dry outside.
+
+### Trophallaxis (§d)
+
+1. **Donor threshold.** Only a crop at or above `offerAbove` (0.6) gives; §d let any fuller crop
+   give, which bled mid-fill ants and moved the forage need.
+2. **Cooldown, not a hold.** A pair marks both ants (`contactTick = tick + 1`) and both sit out the
+   bout as a cooldown; neither is held still.
+3. **Bucket search.** The partner search covers the buckets the contact disc touches (the own
+   bucket, plus a neighbour only when the ant is within the contact radius of that edge), reading
+   bucket runs directly in row-major order, ascending slot inside a bucket; the scan cap is
+   `queryScanMax × TROPH_SCAN_FACTOR` (factor 1). Initiators are every tenth slot, staggered, and
+   the hash is sorted only on ticks where an ant searches.
+4. The pair buffer is fused with the resolve step (pairs are disjoint, so the result is the same).
+5. **Store-drink gate.** `storeReachGate` limits drinking from the store to ants near the STORE
+   zone; the living installer leaves `PhysiologySystem.storeAccess` null, so in production an ant
+   may still drink anywhere in the chamber (the gate is used by the long-nest gradient test only).
+
+### Queen and brood (§c)
+
+1. **Satiety EMA** is an EMA of the delivered fraction (request-outcome form), not a ratio of two
+   EMAs: protein = the share of her top-up request that was granted (1 while the buffer is full);
+   sugar = her crop plus reserve against half a game day of her metabolism. The ratio form had no
+   restoring force when delivery follows demand. Her protein buffer is topped up to two satiety
+   windows of laying; the rate is kept as a Q24 egg count per tick (`queen.ts`).
+2. Until nurses existed the queen and larvae drew from the store directly (`directFeeding`); with
+   the allocation on, only nurses feed them.
+3. **Famine flag** is set when the prey store is at or below `cannibalismStartStoreUgPrey` with a
+   stalled larva, and cleared only when the store holds `FAMINE_CLEAR_PORTIONS` = 20 larval
+   portions (hysteresis; a code constant marked `TODO(data)` in `brood.ts`). Famine cannibalism
+   runs in the colony phase.
+4. `removeQueen` leaves a queen corpse through `die()`; `die()` stamps cause and tick on killed
+   brood as well.
+5. The orphan delay is `ORPHAN_AFTER_TICKS` = 3,000 (code constant, `TODO(data)` in `colony.ts`).
+
+### Nest view (§b.6)
+
+1. **Camera world.** The nest view has its own camera per layer; its world is the nest frame
+   shifted by an offset, with soil margins around the chamber and a surface strip on top
+   (`packages/render/src/nest-geometry.ts`). The view fits between open panels and the dock.
+2. **Keys.** Tab toggles surface and nest only when the canvas has focus and a nest exists, never
+   with Shift (so Shift+Tab still moves focus back), other modifiers or key repeat
+   (`view-toggle.tsx`). `N` toggles the view as a global shortcut (`hud-store.ts` `shortcutFor`).
+   An entrance click and the view-bar button also toggle.
+3. **Store gauges.** The sim has no store capacity, so a gauge's full scale is
+   `max(2 × target, stock, 1)` (`storeLevel`), so the target tick sits at half height unless the stock exceeds twice the target.
+
+### Versions (§i.1)
+
+F0 shipped protocol 3, snapshot layout 2 and input log 3 with `ENTITY_LAYOUT_VERSION` still 1;
+S2-A bumped it to 2 with the hashed layout change.
