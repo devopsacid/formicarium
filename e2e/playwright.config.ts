@@ -18,8 +18,27 @@ export default defineConfig({
     timeout: 60_000,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'chromium',
+      testIgnore: 'perf.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'firefox',
+      testIgnore: 'perf.spec.ts',
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'webkit',
+      testIgnore: 'perf.spec.ts',
+      use: { ...devices['Desktop Safari'] },
+    },
+    {
+      // Frame-time check: runs after the other projects so that it has the machine to itself.
+      name: 'perf',
+      testMatch: 'perf.spec.ts',
+      dependencies: ['chromium', 'firefox', 'webkit'],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });

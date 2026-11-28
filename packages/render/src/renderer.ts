@@ -385,8 +385,8 @@ export class Renderer {
     const xy = this.xyScratch(n);
     g.clear();
     g.accumulate(xy, n);
-    // Saturate at about one ant per 4 cm2 so that a trail reads as a line.
-    g.toRgba(COLORS.density, Math.max(2, g.cellCm * g.cellCm * 0.25));
+    // A single ant must stay visible; saturate at about one ant per 10 cm2.
+    g.toRgba(COLORS.density, Math.max(1.5, g.cellCm * g.cellCm * 0.1));
     this.densitySource.update();
   }
 

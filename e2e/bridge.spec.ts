@@ -1,42 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-const MODES = [
-  { mode: 'shared', url: '/' },
-  { mode: 'copy', url: '/?bridge=copy' },
-] as const;
-
-async function hud(page: Page, id: string): Promise<string> {
-  return (await page.locator(`#hud-${id}`).getAttribute('data-value')) ?? '';
-}
-const tickOf = async (page: Page): Promise<number> => Number(await hud(page, 'tick'));
-
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  return errors;
-}
-
-/** Count bright pixels in a PNG by decoding it inside the page. */
-async function brightPixels(page: Page, png: Buffer): Promise<number> {
-  return page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const ctx = c.getContext('2d');
-    if (!ctx) return -1;
-    ctx.drawImage(img, 0, 0);
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) if ((d[i] ?? 0) > 150 && (d[i + 1] ?? 0) > 150) n++;
-    return n;
-  }, png.toString('base64'));
-}
+import { expect, test } from '@playwright/test';
+import { MODES, countPixels, tickOf, watchErrors } from './helpers.ts';
 
 for (const { mode, url } of MODES) {
   test.describe(`bridge: ${mode}`, () => {
@@ -98,7 +61,7 @@ for (const { mode, url } of MODES) {
       const canvas = page.locator('#view canvas');
       await expect(canvas).toBeVisible();
       const first = await canvas.screenshot();
-      expect(await brightPixels(page, first)).toBeGreaterThan(500);
+      expect(await countPixels(page, first, 'bright')).toBeGreaterThan(500);
       await page.waitForTimeout(1200);
       const second = await canvas.screenshot();
       expect(second.equals(first)).toBe(false);

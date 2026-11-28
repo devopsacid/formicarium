@@ -18,20 +18,20 @@ import {
 } from '@formicarium/protocol';
 import type { SimBackend, SimInitOptions } from './backend.ts';
 
-/** Stub world: 200 cm square, in pu (1/256 cm). */
-export const STUB_WORLD_PU = 256 * 200;
+/** Stub world: 10 m square (so the whole world fits at the far zoom band), in pu (1/256 cm). */
+export const STUB_WORLD_PU = 256 * 1000;
 export const STUB_DEFAULT_DOTS = 5000;
 /** Stub field: evaporation per tick (about 7 s half-life at 1x) and the display scale. */
 export const STUB_FIELD_KEEP = 0.99;
 const STUB_FIELD_VMAX = 1;
 const STUB_FIELD_FREE_BELOW = 1 / 512;
 const STUB_PILES = [
-  { xCm: 45, yCm: 50, radiusCm: 7, amount: 9000 },
-  { xCm: 160, yCm: 60, radiusCm: 5, amount: 6000 },
-  { xCm: 150, yCm: 160, radiusCm: 4, amount: 3000 },
+  { xCm: 225, yCm: 250, radiusCm: 14, amount: 9000 },
+  { xCm: 800, yCm: 300, radiusCm: 10, amount: 6000 },
+  { xCm: 750, yCm: 800, radiusCm: 8, amount: 3000 },
 ] as const;
 const STUB_PILE_RATE = 2;
-const STUB_ENTRANCE = { xCm: 100, yCm: 100 } as const;
+const STUB_ENTRANCE = { xCm: 500, yCm: 500 } as const;
 
 interface StubChunk {
   values: Float32Array;

@@ -5,7 +5,7 @@ export const COLORS = {
   grid: 0x4a3e28,
   border: 0x8a7650,
   ant: 0xe8d9b5,
-  density: 0xffb347,
+  density: 0xffd27a,
   food: 0x8fd16a,
   foodEdge: 0xdff5c8,
   entranceHole: 0x050403,
