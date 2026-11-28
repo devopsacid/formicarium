@@ -102,6 +102,11 @@ The README has the URL parameters, the input-log format and what each gate prove
   `cfat_` token for account `2badee882679b77acf215905e6efcfd2`).
 - Build from a clean `git archive` of a commit whose CI is green, and deploy with
   `deployer-cloudflare` using a pinned wrangler.
-- The Pages project is `formicarium`. The first deploy creates it.
+- The Pages project is `formicarium`, created 2026-11-28. Its subdomain is
+  **`formicarium-11i.pages.dev`**, because `formicarium.pages.dev` belongs to someone else.
+  - The M0 preview is on branch `m0-preview`: https://m0-preview.formicarium-11i.pages.dev
+  - There is no production deployment yet.
+- Use `wrangler@4.40.0`, the version the other Pages projects use. In 4.169 `pages project
+create` goes to the Workers-based backend and fails. `pages deploy` with 4.40.0 works.
 - Each deploy needs approval. Preview and production are separate approvals, and so are
   domains and DNS.
