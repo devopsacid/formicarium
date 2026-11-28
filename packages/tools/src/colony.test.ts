@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BANDS, colonyCommand, formatColony, judge, measureSeed, type Band } from './colony.ts';
+import { main } from './cli.ts';
+
+vi.setConfig({ testTimeout: 240_000 });
+
+describe('judge (median in the band and at least 90 % of seeds in the wide band)', () => {
+  const b: Band = { id: 'X', label: 'x', lo: 10, hi: 20, wideLo: 5, wideHi: 25 };
+  it('passes with the median inside and 18 of 20 inside the wide band', () => {
+    const v = [...Array<number>(18).fill(15), 30, 31];
+    expect(judge(b, v).pass).toBe(true);
+    expect(judge(b, v).inWide).toBe(18);
+  });
+  it('fails when the median is outside, or too few seeds are in the wide band', () => {
+    expect(judge(b, Array<number>(20).fill(9)).pass).toBe(false);
+    expect(judge(b, [...Array<number>(10).fill(15), ...Array<number>(10).fill(30)]).pass).toBe(
+      false,
+    );
+  });
+  it('skips seeds without a value and reports n/a when none has one', () => {
+    expect(judge(b, [null, null]).pass).toBeNull();
+    expect(judge(b, [15, null]).median).toBe(15);
+  });
+  it('a band without a wide band judges the median only', () => {
+    const one: Band = { id: 'Y', label: 'y', lo: 0, hi: 0 };
+    expect(judge(one, [0, 0, 3]).pass).toBe(true);
+  });
+});
+
+describe('the band table', () => {
+  it('lists the ADR-008 k ids once each', () => {
+    const ids = BANDS.map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B10', 'S1', 'S3a', 'P1', 'Q1', 'Q4'])
+      expect(ids).toContain(id);
+  });
+});
+
+describe('measureSeed on a short run of m1-colony', () => {
+  const m = measureSeed('m1-colony', 1, 1);
+  it('reads the panel numbers: workers, brood and stores at the end', () => {
+    expect(m.workersEnd).toBeGreaterThanOrEqual(10);
+    expect(m.broodEnd).toBeGreaterThan(0);
+    expect(m.values['B1']).toBeNull(); // 100 workers are not reached in a game day
+  });
+  it('is deterministic', () => {
+    expect(measureSeed('m1-colony', 1, 1)).toEqual(m);
+  });
+});
+
+describe('fm colony', () => {
+  it('prints one row per measurable band and exits 0', () => {
+    const out = colonyCommand({ scenario: 'm1-colony', seeds: 1, days: 1 });
+    expect(out.code).toBe(0);
+    const text = formatColony(out.report);
+    expect(text).toContain('colony m1-colony: 1 seeds, 1 game days');
+    expect(text).toContain('B2');
+    expect(text).toMatch(/n\/a/);
+  });
+  it('is wired into the CLI and refuses a toy scenario', () => {
+    let out = '';
+    let err = '';
+    const io = { out: (t: string) => void (out += t), err: (t: string) => void (err += t) };
+    expect(main(['colony', 'm1-colony', '--seeds', '1', '--days', '1'], io)).toBe(0);
+    expect(out).toContain('colony m1-colony');
+    expect(main(['colony', 'trail-toy', '--seeds', '1', '--days', '1'], io)).toBe(2);
+    expect(err).toContain('living');
+    expect(main(['colony'], io)).toBe(2);
+  });
+});
