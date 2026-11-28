@@ -17,7 +17,7 @@
  *   what arrives follows what she asks for, the ratio form has no restoring force (any satiety is a
  *   fixed point); the request-outcome form recovers when protein returns and still falls with a
  *   time constant of one window when it stops.
- * - Per-colony state lives in `ColonyLedger`, hashed as section 8 until S1-D folds it into COLONY.
+ * - Per-colony state lives in `ColonyLedger`, hashed in the COLONY section (colony.ts, `writeLedger`).
  */
 import { QueenState } from '@formicarium/protocol';
 import type { StateHasher } from './hash.ts';
@@ -27,13 +27,10 @@ import { rand, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { System, TickContext } from './scheduler.ts';
-import { HashTag, type HashSection, type World } from './sim.ts';
+import type { World } from './sim.ts';
 import { Flag, Kind } from './store.ts';
 import type { NestStores } from './stores.ts';
 import { ZoneKind } from '@formicarium/protocol';
-
-/** Hash tag of the ledger until S1-D folds it into COLONY (tag 5). */
-export const LEDGER_HASH_TAG = HashTag.EVENTS + 1;
 
 const ONE_Q16 = 65_536;
 /** One egg in the Q24 laying accumulator. */
@@ -101,31 +98,26 @@ export class ColonyLedger {
   }
 }
 
-const LEDGER_WORDS_PER_COLONY = 13;
+/** Hash words per colony of `writeLedger`. */
+export const LEDGER_WORDS_PER_COLONY = 13;
 
-/** Hash section of the ledger. */
-export function ledgerSection(l: ColonyLedger): HashSection {
-  return {
-    tag: LEDGER_HASH_TAG,
-    wordCount: () => LEDGER_WORDS_PER_COLONY * l.colonyCount,
-    write(h: StateHasher) {
-      for (let c = 0; c < l.colonyCount; c++) {
-        h.word(l.acc[c] as number);
-        h.word(l.protSatQ16[c] as number);
-        h.word(l.sugarSatQ16[c] as number);
-        h.word(l.targetRateQ24[c] as number);
-        h.word(l.layRateQ24[c] as number);
-        h.word(l.queenState[c] as number);
-        h.word(l.queenId[c] as number);
-        h.word(l.queenLostTick[c] as number);
-        h.word(l.workers[c] as number);
-        h.word(l.famine[c] as number);
-        h.word(l.eggsLaid[c] as number);
-        h.word(l.eclosed[c] as number);
-        h.word(l.cannibalised[c] as number);
-      }
-    },
-  };
+/** Hash the ledger of every colony, in the order of the former section 8. */
+export function writeLedger(l: ColonyLedger, h: StateHasher): void {
+  for (let c = 0; c < l.colonyCount; c++) {
+    h.word(l.acc[c] as number);
+    h.word(l.protSatQ16[c] as number);
+    h.word(l.sugarSatQ16[c] as number);
+    h.word(l.targetRateQ24[c] as number);
+    h.word(l.layRateQ24[c] as number);
+    h.word(l.queenState[c] as number);
+    h.word(l.queenId[c] as number);
+    h.word(l.queenLostTick[c] as number);
+    h.word(l.workers[c] as number);
+    h.word(l.famine[c] as number);
+    h.word(l.eggsLaid[c] as number);
+    h.word(l.eclosed[c] as number);
+    h.word(l.cannibalised[c] as number);
+  }
 }
 
 /** EMA step toward `x` with the window ADR-008 c.3 gives: truncated toward zero, at least 1. */

@@ -17,13 +17,14 @@ import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { NestTable, nestsSection } from './nest.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
-import { ColonyLedger, QueenSystem, ledgerSection } from './queen.ts';
+import { ColonyLedger, QueenSystem } from './queen.ts';
+import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
 import type { TickPhase } from './scheduler.ts';
 import { createSim, type Sim } from './sim.ts';
-import { ZoneKind } from '@formicarium/protocol';
+import { DeathCause, ZoneKind } from '@formicarium/protocol';
 import { Kind } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
@@ -116,6 +117,10 @@ export interface LivingHandles {
   readonly ledger: ColonyLedger;
   readonly brood: BroodSystem;
   readonly queen: QueenSystem;
+  /** Census, day windows, orphan flag and death counters (S1-D). */
+  readonly book: ColonyBook;
+  /** The colony phase system: `recount`, famine cannibalism. */
+  readonly colonySystem: ColonySystem;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -268,7 +273,6 @@ function loadLiving(
   const stats = new ColonyStats(scenario.colonyCount);
   const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
   sim.registerHashSection(worldSection(tables));
-  sim.registerHashSection(colonySection(stats));
   sim.registerHashSection(nestsSection(nests));
   sim.registerHashSection(eventsSection(events));
   const fields = new FieldSet({
@@ -286,12 +290,17 @@ function loadLiving(
   // S1-C: the stores, the ledger (hash section) and the brood and queen systems
   const stores = new NestStores(nests, rt.foods);
   const ledger = new ColonyLedger(scenario.colonyCount);
-  sim.registerHashSection(ledgerSection(ledger));
+  // S1-D: the colony bookkeeping; the COLONY hash section holds the stats, the ledger and the book
+  const book = new ColonyBook(scenario.colonyCount);
+  sim.registerHashSection(livingColonySection(stats, ledger, book, stores));
+  const brood = new BroodSystem({ ants: sim.world.ants, rt, nests, stores, ledger });
   const living: LivingHandles = {
     stores,
     ledger,
-    brood: new BroodSystem({ ants: sim.world.ants, rt, nests, stores, ledger }),
+    brood,
     queen: new QueenSystem(rt, nests, stores, ledger),
+    book,
+    colonySystem: new ColonySystem({ ants: sim.world.ants, rt, nests, stores, ledger, book, brood }),
   };
   const colony: Colony = {
     model: 'living',
@@ -351,6 +360,15 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   // S1-C: brood (phase 8, after physiology), then the queen (after DEATH, which S2-C adds)
   sim.register('physiology', living.brood);
   sim.register('physiology', living.queen);
+  // S1-D: the colony phase (census, famine, windows). Famine cannibalism moved here from brood;
+  // eaten brood is counted through the death counters.
+  living.brood.selfCannibalism = false;
+  const eat = living.brood.killBrood;
+  living.brood.killBrood = (i, colony, tick) => {
+    eat(i, colony, tick);
+    living.book.fallback?.recordBrood(colony, DeathCause.CANNIBALISED);
+  };
+  sim.register('colony', living.colonySystem);
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */

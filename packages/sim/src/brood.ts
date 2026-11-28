@@ -20,8 +20,8 @@
  * mortality is not modelled: the numbers file gives survival fractions, but the species data
  * carries no field for them (they include eggs eaten, which famine cannibalism covers).
  *
- * Famine cannibalism (`famineCannibalism`) runs here every period (`selfCannibalism`); S1-D can
- * switch that off and call it from the colony phase.
+ * Famine cannibalism (`updateFamine`, `famineCannibalism`) runs in the colony phase (colony.ts,
+ * every 10 ticks); `selfCannibalism` makes this system run it itself instead (tests).
  */
 import { DeathCause } from '@formicarium/protocol';
 import { initAdultWorker } from './newborn.ts';
@@ -112,8 +112,16 @@ export class BroodSystem implements System<World> {
   readonly id = SystemId.BROOD;
   /** Larvae draw their protein and sugar from the nest stores themselves (until S2-C nurses). */
   directFeeding = true;
-  /** Run famine cannibalism every period from this system (S1-D may take it over). */
+  /**
+   * Run the famine update and cannibalism every period from this system. Off in a living colony,
+   * where the colony phase (colony.ts) calls them.
+   */
   selfCannibalism = true;
+  /**
+   * How an eaten brood item dies. The default records the cause and frees the slot; the colony
+   * installer wraps it to count the death, and S2-C replaces it with `die(i, CANNIBALISED)`.
+   */
+  killBrood: (i: number, colony: number, tick: number) => void;
 
   readonly #ants: AntStore;
   readonly #rt: Runtime;
@@ -143,6 +151,12 @@ export class BroodSystem implements System<World> {
     const portion = o.rt.tuning.colony.larvaFeedPortionNg;
     this.#leadQ16 = Math.floor((portion * Q16) / sp.brood.proteinPerWorkerNg);
     this.#halfPortion = portion >> 1;
+    this.killBrood = (i, _colony, tick) => {
+      const cols = this.#ants.cols;
+      cols.deathCause[i] = DeathCause.CANNIBALISED;
+      cols.deathTick[i] = tick;
+      this.#ants.kill(i);
+    };
   }
 
   /** True when larva `i` is short of protein by more than half a portion (the brood-hunger rule). */
@@ -186,10 +200,11 @@ export class BroodSystem implements System<World> {
       this.#visit(i, tick, ctx.seed, period);
     }
     if (tick % period === period - 1) {
-      for (let c = 0; c < this.#ledger.colonyCount; c++) {
-        this.#updateFamine(c);
-        if (this.selfCannibalism) this.famineCannibalism(c, tick);
-      }
+      if (this.selfCannibalism)
+        for (let c = 0; c < this.#ledger.colonyCount; c++) {
+          this.updateFamine(c);
+          this.famineCannibalism(c, tick);
+        }
     }
   };
 
@@ -352,9 +367,7 @@ export class BroodSystem implements System<World> {
           ? this.#sp.queen.proteinPerEggNg
           : (cols.broodFed[v] as number);
       recovered += (invested * recoveryQ8) >> 8;
-      cols.deathCause[v] = DeathCause.CANNIBALISED;
-      cols.deathTick[v] = tick;
-      ants.kill(v);
+      this.killBrood(v, colony, tick);
       this.#ledger.cannibalised[colony]!++;
       eaten++;
     }
@@ -367,7 +380,7 @@ export class BroodSystem implements System<World> {
    * start level with a stalled larva), cleared only once the store holds `FAMINE_CLEAR_PORTIONS`
    * larval portions, so the little protein that cannibalism returns does not end it.
    */
-  #updateFamine(colony: number): void {
+  updateFamine(colony: number): void {
     const nest = this.#nests.nestOfColony(colony);
     if (nest < 0) return;
     const store = this.#stores.amount(nest, Nutrient.PREY);

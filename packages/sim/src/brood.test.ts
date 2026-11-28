@@ -105,6 +105,7 @@ describe('protein per worker raised (numbers file 3.2: 76.7 ug)', () => {
     const c = colonyOf(variant({ eggs: 0, larvae: 6, pupae: 0, events: [removeQueen(1)] }));
     const L = handles(c).ledger;
     handles(c).brood.selfCannibalism = false;
+    handles(c).colonySystem.famineInColonyPhase = false; // no cannibalism either
     run(c, 2.5 * DAY, { prey: () => false });
     expect(L.eclosed[0]).toBe(0);
     const cols = c.sim.world.ants.cols;

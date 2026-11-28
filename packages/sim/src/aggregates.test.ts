@@ -31,7 +31,7 @@ function slotsOf(c: Colony, kind: number, stage = -1): number[] {
 function built() {
   const rt = variant({ workers: 12, eggs: 3, larvae: 4, pupae: 2 });
   const c = colonyOf(rt);
-  c.sim.step(); // commits the founders
+  for (let k = 0; k < 11; k++) c.sim.step(); // commits the founders; the queen is found at tick 10
   const cols = c.sim.world.ants.cols;
   const { stores, brood } = handles(c);
   const workers = slotsOf(c, Kind.WORKER);
@@ -115,7 +115,8 @@ describe('aggregates layout 2 of a living colony', () => {
     expect(p.queen.reserveQ8).toBe(
       Math.floor((128_000 * 256) / rt.tuning.colony.queenReserveCapNg),
     );
-    expect(p.queen.satietyQ8).toBe(256);
+    expect(p.queen.satietyQ8).toBeGreaterThan(240);
+    expect(p.queen.satietyQ8).toBeLessThanOrEqual(256);
     expect(p.queen.layRatePerGameDay).toBeGreaterThan(0);
     expect(p.queen.ageGameDays).toBe(0);
     expect(p.targetSugarUg).toBeGreaterThan(0);

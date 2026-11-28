@@ -9,10 +9,16 @@
 import { addAmount, takeAmount } from './runtime/amount64.ts';
 import { Nutrient, type NutrientId, type RuntimeFoods } from './runtime/foods.ts';
 import type { NestTable } from './nest.ts';
+import { MAX_COLONIES } from './world.ts';
 
 export class NestStores {
   readonly #nests: NestTable;
   readonly #foodNutrient: Uint8Array;
+  /**
+   * Loads delivered, cumulative, at `nest * 2 + nutrient` (one nest per colony in M1). Counted by
+   * `deposit`, the unload of a forager; hashed in the COLONY section (colony.ts).
+   */
+  readonly loads = new Uint32Array(MAX_COLONIES * 2);
 
   constructor(nests: NestTable, foods: Pick<RuntimeFoods, 'nutrient'>) {
     this.#nests = nests;
@@ -32,7 +38,9 @@ export class NestStores {
 
   /** Add `ng` of `food` to the nest store of its nutrient. */
   deposit(nest: number, food: number, ng: number): void {
-    addAmount(this.#column(this.nutrientOf(food)), nest, ng);
+    const nutrient = this.nutrientOf(food);
+    addAmount(this.#column(nutrient), nest, ng);
+    this.loads[nest * 2 + nutrient]!++;
   }
 
   /** Add `ng` of a nutrient directly. */

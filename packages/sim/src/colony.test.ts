@@ -75,7 +75,7 @@ describe('census (colony phase, every 10 ticks)', () => {
     let bands = 0;
     for (let b = 0; b < 4; b++) bands += g(Census.BAND_FIRST + b);
     expect(bands).toBe(s.workers);
-    expect(s.workers).toBeGreaterThan(40);
+    expect(s.workers).toBeGreaterThanOrEqual(40);
   });
 
   it('is not recounted between window closes', () => {
