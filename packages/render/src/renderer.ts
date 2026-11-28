@@ -6,7 +6,9 @@ import {
   Graphics,
   Particle,
   ParticleContainer,
+  Rectangle,
   Sprite,
+  Text,
   Texture,
 } from 'pixi.js';
 import {
@@ -26,6 +28,7 @@ import {
   ANT_LENGTH_CM,
   clampCamera,
   createCamera,
+  fitCamera,
   lodBand,
   minZoom,
   panByPx,
@@ -33,6 +36,7 @@ import {
   screenToWorld,
   setWorldSize,
   visibleRectCm,
+  worldToScreen,
   zoomAbout,
   type CameraState,
   type LodBand,
@@ -41,6 +45,7 @@ import {
 import { DensityGrid } from './density.ts';
 import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor } from './field-colors.ts';
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
+import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS } from './tokens.ts';
 
 export interface RendererOptions {
@@ -48,6 +53,10 @@ export interface RendererOptions {
   worldWidthCm: number;
   worldHeightCm: number;
   background?: number;
+  /** Text drawn in the view; the page passes its (translated) strings. */
+  labels?: { nest: string };
+  /** `prefers-reduced-motion`: previews vanish instead of fading. */
+  reducedMotion?: boolean;
 }
 
 /** Numbers the e2e tests and the HUD read. */
@@ -62,6 +71,8 @@ export interface RenderInfo {
   piles: number;
   entrances: number;
   pileRadiiCm: number[];
+  /** Brush stroke previews still shown. */
+  previews: number;
 }
 
 const TEX_ANT_W = 64;
@@ -73,6 +84,9 @@ const TEX_DOT_H = 2;
 const CRUMB_CM = 0.2;
 const CRUMB_OFFSET_CM = 0.3;
 const MIN_PILE_PX = 3;
+/** The nest entrance is drawn at least this big (screen px radius) and labelled. */
+const MIN_NEST_PX = 10;
+const NEST_RADIUS_CM = 3;
 
 interface OverlayChunk {
   sprite: Sprite;
@@ -129,6 +143,12 @@ export class Renderer {
   private readonly overlayLayer = new Container();
   private readonly objects = new Graphics();
   private readonly ring = new Graphics();
+  private readonly previewGfx = new Graphics();
+  private readonly previews: StrokePreviews;
+  private previewDrawn = false;
+  private readonly labelLayer = new Container();
+  private nestLabel: Text | null = null;
+  private labelText = '';
   private readonly densitySprite: Sprite;
   private densityGrid: DensityGrid;
   private densitySource: BufferImageSource;
@@ -158,9 +178,12 @@ export class Renderer {
     app: Application,
     cam: CameraState,
     textures: { ant: Texture; crumb: Texture; dot: Texture },
+    options: RendererOptions,
   ) {
     this.app = app;
     this.cam = cam;
+    this.previews = new StrokePreviews(() => options.reducedMotion === true);
+    this.labelText = options.labels?.nest ?? '';
     this.canvas = app.canvas;
     this.closePool = new Pool(makeContainer(textures.ant, true, false), textures.ant);
     this.carryPool = new Pool(makeContainer(textures.crumb, false, false), textures.crumb);
@@ -173,13 +196,14 @@ export class Renderer {
     wl.addChild(
       this.ground,
       this.overlayLayer,
+      this.previewGfx,
       this.objects,
       this.densitySprite,
       this.midPool.container,
       this.closePool.container,
       this.carryPool.container,
     );
-    app.stage.addChild(wl, this.ring);
+    app.stage.addChild(wl, this.labelLayer, this.ring);
     this.midPool.container.visible = false;
     this.closePool.container.visible = false;
     this.carryPool.container.visible = false;
@@ -209,7 +233,7 @@ export class Renderer {
       app.screen.width,
       app.screen.height,
     );
-    return new Renderer(app, cam, { ant, crumb, dot });
+    return new Renderer(app, cam, { ant, crumb, dot }, options);
   }
 
   // ------------------------------------------------------------------ camera
@@ -229,6 +253,16 @@ export class Renderer {
 
   zoomAbout(factor: number, sx: number, sy: number): void {
     this.cam = zoomAbout(this.cam, factor, sx, sy);
+  }
+
+  /** Back to the whole world, centred (key 0 / Home). */
+  resetView(): void {
+    this.cam = fitCamera(this.cam);
+  }
+
+  /** Current zoom as the "whole world fits" zoom, for the page (scale bar, reset button). */
+  get isFitted(): boolean {
+    return this.cam.zoom <= minZoom(this.cam) * 1.0001;
   }
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
@@ -290,6 +324,26 @@ export class Renderer {
     }
   }
 
+  /** Show a brush stroke at once (it is not in the field until its tick has run). */
+  addStrokePreview(pointsPu: Int32Array, radiusCm: number, type: number): void {
+    this.previews.add(pointsPu, radiusCm, pheromoneColor(type), type, performance.now());
+  }
+
+  /** The worker acknowledged the oldest unacknowledged brush stroke, stamped for `tick`. */
+  ackStrokePreview(tick: number): void {
+    this.previews.ack(tick);
+  }
+
+  /** The worker refused the oldest unacknowledged brush stroke. */
+  rejectStrokePreview(): void {
+    this.previews.reject();
+  }
+
+  /** A field update posted at sim tick `tick` was applied: strokes before it fade out. */
+  fieldsApplied(tick: number): void {
+    this.previews.fieldsArrived(tick, performance.now());
+  }
+
   /** Brush cursor ring: radius in cm at screen position; null hides it. */
   setCursorRing(radiusCm: number | null, sx = 0, sy = 0): void {
     this.ringRadiusCm = radiusCm ?? 0;
@@ -308,6 +362,7 @@ export class Renderer {
       piles: this.worldObjects?.piles.length ?? 0,
       entrances: this.worldObjects?.entrances.length ?? 0,
       pileRadiiCm: this.pileRadii(),
+      previews: this.previews.list.length,
     };
   }
 
@@ -329,6 +384,8 @@ export class Renderer {
     );
     if (frame !== null) this.drawAnts(frame, nowMs);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
+    this.drawPreviews(nowMs);
+    this.drawLabels();
     this.drawRing();
     const v = this.lastView;
     if (v.x !== cam.x || v.y !== cam.y || v.zoom !== cam.zoom) {
@@ -438,7 +495,7 @@ export class Renderer {
       p.rotation = r;
       p.scaleX = s;
       p.scaleY = s;
-      p.tint = COLORS.ant;
+      p.tint = 0xffffff;
       if (carrying[i] === 1) {
         const q = crumbs.particles[c++] as Particle;
         q.x = (x[i] as number) + Math.cos(r) * CRUMB_OFFSET_CM;
@@ -508,10 +565,67 @@ export class Renderer {
       if (e.layer !== 0) continue;
       const cx = e.x / PU_PER_CM;
       const cy = e.y / PU_PER_CM;
-      const r = Math.max(1.6, minCm);
+      const r = Math.max(NEST_RADIUS_CM, MIN_NEST_PX * px);
+      g.circle(cx, cy, r * 1.35).fill({ color: COLORS.entranceRing, alpha: 0.25 });
       g.circle(cx, cy, r).fill(COLORS.entranceHole);
-      g.circle(cx, cy, r).stroke({ width: 2 * px, color: COLORS.entranceRing });
+      g.circle(cx, cy, r).stroke({ width: 3 * px, color: COLORS.entranceRing });
     }
+  }
+
+  private drawPreviews(nowMs: number): void {
+    const list = this.previews.list;
+    if (list.length === 0 && !this.previewDrawn) return;
+    this.previews.prune(nowMs);
+    const g = this.previewGfx;
+    g.clear();
+    this.previewDrawn = this.previews.list.length > 0;
+    for (const p of this.previews.list) {
+      const alpha = this.previews.alpha(p, nowMs);
+      if (alpha <= 0) continue;
+      const pts = p.pointsCm;
+      if (pts.length <= 2) {
+        g.circle(pts[0] as number, pts[1] as number, p.radiusCm).fill({ color: p.color, alpha });
+        continue;
+      }
+      g.moveTo(pts[0] as number, pts[1] as number);
+      for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] as number, pts[i + 1] as number);
+      g.stroke({
+        width: p.radiusCm * 2,
+        color: p.color,
+        alpha,
+        // butt: batches of one stroke share their end points, round caps would double the alpha
+        cap: 'butt',
+        join: 'round',
+      });
+    }
+  }
+
+  /** Screen-space text (constant size): the nest label next to the entrance. */
+  private drawLabels(): void {
+    const w = this.worldObjects;
+    const e = w?.entrances.find((x) => x.layer === 0);
+    if (this.labelText === '' || e === undefined) {
+      if (this.nestLabel) this.nestLabel.visible = false;
+      return;
+    }
+    if (this.nestLabel === null) {
+      this.nestLabel = new Text({
+        text: this.labelText,
+        style: {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: 13,
+          fontWeight: '700',
+          fill: 0xffffff,
+          stroke: { color: 0x000000, width: 4, join: 'round' },
+        },
+      });
+      this.nestLabel.anchor.set(0.5, 1);
+      this.labelLayer.addChild(this.nestLabel);
+    }
+    const s = worldToScreen(this.cam, e.x / PU_PER_CM, e.y / PU_PER_CM);
+    const r = Math.max(NEST_RADIUS_CM * this.cam.zoom, MIN_NEST_PX);
+    this.nestLabel.visible = true;
+    this.nestLabel.position.set(Math.round(s.x), Math.round(s.y - r - 4));
   }
 
   private drawRing(): void {
@@ -539,7 +653,7 @@ export class Renderer {
         height: FIELD_CHUNK_CELLS,
         format: 'rgba8unorm',
         alphaMode: 'premultiplied-alpha',
-        scaleMode: 'nearest',
+        scaleMode: 'linear', // smooth texels: 2 cm cells are 24 px blocks at the closest zoom
       });
       const sprite = new Sprite(new Texture({ source }));
       sprite.position.set(cx * FIELD_CHUNK_CM, cy * FIELD_CHUNK_CM);
@@ -576,9 +690,25 @@ function makeDensitySource(grid: DensityGrid): BufferImageSource {
   });
 }
 
-/** Procedural vector ant pointing +x: gaster, thorax, head, three leg pairs, antennae. */
+/**
+ * Procedural vector ant pointing +x: gaster, thorax, head, three leg pairs, antennae. The
+ * colours are baked in (the sprites are not tinted): a dark body inside a light halo.
+ */
 function antTexture(app: Application): Texture {
   const g = new Graphics();
+  drawAnt(g, ANT_HALO, 5);
+  drawAnt(g, ANT_BODY, 0);
+  const frame = new Rectangle(0, 0, TEX_ANT_W, TEX_ANT_H);
+  const t = app.renderer.generateTexture({ target: g, resolution: 2, frame });
+  g.destroy();
+  return t;
+}
+
+/** Dark body with a light halo: readable on a yellow trail and on the dark ground. */
+const ANT_BODY = 0x33220e;
+const ANT_HALO = 0xfff0c0;
+
+function drawAnt(g: Graphics, color: number, grow: number): void {
   const cy = TEX_ANT_H / 2;
   const legs = [
     [28, -1, 20, -14],
@@ -595,13 +725,10 @@ function antTexture(app: Application): Texture {
     .lineTo(62, cy - 9)
     .moveTo(52, cy + 3)
     .lineTo(62, cy + 9);
-  g.stroke({ width: 1.5, color: 0xffffff });
-  g.ellipse(14, cy, 13, 8).fill(0xffffff); // gaster
-  g.ellipse(34, cy, 7, 5).fill(0xffffff); // thorax
-  g.circle(48, cy, 6).fill(0xffffff); // head
-  const t = app.renderer.generateTexture({ target: g, resolution: 2 });
-  g.destroy();
-  return t;
+  g.stroke({ width: 1.5 + grow, color, cap: 'round' });
+  g.ellipse(14, cy, 13 + grow / 2, 8 + grow / 2).fill(color); // gaster
+  g.ellipse(34, cy, 7 + grow / 2, 5 + grow / 2).fill(color); // thorax
+  g.circle(48, cy, 6 + grow / 2).fill(color); // head
 }
 
 function discTexture(app: Application, color: number): Texture {

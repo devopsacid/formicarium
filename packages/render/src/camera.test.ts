@@ -5,6 +5,7 @@ import {
   MAX_ZOOM,
   MID_MIN_ZOOM,
   createCamera,
+  fitCamera,
   lodBand,
   minZoom,
   panByPx,
@@ -81,5 +82,12 @@ describe('camera', () => {
     expect(lodBand(CLOSE_MIN_ZOOM - 0.01)).toBe('mid');
     expect(lodBand(MID_MIN_ZOOM)).toBe('mid');
     expect(lodBand(MID_MIN_ZOOM - 0.01)).toBe('far');
+  });
+
+  it('fitCamera returns to the whole world, centred, from any zoomed and panned view', () => {
+    const start = createCamera(1000, 800, 1280, 720);
+    const moved = panByPx(zoomAbout(start, 12, 100, 100), 300, 200);
+    expect(moved.zoom).toBeGreaterThan(start.zoom);
+    expect(fitCamera(moved)).toEqual(start);
   });
 });

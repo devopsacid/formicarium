@@ -66,6 +66,11 @@ export function createCamera(
   return clampCamera({ ...base, zoom: minZoom(base) });
 }
 
+/** The whole world fits and is centred: the view the page starts with ("reset view"). */
+export function fitCamera(c: CameraState): CameraState {
+  return clampCamera({ ...c, x: c.worldW / 2, y: c.worldH / 2, zoom: minZoom(c) });
+}
+
 export function resizeCamera(c: CameraState, viewW: number, viewH: number): CameraState {
   return clampCamera({ ...c, viewW, viewH });
 }

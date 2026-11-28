@@ -12,6 +12,7 @@ export { Gestures } from './gestures.ts';
 export type { GestureAction, PointerDown, PrimaryTool } from './gestures.ts';
 export { FocusThrottle } from './focus-throttle.ts';
 export { StrokeBuffer } from './stroke-buffer.ts';
+export { StrokePreviews, PREVIEW_ALPHA, PREVIEW_FADE_MS } from './stroke-preview.ts';
 export { DensityGrid } from './density.ts';
 export {
   PHEROMONE_COLORS,
