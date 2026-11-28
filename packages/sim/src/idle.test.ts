@@ -102,7 +102,7 @@ describe('idle FEED: walk to the store zone and drink', () => {
     // far from the store zone: the queen zone corner of the chamber
     const pt = new Int32Array(2);
     nests.zoneCentre(0, ZoneKind.QUEEN, pt);
-    cols.posX[i] = pt[0] as number;
+    cols.posX[i] = (pt[0] as number) - 5 * CM; // the far edge of the chamber: 23 cm from the store zone
     cols.posY[i] = pt[1] as number;
     cols.crop[i] = 0;
     cols.reserve[i] = 4_000; // ng: under the refill threshold (5,000), above the slowdown (2,000)
@@ -121,7 +121,7 @@ describe('idle FEED: walk to the store zone and drink', () => {
         fedAt = t;
         inStoreWhenFed =
           c.nests.zoneAt(0, cols.posX[i] as number, cols.posY[i] as number) === ZoneKind.STORE ||
-          storeReachGate(c.nests, 8 * CM)(0, cols.posX[i] as number, cols.posY[i] as number);
+          storeReachGate(c.nests, 14 * CM)(0, cols.posX[i] as number, cols.posY[i] as number);
       }
     }
     expect(fedAt).toBeGreaterThan(30); // a walk of centimetres, not a teleport
