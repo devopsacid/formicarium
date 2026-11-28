@@ -37,26 +37,24 @@ describe('idle MILL: a slow random walk inside the chamber', () => {
     const start = ws.map((i) => [cols.posX[i], cols.posY[i]]);
     let milling = 0;
     let maxStep = 0;
-    let prev = start.map((p) => p.slice());
+    const prev = start.map((p) => p.slice());
     for (let t = 0; t < 1500; t++) {
       c.sim.step();
       ws.forEach((i, k) => {
         if (cols.task[i] === TaskId.IDLE && cols.taskState[i] === IdleState.MILL) milling++;
         const dx = (cols.posX[i] as number) - (prev[k]![0] as number);
         const dy = (cols.posY[i] as number) - (prev[k]![1] as number);
-        maxStep = Math.max(maxStep, Math.hypot(dx, dy));
+        maxStep = Math.max(maxStep, Math.sqrt(dx * dx + dy * dy));
         prev[k] = [cols.posX[i], cols.posY[i]];
       });
     }
     expect(milling).toBeGreaterThan(0);
-    const moved = ws.filter(
-      (i, k) =>
-        Math.hypot(
-          (cols.posX[i] as number) - (start[k]![0] as number),
-          (cols.posY[i] as number) - (start[k]![1] as number),
-        ) >
-        2 * CM,
-    );
+    const dist2 = (i: number, k: number): number => {
+      const dx = (cols.posX[i] as number) - (start[k]![0] as number);
+      const dy = (cols.posY[i] as number) - (start[k]![1] as number);
+      return dx * dx + dy * dy;
+    };
+    const moved = ws.filter((i, k) => dist2(i, k) > 4 * CM * CM);
     expect(moved.length).toBeGreaterThan(0);
     // never faster than the worker speed (3 cm/s = 0.3 cm per tick)
     expect(maxStep).toBeLessThanOrEqual(0.3 * CM + 1);
