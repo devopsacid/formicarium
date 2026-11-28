@@ -353,23 +353,32 @@ function groupsOf(scenario: string): Set<BandGroup | undefined> {
   return groups;
 }
 
-export function colonyCommand(o: ColonyOptions): { code: number; report: ColonyReport } {
-  const def = getScenario(o.scenario);
-  if (def.colonyModel !== 'living')
-    throw new Error(`fm colony needs a living scenario, got ${o.scenario} (toy)`);
+/** Assemble the report from the per-seed measurements (any order, any runner). */
+export function buildColonyReport(
+  o: ColonyOptions,
+  seedMeasures: readonly SeedMeasure[],
+): { code: number; report: ColonyReport } {
   const groups = groupsOf(o.scenario);
-  const seedMeasures: SeedMeasure[] = [];
-  for (let seed = 1; seed <= o.seeds; seed++)
-    seedMeasures.push(measureSeed(o.scenario, seed, o.days));
+  const sorted = [...seedMeasures].sort((a, b) => a.seed - b.seed);
   const rows = BANDS.filter((b) => groups.has(b.group)).map((band) => {
-    const values = seedMeasures.map((m) => m.values[band.id] ?? null);
+    const values = sorted.map((m) => m.values[band.id] ?? null);
     return { band, values, judgement: judge(band, values) };
   });
   const failed = rows.some((r) => r.judgement.pass === false);
   return {
     code: o.gate === true && failed ? 1 : 0,
-    report: { scenario: o.scenario, seeds: o.seeds, days: o.days, seedMeasures, rows },
+    report: { scenario: o.scenario, seeds: o.seeds, days: o.days, seedMeasures: sorted, rows },
   };
+}
+
+export function colonyCommand(o: ColonyOptions): { code: number; report: ColonyReport } {
+  const def = getScenario(o.scenario);
+  if (def.colonyModel !== 'living')
+    throw new Error(`fm colony needs a living scenario, got ${o.scenario} (toy)`);
+  const seedMeasures: SeedMeasure[] = [];
+  for (let seed = 1; seed <= o.seeds; seed++)
+    seedMeasures.push(measureSeed(o.scenario, seed, o.days));
+  return buildColonyReport(o, seedMeasures);
 }
 
 const num = (x: number): string => (x === INF ? 'inf' : String(x));

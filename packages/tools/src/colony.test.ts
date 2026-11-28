@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BANDS, colonyCommand, formatColony, judge, measureSeed, type Band } from './colony.ts';
+import {
+  BANDS,
+  buildColonyReport,
+  colonyCommand,
+  formatColony,
+  judge,
+  measureSeed,
+  type Band,
+} from './colony.ts';
 import { main } from './cli.ts';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -45,6 +53,15 @@ describe('measureSeed on a short run of m1-colony', () => {
   });
   it('is deterministic', () => {
     expect(measureSeed('m1-colony', 1, 1)).toEqual(m);
+  });
+});
+
+describe('buildColonyReport (what the parallel runner assembles)', () => {
+  it('equals the sequential report whatever order the seeds arrive in', () => {
+    const o = { scenario: 'm1-colony', seeds: 2, days: 1 };
+    const seq = colonyCommand(o);
+    const parts = [measureSeed('m1-colony', 2, 1), measureSeed('m1-colony', 1, 1)];
+    expect(buildColonyReport(o, parts)).toEqual(seq);
   });
 });
 

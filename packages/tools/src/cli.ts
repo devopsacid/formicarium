@@ -7,7 +7,7 @@
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
- *   fm colony <living-scenario> [--seeds N] [--days D] [--gate]   exit-test bands of ADR-008 k
+ *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
  *
@@ -23,7 +23,8 @@ import { pathToFileURL } from 'node:url';
 import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
 import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
-import { colonyCommand, formatColony } from './colony.ts';
+import { colonyCommand, formatColony, measureSeed } from './colony.ts';
+import { runColonyParallel } from './colony-parallel.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
@@ -35,7 +36,7 @@ const USAGE = `usage:
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
-  fm colony <living-scenario> [--seeds N] [--days D] [--gate]   M1 exit-test measurements (ADR-008 k)
+  fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -188,14 +189,32 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       const [scenario] = positional;
       if (scenario === undefined)
         throw new UsageError('colony needs a living scenario, e.g. m1-colony');
-      const out = colonyCommand({
+      const options = {
         scenario,
         seeds: intFlag(flags, 'seeds', 1),
         days: intFlag(flags, 'days', 12),
         gate: flags.has('gate'),
+      };
+      const jobs = intFlag(flags, 'jobs', 1);
+      if (jobs <= 1) {
+        const out = colonyCommand(options);
+        io.out(formatColony(out.report));
+        return out.code;
+      }
+      getScenario(scenario); // fail early on an unknown id, before spawning
+      return runColonyParallel(options, jobs).then((out) => {
+        io.out(formatColony(out.report));
+        return out.code;
       });
-      io.out(formatColony(out.report));
-      return out.code;
+    }
+    if (command === 'colony-seed') {
+      // internal: one seed of `colony --jobs N`; prints the SeedMeasure as JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('colony-seed needs a scenario');
+      io.out(
+        JSON.stringify(measureSeed(scenario, intFlag(flags, 'seed'), intFlag(flags, 'days', 12))),
+      );
+      return 0;
     }
     if (command === 'budget') {
       const outcome = budgetCommand(positional);
