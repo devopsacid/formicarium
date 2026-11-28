@@ -288,7 +288,7 @@ export function readInputLog(bytes: Uint8Array): InputLog {
         });
         break;
       default:
-        throw new InputLogError(`unknown record kind 0x${kind.toString(16)} at byte ${at}`);
+        throw new InputLogError(`unknown record kind 0x${(kind >>> 0).toString(16)} at byte ${at}`);
     }
     const last = records[records.length - 1] as LogRecord;
     if (last.kind === LogKind.End) end = last;

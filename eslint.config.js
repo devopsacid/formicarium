@@ -95,6 +95,23 @@ const simSyntax = [
   },
   {
     selector:
+      'CallExpression[callee.property.name=/^(sort|toSorted)$/]:matches([arguments.0.type="Identifier"][arguments.0.name="undefined"], [arguments.0.type="SpreadElement"])',
+    message:
+      'sort(undefined) and sort(...args) hide a missing comparator; pass an explicit total-order comparator.',
+  },
+  {
+    selector: 'MemberExpression[computed=true][property.value=/^(sort|toSorted)$/]',
+    message:
+      "Computed ['sort'] access evades the comparator check; call .sort(comparator) by name.",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='toString'][arguments.length>0]:not([arguments.0.value=10]):not([callee.object.type='BinaryExpression'][callee.object.operator=/^(>>>|>>|<<|\\|)$/])",
+    message:
+      'toString(radix) of a non-integer differs between engines; use (x >>> 0).toString(radix) (or | 0) on integers.',
+  },
+  {
+    selector:
       'MemberExpression[property.name=/^(toFixed|toPrecision|toExponential|toLocaleString)$/]',
     message:
       'No string formatting of numbers in the sim (toFixed and friends); format outside sim.',

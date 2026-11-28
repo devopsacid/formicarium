@@ -47,3 +47,9 @@ export const ev = eval('1'); // expect: 'eval'
 export const fn = new Function('return 1'); // expect: 'Function'
 export const intl = new Intl.NumberFormat(); // expect: 'Intl'
 export const wr = new WeakRef({}); // expect: 'WeakRef'
+export const sortedU = [3, 1, 2].sort(undefined); // expect: sort(undefined)
+export const sortedS = [3, 1, 2]['sort'](); // expect: Computed ['sort']
+export const sortedC = [3, 1, 2]['toSorted']((a, b) => a - b); // expect: Computed ['sort']
+export const radix = (0.1).toString(2); // expect: toString(radix)
+export const radix2 = keep.length.toString(16); // expect: toString(radix)
+export const sortedA = [3, 1, 2].sort(...[]); // expect: sort(undefined)

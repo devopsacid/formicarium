@@ -19,7 +19,9 @@ export function fixDiv(a: bigint, b: bigint): bigint {
 
 function bigSqrt(n: bigint): bigint {
   if (n < 2n) return n;
-  let x = 1n << BigInt((n.toString(2).length + 1) >> 1);
+  let bits = 0;
+  for (let t = n; t > 0n; t >>= 1n) bits++; // binary length of n
+  let x = 1n << BigInt((bits + 1) >> 1);
   for (;;) {
     const y = (x + n / x) >> 1n;
     if (y >= x) return x;

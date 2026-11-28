@@ -10,12 +10,12 @@ import {
   dispX,
   dispY,
   headingDiff,
-  installToyWalk,
   murmur3Bytes,
   sigmoidLookupQ16,
-  spawnToyAnts,
   SystemId,
 } from '@formicarium/sim';
+// test fixture, deliberately not exported from the sim index
+import { installToyWalk, spawnToyAnts } from '../../sim/src/toy-walk.ts';
 import { murmur3Bytes as independentMurmur } from './gen-tables.ts';
 
 describe('sim maths against libm', () => {

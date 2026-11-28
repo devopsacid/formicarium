@@ -1,5 +1,9 @@
 packages:
   - packages/*
+# minimumReleaseAge holds back package versions younger than the configured age (supply-chain
+# guard). These two exact versions were pinned in devDependencies before they were old enough:
+# eslint 10.16.0 and its config-array dependency 0.23.7. Remove both entries (and this note) once
+# both versions are older than the minimumReleaseAge, i.e. a plain `pnpm install` succeeds without them.
 minimumReleaseAgeExclude:
   - '@eslint/config-array@0.23.7'
   - eslint@10.16.0

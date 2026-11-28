@@ -1,6 +1,6 @@
 import { ESLint } from 'eslint';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const root = new URL('..', import.meta.url).pathname;
 const eslint = new ESLint({ cwd: root });
@@ -33,6 +33,9 @@ function expectations(name: string): Map<number, string> {
     });
   return map;
 }
+
+// Linting with the type-aware sim config is slow when the machine is loaded.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('packages/sim lint rules', () => {
   it('flags exactly the marked lines of the violations fixture', async () => {

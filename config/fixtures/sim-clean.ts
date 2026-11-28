@@ -16,6 +16,8 @@ export const v =
   Math.clz32(1);
 export const sorted = [3, 1, 2].sort((x, y) => x - y);
 export const big = 3n * 5n;
+export const hex =
+  (255 >>> 0).toString(16) + (7 | 0).toString(2) + (1.5).toString(10) + (2).toString();
 export const at: Foo | undefined = undefined;
 export const keep = [ok, local, at, big, sorted];
 export type Bar = Foo;

@@ -110,7 +110,8 @@ describe('finalHash and finishWithEnd', () => {
     const end = log.records.at(-1) as { hashA: number; hashB: number };
     const result = replayLog(bytes, () => make());
     expect(result.finalHash).toBe(
-      end.hashA.toString(16).padStart(8, '0') + end.hashB.toString(16).padStart(8, '0'),
+      (end.hashA >>> 0).toString(16).padStart(8, '0') +
+        (end.hashB >>> 0).toString(16).padStart(8, '0'),
     );
   });
 
