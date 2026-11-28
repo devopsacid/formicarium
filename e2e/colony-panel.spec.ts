@@ -121,8 +121,8 @@ test.describe('colony panel on the v2 stub', () => {
   }) => {
     await ready(page);
     const toggle = page.locator('#btn-colony-toggle');
-    // Reach it with Tab from the tool panel's last control: DOM order is tools, colony, debug.
-    await page.locator('#btn-export-log').focus();
+    // Reach it with Tab from the tool panel's last control (the language switch): DOM order is tools, colony, debug.
+    await page.locator('#lang-sk').focus();
     await page.keyboard.press('Tab');
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Enter');
