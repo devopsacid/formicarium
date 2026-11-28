@@ -435,6 +435,7 @@ export class AntSystem {
     const hash = this.hash;
     const fields = this.#fields;
     const quality = this.#tables.pileQualityQ8;
+    const needW = this.#living === null ? null : this.#living.registry.trailWeightQ8;
     for (let i = 0, n = w.ants.hwm; i < n; i++) {
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
@@ -511,7 +512,14 @@ export class AntSystem {
           let fade = 256 - Math.floor((age * 256) / a.foodDepositFadeTicks);
           if (fade < a.foodDepositMinQ8) fade = a.foodDepositMinQ8;
           const q = quality[(taskTarget[i] as number) - TARGET_TABLE] as number;
-          fields.queueDeposit(f, nx, ny, ((a.foodDeposit * q * fade) / 65_280) * dt, tick);
+          let amount = (a.foodDeposit * q * fade) / 65_280;
+          if (needW !== null)
+            // need-weighted trail (ADR-008 a.5): the colony's relative need of the carried nutrient
+            amount =
+              (amount *
+                (needW[col * 2 + (c.carriedType[i] === Carried.PREY_LOAD ? 1 : 0)] as number)) /
+              255;
+          fields.queueDeposit(f, nx, ny, amount * dt, tick);
         }
       }
     }
@@ -725,6 +733,12 @@ export class AntSystem {
     if (st === ForageState.LEAVE) {
       const nest = nests.nestOfLayer(c.layer[i] as number);
       if (nest >= 0 && nests.nearPortal(nest, x, y, a.entranceRadiusPu)) {
+        // drink before going out (the store is in the same chamber): a forager that never meets a
+        // sugar pile, or only prey, would otherwise run dry outside and starve
+        const cap = this.#cropCap[c.species[i] as number] as number;
+        const room = cap - (c.crop[i] as number);
+        if (room > 0)
+          c.crop[i] = (c.crop[i] as number) + store.withdraw(nest, Nutrient.SUGAR, room);
         nests.crossToSurface(nest, c, i);
         this.#exitDecision(i, ctx);
       }
