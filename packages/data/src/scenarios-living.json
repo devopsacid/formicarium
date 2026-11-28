@@ -22,19 +22,9 @@
     "foodPiles": [],
     "piles": [
       {
-        "xCm": 360,
+        "xCm": 335,
         "yCm": 300,
-        "radiusCm": 8,
-        "food": "sugar",
-        "stockUg": 50000,
-        "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
-      },
-      {
-        "xCm": 230,
-        "yCm": 370,
-        "radiusCm": 8,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -43,8 +33,8 @@
       },
       {
         "xCm": 300,
-        "yCm": 450,
-        "radiusCm": 8,
+        "yCm": 345,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -52,9 +42,19 @@
         "capUg": 50000
       },
       {
-        "xCm": 240,
-        "yCm": 230,
-        "radiusCm": 8,
+        "xCm": 262,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 255,
+        "yCm": 340,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -62,9 +62,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 400,
-        "yCm": 380,
-        "radiusCm": 8,
+        "xCm": 350,
+        "yCm": 262,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -72,9 +72,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 150,
-        "yCm": 300,
-        "radiusCm": 8,
+        "xCm": 300,
+        "yCm": 240,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -152,19 +152,9 @@
     "foodPiles": [],
     "piles": [
       {
-        "xCm": 360,
+        "xCm": 335,
         "yCm": 300,
-        "radiusCm": 8,
-        "food": "sugar",
-        "stockUg": 16667,
-        "qualityQ8": 255,
-        "renewUgPerGameDay": 8333,
-        "capUg": 16667
-      },
-      {
-        "xCm": 230,
-        "yCm": 370,
-        "radiusCm": 8,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 16667,
         "qualityQ8": 255,
@@ -173,8 +163,8 @@
       },
       {
         "xCm": 300,
-        "yCm": 450,
-        "radiusCm": 8,
+        "yCm": 345,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 16667,
         "qualityQ8": 255,
@@ -182,9 +172,19 @@
         "capUg": 16667
       },
       {
-        "xCm": 240,
-        "yCm": 230,
-        "radiusCm": 8,
+        "xCm": 262,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 16667,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 8333,
+        "capUg": 16667
+      },
+      {
+        "xCm": 255,
+        "yCm": 340,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 10000,
         "qualityQ8": 220,
@@ -192,9 +192,9 @@
         "capUg": 10000
       },
       {
-        "xCm": 400,
-        "yCm": 380,
-        "radiusCm": 8,
+        "xCm": 350,
+        "yCm": 262,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 10000,
         "qualityQ8": 220,
@@ -202,9 +202,9 @@
         "capUg": 10000
       },
       {
-        "xCm": 150,
-        "yCm": 300,
-        "radiusCm": 8,
+        "xCm": 300,
+        "yCm": 240,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 10000,
         "qualityQ8": 220,
@@ -282,19 +282,9 @@
     "foodPiles": [],
     "piles": [
       {
-        "xCm": 360,
+        "xCm": 335,
         "yCm": 300,
-        "radiusCm": 8,
-        "food": "sugar",
-        "stockUg": 50000,
-        "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
-      },
-      {
-        "xCm": 230,
-        "yCm": 370,
-        "radiusCm": 8,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -303,8 +293,8 @@
       },
       {
         "xCm": 300,
-        "yCm": 450,
-        "radiusCm": 8,
+        "yCm": 345,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -312,9 +302,19 @@
         "capUg": 50000
       },
       {
-        "xCm": 240,
-        "yCm": 230,
-        "radiusCm": 8,
+        "xCm": 262,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 255,
+        "yCm": 340,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -322,9 +322,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 400,
-        "yCm": 380,
-        "radiusCm": 8,
+        "xCm": 350,
+        "yCm": 262,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -332,9 +332,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 150,
-        "yCm": 300,
-        "radiusCm": 8,
+        "xCm": 300,
+        "yCm": 240,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -419,19 +419,9 @@
     "foodPiles": [],
     "piles": [
       {
-        "xCm": 360,
+        "xCm": 335,
         "yCm": 300,
-        "radiusCm": 8,
-        "food": "sugar",
-        "stockUg": 50000,
-        "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
-      },
-      {
-        "xCm": 230,
-        "yCm": 370,
-        "radiusCm": 8,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -440,8 +430,8 @@
       },
       {
         "xCm": 300,
-        "yCm": 450,
-        "radiusCm": 8,
+        "yCm": 345,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -449,9 +439,19 @@
         "capUg": 50000
       },
       {
-        "xCm": 240,
-        "yCm": 230,
-        "radiusCm": 8,
+        "xCm": 262,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 255,
+        "yCm": 340,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -459,9 +459,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 400,
-        "yCm": 380,
-        "radiusCm": 8,
+        "xCm": 350,
+        "yCm": 262,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -469,9 +469,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 150,
-        "yCm": 300,
-        "radiusCm": 8,
+        "xCm": 300,
+        "yCm": 240,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -556,19 +556,9 @@
     "foodPiles": [],
     "piles": [
       {
-        "xCm": 360,
+        "xCm": 335,
         "yCm": 300,
-        "radiusCm": 8,
-        "food": "sugar",
-        "stockUg": 50000,
-        "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
-      },
-      {
-        "xCm": 230,
-        "yCm": 370,
-        "radiusCm": 8,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -577,8 +567,8 @@
       },
       {
         "xCm": 300,
-        "yCm": 450,
-        "radiusCm": 8,
+        "yCm": 345,
+        "radiusCm": 15,
         "food": "sugar",
         "stockUg": 50000,
         "qualityQ8": 255,
@@ -586,9 +576,19 @@
         "capUg": 50000
       },
       {
-        "xCm": 240,
-        "yCm": 230,
-        "radiusCm": 8,
+        "xCm": 262,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 50000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 25000,
+        "capUg": 50000
+      },
+      {
+        "xCm": 255,
+        "yCm": 340,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -596,9 +596,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 400,
-        "yCm": 380,
-        "radiusCm": 8,
+        "xCm": 350,
+        "yCm": 262,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
@@ -606,9 +606,9 @@
         "capUg": 30000
       },
       {
-        "xCm": 150,
-        "yCm": 300,
-        "radiusCm": 8,
+        "xCm": 300,
+        "yCm": 240,
+        "radiusCm": 40,
         "food": "prey",
         "stockUg": 30000,
         "qualityQ8": 220,
