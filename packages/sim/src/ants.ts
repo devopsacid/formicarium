@@ -15,6 +15,13 @@
  *   load while carrying), queued and flushed at the end of the tick;
  * - interactions: pick up at a pile, drop at the entrance.
  *
+ * Living colonies (ADR-008, `living` option): the same machinery runs the FORAGE task across
+ * layers. The decision, movement and interaction phases dispatch per ant through the
+ * `TaskRegistry`; FORAGE (this file) walks LEAVE to the portal, crosses to the surface, SEARCH or
+ * FOLLOW with the M0 behaviour, picks up a real-sized load from a pile, RETURN_LOAD to the
+ * entrance, crosses back, UNLOAD walks it to the STORE zone and calls `StoreApi.deposit`. Idle
+ * ants rest in the nest. Toy scenarios take the M0 branches, unchanged.
+ *
  * Steps scale with `stepDt` (1, or up to 5 at reduced detail): displacement, turn limits and
  * deposits are multiplied by dt; heading noise by sqrt(dt). Randomness is counter-based, keyed
  * by (seed, system, tick, entity id, draw). No allocation per tick.
@@ -22,18 +29,33 @@
 import { ANTENNA_BAM, atan2Bam, dispX, dispY, headingDiff } from './detmath/angle.ts';
 import { SIGMOID_Q16 } from './generated/tables.ts';
 import type { FieldSet } from './fields.ts';
-import { PheromoneType } from '@formicarium/protocol';
+import { PheromoneType, WorkerVisual, ZoneKind } from '@formicarium/protocol';
 import { fmix32, mixH } from './murmur.ts';
 import { systemKey, SystemId } from './rng.ts';
 import { due, type TickContext } from './scheduler.ts';
 import type { Sim, World } from './sim.ts';
 import { LayeredSpatialHash } from './spatial-hash.ts';
 import type { AntColumns } from './store.ts';
-import { Carried, ExploreState, TARGET_TABLE, Task } from './tasks.ts';
+import type { NestTable } from './nest.ts';
+import { Nutrient, foodIndex, type RuntimeFoods } from './runtime/foods.ts';
+import type { RuntimeSpecies } from './runtime/species.ts';
+import type { StoreApi } from './store-api.ts';
+import {
+  Carried,
+  ExploreState,
+  ForageState,
+  TARGET_TABLE,
+  Task,
+  TaskId,
+  type TaskHandler,
+  type TaskRegistry,
+} from './tasks.ts';
 import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
 import type { ColonyStats, WorldTables } from './world.ts';
 
 const ID_SCALE = 262_144; // 2^18, see makeId
+const SUGAR_FOOD = foodIndex('sugar');
+const PREY_FOOD = foodIndex('prey');
 
 /**
  * Draws 0 and 1 of `rand(seed, keyDecision, tick, id, draw)` into `out[0]`, `out[1]`, with the
@@ -55,6 +77,15 @@ export function decisionDraw(
   out[1] = fmix32(mixH(h, 1) ^ 20);
 }
 
+/** What a living colony adds to the ant system (ADR-008). */
+export interface LivingOptions {
+  nests: NestTable;
+  registry: TaskRegistry;
+  store: StoreApi;
+  foods: RuntimeFoods;
+  species: readonly RuntimeSpecies[];
+}
+
 export class AntSystem {
   readonly hash: LayeredSpatialHash;
 
@@ -74,6 +105,20 @@ export class AntSystem {
   readonly #sense2 = new Float64Array(2);
   /** Draws of the current ant: `#u[0]`, `#u[1]` = `rand(seed, key, tick, id, 0 and 1)`. */
   readonly #u = new Uint32Array(2);
+  /** Direction index of the strongest probe of the last `#ringBest`. */
+  #ringK = 0;
+  // living colony (null in toy runs)
+  readonly #living: LivingOptions | null;
+  /** Explore sub-states: M0 0 and 1, FORAGE 1 and 2. */
+  readonly #stSearch: number;
+  readonly #stFollow: number;
+  /** Per species index: load ng by food index. */
+  readonly #loadNg: Int32Array[] = [];
+  /** Scratch of the nest steering and wall clamp: x, y, heading / target x, y. */
+  readonly #p3 = new Int32Array(3);
+  readonly #pt = new Int32Array(2);
+  /** Crowding slowdown on nest layers (tuning `nestCrowdSlowdown`). */
+  readonly #nestCrowd: boolean;
 
   constructor(
     sim: Sim,
@@ -82,7 +127,12 @@ export class AntSystem {
     stats: ColonyStats,
     fields: FieldSet,
     hash?: LayeredSpatialHash,
+    living?: LivingOptions,
   ) {
+    this.#living = living ?? null;
+    this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
+    this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
+    this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
     this.#sqrtDt = tuning.ant.sqrtDtQ8;
     this.#tables = tables;
@@ -113,13 +163,18 @@ export class AntSystem {
         sim.world.ants.capacity,
       );
 
-    sim.register('sensing', {
-      id: SystemId.SENSING,
-      run: (_ctx, w) => this.hash.rebuild(w.ants.cols, w.ants.hwm, false),
-    });
+    if (living !== undefined) {
+      for (const sp of living.species) this.#loadNg[sp.index] = sp.worker.loadNg;
+      living.registry.register(this.#forageHandler());
+    } else {
+      sim.register('sensing', {
+        id: SystemId.SENSING,
+        run: (_ctx, w) => this.hash.rebuild(w.ants.cols, w.ants.hwm, false),
+      });
+    }
     sim.register('decision', {
       id: SystemId.DECISION,
-      run: (ctx, w) => this.#decide(ctx, w),
+      run: (ctx, w) => (living === undefined ? this.#decide(ctx, w) : this.#decideLiving(ctx, w)),
     });
     sim.register('movement', {
       id: SystemId.MOVEMENT,
@@ -127,7 +182,8 @@ export class AntSystem {
     });
     sim.register('interactions', {
       id: SystemId.INTERACT,
-      run: (ctx, w) => this.#interact(ctx, w),
+      run: (ctx, w) =>
+        living === undefined ? this.#interact(ctx, w) : this.#interactLiving(ctx, w),
     });
   }
 
@@ -177,12 +233,13 @@ export class AntSystem {
     }
   }
 
-  #idle(i: number, id: number, ctx: TickContext): void {
+  /**
+   * Strongest food-trail reading on the eight probe points around ant `i` (0 when none); the
+   * direction index (first maximum) is left in `#ringK`.
+   */
+  #ringBest(i: number, tick: number): number {
     const c = this.#cols;
-    const a = this.#a;
-    const tick = ctx.tick;
-    const colony = c.colony[i] as number;
-    const food = this.#foodField[colony] as number;
+    const food = this.#foodField[c.colony[i] as number] as number;
     let best = 0;
     let bestK = 0;
     if (food >= 0 && this.#fields.fieldChunkCount(food) > 0) {
@@ -201,6 +258,16 @@ export class AntSystem {
         }
       }
     }
+    this.#ringK = bestK;
+    return best;
+  }
+
+  #idle(i: number, id: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const a = this.#a;
+    const tick = ctx.tick;
+    const best = this.#ringBest(i, tick);
+    const bestK = this.#ringK;
     const recruited = best >= a.recruitMin;
     this.#draw(ctx.seed, tick, id);
     const u = this.#u[0] as number;
@@ -225,8 +292,10 @@ export class AntSystem {
     if (timer > 65_535) timer = 65_535;
     c.taskTimer[i] = timer;
     if (timer >= a.searchMaxTicks) {
-      c.task[i] = Task.RETURN_EMPTY;
-      c.taskState[i] = 0;
+      if (this.#living === null) {
+        c.task[i] = Task.RETURN_EMPTY;
+        c.taskState[i] = 0;
+      } else c.taskState[i] = ForageState.RETURN_EMPTY;
       return;
     }
     const x = c.posX[i] as number;
@@ -246,7 +315,7 @@ export class AntSystem {
 
     const food = this.#foodField[colony] as number;
     const foodActive = food >= 0 && this.#fields.fieldChunkCount(food) > 0;
-    if (c.taskState[i] === ExploreState.SEARCH) {
+    if (c.taskState[i] === this.#stSearch) {
       const tri = (u0 & 0xffff) + (u0 >>> 16) - 65_535;
       h += (((tri * a.searchTurnNoiseBam) >> 16) * sq) >> 8;
       if (foodActive && !blocked) {
@@ -254,7 +323,7 @@ export class AntSystem {
         const l = this.#sense2[0] as number;
         const r = this.#sense2[1] as number;
         if ((l > r ? l : r) >= a.followDetect) {
-          c.taskState[i] = ExploreState.FOLLOW;
+          c.taskState[i] = this.#stFollow;
           c.lastTrail[i] = (l + r) * 0.5;
         }
       }
@@ -277,7 +346,7 @@ export class AntSystem {
         Math.floor((a.trailLossBaseQ16 * a.trailLossHalf) / (a.trailLossHalf + conc)) * dt;
       if (pLoss > 65_536) pLoss = 65_536;
       if (blocked || u1 >>> 16 < pLoss) {
-        c.taskState[i] = ExploreState.SEARCH;
+        c.taskState[i] = this.#stSearch;
       } else {
         const sum = l + r;
         // sigmoidLookupQ16 inlined: a double argument would be boxed at a non-inlined call
@@ -368,11 +437,25 @@ export class AntSystem {
       let s = speed[i] as number;
       const x = posX[i] as number;
       const y = posY[i] as number;
-      if (hash.countAt(layer[i] as number, x, y) > a.crowdThresholdAnts)
+      const lay = layer[i] as number;
+      if ((lay === 0 || this.#nestCrowd) && hash.countAt(lay, x, y) > a.crowdThresholdAnts)
         s = (s * a.crowdSpeedQ8) >> 8;
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
-      if (nx < 0) {
+      if (lay !== 0) {
+        // nest chamber walls (living colonies only)
+        const p = this.#p3;
+        p[0] = nx;
+        p[1] = ny;
+        p[2] = h;
+        (this.#living as LivingOptions).nests.clampToChamber(
+          (this.#living as LivingOptions).nests.nestOfLayer(lay),
+          p,
+        );
+        nx = p[0] as number;
+        ny = p[1] as number;
+        h = p[2] as number;
+      } else if (nx < 0) {
         nx = 0;
         h = (32_768 - h) & 0xffff;
       } else if (nx > maxX) {
@@ -391,8 +474,16 @@ export class AntSystem {
       posY[i] = ny;
       homeX[i] = (homeX[i] as number) - (nx - x);
       homeY[i] = (homeY[i] as number) - (ny - y);
+      if (lay !== 0) continue; // no fields on nest layers (ADR-008 b.4)
       const col = colony[i] as number;
-      if (tk === Task.EXPLORE) {
+      let out = tk === Task.EXPLORE;
+      let carrying = tk === Task.RETURN_FOOD;
+      if (this.#living !== null) {
+        const st = c.taskState[i] as number;
+        out = tk === TaskId.FORAGE && (st === ForageState.SEARCH || st === ForageState.FOLLOW);
+        carrying = tk === TaskId.FORAGE && st === ForageState.RETURN_LOAD;
+      }
+      if (out) {
         const f = this.#homeField[col] as number;
         if (f >= 0 && a.homeDeposit > 0) {
           const hx = homeX[i] as number;
@@ -400,7 +491,7 @@ export class AntSystem {
           if (hx * hx + hy * hy <= a.homeDepositRangeSq)
             fields.queueDeposit(f, nx, ny, a.homeDeposit * dt, tick);
         }
-      } else if (tk === Task.RETURN_FOOD) {
+      } else if (carrying) {
         const f = this.#foodField[col] as number;
         if (f >= 0) {
           const age = taskTimer[i] as number;
@@ -500,6 +591,225 @@ export class AntSystem {
           }
           this.#enterNest(i);
         }
+      }
+    }
+  }
+
+  // ---- living colony: the FORAGE task (ADR-008 sections b.2 and e.1) ----
+
+  #forageHandler(): TaskHandler {
+    return {
+      task: TaskId.FORAGE,
+      decide: (i, dt, id, ctx) => this.#forageDecide(i, dt, id, ctx),
+      interact: (i, ctx) => this.#forageInteract(i, ctx),
+      visual: (i) => {
+        const st = this.#cols.taskState[i] as number;
+        if (st === ForageState.RETURN_LOAD || st === ForageState.UNLOAD)
+          return this.#cols.carriedType[i] === Carried.PREY_LOAD
+            ? WorkerVisual.CARRYING_PREY
+            : WorkerVisual.CARRYING_SUGAR;
+        return st === ForageState.RETURN_EMPTY
+          ? WorkerVisual.RETURNING_EMPTY
+          : WorkerVisual.FORAGE_OUTBOUND;
+      },
+    };
+  }
+
+  /** Decision phase of a living colony: every non-idle ant goes through its task's handler. */
+  #decideLiving(ctx: TickContext, w: World): void {
+    const c = this.#cols;
+    const { stepDt, task, gen } = c;
+    const reg = (this.#living as LivingOptions).registry;
+    for (let i = 0, n = w.ants.hwm; i < n; i++) {
+      const dt = stepDt[i] as number;
+      if (dt === 0) continue;
+      const tk = task[i] as number;
+      if (tk === TaskId.IDLE) continue; // resting ants stay put; allocation is S2-C's
+      reg.handler(tk)?.decide(i, dt, (gen[i] as number) * ID_SCALE + i, ctx);
+    }
+  }
+
+  #forageDecide(i: number, dt: number, id: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const st = c.taskState[i] as number;
+    if (st === ForageState.SEARCH || st === ForageState.FOLLOW) this.#explore(i, dt, id, ctx);
+    else if (st === ForageState.RETURN_LOAD || st === ForageState.RETURN_EMPTY)
+      this.#goHome(i, dt, id, ctx);
+    else if (st === ForageState.LEAVE)
+      this.#steerInNest(i, dt, id, ctx, c.homeX[i] as number, c.homeY[i] as number);
+    else if (st === ForageState.UNLOAD) {
+      const { nests } = this.#living as LivingOptions;
+      const nest = nests.nestOfLayer(c.layer[i] as number);
+      if (nest >= 0 && nests.zoneCentre(nest, ZoneKind.STORE, this.#pt))
+        this.#steerInNest(
+          i,
+          dt,
+          id,
+          ctx,
+          (this.#pt[0] as number) - (c.posX[i] as number),
+          (this.#pt[1] as number) - (c.posY[i] as number),
+        );
+    }
+  }
+
+  /**
+   * Walk toward the vector (dx, dy) inside a chamber: the bounded turn and noise of `#goHome`,
+   * without fields (there are none on nest layers).
+   */
+  #steerInNest(i: number, dt: number, id: number, ctx: TickContext, dx: number, dy: number): void {
+    const c = this.#cols;
+    const a = this.#a;
+    let timer = (c.taskTimer[i] as number) + dt;
+    if (timer > 65_535) timer = 65_535;
+    c.taskTimer[i] = timer;
+    this.#draw(ctx.seed, ctx.tick, id);
+    const u0 = this.#u[0] as number;
+    let h = c.heading[i] as number;
+    if (dx !== 0 || dy !== 0) {
+      const diff = headingDiff(h, atan2Bam(dy, dx));
+      let maxTurn = a.returnTurnMaxBam * dt;
+      if (maxTurn > 16_384) maxTurn = 16_384;
+      h += diff > maxTurn ? maxTurn : diff < -maxTurn ? -maxTurn : diff;
+    }
+    const tri = (u0 & 0xffff) + (u0 >>> 16) - 65_535;
+    h += (((tri * a.returnNoiseBam) >> 16) * (this.#sqrtDt[dt] as number)) >> 8;
+    c.heading[i] = h & 0xffff;
+  }
+
+  #interactLiving(ctx: TickContext, w: World): void {
+    const c = this.#cols;
+    const { stepDt, task } = c;
+    const reg = (this.#living as LivingOptions).registry;
+    for (let i = 0, n = w.ants.hwm; i < n; i++) {
+      if ((stepDt[i] as number) === 0) continue;
+      const tk = task[i] as number;
+      if (tk !== TaskId.IDLE) reg.handler(tk)?.interact?.(i, ctx);
+    }
+  }
+
+  #forageInteract(i: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const a = this.#a;
+    const { nests, registry, store } = this.#living as LivingOptions;
+    const rad2 = a.entranceRadiusPu * a.entranceRadiusPu;
+    const st = c.taskState[i] as number;
+    const x = c.posX[i] as number;
+    const y = c.posY[i] as number;
+    if (st === ForageState.LEAVE) {
+      const nest = nests.nestOfLayer(c.layer[i] as number);
+      if (nest >= 0 && nests.nearPortal(nest, x, y, a.entranceRadiusPu)) {
+        nests.crossToSurface(nest, c, i);
+        this.#exitDecision(i, ctx);
+      }
+    } else if (st === ForageState.SEARCH || st === ForageState.FOLLOW) {
+      const hx = c.homeX[i] as number;
+      const hy = c.homeY[i] as number;
+      if (
+        st === ForageState.FOLLOW &&
+        (c.taskTimer[i] as number) >= a.nestReenterAfterTicks &&
+        hx * hx + hy * hy <= rad2
+      ) {
+        // a follower that led back to the nest goes inside instead of circling the entrance
+        this.#crossHome(i, ctx);
+        return;
+      }
+      this.#pickup(i, ctx);
+    } else if (st === ForageState.RETURN_LOAD || st === ForageState.RETURN_EMPTY) {
+      const hx = c.homeX[i] as number;
+      const hy = c.homeY[i] as number;
+      if (hx * hx + hy * hy <= rad2) this.#crossHome(i, ctx);
+    } else if (st === ForageState.UNLOAD) {
+      const nest = nests.nestOfLayer(c.layer[i] as number);
+      if (nest < 0) return;
+      const inStore =
+        nests.zoneIndexOfKind(nest, ZoneKind.STORE) < 0 ||
+        nests.zoneAt(nest, x, y) === ZoneKind.STORE;
+      if (!inStore) return;
+      const amount = c.carriedAmount[i] as number;
+      const pile = (c.taskTarget[i] as number) - TARGET_TABLE;
+      const food =
+        pile >= 0 && pile < this.#tables.pileCount
+          ? (this.#tables.pileFood[pile] as number)
+          : c.carriedType[i] === Carried.PREY_LOAD
+            ? PREY_FOOD
+            : SUGAR_FOOD;
+      store.deposit(nest, food, amount);
+      c.carriedType[i] = Carried.NONE;
+      c.carriedAmount[i] = 0;
+      registry.afterTrip(i, ctx);
+    }
+  }
+
+  /** Surface to nest at the entrance; a carrier goes on to UNLOAD, an empty ant ends its trip. */
+  #crossHome(i: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const { nests, registry } = this.#living as LivingOptions;
+    const nest = nests.nestOfColony(c.colony[i] as number);
+    if (nest < 0) return;
+    nests.crossToNest(nest, c, i, this.#a.entranceRadiusPu);
+    c.lastTrail[i] = 0;
+    if (c.carriedType[i] !== Carried.NONE) {
+      c.taskState[i] = ForageState.UNLOAD;
+      c.taskTimer[i] = 0;
+    } else registry.afterTrip(i, ctx);
+  }
+
+  /**
+   * The M0 exit decision, run at once on the surface after the portal: follow the strongest
+   * food-trail probe around the entrance when it reads at least `recruitMin`, else search with a
+   * random heading.
+   */
+  #exitDecision(i: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const a = this.#a;
+    const best = this.#ringBest(i, ctx.tick);
+    const id = (c.gen[i] as number) * ID_SCALE + i;
+    this.#draw(ctx.seed, ctx.tick, id);
+    const u = this.#u[0] as number;
+    c.taskTimer[i] = 0;
+    if (best >= a.recruitMin) {
+      c.taskState[i] = ForageState.FOLLOW;
+      c.heading[i] = (this.#ringK * 8192 + (u & 0x7ff) - 1024) & 0xffff;
+      c.lastTrail[i] = best;
+    } else {
+      c.taskState[i] = ForageState.SEARCH;
+      c.heading[i] = u & 0xffff;
+    }
+  }
+
+  /** SEARCH or FOLLOW on a pile: take one real-sized load, or find it empty and give up. */
+  #pickup(i: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const a = this.#a;
+    const t = this.#tables;
+    const x = c.posX[i] as number;
+    const y = c.posY[i] as number;
+    const loads = this.#loadNg[c.species[i] as number];
+    for (let p = 0, piles = t.pileCount; p < piles; p++) {
+      const dx = x - (t.pileX[p] as number);
+      const dy = y - (t.pileY[p] as number);
+      const r = t.pileRadiusPu[p] as number;
+      if (dx * dx + dy * dy > r * r) continue;
+      const taken = t.takeFromPile(
+        p,
+        loads === undefined ? a.loadUnits : (loads[t.pileFood[p] as number] as number),
+      );
+      if (taken > 0) {
+        c.carriedType[i] =
+          t.pileNutrient[p] === Nutrient.SUGAR ? Carried.SUGAR_LOAD : Carried.PREY_LOAD;
+        c.carriedAmount[i] = taken;
+        c.taskState[i] = ForageState.RETURN_LOAD;
+        c.taskTimer[i] = 0;
+        c.taskTarget[i] = TARGET_TABLE + p;
+        c.heading[i] = ((c.heading[i] as number) + 32_768) & 0xffff;
+        return;
+      }
+      // empty pile: stop following its trail and lay no-entry where the ant stands
+      const ne = this.#noEntryField[c.colony[i] as number] as number;
+      if (c.taskState[i] === ForageState.FOLLOW) c.taskState[i] = ForageState.SEARCH;
+      if (ne >= 0 && a.emptyPileNoEntry > 0) {
+        c.taskState[i] = ForageState.RETURN_EMPTY;
+        this.#fields.queueDeposit(ne, x, y, a.emptyPileNoEntry * (c.stepDt[i] as number), ctx.tick);
       }
     }
   }

@@ -11,8 +11,15 @@ import { hex16 } from './hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { Kind } from './store.ts';
-import { Carried, ForageState, IdleState, TaskId, TaskRegistry, type TaskHandler } from './tasks.ts';
-import { NestStorePlaceholder } from './store-api.ts';
+import {
+  Carried,
+  ForageState,
+  IdleState,
+  TaskId,
+  TaskRegistry,
+  type TaskHandler,
+} from './tasks.ts';
+import { NestStores } from './stores.ts';
 
 const base = loadDefaultRuntime('m1-colony');
 const CM = 256;
@@ -64,7 +71,7 @@ describe('task registry', () => {
     const reg = new TaskRegistry(c.sim.world.ants.cols);
     const mk = (id: number): TaskHandler => ({
       task: id,
-      enter: (i, state) => void log.push(`enter${id}:${state}`),
+      enter: (_i, state) => void log.push(`enter${id}:${state}`),
       leave: () => void log.push(`leave${id}`),
       decide: () => {},
       visual: () => WorkerVisual.IDLE,
@@ -143,10 +150,10 @@ describe('visual codes', () => {
   });
 });
 
-describe('store placeholder', () => {
+describe('store interface', () => {
   it('adds a load to the sugar or prey store by the nutrient of the food', () => {
     const c = colonyOf(tiny());
-    const store = new NestStorePlaceholder(c.nests, base.foods);
+    const store = new NestStores(c.nests, base.foods);
     store.deposit(0, 2, 100_000); // sugar
     store.deposit(0, 3, 40_000); // prey
     expect(c.nests.storeSugar[0]).toBe(100_000);

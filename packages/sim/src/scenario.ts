@@ -10,6 +10,7 @@ import { isqrt } from './detmath/fixed.ts';
 import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
+import { TaskRegistry, temporaryForageRule } from './tasks.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { NestTable, nestsSection } from './nest.ts';
@@ -92,6 +93,8 @@ export interface Colony {
   readonly hash: LayeredSpatialHash;
   /** Nest chambers, zones, portals and stores; empty (`count` 0) in toy scenarios. */
   readonly nests: NestTable;
+  /** Task registry (handlers, `setTask`, visual codes) of a living scenario, else null. */
+  readonly tasks: TaskRegistry | null;
   /** Scenario events of a living scenario, else null. */
   readonly events: ScenarioEvents | null;
   /** Converted data of a living scenario, else null. */
@@ -188,6 +191,7 @@ export function loadScenario(
     fields,
     hash: ants.hash,
     nests: new NestTable(tables),
+    tasks: null,
     events: null,
     runtime: null,
   };
@@ -271,6 +275,7 @@ function loadLiving(
     fields,
     hash,
     nests,
+    tasks: new TaskRegistry(sim.world.ants.cols),
     events,
     runtime: rt,
   };
@@ -299,14 +304,20 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     run: (_ctx, w) => hash.rebuild(w.ants.cols, w.ants.hwm, true),
   });
   // S1-B: physiology (phase 8, first of the physiology systems)
-  sim.register(
-    'physiology',
-    new PhysiologySystem(
-      c.runtime as Runtime,
-      c.nests,
-      new NestStores(c.nests, (c.runtime as Runtime).foods),
-    ),
-  );
+  const rt = c.runtime as Runtime;
+  const stores = new NestStores(c.nests, rt.foods);
+  sim.register('physiology', new PhysiologySystem(rt, c.nests, stores));
+  // S2-B: task allocation (temporary rule until S2-C), then the ant systems (decision,
+  // movement, interactions); FORAGE unloads through `StoreApi`, implemented by `NestStores`.
+  const tasks = c.tasks as TaskRegistry;
+  sim.register('decision', temporaryForageRule(tasks, c.nests, c.tuning.ant.idleLeaveQ16));
+  new AntSystem(sim, c.tuning, tables, c.stats, fields, hash, {
+    nests: c.nests,
+    registry: tasks,
+    store: stores,
+    foods: rt.foods,
+    species: rt.species,
+  });
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
