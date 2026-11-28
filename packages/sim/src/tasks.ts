@@ -6,10 +6,7 @@
  * tables below; the two id spaces never meet in one run.
  */
 import { KindCode, WorkerVisual, packVisual } from '@formicarium/protocol';
-import type { NestTable } from './nest.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
-import { due, type System, type TickContext } from './scheduler.ts';
-import type { World } from './sim.ts';
+import type { TickContext } from './scheduler.ts';
 import { Kind, type AntColumns } from './store.ts';
 
 export const Task = {
@@ -102,15 +99,6 @@ export interface TaskHandler {
  */
 export class TaskRegistry {
   /**
-   * TEMPORARY (S2-B): while true, a built-in rule sends resting workers out foraging at the
-   * M0 `idleLeaveProb` (see `temporaryForageRule`). Off by default so that lanes that test
-   * resting ants (physiology, brood) are not disturbed; a host or test that wants foraging
-   * traffic before the response-threshold allocation of lane S2-C exists sets it true before the
-   * first step. S2-C replaces the rule and removes this switch.
-   */
-  temporaryRuleEnabled = false;
-
-  /**
    * Switch of the response-threshold allocation (allocation.ts, S2-C). On by default; the
    * tests of lanes that need resting ants (physiology, brood) turn it off before the first step.
    */
@@ -118,7 +106,7 @@ export class TaskRegistry {
 
   /**
    * Called when a forager finishes a trip (load unloaded, or back empty-handed). The default
-   * sends it to rest (IDLE). Lane S2-C replaces it with the quit-or-continue decision of
+   * sends it to rest (IDLE); `AllocationSystem` replaces it with the quit-or-continue decision of
    * ADR-008 section e.4 (`forageQuitProbPerTrip`, stimulus against threshold).
    */
   afterTrip: (i: number, ctx: TickContext | null) => void = (i, ctx) =>
@@ -170,33 +158,4 @@ export class TaskRegistry {
     const h = this.#handlers[c.task[i] as number];
     return packVisual(KindCode.WORKER, h === undefined ? WorkerVisual.IDLE : h.visual(i));
   }
-}
-
-/**
- * TEMPORARY allocation rule (S2-B, replaced by the response-threshold allocation of S2-C): every
- * tenth tick a resting worker on a nest layer leaves to forage with probability `leaveQ16` / 65536
- * (the M0 `idleLeaveProb`). No stimulus, no thresholds, no age bias. Registered as the TASKS system;
- * switched off with `TaskRegistry.temporaryRuleEnabled`.
- */
-export function temporaryForageRule(
-  reg: TaskRegistry,
-  nests: NestTable,
-  leaveQ16: number,
-): System<World> {
-  const key = systemKey(SystemId.TASKS, 0);
-  return {
-    id: SystemId.TASKS,
-    run(ctx, w) {
-      if (!reg.temporaryRuleEnabled) return;
-      const c = w.ants.cols;
-      for (let i = 0, n = w.ants.hwm; i < n; i++) {
-        const dt = c.stepDt[i] as number;
-        if (dt === 0 || c.task[i] !== TaskId.IDLE || c.kind[i] !== Kind.WORKER) continue;
-        if (nests.nestOfLayer(c.layer[i] as number) < 0 || !due(i, ctx.tick, dt, 10)) continue;
-        const id = (c.gen[i] as number) * 262_144 + i;
-        if (rand(ctx.seed, key, ctx.tick, id, 0) >>> 16 < leaveQ16)
-          reg.setTask(i, TaskId.FORAGE, ForageState.LEAVE, ctx);
-      }
-    },
-  };
 }

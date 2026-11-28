@@ -196,6 +196,7 @@ describe('stimuli (ADR-008 e.2)', () => {
     const c = fed();
     const cols = c.sim.world.ants.cols;
     const sp = c.runtime!.species[0]!;
+    run(c, 20); // whole windows
     const buffer = c.allocation!.sugarBufferNg(0);
     expect(buffer).toBeGreaterThan(100_000);
     let last = 256;
@@ -219,7 +220,7 @@ describe('stimuli (ADR-008 e.2)', () => {
     c.death!.die(a!, DeathCause.AGE);
     run(c, 640);
     c.tasks!.allocationEnabled = true;
-    run(c, 10);
+    run(c, 20); // one whole window
     // one cue corpse, no undertaker: 1 / (1 * corpsesPerUndertaker 2) = 0.5
     expect(c.allocation!.stimulus(0, Lane.UNDERTAKE)).toBe(127);
     expect(b).toBeDefined();

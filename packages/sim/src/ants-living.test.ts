@@ -35,7 +35,7 @@ function tiny(workers: number, pileCm: number, radiusCm: number): Runtime {
 }
 function colonyOf(rt: Runtime, seed = 1): Colony {
   const c = createScenarioSim({ seed, scenario: 'm1-colony', runtime: rt });
-  c.tasks!.temporaryRuleEnabled = false;
+  c.tasks!.allocationEnabled = false;
   c.sim.step();
   return c;
 }
@@ -103,34 +103,39 @@ describe('a forager works across the portal', () => {
 
   it('the temporary rule sends some resting workers out, and they come back', () => {
     const c = createScenarioSim({ seed: 3, scenario: 'm1-colony', runtime: tiny(8, 25, 12) });
-    c.tasks!.temporaryRuleEnabled = true;
     c.sim.run(6000);
     expect(c.nests.storeSugar[0]).toBeGreaterThan(0);
   });
 });
 
-describe('foraging traffic of a living colony (temporary allocation rule)', () => {
-  it('sustains trips over three game days and lays a trail on the surface', () => {
+describe('foraging traffic of a living colony (response-threshold allocation)', () => {
+  it('sends foragers to a store in need, keeps trips going, and lays a trail on the surface', () => {
     const rt = {
       ...base,
       scenario: { ...base.scenario, founders: { ...base.scenario.founders!, workers: 40 } },
     };
     const c = createScenarioSim({ seed: 1, scenario: 'm1-colony', runtime: rt });
-    c.tasks!.temporaryRuleEnabled = true;
-    const loadNg = 100_000;
+    const cols = c.sim.world.ants.cols;
     const perDay: number[] = [];
-    let prev = 0;
+    let trips = 0;
+    const after = c.tasks!.afterTrip;
+    c.tasks!.afterTrip = (i, ctx) => {
+      if (cols.taskState[i] === ForageState.UNLOAD) trips++; // a loaded trip ends here
+      after(i, ctx);
+    };
     let chunkSamples = 0;
     for (let d = 0; d < 3; d++) {
+      trips = 0;
       for (let t = 0; t < 7200; t++) {
         c.sim.step();
         if (t % 600 === 599 && c.fields.chunkCount > 0) chunkSamples++;
       }
-      const total = (c.nests.storeSugar[0] as number) + (c.nests.storePrey[0] as number);
-      perDay.push((total - prev) / loadNg);
-      prev = total;
+      perDay.push(trips);
     }
-    for (const trips of perDay) expect(trips / 40).toBeGreaterThan(0.5);
+    // the allocation sends out what the colony needs, not a fixed share of the workers
+    // (an empty store sends many out on day 1, the trips then fall to what the store needs)
+    expect(perDay[0]).toBeGreaterThan(20);
+    for (const n of perDay) expect(n).toBeGreaterThan(0);
     expect(chunkSamples).toBeGreaterThan(20);
   });
 });

@@ -18,6 +18,7 @@ const hashOf = (c: Colony): string => {
 };
 const colony = (seed = 1): Colony => {
   const c = createScenarioSim({ seed, scenario: 'm1-colony', runtime: rt });
+  c.tasks!.allocationEnabled = false; // resting ants: the metabolism tests control the activity
   c.sim.step(); // commit founders
   return c;
 };

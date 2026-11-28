@@ -10,7 +10,8 @@ import { isqrt } from './detmath/fixed.ts';
 import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
-import { TaskRegistry, temporaryForageRule } from './tasks.ts';
+import { TaskRegistry } from './tasks.ts';
+import { AllocationSystem, allocationSection } from './allocation.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
@@ -104,6 +105,8 @@ export interface Colony {
   readonly events: ScenarioEvents | null;
   /** The death path and its counters (S2-C) of a living scenario, else null. */
   readonly death: DeathSystem | null;
+  /** Response-threshold allocation, stimuli and policy state (S2-C) of a living scenario. */
+  readonly allocation: AllocationSystem | null;
   /** Converted data of a living scenario, else null. */
   readonly runtime: Runtime | null;
   /** Shared state and systems of a living colony (stores, ledger, brood, queen), else null. */
@@ -219,6 +222,7 @@ export function loadScenario(
     tasks: null,
     events: null,
     death: null,
+    allocation: null,
     runtime: null,
     living: null,
   };
@@ -328,6 +332,17 @@ function loadLiving(
       brood,
     }),
   };
+  // S2-C: the task registry and the allocation (hashed state, policy intents)
+  const tasks = new TaskRegistry(sim.world.ants.cols);
+  const allocation = new AllocationSystem({
+    ants: sim.world.ants,
+    nests,
+    stores,
+    registry: tasks,
+    rt,
+    colonyCount: scenario.colonyCount,
+  });
+  sim.registerHashSection(allocationSection(allocation.state));
   const colony: Colony = {
     model: 'living',
     sim,
@@ -338,9 +353,10 @@ function loadLiving(
     fields,
     hash,
     nests,
-    tasks: new TaskRegistry(sim.world.ants.cols),
+    tasks,
     events,
     death,
+    allocation,
     runtime: rt,
     living,
   };
@@ -376,10 +392,12 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   const death = c.death as DeathSystem;
   physiology.onDeath = (i, cause) => void death.die(i, cause);
   sim.register('physiology', physiology);
-  // S2-B: task allocation (temporary rule until S2-C), then the ant systems (decision,
+  // S2-C: task allocation (TASKS, before the ant systems), then S2-B: the ant systems (decision,
   // movement, interactions); FORAGE unloads through `StoreApi`, implemented by `NestStores`.
   const tasks = c.tasks as TaskRegistry;
-  sim.register('decision', temporaryForageRule(tasks, c.nests, c.tuning.ant.idleLeaveQ16));
+  const allocation = c.allocation as AllocationSystem;
+  sim.register('decision', allocation);
+  sim.setIntentHandler('policy', (intent) => allocation.handleIntent(intent));
   new AntSystem(sim, c.tuning, tables, c.stats, fields, hash, {
     nests: c.nests,
     registry: tasks,
