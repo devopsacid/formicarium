@@ -36,3 +36,4 @@ export {
   zoneRects,
 } from './nest-geometry.ts';
 export type { GaugeRect, NestFrame, StoreLevel, ZoneRect } from './nest-geometry.ts';
+export * from './hit-test.ts';
