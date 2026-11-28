@@ -5,6 +5,7 @@ import {
   Lane,
   ageBiasQ8,
   engagementQ16,
+  forageCapQ8,
   preyNeedQ8,
   trailWeightsQ8,
   type AgeBounds,
@@ -361,5 +362,14 @@ describe('the colony publishes the weights', () => {
     c.nests.storeSugar[0] = 0;
     run(c, 20);
     expect(c.allocation!.trailWeightQ8(0, 0)).toBe(255);
+  });
+});
+
+describe('forage stimulus cap by the forager-age share', () => {
+  it('is the share of workers past the forage bias start, in Q8, never under the floor', () => {
+    expect(forageCapQ8(42, 100, 96)).toBe(107);
+    expect(forageCapQ8(100, 100, 96)).toBe(255);
+    expect(forageCapQ8(10, 100, 96)).toBe(96);
+    expect(forageCapQ8(0, 0, 96)).toBe(96);
   });
 });
