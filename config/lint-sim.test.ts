@@ -2,56 +2,83 @@ import { ESLint } from 'eslint';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const eslint = new ESLint({ cwd: new URL('..', import.meta.url).pathname });
+const root = new URL('..', import.meta.url).pathname;
+const eslint = new ESLint({ cwd: root });
 // Lint under a virtual path inside packages/sim so the sim-specific config block applies.
-const SIM_PATH = new URL('../packages/sim/src/__fixture__.ts', import.meta.url).pathname;
+const SIM_PATH = `${root}packages/sim/src/__fixture__.ts`;
+const PROTOCOL_PATH = `${root}packages/protocol/src/__fixture__.ts`;
 
-async function lint(name: string, filePath = SIM_PATH) {
-  const code = readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+function fixture(name: string): string {
+  return readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+}
+
+async function lintCode(code: string, filePath: string) {
   const [result] = await eslint.lintText(code, { filePath });
   if (!result) throw new Error('no lint result');
   return result.messages;
 }
 
+async function lint(name: string, filePath = SIM_PATH) {
+  return lintCode(fixture(name), filePath);
+}
+
+/** Lines of a fixture marked `// expect: <needle>`, keyed by 1-based line number. */
+function expectations(name: string): Map<number, string> {
+  const map = new Map<number, string>();
+  fixture(name)
+    .split('\n')
+    .forEach((line, i) => {
+      const m = /\/\/ expect: (.+)$/.exec(line);
+      if (m?.[1]) map.set(i + 1, m[1]);
+    });
+  return map;
+}
+
 describe('packages/sim lint rules', () => {
-  it('flags every forbidden construct in the violations fixture', async () => {
+  it('flags exactly the marked lines of the violations fixture', async () => {
     const messages = await lint('sim-violations.ts');
-    const text = messages.map((m) => m.message).join('\n');
-    for (const needle of [
-      'Math.random',
-      'Math.sin',
-      'Math.cos',
-      'Math.tan',
-      'Math.atan ',
-      'Math.atan2',
-      'Math.pow',
-      'Math.exp ',
-      'Math.log ',
-      'Math.hypot',
-      'Math.cbrt',
-      "'performance'",
-      "'window'",
-      "'document'",
-      "'Date'",
-      'Exponentiation',
-      'Do not alias',
-      'Dynamic import',
-      "'node:fs'",
-      "'some-package'",
-    ]) {
-      expect(text, `expected a message containing ${needle}`).toContain(needle);
+    const expected = expectations('sim-violations.ts');
+    expect(expected.size).toBeGreaterThan(40);
+    for (const [line, needle] of expected) {
+      const onLine = messages.filter((m) => m.line === line).map((m) => m.message);
+      expect(
+        onLine.some((text) => text.includes(needle)),
+        `line ${line}: expected a message containing ${needle}, got ${JSON.stringify(onLine)}`,
+      ).toBe(true);
     }
-    // The allowed @formicarium/data import must not be reported.
-    expect(text).not.toContain("'@formicarium/data'");
+    const unexpected = messages.filter((m) => !expected.has(m.line));
+    expect(unexpected.map((m) => `${m.line}: ${m.message}`)).toEqual([]);
   });
 
-  it('accepts allowed Math functions and imports', async () => {
+  it('accepts allowed Math functions, BigInt, sort with comparator and imports', async () => {
     expect(await lint('sim-clean.ts')).toEqual([]);
   });
 
   it('does not apply the sim rules outside packages/sim', async () => {
-    const outside = new URL('../packages/tools/src/__fixture__.ts', import.meta.url).pathname;
+    const outside = `${root}packages/tools/src/__fixture__.ts`;
     const messages = await lint('sim-violations.ts', outside);
-    expect(messages.some((m) => m.message.includes('Math.random'))).toBe(false);
+    expect(messages.some((m) => m.message.includes('Math allow-list'))).toBe(false);
+  });
+
+  it('applies the determinism rules to packages/protocol, which the sim imports', async () => {
+    const code = [
+      'export const a = Math.random();',
+      'export const b = Date.now();',
+      "export const c = Math['sin'](1);",
+      'export const d = 2 ** 3;',
+      'for (const k in {}) { void k; }',
+      'export const e = [1].sort();',
+    ].join('\n');
+    const messages = await lintCode(code, PROTOCOL_PATH);
+    const lines = new Set(messages.map((m) => m.line));
+    expect([...lines].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('lets protocol name SharedArrayBuffer in message types and import only relative files', async () => {
+    const ok = 'export type Sab = SharedArrayBuffer;\nexport const x = Math.floor(1.5);\n';
+    expect(await lintCode(ok, PROTOCOL_PATH)).toEqual([]);
+    const bad = "import { z } from 'zod';\nexport const y = z;\n";
+    const messages = await lintCode(bad, PROTOCOL_PATH);
+    expect(messages.some((m) => m.message.includes("'zod'"))).toBe(true);
   });
 });
