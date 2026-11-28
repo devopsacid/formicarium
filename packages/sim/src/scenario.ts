@@ -54,7 +54,13 @@ export function createScenarioSim(options: ScenarioSimOptions): Colony {
   const scenario =
     typeof options.scenario === 'string' ? getScenario(options.scenario) : options.scenario;
   const capacity = options.capacity ?? scenario.capacityAnts;
-  const sim = createSim({ seed: options.seed, capacity, dataHash: DATA_HASH });
+  const antCount = options.antCount ?? scenario.antCount;
+  const sim = createSim({
+    seed: options.seed,
+    capacity,
+    dataHash: DATA_HASH,
+    spawnQueueCapacity: Math.max(4096, antCount),
+  });
   return loadScenario(sim, scenario, options);
 }
 

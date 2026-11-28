@@ -95,6 +95,13 @@ describe('scenario loading', () => {
     expect(far).toBeGreaterThan(300);
   });
 
+  it('spawns more than the default spawn queue holds (no silent rejection)', () => {
+    const c = createScenarioSim({ seed: 1, scenario: 'trail-toy', antCount: 6000, capacity: 8192 });
+    c.sim.step();
+    expect(c.sim.world.ants.liveCount).toBe(6000);
+    expect(c.sim.world.ants.spawnsRejected).toBe(0);
+  });
+
   it('is deterministic and the world section is part of the state hash', () => {
     const hash = (seed: number, amount?: number) => {
       const c = createScenarioSim({ seed, scenario: 'trail-toy', antCount: 50 });
