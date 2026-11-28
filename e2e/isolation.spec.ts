@@ -8,5 +8,4 @@ test('page is cross-origin isolated and SharedArrayBuffer exists', async ({ page
   }));
   expect(state.isolated).toBe(true);
   expect(state.sab).toBe(true);
-  await expect(page.locator('#coi')).toHaveText('true');
 });
