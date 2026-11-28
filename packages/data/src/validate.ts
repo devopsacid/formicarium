@@ -81,6 +81,7 @@ const ANT_SPEC: Record<string, Spec> = {
   foodDepositFadeS: [1, 6000, false],
   foodDepositMinFraction: [0, 1, false],
   homeDepositUnits: [0, 1000, false],
+  homeDepositRangeCm: [0, 8000, false],
   returnTurnMaxBam: [0, 16_384, true],
   returnNoiseBam: [0, 16_384, true],
   returnMarkerTurnBam: [0, 16_384, true],

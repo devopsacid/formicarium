@@ -40,6 +40,8 @@ export interface AntTuning {
   foodDepositFadeS: number;
   foodDepositMinFraction: number;
   homeDepositUnits: number;
+  /** The home marker is laid only within this distance of the nest (keeps the field small). */
+  homeDepositRangeCm: number;
   returnTurnMaxBam: number;
   returnNoiseBam: number;
   returnMarkerTurnBam: number;

@@ -48,6 +48,7 @@
     "foodDepositFadeS": 400,
     "foodDepositMinFraction": 0.2,
     "homeDepositUnits": 0.05,
+    "homeDepositRangeCm": 120,
     "returnTurnMaxBam": 1800,
     "returnNoiseBam": 700,
     "returnMarkerTurnBam": 400,

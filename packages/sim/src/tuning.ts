@@ -37,6 +37,8 @@ export interface RuntimeAnt {
   foodDepositFadeTicks: number;
   foodDepositMinQ8: number;
   homeDeposit: number;
+  /** Squared range in pu^2 within which the home marker is laid. */
+  homeDepositRangeSq: number;
   returnTurnMaxBam: number;
   returnNoiseBam: number;
   returnMarkerTurnBam: number;
@@ -119,6 +121,7 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       foodDepositFadeTicks: behaviourTicks(a.foodDepositFadeS),
       foodDepositMinQ8: Math.round(a.foodDepositMinFraction * 256),
       homeDeposit: a.homeDepositUnits,
+      homeDepositRangeSq: a.homeDepositRangeCm * PU_PER_CM * (a.homeDepositRangeCm * PU_PER_CM),
       returnTurnMaxBam: a.returnTurnMaxBam,
       returnNoiseBam: a.returnNoiseBam,
       returnMarkerTurnBam: a.returnMarkerTurnBam,

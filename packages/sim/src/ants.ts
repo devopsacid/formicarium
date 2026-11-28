@@ -370,7 +370,12 @@ export class AntSystem {
       const col = colony[i] as number;
       if (tk === Task.EXPLORE) {
         const f = this.#homeField[col] as number;
-        if (f >= 0 && a.homeDeposit > 0) fields.queueDeposit(f, nx, ny, a.homeDeposit * dt, tick);
+        if (f >= 0 && a.homeDeposit > 0) {
+          const hx = homeX[i] as number;
+          const hy = homeY[i] as number;
+          if (hx * hx + hy * hy <= a.homeDepositRangeSq)
+            fields.queueDeposit(f, nx, ny, a.homeDeposit * dt, tick);
+        }
       } else if (tk === Task.RETURN_FOOD) {
         const f = this.#foodField[col] as number;
         if (f >= 0) {
