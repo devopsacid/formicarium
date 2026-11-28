@@ -60,6 +60,13 @@ export interface SimBackend {
    * `nextTick`. Returns false if the chunk does not exist (any more).
    */
   encodeFieldChunk(key: number, out: Uint8Array): boolean;
+  /**
+   * Read-only description of one entity for the inspect panel (ADR-008 i.5): write the
+   * `INSPECT_WORDS` words of entity id `id` into `out` and return true, or return false when the
+   * id is not a live entity (stale generation, freed slot). Optional: backends without it answer
+   * every inspect request as "not alive". Called at most at the status rate.
+   */
+  readInspect?(id: number, out: Int32Array): boolean;
   /** Serialise the input log (FLG1) recorded so far; may be empty for a stub. */
   exportLog(): ArrayBuffer;
   /**

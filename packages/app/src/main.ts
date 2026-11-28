@@ -237,6 +237,9 @@ async function boot(): Promise<void> {
       store.set({ problem: { kind: 'worker', detail: message } });
     });
     c.onWorld((w) => r?.setWorld(w));
+    // Colony panel data (protocol v3) for the panel lanes: kept on the debug hook until the
+    // panel UI subscribes through `client.onColonyPanel`. Inspect: `client.inspect(id)`.
+    c.onColonyPanel(() => undefined);
     c.onFields((tick, entries) => {
       r?.applyFields(entries);
       r?.fieldsApplied(tick);

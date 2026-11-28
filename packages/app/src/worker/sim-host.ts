@@ -3,6 +3,7 @@ import {
   ENTITY_LAYOUT_VERSION,
   HDR_FLAG_PAUSED,
   Hdr,
+  INSPECT_WORDS,
   PHASE_COUNT,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
@@ -67,6 +68,8 @@ export class SimHost {
   private capacity = 0;
   private readonly fields = new FieldStreamer();
   private lastWorld: Uint8Array | null = null;
+  /** Entity id under inspection (0 = none); answered at the status rate. */
+  private inspectId = 0;
   /** A publish found no free buffer (copy mode); retry when one is back, also while paused. */
   private publishPending = false;
   /** World extent for intent validation (fixed at init). */
@@ -115,6 +118,9 @@ export class SimHost {
           break;
         case 'overlay':
           this.fields.setOverlay(message.colony, message.types);
+          break;
+        case 'inspect':
+          this.onInspect(message.id);
           break;
       }
     } catch (error) {
@@ -262,6 +268,25 @@ export class SimHost {
     this.postStatus();
   }
 
+  /** `inspect` request: 0 stops; otherwise answer now and then at every status message. */
+  private onInspect(id: number): void {
+    if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) {
+      this.io.post({ type: 'error', code: 'bad_intent', message: 'inspect: bad entity id' });
+      return;
+    }
+    this.inspectId = id;
+    if (id !== 0) this.postInspect();
+  }
+
+  private postInspect(): void {
+    const backend = this.backend;
+    if (backend === null || this.inspectId === 0) return;
+    const words = new Int32Array(INSPECT_WORDS);
+    const alive = backend.readInspect?.(this.inspectId, words) ?? false;
+    if (!alive) words.fill(0);
+    this.io.post({ type: 'inspect', tick: backend.nextTick, id: this.inspectId, alive, words });
+  }
+
   private onExportLog(): void {
     const backend = this.backend;
     if (backend === null) return;
@@ -329,6 +354,7 @@ export class SimHost {
 
   private postStatus(): void {
     this.pumpWorld();
+    this.postInspect();
     this.io.post({
       type: 'status',
       tick: this.tick,

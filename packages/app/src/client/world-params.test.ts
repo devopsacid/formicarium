@@ -29,6 +29,12 @@ describe('parseWorldParams', () => {
     expect(parseWorldParams('?scenario=').scenario).toBe(DEFAULT_SCENARIO);
     expect(parseWorldParams('?scenario=a b$').scenario).toBe(DEFAULT_SCENARIO);
   });
+  it('does not offer the living scenarios until the living sim lands, and allows stub:v2 in stub builds', () => {
+    expect(parseWorldParams('?scenario=m1-colony').unknownScenario).toBe('m1-colony');
+    expect(parseWorldParams('?scenario=m1-colony').scenario).toBe(DEFAULT_SCENARIO);
+    expect(parseWorldParams('?scenario=stub:v2', true).scenario).toBe('stub:v2');
+    expect(parseWorldParams('?scenario=stub:v2', false).unknownScenario).toBe('stub:v2');
+  });
   it('keeps stub:N selectable, also through ?dots=N', () => {
     expect(parseWorldParams('?scenario=stub:300').scenario).toBe('stub:300');
     expect(parseWorldParams('?dots=20000').scenario).toBe('stub:20000');

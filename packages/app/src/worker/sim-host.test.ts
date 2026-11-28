@@ -21,6 +21,7 @@ import { SimBackendReal } from './real-backend.ts';
 import { runReplay } from './replay-run.ts';
 import { SimHost } from './sim-host.ts';
 import { STUB_WORLD_PU, StubBackend } from './stub-backend.ts';
+import { createStubBackend } from './stub-factory.ts';
 import type { SimBackendFactory } from './backend.ts';
 
 const CAP = 256;
@@ -454,5 +455,43 @@ describe('SimHost intent validation', () => {
     const report = runReplay(new Uint8Array((log as { buffer: ArrayBuffer }).buffer), () => 0);
     expect(report.error).toBeUndefined();
     expect(report.ok).toBe(true);
+  });
+});
+
+describe('SimHost inspect (ADR-008 i.5)', () => {
+  const inspects = (r: Rig): Extract<FromWorker, { type: 'inspect' }>[] =>
+    r.out.flatMap((o) => (o.message.type === 'inspect' ? [o.message] : []));
+
+  it('answers at once, repeats at the status rate and stops on id 0', () => {
+    const r = rig(createStubBackend);
+    r.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 1,
+      scenario: 'stub:v2',
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      bridge: 'copy',
+    });
+    r.host.handle({ type: 'inspect', id: 2 ** 18 + 1 });
+    expect(inspects(r)).toHaveLength(1);
+    expect(inspects(r)[0]).toMatchObject({ id: 2 ** 18 + 1, alive: true });
+    r.advance(2000);
+    expect(inspects(r).length).toBeGreaterThanOrEqual(6);
+    r.host.handle({ type: 'inspect', id: 0 });
+    const n = inspects(r).length;
+    r.advance(2000);
+    expect(inspects(r)).toHaveLength(n);
+  });
+
+  it('says "not alive" when the backend cannot inspect, and rejects a bad id without stopping', () => {
+    const r = rig();
+    initCopy(r);
+    r.host.handle({ type: 'inspect', id: 5 });
+    expect(inspects(r)[0]).toMatchObject({ alive: false });
+    expect(Array.from(inspects(r)[0]?.words ?? [1]).every((w) => w === 0)).toBe(true);
+    r.host.handle({ type: 'inspect', id: -3 });
+    expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'bad_intent' });
+    expect(r.host.halted).toBe(false);
   });
 });

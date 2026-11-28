@@ -1,8 +1,10 @@
-import { SCENARIOS } from '@formicarium/data';
+import { ALL_SCENARIOS, LIVING_SCENARIOS, SCENARIOS } from '@formicarium/data';
 import { describe, expect, it } from 'vitest';
 import {
   FALLBACK_CAPACITY,
   KNOWN_SCENARIOS,
+  LIVING_SCENARIOS_ENABLED,
+  LIVING_SCENARIO_TABLE,
   MAX_CAPACITY,
   SCENARIO_TABLE,
   capacityFor,
@@ -15,6 +17,18 @@ describe('scenario table (main thread copy of data facts)', () => {
       expect(SCENARIO_TABLE.find((t) => t.id === s.id)?.capacity, s.id).toBe(s.capacityAnts);
     }
     expect(KNOWN_SCENARIOS).toEqual(SCENARIOS.map((s) => s.id));
+  });
+
+  it('knows the living scenarios of the data package, but does not offer them yet', () => {
+    expect(LIVING_SCENARIO_TABLE.map((s) => s.id)).toEqual(LIVING_SCENARIOS.map((s) => s.id));
+    for (const s of LIVING_SCENARIOS) {
+      expect(LIVING_SCENARIO_TABLE.find((t) => t.id === s.id)?.capacity, s.id).toBe(s.capacityAnts);
+      expect(KNOWN_SCENARIOS.includes(s.id)).toBe(LIVING_SCENARIOS_ENABLED);
+      expect(capacityFor(s.id, undefined)).toBe(s.capacityAnts);
+    }
+    expect([...SCENARIO_TABLE, ...LIVING_SCENARIO_TABLE].map((s) => s.id)).toEqual(
+      ALL_SCENARIOS.map((s) => s.id),
+    );
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {

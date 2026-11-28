@@ -1,5 +1,8 @@
 import {
   EntityFlag,
+  KindCode,
+  WorkerVisual,
+  packVisual,
   HDR_FLAG_REDUCED_DETAIL,
   Hdr,
   PHASE_COUNT,
@@ -145,18 +148,25 @@ export class SimBackendReal implements SimBackend {
     slot.gen.set(cols.gen.subarray(0, n));
     slot.layer.set(cols.layer.subarray(0, n));
     slot.colony.set(cols.colony.subarray(0, n));
-    slot.visual.set(cols.task.subarray(0, n));
     const src = cols.flags;
     const carried = cols.carriedType;
     const out = slot.flags;
+    const visual = slot.visual;
+    // Toy scenarios have workers only: the visual code says whether the worker carries food
+    // (protocol visual codes, ADR-008 i.3; the sim's own `visualCode` replaces this with the
+    // living model).
+    const carrying = packVisual(KindCode.WORKER, WorkerVisual.CARRYING_SUGAR);
+    const outbound = packVisual(KindCode.WORKER, WorkerVisual.FORAGE_OUTBOUND);
     for (let i = 0; i < n; i++) {
       const f = src[i] as number;
+      const carries = carried[i] === Carried.FOOD;
       out[i] =
         (f & Flag.ALIVE) === 0
           ? 0
           : EntityFlag.ALIVE |
-            (carried[i] === Carried.FOOD ? EntityFlag.CARRYING : 0) |
+            (carries ? EntityFlag.CARRYING : 0) |
             ((f & Flag.FAR) !== 0 ? EntityFlag.FAR : 0);
+      visual[i] = carries ? carrying : outbound;
     }
     const h = slot.header;
     h[Hdr.TICK] = sim.nextTick;

@@ -3,11 +3,13 @@ import {
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
   decodeFieldMessage,
+  decodeInspectWords,
   decodeWorldObjects,
   snapshotByteLength,
   type BridgeMode,
   type FieldChunkEntry,
   type FromWorker,
+  type InspectInfo,
   type IntentKind,
   type IntentPayload,
   type PheromoneType,
@@ -21,6 +23,7 @@ import {
   createSharedSnapshotBuffer,
   type SnapshotReader,
 } from '@formicarium/protocol/bridge';
+import { buildColonyPanelData, type ColonyPanelData } from './colony-panel.ts';
 import { currentBridgeEnv, selectBridgeMode, type BridgeEnv } from './bridge-mode.ts';
 
 /** The part of `Worker` the client uses; tests supply a loopback. */
@@ -46,6 +49,16 @@ export interface SimClientOptions {
 }
 
 export type StatusMessage = Extract<FromWorker, { type: 'status' }>;
+
+/** One inspect answer: the entity under inspection, decoded (ADR-008 i.5). */
+export interface InspectResult {
+  tick: number;
+  /** The entity id the request named. */
+  id: number;
+  /** False when the id is not a live entity (died, or a stale generation): `info` is all zero. */
+  alive: boolean;
+  info: InspectInfo;
+}
 export type Unsubscribe = () => void;
 
 export const DEFAULT_CAPACITY = 32_768;
@@ -79,6 +92,11 @@ export class SimClient {
   private readonly fieldEmitter = new Emitter<[number, FieldChunkEntry[]]>();
   private readonly worldEmitter = new Emitter<[WorldObjects]>();
   private lastWorld: WorldObjects | null = null;
+  private readonly panelEmitter = new Emitter<[ColonyPanelData]>();
+  private lastPanel: ColonyPanelData | null = null;
+  private readonly inspectEmitter = new Emitter<[InspectResult]>();
+  private lastInspect: InspectResult | null = null;
+  private inspectWaiters: { id: number; resolve: (r: InspectResult) => void }[] = [];
   private readonly snapshotEmitter = new Emitter<[number]>();
   private readonly ackEmitter = new Emitter<[number, number, IntentKind]>();
   private readonly errorEmitter = new Emitter<[string, string]>();
@@ -191,6 +209,25 @@ export class SimClient {
     this.worker.postMessage({ type: 'step', ticks });
   }
 
+  /**
+   * Ask the worker to describe one entity (read-only, not logged). Resolves with the first
+   * answer for `id`; the worker then repeats it at 4 Hz, delivered to `onInspect`, until
+   * `stopInspect()` or another id. Debug and inspect-panel plumbing; there is no UI yet.
+   */
+  inspect(id: number): Promise<InspectResult> {
+    return new Promise((resolve) => {
+      this.inspectWaiters.push({ id, resolve });
+      this.worker.postMessage({ type: 'inspect', id });
+    });
+  }
+
+  /** Stop the inspect stream (entity id 0 means none). */
+  stopInspect(): void {
+    this.inspectWaiters = [];
+    this.lastInspect = null;
+    this.worker.postMessage({ type: 'inspect', id: 0 });
+  }
+
   exportLog(): Promise<ArrayBuffer> {
     return new Promise((resolve) => {
       this.logResolvers.push(resolve);
@@ -215,6 +252,30 @@ export class SimClient {
    */
   onAggregates(listener: (aggregates: Int32Array, tick: number) => void): Unsubscribe {
     return this.aggregateEmitter.on(listener);
+  }
+
+  /**
+   * Colony panel data (aggregates layout 2 and world objects format 2, decoded) at the status
+   * rate (4 Hz). Each call gets a fresh object that the listener may keep. Toy scenarios also
+   * deliver it, with `living: false` and zeroed panel words.
+   */
+  onColonyPanel(listener: (data: ColonyPanelData) => void): Unsubscribe {
+    return this.panelEmitter.on(listener);
+  }
+
+  /** Newest panel data delivered to a `onColonyPanel` subscriber (null before the first). */
+  get colonyPanel(): ColonyPanelData | null {
+    return this.lastPanel;
+  }
+
+  /** Every inspect answer (4 Hz while an id is set). */
+  onInspect(listener: (result: InspectResult) => void): Unsubscribe {
+    return this.inspectEmitter.on(listener);
+  }
+
+  /** Newest inspect answer, or null (none yet, or stopped). */
+  get inspected(): InspectResult | null {
+    return this.lastInspect;
   }
 
   onFields(listener: (tick: number, entries: FieldChunkEntry[]) => void): Unsubscribe {
@@ -274,7 +335,8 @@ export class SimClient {
       case 'status':
         this.lastStatus = msg;
         this.statusEmitter.emit(msg);
-        if (this.aggregateEmitter.size > 0) this.emitAggregates(msg.tick);
+        if (this.aggregateEmitter.size > 0 || this.panelEmitter.size > 0)
+          this.emitAggregates(msg.tick);
         break;
       case 'fields':
         this.fieldEmitter.emit(msg.tick, decodeFieldMessage(msg.buffer));
@@ -282,6 +344,9 @@ export class SimClient {
       case 'world':
         this.lastWorld = decodeWorldObjects(msg.buffer);
         this.worldEmitter.emit(this.lastWorld);
+        break;
+      case 'inspect':
+        this.onInspectMessage(msg);
         break;
       case 'intentAck':
         this.ackEmitter.emit(msg.seq, msg.tick, msg.kind);
@@ -297,11 +362,30 @@ export class SimClient {
     }
   }
 
+  private onInspectMessage(msg: Extract<FromWorker, { type: 'inspect' }>): void {
+    const result: InspectResult = {
+      tick: msg.tick,
+      id: msg.id,
+      alive: msg.alive,
+      info: decodeInspectWords(msg.words),
+    };
+    this.lastInspect = result;
+    const waiting = this.inspectWaiters.filter((w) => w.id === msg.id);
+    this.inspectWaiters = this.inspectWaiters.filter((w) => w.id !== msg.id);
+    for (const w of waiting) w.resolve(result);
+    this.inspectEmitter.emit(result);
+  }
+
   private emitAggregates(tick: number): void {
     const frame = this.reader.acquire();
     if (frame === null) return;
     try {
-      this.aggregateEmitter.emit(frame.latest.aggregates, tick);
+      const agg = frame.latest.aggregates;
+      this.aggregateEmitter.emit(agg, tick);
+      if (this.panelEmitter.size > 0) {
+        this.lastPanel = buildColonyPanelData(agg, tick, this.lastWorld);
+        this.panelEmitter.emit(this.lastPanel);
+      }
     } finally {
       this.reader.release();
     }

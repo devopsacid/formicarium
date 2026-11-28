@@ -5,13 +5,13 @@ import { SimHost } from './worker/sim-host.ts';
 import { SimBackendReal } from './worker/real-backend.ts';
 import { STUBS_ENABLED } from './stubs-enabled.ts';
 
-type StubCtor = new () => SimBackend;
+type StubFactory = (scenario: string) => SimBackend;
 
 // Sim worker entry (ADR-004 section 1). The real kernel is the default. `stub:N` scenarios
 // (bridge tests, the stub frame-time check) load the stub backend by dynamic import, and only
 // in dev and e2e builds: STUBS_ENABLED is false in the production build, so the import and the
 // stub's code are not part of it.
-let Stub: StubCtor | null = null;
+let stubFactory: StubFactory | null = null;
 const host = new SimHost(
   {
     post: (message, transfer) => self.postMessage(message, transfer ?? []),
@@ -19,8 +19,8 @@ const host = new SimHost(
   },
   (scenario) => {
     if (!scenario.startsWith('stub:')) return new SimBackendReal();
-    if (Stub === null) throw new Error(`unknown scenario ${scenario}`);
-    return new Stub();
+    if (stubFactory === null) throw new Error(`unknown scenario ${scenario}`);
+    return stubFactory(scenario);
   },
 );
 
@@ -35,9 +35,9 @@ self.onmessage = (event: MessageEvent<ToWorker>): void => {
   }
   if (STUBS_ENABLED && message.type === 'init' && message.scenario.startsWith('stub:')) {
     waiting = [message];
-    void import('./worker/stub-backend.ts')
+    void import('./worker/stub-factory.ts')
       .then((m) => {
-        Stub = m.StubBackend;
+        stubFactory = m.createStubBackend;
       })
       .finally(() => {
         const queued = waiting ?? [];

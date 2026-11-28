@@ -1,8 +1,22 @@
-import { Hdr, PROTOCOL_VERSION, type FromWorker, type ToWorker } from '@formicarium/protocol';
+import {
+  FIXTURE_TICK_A,
+  Hdr,
+  KindCode,
+  Nutrient,
+  PROTOCOL_VERSION,
+  fixtureColonyPanel,
+  fixtureInspectLarva,
+  fixtureInspectWorker,
+  decodeVisual,
+  type FromWorker,
+  type ToWorker,
+} from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { StubBackend } from '../worker/stub-backend.ts';
+import { createStubBackend } from '../worker/stub-factory.ts';
 import { SimHost } from '../worker/sim-host.ts';
 import { selectBridgeMode } from './bridge-mode.ts';
+import type { ColonyPanelData } from './colony-panel.ts';
 import { SimClient, type WorkerLike } from './sim-client.ts';
 
 interface Loop {
@@ -13,7 +27,7 @@ interface Loop {
   sent: ToWorker[];
 }
 
-function loopback(tamper?: (m: FromWorker) => FromWorker): Loop {
+function loopback(tamper?: (m: FromWorker) => FromWorker, v2 = false): Loop {
   const clock = { t: 0 };
   const sent: ToWorker[] = [];
   const worker: WorkerLike = {
@@ -30,7 +44,7 @@ function loopback(tamper?: (m: FromWorker) => FromWorker): Loop {
       post: (m) => worker.onmessage?.({ data: tamper ? tamper(m) : m }),
       now: () => clock.t,
     },
-    () => new StubBackend(),
+    v2 ? createStubBackend : () => new StubBackend(),
   );
   return {
     worker,
@@ -162,5 +176,90 @@ describe('SimClient handshake', () => {
     const b = loopback();
     await SimClient.create({ worker: b.worker, mode: 'copy', capacity: 64 });
     expect('sab' in (b.sent[0] as object)).toBe(false);
+  });
+});
+
+describe.each(['shared', 'copy'] as const)('SimClient against the v2 stub (%s)', (mode) => {
+  const make = async (l: Loop): Promise<SimClient> =>
+    SimClient.create({ worker: l.worker, mode, capacity: 512, scenario: 'stub:v2' });
+
+  it('delivers typed colony panel data with the fixture numbers and the world', async () => {
+    const l = loopback(undefined, true);
+    const c = await make(l);
+    const got: ColonyPanelData[] = [];
+    const off = c.onColonyPanel((d) => got.push(d));
+    expect(c.colonyPanel).toBeNull();
+    l.advance(1000);
+    expect(got.length).toBeGreaterThan(0);
+    const d = got.at(-1) as ColonyPanelData;
+    const f = fixtureColonyPanel();
+    expect(d.living).toBe(true);
+    expect(d.panel.workers).toBe(f.workers);
+    expect(d.panel.eggs).toBe(f.eggs);
+    expect(d.panel.storeSugarUg).toBe(f.storeSugarUg);
+    expect(d.panel.deathsCum).toEqual(f.deathsCum);
+    expect(d.tick).toBeGreaterThan(FIXTURE_TICK_A); // the stub starts on the fixture's game day 3
+    expect(d.tick).toBeLessThanOrEqual(l.host.tick);
+    expect(d.piles.map((p) => p.nutrient)).toEqual([Nutrient.SUGAR, Nutrient.PREY]);
+    expect(d.nests).toHaveLength(1);
+    expect(c.colonyPanel).toBe(got.at(-1));
+    off();
+    const seen = got.length;
+    l.advance(600);
+    expect(got.length).toBe(seen);
+  });
+
+  it('delivers the v2 visual codes through the reader', async () => {
+    const l = loopback(undefined, true);
+    const c = await make(l);
+    l.advance(500);
+    const f = c.reader.acquire();
+    expect(f).not.toBeNull();
+    const n = f?.latest.header[Hdr.HWM] as number;
+    const kinds = new Set<number>();
+    for (let i = 0; i < n; i++) kinds.add(decodeVisual(f?.latest.visual[i] as number).kind);
+    for (const k of [
+      KindCode.WORKER,
+      KindCode.QUEEN,
+      KindCode.EGG,
+      KindCode.LARVA,
+      KindCode.PUPA,
+      KindCode.CORPSE,
+    ])
+      expect(kinds.has(k), `kind ${k}`).toBe(true);
+    c.reader.release();
+  });
+
+  it('inspects an entity: first answer resolves, then a 4 Hz stream until stopped', async () => {
+    const l = loopback(undefined, true);
+    const c = await make(l);
+    const first = c.inspect(2 ** 18 + 0); // entity index 0 (the queen), generation 1
+    const r = await first;
+    expect(r.alive).toBe(true);
+    expect(r.info.task).toBe(fixtureInspectWorker().task);
+    const stream: number[] = [];
+    c.onInspect((x) => stream.push(x.tick));
+    l.advance(1000);
+    expect(stream.length).toBeGreaterThanOrEqual(3);
+    expect(c.inspected?.id).toBe(2 ** 18);
+    // a larva (index 5) answers with the brood vector
+    const larva = await c.inspect(2 ** 18 + 5);
+    expect(larva.info.broodStage).toBe(fixtureInspectLarva().broodStage);
+    c.stopInspect();
+    const seen = stream.length;
+    l.advance(1000);
+    expect(stream.length).toBe(seen);
+    expect(c.inspected).toBeNull();
+  });
+
+  it('answers a stale or unknown id as not alive, with zeroed info', async () => {
+    const l = loopback(undefined, true);
+    const c = await make(l);
+    const r = await c.inspect(2 * 2 ** 18 + 3); // generation 2: stale
+    expect(r.alive).toBe(false);
+    expect(r.info.kind).toBe(0);
+    expect(r.info.thetaEff).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    const r2 = await c.inspect(2 ** 18 + 60_000);
+    expect(r2.alive).toBe(false);
   });
 });

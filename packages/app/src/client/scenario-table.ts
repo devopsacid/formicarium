@@ -14,7 +14,25 @@ export const SCENARIO_TABLE = [
   { id: 'bench-20k', capacity: 32_768 },
 ] as const;
 
-export const KNOWN_SCENARIOS: readonly string[] = SCENARIO_TABLE.map((s) => s.id);
+/**
+ * Living-colony scenarios (`scenarios-living.json`, ADR-008 k). The table knows their capacity
+ * so the client is ready, but they are not offered or accepted in the UI until the living sim
+ * lands (`LIVING_SCENARIOS_ENABLED`); the scenario-table test keeps the ids and capacities equal
+ * to the data package's `LIVING_SCENARIOS`.
+ */
+export const LIVING_SCENARIO_TABLE = [
+  { id: 'm1-colony', capacity: 8192 },
+  { id: 'm1-colony-lean', capacity: 8192 },
+] as const;
+
+/** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
+export const LIVING_SCENARIOS_ENABLED = false;
+
+/** Scenario ids a user may start: the toy ones, plus the living ones once enabled. */
+export const KNOWN_SCENARIOS: readonly string[] = [
+  ...SCENARIO_TABLE.map((s) => s.id),
+  ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIO_TABLE.map((s) => s.id) : []),
+];
 
 /** Capacity used when the scenario is not in the table (stub scenarios). */
 export const FALLBACK_CAPACITY = 32_768;
@@ -26,7 +44,10 @@ export const MAX_CAPACITY = 32_768;
  * a quarter for spawning when `?ants=` asks for more than the scenario provides.
  */
 export function capacityFor(scenario: string, antCount: number | undefined): number {
-  const own = SCENARIO_TABLE.find((s) => s.id === scenario)?.capacity ?? FALLBACK_CAPACITY;
+  const row =
+    SCENARIO_TABLE.find((s) => s.id === scenario) ??
+    LIVING_SCENARIO_TABLE.find((s) => s.id === scenario);
+  const own = row?.capacity ?? FALLBACK_CAPACITY;
   const wanted = antCount === undefined ? 0 : Math.ceil(antCount * 1.25);
   return Math.min(MAX_CAPACITY, Math.max(own, wanted));
 }

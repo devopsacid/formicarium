@@ -4,12 +4,15 @@ import {
   FIELD_CHUNK_BYTES,
   HDR_FLAG_REDUCED_DETAIL,
   Hdr,
+  KindCode,
   PheromoneType,
   PHASE_COUNT,
   PHASE_NAMES,
   TICKS_PER_DAY,
+  WorkerVisual,
   createSlotViews,
   decodeFieldKey,
+  packVisual,
   slotByteLength,
   type Intent,
   type SlotViews,
@@ -20,7 +23,6 @@ import {
   createScenarioSim,
   readInputLog,
   replayLog,
-  Task,
   TICK_PHASES,
   type Colony,
 } from '@formicarium/sim';
@@ -87,7 +89,7 @@ describe('SimBackendReal snapshot', () => {
     expect(alive).toBe(200);
   });
 
-  it('marks carrying ants and uses the task as the visual byte', () => {
+  it('marks carrying ants and writes worker visual codes (carrying sugar or outbound)', () => {
     const { b, slot } = make('two-sources', 300);
     run(b, 800); // two-sources: the first carriers show up before tick 700
     b.writeSnapshot(slot);
@@ -96,12 +98,17 @@ describe('SimBackendReal snapshot', () => {
     for (let i = 0; i < (slot.header[Hdr.HWM] as number); i++) {
       if (((slot.flags[i] as number) & EntityFlag.CARRYING) !== 0) {
         carrying++;
-        expect(slot.visual[i]).toBe(Task.RETURN_FOOD);
+        expect(slot.visual[i]).toBe(packVisual(KindCode.WORKER, WorkerVisual.CARRYING_SUGAR));
       }
       tasks.add(slot.visual[i] as number);
     }
     expect(carrying).toBeGreaterThan(0);
-    expect(tasks.size).toBeGreaterThan(1);
+    expect(tasks).toEqual(
+      new Set([
+        packVisual(KindCode.WORKER, WorkerVisual.CARRYING_SUGAR),
+        packVisual(KindCode.WORKER, WorkerVisual.FORAGE_OUTBOUND),
+      ]),
+    );
     const agg = new Int32Array(256);
     b.writeAggregates(agg);
     expect(agg[Agg.ANTS_CARRYING]).toBe(carrying);
@@ -133,6 +140,8 @@ describe('SimBackendReal heading convention', () => {
       y: new Float32Array(CAP),
       rot: new Float32Array(CAP),
       carrying: new Uint8Array(CAP),
+      visual: new Uint8Array(CAP),
+      flags: new Uint8Array(CAP),
     };
     const n = interpolateAnts(slot, null, 1, out, null, 0);
     expect(n).toBeGreaterThan(50);
@@ -176,6 +185,8 @@ describe('SimBackendReal heading convention', () => {
       y: new Float32Array(8),
       rot: new Float32Array(8),
       carrying: new Uint8Array(8),
+      visual: new Uint8Array(8),
+      flags: new Uint8Array(8),
     };
     interpolateAnts(slot, null, 1, out, null, 0);
     expect(out.rot[0]).toBeCloseTo(0, 5);
