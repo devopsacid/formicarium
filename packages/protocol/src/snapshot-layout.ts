@@ -1,0 +1,192 @@
+/**
+ * Snapshot buffer layout, version 1 (ADR-004 section 3). Pure maths and typed views; no
+ * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
+ */
+
+export const SNAPSHOT_MAGIC = 0x464e5350;
+export const SLOT_COUNT = 5;
+export const NO_SLOT = 15;
+
+/** Control block word indices (Int32Array of CONTROL_WORDS at byte 0). */
+export const CONTROL_WORDS = 16;
+export const CONTROL_BYTES = 64;
+export const Ctl = {
+  MAGIC: 0,
+  LAYOUT_VERSION: 1,
+  SLOT_COUNT: 2,
+  SLOT_BYTES: 3,
+  CAPACITY: 4,
+  PAIR: 5,
+  HELD: 6,
+  WRITER_STATE: 7,
+} as const;
+export const WRITER_RUNNING = 0;
+export const WRITER_PAUSED = 1;
+
+/** Slot header (Uint32[16]) word indices. */
+export const HEADER_WORDS = 16;
+export const HEADER_BYTES = 64;
+export const Hdr = {
+  TICK: 0,
+  HWM: 1,
+  LIVE_COUNT: 2,
+  FLAGS: 3,
+  SPEED: 4,
+  TICK_OF_DAY: 5,
+} as const;
+export const HDR_FLAG_REDUCED_DETAIL = 1;
+export const HDR_FLAG_PAUSED = 2;
+
+/** Aggregates, 256 Int32 words at slot byte 64. */
+export const AGGREGATE_WORDS = 256;
+export const AGGREGATE_BYTES = 1024;
+export const AGGREGATE_OFFSET = HEADER_BYTES;
+export const SIM_AGGREGATE_WORDS = 200;
+export const Agg = {
+  ANTS_ALIVE: 0,
+  ANTS_CARRYING: 1,
+  FOOD_DELIVERED: 2,
+  FOOD_REMAINING: 3,
+  ACTIVE_FIELD_CHUNKS: 4,
+  FIELD_DEPOSITS_DROPPED: 5,
+  SPAWNS_REJECTED: 6,
+  PILE_COUNT: 7,
+  PILE_AMOUNT_FIRST: 8,
+  PILE_AMOUNT_LAST: 23,
+  CHECKPOINT_HASH_A: 24,
+  CHECKPOINT_HASH_B: 25,
+  CHECKPOINT_TICK: 26,
+  // Written by the bridge (words 200 to 255).
+  LAST_TICK_US: 200,
+  AVG_TICK_US: 201,
+  LAG_TICKS: 202,
+  SKIPPED_PUBLISHES: 203,
+  INTENTS_APPLIED: 204,
+} as const;
+
+/** Entity flags column bits (snapshot copy). */
+export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4 } as const;
+
+export const ENTITY_BYTES = 16;
+/** Slot bytes before the entity columns: header + aggregates. */
+export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 1088
+
+export function ceil64(n: number): number {
+  return Math.ceil(n / 64) * 64;
+}
+
+/** Bytes per slot (multiple of 64) for entity capacity `capacity`. */
+export function slotByteLength(capacity: number): number {
+  return ceil64(ENTITY_COLUMNS_OFFSET + ENTITY_BYTES * capacity);
+}
+
+/** Byte offset of slot `s` inside a shared snapshot buffer. */
+export function slotByteOffset(slotBytes: number, s: number): number {
+  return CONTROL_BYTES + s * slotBytes;
+}
+
+/** Total SharedArrayBuffer size: control block plus five slots. */
+export function snapshotByteLength(capacity: number): number {
+  return CONTROL_BYTES + SLOT_COUNT * slotByteLength(capacity);
+}
+
+export interface SlotColumnOffsets {
+  posX: number;
+  posY: number;
+  heading: number;
+  gen: number;
+  layer: number;
+  flags: number;
+  colony: number;
+  visual: number;
+}
+
+/** Column byte offsets relative to the slot start. */
+export function slotColumnOffsets(capacity: number): SlotColumnOffsets {
+  const b = ENTITY_COLUMNS_OFFSET;
+  const c = capacity;
+  return {
+    posX: b,
+    posY: b + 4 * c,
+    heading: b + 8 * c,
+    gen: b + 10 * c,
+    layer: b + 12 * c,
+    flags: b + 13 * c,
+    colony: b + 14 * c,
+    visual: b + 15 * c,
+  };
+}
+
+/** Typed views over one slot. Reading or writing them is plain memory access. */
+export interface SlotViews {
+  readonly capacity: number;
+  readonly header: Uint32Array;
+  readonly aggregates: Int32Array;
+  readonly posX: Int32Array;
+  readonly posY: Int32Array;
+  readonly heading: Uint16Array;
+  readonly gen: Uint16Array;
+  readonly layer: Uint8Array;
+  readonly flags: Uint8Array;
+  readonly colony: Uint8Array;
+  readonly visual: Uint8Array;
+}
+
+/** Create views over the slot that starts at `byteOffset` (a multiple of 4, in practice 64). */
+export function createSlotViews(
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  capacity: number,
+): SlotViews {
+  const o = slotColumnOffsets(capacity);
+  const at = (rel: number): number => byteOffset + rel;
+  return {
+    capacity,
+    header: new Uint32Array(buffer, at(0), HEADER_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS),
+    posX: new Int32Array(buffer, at(o.posX), capacity),
+    posY: new Int32Array(buffer, at(o.posY), capacity),
+    heading: new Uint16Array(buffer, at(o.heading), capacity),
+    gen: new Uint16Array(buffer, at(o.gen), capacity),
+    layer: new Uint8Array(buffer, at(o.layer), capacity),
+    flags: new Uint8Array(buffer, at(o.flags), capacity),
+    colony: new Uint8Array(buffer, at(o.colony), capacity),
+    visual: new Uint8Array(buffer, at(o.visual), capacity),
+  };
+}
+
+export function createControlView(buffer: SharedArrayBuffer | ArrayBuffer): Int32Array {
+  return new Int32Array(buffer, 0, CONTROL_WORDS);
+}
+
+// PAIR word: bits 0-3 latest slot, bits 4-7 previous slot (15 = none), bits 8-31 sequence.
+export function packPair(seq: number, latest: number, prev: number): number {
+  return ((seq & 0xffffff) << 8) | (prev << 4) | latest;
+}
+export function pairLatest(pair: number): number {
+  return pair & 15;
+}
+export function pairPrev(pair: number): number {
+  return (pair >> 4) & 15;
+}
+/** Publish sequence, 0..2^24-1 (the word is a signed Int32; this is the unsigned field). */
+export function pairSeq(pair: number): number {
+  return pair >>> 8;
+}
+/** Sequence of the next publish: wraps at 24 bits. */
+export function nextPairSeq(pair: number): number {
+  return (pairSeq(pair) + 1) & 0xffffff;
+}
+/** Bitmask of the slots named by a PAIR word (latest and, if any, previous). */
+export function pairMask(pair: number): number {
+  const prev = pairPrev(pair);
+  return (1 << pairLatest(pair)) | (prev === NO_SLOT ? 0 : 1 << prev);
+}
+/** Lowest zero bit among the low SLOT_COUNT bits of `busy`, or -1 if none. */
+export function lowestFreeSlot(busy: number): number {
+  for (let s = 0; s < SLOT_COUNT; s++) if ((busy & (1 << s)) === 0) return s;
+  return -1;
+}
+
+/** Initial PAIR word: nothing published yet, sequence 0. */
+export const PAIR_EMPTY = packPair(0, NO_SLOT, NO_SLOT);
