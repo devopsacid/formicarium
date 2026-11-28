@@ -35,7 +35,7 @@ describe('NestStores', () => {
       s.deposit(0, FOOD_SUGAR, x);
       sum += x;
     }
-    expect(sum).toBeGreaterThan(2 ** 32);
+    expect(sum).toBeGreaterThan(4_294_967_296);
     expect(c.nests.storeSugar[0]).toBe(sum);
     let out = 0;
     for (let k = 0; k < 5_000; k++) out += s.withdraw(0, Nutrient.SUGAR, 999_999_937);
