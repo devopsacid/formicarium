@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 
-const base = { seed: 3, ticks: 450, ants: 200, capacity: 512 };
+const base = { seed: 3, ticks: 450, antCount: 200, capacity: 512, scenario: 'trail-toy' };
 const focus = { tick: 20, kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 0, cy1: 0 };
 
 describe('parseScript', () => {
@@ -94,5 +94,29 @@ describe('replay', () => {
     const r = replayCommand(new Uint8Array(64), base);
     expect(r.code).toBe(2);
     expect(r.lines.join('\n')).toMatch(/magic/);
+  });
+});
+
+describe('scenarios', () => {
+  it('runs every shipped scenario headless and replays it', () => {
+    for (const scenario of ['trail-toy', 'two-sources']) {
+      const r = runCommand({ seed: 2, ticks: 220, antCount: 50, capacity: 256, scenario, script: [] });
+      expect(r.lines).toHaveLength(3);
+      const back = replayCommand(r.log, { scenario, antCount: 50, capacity: 256 });
+      expect(back.code).toBe(0);
+    }
+  });
+
+  it('replay refuses a log recorded against different data (data hash in the FLG1 header)', () => {
+    const r = runCommand({ ...base, ticks: 120, script: [] });
+    const view = new DataView(r.log.buffer, r.log.byteOffset);
+    view.setUint32(16, view.getUint32(16, true) ^ 1, true); // dataHash field of the header
+    const back = replayCommand(r.log, base);
+    expect(back.code).toBe(2);
+    expect(back.lines.join('\n')).toMatch(/data hash/);
+  });
+
+  it('rejects an unknown scenario', () => {
+    expect(() => runCommand({ ...base, scenario: 'nope', script: [] })).toThrow(/nope/);
   });
 });
