@@ -126,6 +126,7 @@ export class AntSystem {
   readonly #nestCrowd: boolean;
   readonly #sourceFeedTicks: number;
   readonly #scoutQ16: number;
+  readonly #needFloorQ8: number;
   readonly #scoutIgnoreTicks: number;
   /** Per species index: worker crop capacity, ng. */
   readonly #cropCap: number[] = [];
@@ -143,6 +144,7 @@ export class AntSystem {
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
     this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
     this.#scoutQ16 = tuning.colony.scoutQ16;
+    this.#needFloorQ8 = tuning.colony.trailNeedFloorQ8;
     this.#scoutIgnoreTicks = tuning.colony.scoutIgnoreTicks;
     this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
@@ -848,19 +850,20 @@ export class AntSystem {
     const x = c.posX[i] as number;
     const y = c.posY[i] as number;
     const loads = this.#loadNg[c.species[i] as number];
-    const needW = (this.#living as LivingOptions).registry.trailWeightQ8;
+    const needW = (this.#living as LivingOptions).registry.pickupNeedQ8;
     for (let p = 0, piles = t.pileCount; p < piles; p++) {
       const dx = x - (t.pileX[p] as number);
       const dy = y - (t.pileY[p] as number);
       const r = t.pileRadiusPu[p] as number;
       if (dx * dx + dy * dy > r * r) continue;
       if (needW !== null && t.pileStock[p]! > 0) {
-        // take the pile by the colony's relative need of its nutrient (trail weight, ADR a.5): a
+        // take the pile by the colony's need of its nutrient (`pickupNeedQ8`, floor `trailNeedFloorQ8`): a
         // pile of a satisfied nutrient is passed over for the rest of this search
         const nutrient = t.pileNutrient[p] as number;
         const mark = c.taskTarget[i] as number;
         if (mark === REFUSED_MARK + nutrient) continue;
-        const w = needW[(c.colony[i] as number) * 2 + nutrient] as number;
+        const need = needW[(c.colony[i] as number) * 2 + nutrient] as number;
+        const w = need > this.#needFloorQ8 ? need : this.#needFloorQ8;
         if (w < 255) {
           this.#draw(ctx.seed, ctx.tick, (c.gen[i] as number) * ID_SCALE + i);
           if ((this.#u[1] as number) >>> 24 >= w) {

@@ -57,7 +57,9 @@ export class PhysiologySystem implements System<World> {
    * Where an ant with an empty crop may drink straight from the nest store: `(nest, x, y)` in
    * the chamber. The drink is the fallback for ants that trophallaxis (trophallaxis.ts) did not
    * feed. Null (default) allows it anywhere in the nest; `storeReachGate` limits it to the
-   * neighbourhood of the store zone so that food has to spread through the colony.
+   * neighbourhood of the store zone so that food has to spread through the colony. It gates
+   * workers only: the queen is fed by the workers around her, which this model stands in for by
+   * letting her drink from the store wherever she is.
    */
   storeAccess: ((nest: number, x: number, y: number) => boolean) | null = null;
   readonly #rt: Runtime;
@@ -151,7 +153,7 @@ export class PhysiologySystem implements System<World> {
         const n = nests.nestOfLayer(layer[i] as number);
         if (
           n >= 0 &&
-          (access === null || access(n, cols.posX[i] as number, cols.posY[i] as number))
+          (queen || access === null || access(n, cols.posX[i] as number, cols.posY[i] as number))
         )
           c = stores.withdraw(n, Nutrient.SUGAR, cropCap);
       }

@@ -128,6 +128,12 @@ export class TaskRegistry {
    */
   trailWeightQ8: Uint8Array | null = null;
 
+  /**
+   * Absolute need of each nutrient per `colony * 2 + nutrient`, Q8 (allocation state): a forager
+   * at a pile takes it with probability `max(trailNeedFloor, need) / 255`. Null: always.
+   */
+  pickupNeedQ8: Uint8Array | null = null;
+
   readonly #cols: AntColumns;
   readonly #handlers: (TaskHandler | undefined)[] = [];
 

@@ -242,6 +242,11 @@ export class AllocationState {
    * (ADR-008 a.5); 255 until the first window closes. Shared with the task registry.
    */
   readonly trailWeightQ8: Uint8Array;
+  /**
+   * Absolute need per `colony * 2 + nutrient` (0 sugar, 1 prey), Q8, of the last window: what a
+   * forager at a pile looks at (ants.ts `#pickup`). 255 until the first window closes.
+   */
+  readonly needQ8: Uint8Array;
   /** Window sums per `colony * ACC_N + k`. */
   readonly acc: Float64Array;
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
@@ -254,6 +259,7 @@ export class AllocationState {
     this.policy = new Int8Array(colonyCount * POLICY_KEY_COUNT);
     this.acc = new Float64Array(colonyCount * ACC_N);
     this.trailWeightQ8 = new Uint8Array(colonyCount * 2).fill(255);
+    this.needQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.bufferNg = new Float64Array(colonyCount);
   }
 
@@ -264,6 +270,7 @@ export class AllocationState {
       this.biasEffQ16.length +
       this.policy.length +
       this.trailWeightQ8.length +
+      this.needQ8.length +
       2 * this.acc.length
     );
   }
@@ -274,6 +281,7 @@ export class AllocationState {
     for (let k = 0; k < this.biasEffQ16.length; k++) h.word(this.biasEffQ16[k] as number);
     for (let k = 0; k < this.policy.length; k++) h.word(this.policy[k] as number);
     for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
+    for (let k = 0; k < this.needQ8.length; k++) h.word(this.needQ8[k] as number);
     for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.acc[k] as number);
   }
 }
@@ -349,6 +357,7 @@ export class AllocationSystem implements System<World> {
       (o.rt.tuning.colony.queenReserveCapNg * ct.storeBufferTicks) / 7200,
     );
     o.registry.trailWeightQ8 = this.state.trailWeightQ8;
+    o.registry.pickupNeedQ8 = this.state.needQ8;
     o.registry.afterTrip = (i, ctx) => this.#afterTrip(i, ctx);
   }
 
@@ -611,6 +620,8 @@ export class AllocationSystem implements System<World> {
       ct.preyNeedHungryPerWorkerQ8,
       ct.preyStorePortionsPerLarva,
     );
+    s.needQ8[col * 2] = clamp255(sugarNeed);
+    s.needQ8[col * 2 + 1] = clamp255(preyNeed);
     const top = sugarNeed > preyNeed ? sugarNeed : preyNeed;
     s.trailWeightQ8[col * 2] = trailWeightQ8(sugarNeed, top, ct.trailNeedFloorQ8);
     s.trailWeightQ8[col * 2 + 1] = trailWeightQ8(preyNeed, top, ct.trailNeedFloorQ8);

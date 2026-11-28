@@ -138,3 +138,22 @@ describe('idle FEED: walk to the store zone and drink', () => {
     expect(cols.flags[i]! & 1).toBe(1); // alive
   });
 });
+
+describe('the store reach gate does not starve the queen', () => {
+  it('a queen with an empty crop far from the store zone is fed from the store', () => {
+    const c = idleColony({ millQ16: 0 });
+    const cols = c.sim.world.ants.cols;
+    const a = c.sim.world.ants;
+    let q = -1;
+    for (let i = 0; i < a.hwm; i++) if (cols.kind[i] === Kind.QUEEN) q = i;
+    const pt = new Int32Array(2);
+    c.nests.zoneCentre(0, ZoneKind.QUEEN, pt);
+    cols.posX[q] = pt[0] as number;
+    cols.posY[q] = pt[1] as number;
+    cols.crop[q] = 0;
+    cols.reserve[q] = 1_000;
+    c.living!.stores.depositNutrient(0, 0, 500_000_000);
+    c.sim.run(200);
+    expect(cols.crop[q]! + cols.reserve[q]!).toBeGreaterThan(5_000);
+  });
+});

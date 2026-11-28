@@ -71,6 +71,8 @@ export class IdleTask implements IdleHooks {
   #handler(): TaskHandler {
     return {
       task: TaskId.IDLE,
+      // an ant that leaves IDLE for a task walks at the worker speed (MILL walked slowly)
+      leave: (i) => this.#o.walker.walk(i),
       decide: (i, dt, id, ctx) => this.#decide(i, dt, id, ctx),
       interact: (i) => this.#interact(i),
       visual: () => WorkerVisual.IDLE,
@@ -94,7 +96,7 @@ export class IdleTask implements IdleHooks {
     if (state === IdleState.FEED) w.walk(i);
     else if (state === IdleState.MILL)
       this.#o.ants.cols.speed[i] = (w.walkSpeed(i) * this.#millSpeedQ8) >> 8;
-    else w.stand(i);
+    else w.walk(i); // REST never moves; the speed stays the worker's for the task that follows
   }
 
   settle(i: number, ctx: TickContext): void {
@@ -149,6 +151,6 @@ export class IdleTask implements IdleHooks {
     const room = (this.#cropCap[c.species[i] as number] as number) - (c.crop[i] as number);
     if (room > 0) c.crop[i] = (c.crop[i] as number) + stores.withdraw(nest, Nutrient.SUGAR, room);
     registry.setTask(i, TaskId.IDLE, IdleState.REST, null);
-    walker.stand(i);
+    walker.walk(i);
   }
 }
