@@ -52,8 +52,8 @@ describe('displacement (ADR-002 section 1)', () => {
   it('rounds half up (towards plus infinity) for negative values', () => {
     expect(dispX(1229, 32768)).toBe(-77); // -76.8 rounds to -77
     expect(dispY(1229, 49152)).toBe(-77);
-    expect(dispX(2, 32768)).toBe(0); // -0.5 rounds up to 0
-    expect(dispX(2, 0)).toBe(1); // 0.5 rounds up to 1
+    expect(dispX(8, 32768)).toBe(0); // -0.5 rounds up to 0
+    expect(dispX(8, 0)).toBe(1); // 0.5 rounds up to 1
   });
   it('stays inside int32 at max speed (16 cm/tick = 65536 units)', () => {
     expect(dispX(65535, 0)).toBe(4096);

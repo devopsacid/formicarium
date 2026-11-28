@@ -4,15 +4,17 @@ import { murmur3Bytes } from './murmur.ts';
 import { StateHasher, HASH_SEED_A, HASH_SEED_B, hex16 } from './hash.ts';
 
 describe('murmur3 bytes', () => {
-  const enc = new TextEncoder();
+  const enc = {
+    encode: (text: string): Uint8Array => Uint8Array.from(text, (ch) => ch.charCodeAt(0)),
+  };
   it('matches published MurmurHash3_x86_32 vectors', () => {
     expect(murmur3Bytes(new Uint8Array(0), 0)).toBe(0);
     expect(murmur3Bytes(new Uint8Array(0), 1)).toBe(0x514e28b7);
     expect(murmur3Bytes(enc.encode('test'), 0)).toBe(0xba6bd213);
     expect(murmur3Bytes(enc.encode('Hello, world!'), 0)).toBe(0xc0363e43);
-    expect(murmur3Bytes(enc.encode('The quick brown fox jumps over the lazy dog'), 0x9747b28c)).toBe(
-      0x2fa826cd,
-    );
+    expect(
+      murmur3Bytes(enc.encode('The quick brown fox jumps over the lazy dog'), 0x9747b28c),
+    ).toBe(0x2fa826cd);
   });
   it('honours start and length', () => {
     const bytes = enc.encode('xxHello, world!yy');
@@ -100,7 +102,10 @@ describe('StateHasher', () => {
       padded.set(u8.subarray(8, 8 + len));
       const b = new StateHasher();
       for (let i = 0; i < padded.length; i += 4) {
-        b.word((padded[i]! | (padded[i + 1]! << 8) | (padded[i + 2]! << 16) | (padded[i + 3]! << 24)) >>> 0);
+        b.word(
+          (padded[i]! | (padded[i + 1]! << 8) | (padded[i + 2]! << 16) | (padded[i + 3]! << 24)) >>>
+            0,
+        );
       }
       expect(a.lanes()[0]).toBe(b.lanes()[0]);
       expect(a.lanes()[1]).toBe(b.lanes()[1]);

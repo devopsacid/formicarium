@@ -1,0 +1,43 @@
+import { fmix32, mixH } from './murmur.ts';
+
+/** System ids for RNG keys and phase registration (ADR-002 section 5). Values never reused. */
+export const SystemId = {
+  INTENTS: 1,
+  ENV: 2,
+  FIELDS: 3,
+  SENSING: 4,
+  DECISION: 5,
+  MOVEMENT: 6,
+  INTERACT: 7,
+  PHYSIO: 8,
+  COLONY: 9,
+  POPULATION: 10,
+  WORLDGEN: 11,
+  SPAWN: 12,
+} as const;
+export type SystemId = (typeof SystemId)[keyof typeof SystemId];
+
+/** `system` word of a draw key: `systemId | (storeId << 16)`; store 0 = ants (ADR-003). */
+export function systemKey(systemId: number, storeId: number): number {
+  return systemId | (storeId << 16);
+}
+
+/**
+ * Counter-based draw: uint32 for (seed, system, tick, entity, draw). No state; results do not
+ * depend on iteration order or on skipped agents. `draw` counts from 0 per (system, tick,
+ * entity) in code order.
+ */
+export function rand(
+  seed: number,
+  system: number,
+  tick: number,
+  entity: number,
+  draw: number,
+): number {
+  let h = seed | 0;
+  h = mixH(h, system);
+  h = mixH(h, tick);
+  h = mixH(h, entity);
+  h = mixH(h, draw);
+  return fmix32(h ^ 20);
+}
