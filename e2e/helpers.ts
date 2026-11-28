@@ -372,9 +372,10 @@ export async function pixelsAt(
   page: Page,
   png: Buffer,
   points: readonly { x: number; y: number }[],
+  cssWidth: number,
 ): Promise<number[]> {
   return page.evaluate(
-    async ([b64, pts]) => {
+    async ([b64, pts, width]) => {
       const img = new Image();
       img.src = `data:image/png;base64,${b64 as string}`;
       await img.decode();
@@ -384,12 +385,13 @@ export async function pixelsAt(
       const ctx = c.getContext('2d');
       if (!ctx) return [];
       ctx.drawImage(img, 0, 0);
+      const k = img.width / (width as number); // device pixel ratio of the screenshot
       return (pts as { x: number; y: number }[]).map((p) => {
-        const d = ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data;
+        const d = ctx.getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data;
         return ((d[0] ?? 0) << 16) | ((d[1] ?? 0) << 8) | (d[2] ?? 0);
       });
     },
-    [png.toString('base64'), [...points]] as const,
+    [png.toString('base64'), [...points], cssWidth] as const,
   );
 }
 

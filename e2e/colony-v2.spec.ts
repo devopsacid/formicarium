@@ -196,10 +196,15 @@ for (const { mode, url } of STUB_V2_MODES) {
         clip: { x: vp.width / 2 - 100, y: vp.height / 2 - 100, width: 200, height: 200 },
       });
       const off = 0.65 * 8 * 8; // 0.65 of the prey radius (8 cm) in px at zoom 8
-      const [diag, centre] = await pixelsAt(page, shot, [
-        { x: 100 + off, y: 100 + off },
-        { x: 100, y: 100 },
-      ]);
+      const [diag, centre] = await pixelsAt(
+        page,
+        shot,
+        [
+          { x: 100 + off, y: 100 + off },
+          { x: 100, y: 100 },
+        ],
+        200,
+      );
       expect(centre).not.toBe(GROUND);
       expect(diag).toBe(GROUND); // outside the diamond, inside where a disc would be
       await frame(page, 200, 60, 8);
@@ -209,7 +214,7 @@ for (const { mode, url } of STUB_V2_MODES) {
         clip: { x: vp.width / 2 - 100, y: vp.height / 2 - 100, width: 200, height: 200 },
       });
       const offS = 0.65 * 12 * Math.sqrt(0.65) * 8;
-      const [diagS] = await pixelsAt(page, shot2, [{ x: 100 + offS, y: 100 + offS }]);
+      const [diagS] = await pixelsAt(page, shot2, [{ x: 100 + offS, y: 100 + offS }], 200);
       expect(diagS).not.toBe(GROUND); // inside the sugar disc
     });
   });
