@@ -57,6 +57,8 @@ import type { ColonyStats, WorldTables } from './world.ts';
 const ID_SCALE = 262_144; // 2^18, see makeId
 /** `taskTarget` of a searching forager that scouts (a pile target is `TARGET_TABLE + p`, never 1). */
 const SCOUT_MARK = 1;
+/** `taskTarget` of a forager that refused a pile: `REFUSED_MARK + nutrient`; it ignores that nutrient and trails for the rest of the search. */
+const REFUSED_MARK = 2;
 const SUGAR_FOOD = foodIndex('sugar');
 const PREY_FOOD = foodIndex('prey');
 
@@ -335,7 +337,11 @@ export class AntSystem {
       if (
         foodActive &&
         !blocked &&
-        !(c.taskTarget[i] === SCOUT_MARK && timer < this.#scoutIgnoreTicks)
+        !(
+          (c.taskTarget[i] === SCOUT_MARK && timer < this.#scoutIgnoreTicks) ||
+          ((c.taskTarget[i] as number) - REFUSED_MARK <= 1 &&
+            (c.taskTarget[i] as number) >= REFUSED_MARK)
+        )
       ) {
         this.#sense(food, x, y, h, tick);
         const l = this.#sense2[0] as number;
@@ -842,11 +848,28 @@ export class AntSystem {
     const x = c.posX[i] as number;
     const y = c.posY[i] as number;
     const loads = this.#loadNg[c.species[i] as number];
+    const needW = (this.#living as LivingOptions).registry.trailWeightQ8;
     for (let p = 0, piles = t.pileCount; p < piles; p++) {
       const dx = x - (t.pileX[p] as number);
       const dy = y - (t.pileY[p] as number);
       const r = t.pileRadiusPu[p] as number;
       if (dx * dx + dy * dy > r * r) continue;
+      if (needW !== null && t.pileStock[p]! > 0) {
+        // take the pile by the colony's relative need of its nutrient (trail weight, ADR a.5): a
+        // pile of a satisfied nutrient is passed over for the rest of this search
+        const nutrient = t.pileNutrient[p] as number;
+        const mark = c.taskTarget[i] as number;
+        if (mark === REFUSED_MARK + nutrient) continue;
+        const w = needW[(c.colony[i] as number) * 2 + nutrient] as number;
+        if (w < 255) {
+          this.#draw(ctx.seed, ctx.tick, (c.gen[i] as number) * ID_SCALE + i);
+          if ((this.#u[1] as number) >>> 24 >= w) {
+            c.taskState[i] = ForageState.SEARCH;
+            c.taskTarget[i] = REFUSED_MARK + nutrient;
+            continue;
+          }
+        }
+      }
       const taken = t.takeFromPile(
         p,
         loads === undefined ? a.loadUnits : (loads[t.pileFood[p] as number] as number),

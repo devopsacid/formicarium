@@ -134,7 +134,7 @@ describe('foraging traffic of a living colony (response-threshold allocation)', 
     }
     // the allocation sends out what the colony needs, not a fixed share of the workers
     // (an empty store sends many out on day 1, the trips then fall to what the store needs)
-    expect(perDay[0]).toBeGreaterThan(20);
+    expect(perDay[0]).toBeGreaterThan(10);
     for (const n of perDay) expect(n).toBeGreaterThan(0);
     expect(chunkSamples).toBeGreaterThan(20);
   });
@@ -216,7 +216,7 @@ describe('a forager takes a pile by the colony need of its nutrient (trail weigh
     const stock0 = c.tables.pileStock[0] as number;
     c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
     let target = 0;
-    for (let t = 0; t < 6000; t++) {
+    for (let t = 0; t < 14_000; t++) {
       c.sim.step();
       if (cols.taskTarget[0] === 2) target = 2;
     }
