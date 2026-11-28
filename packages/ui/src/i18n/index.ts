@@ -10,6 +10,10 @@ export function setCatalog(next: Partial<Catalog>): void {
   catalog = { ...en, ...next };
 }
 
-export function t(key: MessageKey): string {
-  return catalog[key];
+export function t(key: MessageKey, vars?: Readonly<Record<string, string | number>>): string {
+  const text = catalog[key];
+  if (vars === undefined) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in vars ? String(vars[name]) : whole,
+  );
 }

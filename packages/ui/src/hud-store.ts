@@ -7,6 +7,15 @@ import {
 } from '@formicarium/protocol';
 
 export type ToolId = 'pan' | 'brush';
+/** What the visible error panel is about. `noWebgl` and `unknownScenario` mean nothing runs. */
+export type ProblemKind = 'noWebgl' | 'unknownScenario' | 'worker' | 'render';
+export interface Problem {
+  kind: ProblemKind;
+  /** The offending name or the error text, as the message needs it. */
+  detail: string;
+}
+/** The run is not shown at all for these. */
+export const FATAL_PROBLEMS: readonly ProblemKind[] = ['noWebgl', 'unknownScenario'];
 /** Brush types available in M0 (ADR-004 section 7). */
 export type BrushType = typeof PheromoneType.FoodTrail | typeof PheromoneType.NoEntry;
 /** Overlay types the toggles control, in key order 1, 2, 3. */
@@ -50,6 +59,14 @@ export interface HudState {
   checkpointHash: string;
   /** Smoothed microseconds per tick phase. */
   phaseUs: number[];
+  /** A visible error panel (the raw `error` stays in the Debug panel). */
+  problem: Problem | null;
+  /** First-run introduction card. */
+  introOpen: boolean;
+  /** A "New world" waiting for the user to confirm discarding the run. */
+  confirmNew: NewWorldChoice | null;
+  /** Camera zoom in px per cm (scale bar). */
+  zoom: number;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -75,8 +92,9 @@ export const initialHudState: HudState = {
   error: null,
   tool: 'pan',
   brushType: PheromoneType.FoodTrail,
-  brushRadius: 4,
-  brushStrength: 128,
+  // A default stroke must read at the whole-world zoom: 12 cm wide, 200 of 255 strong.
+  brushRadius: 6,
+  brushStrength: 200,
   overlays: [PheromoneType.FoodTrail, PheromoneType.Home, PheromoneType.NoEntry],
   toolsOpen: true,
   debugOpen: false,
@@ -88,6 +106,10 @@ export const initialHudState: HudState = {
   checkpointTick: -1,
   checkpointHash: '',
   phaseUs: new Array<number>(PHASE_COUNT).fill(0),
+  problem: null,
+  introOpen: false,
+  confirmNew: null,
+  zoom: 1,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',
@@ -120,10 +142,12 @@ export function createHudStore(initial: HudState = initialHudState): HudStore {
   };
 }
 
-/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool. Null if the key is not bound. */
-export function shortcutFor(
-  key: string,
-): { kind: 'overlay'; type: number } | { kind: 'tool'; tool: ToolId } | null {
+/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, 0 or Home reset the view. Null if the key is not bound. */
+export type ShortcutAction =
+  { kind: 'overlay'; type: number } | { kind: 'tool'; tool: ToolId } | { kind: 'view' };
+
+export function shortcutFor(key: string): ShortcutAction | null {
+  if (key === '0' || key === 'Home') return { kind: 'view' };
   const i = '123'.indexOf(key);
   if (key.length === 1 && i >= 0) return { kind: 'overlay', type: OVERLAY_TYPES[i] as number };
   if (key === 'b' || key === 'B') return { kind: 'tool', tool: 'brush' };
@@ -160,4 +184,37 @@ export function parseNewWorld(scenario: string, seed: string, ants: string): New
 /** Two Int32 aggregate words (hash A, B) as the 16-digit hash the log and `fm` print. */
 export function formatHash(a: number, b: number): string {
   return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+}
+
+/** A run younger than this (ticks; one minute of world time) is thrown away without asking. */
+export const NEW_WORLD_CONFIRM_TICKS = 600;
+
+export function needsNewWorldConfirm(tick: number): boolean {
+  return tick >= NEW_WORLD_CONFIRM_TICKS;
+}
+
+const INTRO_KEY = 'formicarium.intro.dismissed.v1';
+
+/** The part of `Storage` the intro card uses; `localStorage` may be missing or throw. */
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** True if the intro card was dismissed before. Storage that is unavailable counts as "not yet". */
+export function introDismissed(storage: () => KeyValueStore | null): boolean {
+  try {
+    return storage()?.getItem(INTRO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Remember the dismissal; silently does nothing when storage is unavailable or full. */
+export function rememberIntroDismissed(storage: () => KeyValueStore | null): void {
+  try {
+    storage()?.setItem(INTRO_KEY, '1');
+  } catch {
+    // private mode, storage disabled or quota: the card simply shows again next visit
+  }
 }

@@ -39,6 +39,8 @@ describe('shortcuts and overlays', () => {
     expect(shortcutFor('12')).toBeNull();
     expect(shortcutFor('b')).toEqual({ kind: 'tool', tool: 'brush' });
     expect(shortcutFor('V')).toEqual({ kind: 'tool', tool: 'pan' });
+    expect(shortcutFor('0')).toEqual({ kind: 'view' });
+    expect(shortcutFor('Home')).toEqual({ kind: 'view' });
     expect(toggleOverlay([0, 4], 1)).toEqual([0, 1, 4]);
     expect(toggleOverlay([0, 1, 4], 1)).toEqual([0, 4]);
   });
@@ -59,5 +61,48 @@ describe('new world form', () => {
     expect(parseNewWorld('trail-toy', '4294967296', '')).toBeNull();
     expect(parseNewWorld('trail-toy', '1.5', '')).toBeNull();
     expect(formatHash(-1, 0x2a)).toBe('ffffffff0000002a');
+  });
+});
+
+describe('i18n variables', () => {
+  it('fills {name} placeholders and leaves unknown ones alone', () => {
+    expect(t('scale.m', { n: 2 })).toBe('2 m');
+    expect(t('scale.cm', { x: 1 })).toBe('{n} cm');
+    expect(t('problem.unknownScenario.title', { name: 'nope' })).toBe(
+      'There is no world called "nope"',
+    );
+  });
+});
+
+describe('new-world confirmation and the intro card memory', () => {
+  it('asks only once the run is a minute of world time old', async () => {
+    const { needsNewWorldConfirm } = await import('./index.ts');
+    expect(needsNewWorldConfirm(599)).toBe(false);
+    expect(needsNewWorldConfirm(600)).toBe(true);
+  });
+
+  it('remembers the dismissal and survives storage that is missing or throws', async () => {
+    const { introDismissed, rememberIntroDismissed } = await import('./index.ts');
+    const data = new Map<string, string>();
+    const ok = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+    expect(introDismissed(() => ok)).toBe(false);
+    rememberIntroDismissed(() => ok);
+    expect(introDismissed(() => ok)).toBe(true);
+    const broken = (): never => {
+      throw new Error('SecurityError');
+    };
+    expect(introDismissed(broken)).toBe(false);
+    expect(() => rememberIntroDismissed(broken)).not.toThrow();
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    expect(() => rememberIntroDismissed(() => full)).not.toThrow();
+    expect(introDismissed(() => null)).toBe(false);
   });
 });

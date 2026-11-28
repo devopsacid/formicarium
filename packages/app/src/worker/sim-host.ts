@@ -217,7 +217,9 @@ export class SimHost {
     // Validate before stamping: a rejected intent changes nothing (no seq, no log, no state).
     const problem = validateIntentPayload(payload, this.bounds);
     if (problem !== null) {
-      this.io.post({ type: 'error', code: 'bad_intent', message: problem });
+      const kind = (payload as { kind?: unknown } | null)?.kind;
+      const label = typeof kind === 'string' ? kind : 'intent';
+      this.io.post({ type: 'error', code: 'bad_intent', message: `${label}: ${problem}` });
       return;
     }
     if (payload.kind === 'focus') {

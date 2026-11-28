@@ -1,11 +1,14 @@
 import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protocol';
 import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { formatClock, formatTick, worldClock } from './clock.ts';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { formatClock, worldClock } from './clock.ts';
 import { t, type MessageKey } from './i18n/index.ts';
+import { scaleBar, scaleLabel } from './scale-bar.ts';
 import {
+  FATAL_PROBLEMS,
   MAX_NEW_WORLD_ANTS,
   OVERLAY_TYPES,
+  needsNewWorldConfirm,
   parseNewWorld,
   toggleOverlay,
   type BrushType,
@@ -17,6 +20,8 @@ import {
 export interface TimeHandlers {
   onPause(paused: boolean): void;
   onSpeed(level: SpeedLevel): void;
+  /** Give keyboard focus back to the view (not to BODY) after a control was used. */
+  onReleaseFocus?(): void;
 }
 
 export interface HudHandlers extends TimeHandlers {
@@ -24,6 +29,11 @@ export interface HudHandlers extends TimeHandlers {
   onExportLog(): void;
   /** Start another world (the page reloads with the choice in its URL). */
   onNewWorld(choice: NewWorldChoice): void;
+  /** Fit the whole world in the view. */
+  onResetView(): void;
+  /** The intro card was dismissed (the page remembers it). */
+  onDismissIntro(): void;
+  onReload(): void;
 }
 
 const SCENARIO_CHOICES: readonly { id: string; key: MessageKey }[] = [
@@ -43,6 +53,11 @@ const OVERLAY_LABEL: Record<number, MessageKey> = {
   [PheromoneType.Home]: 'overlay.home',
   [PheromoneType.NoEntry]: 'overlay.noEntry',
 };
+const OVERLAY_DESC: Record<number, MessageKey> = {
+  [PheromoneType.FoodTrail]: 'overlay.food.desc',
+  [PheromoneType.Home]: 'overlay.home.desc',
+  [PheromoneType.NoEntry]: 'overlay.noEntry.desc',
+};
 const OVERLAY_VAR: Record<number, string> = {
   [PheromoneType.FoodTrail]: 'var(--ph-food)',
   [PheromoneType.Home]: 'var(--ph-home)',
@@ -55,18 +70,28 @@ const BRUSH_TYPES: readonly { type: BrushType; key: MessageKey; id: string }[] =
 
 export function useHudState(store: HudStore): HudState {
   const [state, setState] = useState(store.get());
-  useEffect(() => store.subscribe(setState), [store]);
+  useEffect(() => {
+    // Effects run after the first paint: catch up with anything set before the subscription.
+    setState(store.get());
+    return store.subscribe(setState);
+  }, [store]);
   return state;
 }
 
-/** After a pointer click drop focus so that global shortcuts (Space) keep working. */
-function blurOnPointer(e: MouseEvent): void {
-  if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+/**
+ * After a pointer click hand focus to the view instead of leaving it on the button: Space then
+ * pauses (a focused button would swallow it) and keyboard focus is not lost to BODY.
+ */
+function releaseFocus(e: MouseEvent, handlers?: Pick<TimeHandlers, 'onReleaseFocus'>): void {
+  if (e.detail <= 0) return;
+  if (handlers?.onReleaseFocus) handlers.onReleaseFocus();
+  else (e.currentTarget as HTMLElement).blur();
 }
 
 export function TimeControls(props: { state: HudState; handlers: TimeHandlers }) {
   const { state, handlers } = props;
   const clock = worldClock(state.tick);
+  const season = t(`clock.season.${clock.season}` as MessageKey);
   return (
     <div class="time-bar">
       <div role="group" aria-label={t('time.group')} class="time-controls">
@@ -75,7 +100,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
           id="btn-pause"
           aria-pressed={state.paused}
           onClick={(e) => {
-            blurOnPointer(e);
+            releaseFocus(e, handlers);
             handlers.onPause(!state.paused);
           }}
         >
@@ -88,7 +113,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
             key={level}
             aria-pressed={!state.paused && state.speed === level}
             onClick={(e) => {
-              blurOnPointer(e);
+              releaseFocus(e, handlers);
               handlers.onSpeed(level);
               if (state.paused) handlers.onPause(false);
             }}
@@ -97,15 +122,227 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
           </button>
         ))}
       </div>
-      <div class="clock" role="timer" aria-label={t('time.clock')}>
+      <div
+        class="clock"
+        role="timer"
+        aria-label={t('clock.label', { day: clock.day, time: formatClock(clock), season })}
+        title={`${season}. ${t('clock.hint')}`}
+      >
         <span id="clock-day" data-value={clock.day}>
           {t('clock.day')} {clock.day}
         </span>
-        <span>{t(`clock.season.${clock.season}` as MessageKey)}</span>
         <span id="clock-time">{formatClock(clock)}</span>
-        <span id="clock-tick" class="dim" data-value={state.tick}>
-          {formatTick(state.tick)}
-        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The overlay toggles double as the legend of the three pheromone colours. */
+export function ViewBar(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
+  const { state, store, handlers } = props;
+  const bar = scaleBar(state.zoom);
+  const label = bar === null ? null : scaleLabel(bar.cm);
+  const scaleText = label === null ? '' : t(label.key, { n: label.n });
+  return (
+    <div class="view-bar">
+      <div role="group" aria-label={t('overlay.legend')} class="legend">
+        {OVERLAY_TYPES.map((type, i) => (
+          <button
+            type="button"
+            id={`overlay-${type}`}
+            key={type}
+            aria-pressed={state.overlays.includes(type)}
+            aria-describedby={`overlay-desc-${type}`}
+            title={t(OVERLAY_DESC[type] as MessageKey)}
+            onClick={(e) => {
+              releaseFocus(e, handlers);
+              store.set({ overlays: toggleOverlay(state.overlays, type) });
+            }}
+          >
+            <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
+            {t(OVERLAY_LABEL[type] as MessageKey)}
+            <kbd>{i + 1}</kbd>
+            <span id={`overlay-desc-${type}`} class="sr-only">
+              {t(OVERLAY_DESC[type] as MessageKey)}
+            </span>
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        id="btn-reset-view"
+        title={t('view.reset')}
+        aria-label={t('view.reset')}
+        onClick={(e) => {
+          releaseFocus(e, handlers);
+          handlers.onResetView();
+        }}
+      >
+        {t('view.resetShort')}
+        <kbd>0</kbd>
+      </button>
+      <button
+        type="button"
+        id="btn-help"
+        aria-expanded={state.introOpen}
+        aria-controls="intro-card"
+        aria-label={t('view.help')}
+        title={t('view.help')}
+        onClick={(e) => {
+          releaseFocus(e, handlers);
+          store.set({ introOpen: !state.introOpen });
+        }}
+      >
+        ?
+      </button>
+      {bar !== null && (
+        <div
+          class="scale"
+          id="scale-bar"
+          role="img"
+          aria-label={`${t('scale.label')}: ${scaleText}`}
+        >
+          <span class="scale-line" style={{ width: `${bar.px}px` }} />
+          <span class="scale-text" data-cm={bar.cm}>
+            {scaleText}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function IntroCard(props: { handlers: HudHandlers }) {
+  return (
+    <section class="intro" id="intro-card" aria-labelledby="intro-title">
+      <h2 id="intro-title">{t('intro.title')}</h2>
+      <p>{t('intro.what')}</p>
+      <ul>
+        <li>{t('intro.step1')}</li>
+        <li>{t('intro.step2')}</li>
+        <li>{t('intro.step3')}</li>
+      </ul>
+      <button
+        type="button"
+        id="btn-intro-dismiss"
+        onClick={() => {
+          props.handlers.onDismissIntro();
+          props.handlers.onReleaseFocus?.();
+        }}
+      >
+        {t('intro.dismiss')}
+      </button>
+    </section>
+  );
+}
+
+export function ProblemPanel(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
+  const { state, store, handlers } = props;
+  const p = state.problem;
+  if (p === null) return null;
+  const fatal = FATAL_PROBLEMS.includes(p.kind);
+  const vars = { name: p.detail, detail: p.detail };
+  return (
+    <section class="problem" id="problem" role="alert" data-kind={p.kind}>
+      <h2>{t(`problem.${p.kind}.title` as MessageKey, vars)}</h2>
+      <p>{t(`problem.${p.kind}.body` as MessageKey, vars)}</p>
+      <div class="row">
+        {p.kind === 'unknownScenario' && (
+          <a class="button" id="problem-default" href="./">
+            {t('problem.unknownScenario.action')}
+          </a>
+        )}
+        {(p.kind === 'worker' || p.kind === 'render') && (
+          <button type="button" id="problem-reload" onClick={() => handlers.onReload()}>
+            {t('problem.reload')}
+          </button>
+        )}
+        {!fatal && (
+          <button
+            type="button"
+            id="problem-dismiss"
+            onClick={() => {
+              store.set({ problem: null });
+              handlers.onReleaseFocus?.();
+            }}
+          >
+            {t('problem.dismiss')}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** "Start a new world?" with an Export first option; Escape or Keep closes it. */
+export function ConfirmNewWorld(props: {
+  state: HudState;
+  store: HudStore;
+  handlers: HudHandlers;
+}) {
+  const { state, store, handlers } = props;
+  const choice = state.confirmNew;
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (choice !== null) keep.current?.focus();
+  }, [choice]);
+  if (choice === null) return null;
+  const close = (): void => {
+    store.set({ confirmNew: null });
+    handlers.onReleaseFocus?.();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'Tab') {
+      // keep focus inside the dialog
+      const buttons = [
+        ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+      ];
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first?.focus();
+      }
+    }
+  };
+  return (
+    <div class="modal-backdrop">
+      <div
+        class="modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-body"
+        id="confirm-new-world"
+        onKeyDown={onKey}
+      >
+        <h2 id="confirm-title">{t('confirm.title')}</h2>
+        <p id="confirm-body">{t('confirm.body', { minutes: Math.floor(state.tick / 600) })}</p>
+        <div class="row">
+          <button type="button" id="confirm-keep" ref={keep} onClick={close}>
+            {t('confirm.cancel')}
+          </button>
+          <button type="button" id="confirm-export" onClick={() => handlers.onExportLog()}>
+            {t('log.export')}
+          </button>
+          <button
+            type="button"
+            id="confirm-go"
+            onClick={() => {
+              store.set({ confirmNew: null });
+              handlers.onNewWorld(choice);
+            }}
+          >
+            {t('confirm.go')}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -123,7 +360,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
         aria-expanded={state.toolsOpen}
         aria-controls="tool-panel-body"
         onClick={(e) => {
-          blurOnPointer(e);
+          releaseFocus(e, handlers);
           store.set({ toolsOpen: !state.toolsOpen });
         }}
       >
@@ -137,7 +374,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
             id="tool-pan"
             aria-pressed={!brush}
             onClick={(e) => {
-              blurOnPointer(e);
+              releaseFocus(e, handlers);
               store.set({ tool: 'pan' });
             }}
           >
@@ -149,7 +386,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
             id="tool-brush"
             aria-pressed={brush}
             onClick={(e) => {
-              blurOnPointer(e);
+              releaseFocus(e, handlers);
               store.set({ tool: 'brush' });
             }}
           >
@@ -167,7 +404,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
                 key={id}
                 aria-pressed={state.brushType === type}
                 onClick={(e) => {
-                  blurOnPointer(e);
+                  releaseFocus(e, handlers);
                   const overlays = state.overlays.includes(type)
                     ? state.overlays
                     : toggleOverlay(state.overlays, type);
@@ -206,24 +443,6 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
             <output for="brush-strength">{state.brushStrength}</output>
           </label>
         </fieldset>
-        <div role="group" aria-label={t('overlay.group')} class="row overlays">
-          {OVERLAY_TYPES.map((type, i) => (
-            <button
-              type="button"
-              id={`overlay-${type}`}
-              key={type}
-              aria-pressed={state.overlays.includes(type)}
-              onClick={(e) => {
-                blurOnPointer(e);
-                store.set({ overlays: toggleOverlay(state.overlays, type) });
-              }}
-            >
-              <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
-              {t(OVERLAY_LABEL[type] as MessageKey)}
-              <kbd>{i + 1}</kbd>
-            </button>
-          ))}
-        </div>
         <WorldControls state={state} store={store} handlers={handlers} />
       </div>
     </aside>
@@ -285,8 +504,10 @@ export function WorldControls(props: { state: HudState; store: HudStore; handler
           id="btn-new-world"
           disabled={choice === null}
           onClick={(e) => {
-            blurOnPointer(e);
-            if (choice !== null) handlers.onNewWorld(choice);
+            releaseFocus(e, handlers);
+            if (choice === null) return;
+            if (needsNewWorldConfirm(state.tick)) store.set({ confirmNew: choice });
+            else handlers.onNewWorld(choice);
           }}
         >
           {t('world.new')}
@@ -295,7 +516,7 @@ export function WorldControls(props: { state: HudState; store: HudStore; handler
           type="button"
           id="btn-export-log"
           onClick={(e) => {
-            blurOnPointer(e);
+            releaseFocus(e, handlers);
             handlers.onExportLog();
           }}
         >
@@ -330,7 +551,7 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
   const checkpoint = s.checkpointTick < 0 ? '' : `${s.checkpointTick}:${s.checkpointHash}`;
   const store = props.store;
   return (
-    <section aria-label={t('hud.title')} class="debug-readout">
+    <section aria-label={t('hud.title')} class="debug-readout" data-open={s.debugOpen}>
       <button
         type="button"
         id="btn-debug-toggle"
@@ -338,7 +559,7 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
         aria-expanded={s.debugOpen}
         aria-controls="debug-body"
         onClick={(e) => {
-          blurOnPointer(e);
+          releaseFocus(e);
           store?.set({ debugOpen: !s.debugOpen });
         }}
       >
@@ -428,13 +649,35 @@ export function ReplayPanel(props: { state: HudState }) {
 
 export function Hud(props: { store: HudStore; handlers: HudHandlers }) {
   const state = useHudState(props.store);
+  const { store, handlers } = props;
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
+  const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
+  if (state.problem?.kind === 'noWebgl') {
+    return (
+      <div class="hud-layout">
+        <div class="hud-top">
+          <ProblemPanel state={state} store={store} handlers={handlers} />
+        </div>
+      </div>
+    );
+  }
+  // DOM order is the tab order: tools, debug, messages, then the bottom dock.
   return (
-    <>
-      <DebugReadout state={state} store={props.store} />
-      <ToolPanel state={state} store={props.store} handlers={props.handlers} />
-      <TimeControls state={state} handlers={props.handlers} />
-    </>
+    <div class="hud-layout">
+      <div class="hud-top">
+        <ToolPanel state={state} store={store} handlers={handlers} />
+        <DebugReadout state={state} store={store} />
+        <ProblemPanel state={state} store={store} handlers={handlers} />
+        {state.introOpen && !fatal && <IntroCard handlers={handlers} />}
+      </div>
+      {!fatal && (
+        <div class="dock">
+          <ViewBar state={state} store={store} handlers={handlers} />
+          <TimeControls state={state} handlers={handlers} />
+        </div>
+      )}
+      <ConfirmNewWorld state={state} store={store} handlers={handlers} />
+    </div>
   );
 }
 

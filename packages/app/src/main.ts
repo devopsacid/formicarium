@@ -1,5 +1,6 @@
 import {
   Agg,
+  FIELD_CELL_CM,
   Hdr,
   PU_PER_CM,
   focusRectForViewCm,
@@ -17,20 +18,38 @@ import {
 import {
   createHudStore,
   formatHash,
+  initialHudState,
+  introDismissed,
   mountHud,
+  rememberIntroDismissed,
   shortcutFor,
+  t,
   toggleOverlay,
   type HudStore,
+  type KeyValueStore,
 } from '@formicarium/ui';
+import { createFrameLoop } from './client/frame-loop.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import { capacityFor } from './client/scenario-table.ts';
 import { SimClient, type WorkerLike } from './client/sim-client.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
+import { hasWebGL } from './client/webgl.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
 import './style.css';
 
 const FPS_WINDOW_MS = 250;
 const COLONY = 0;
+const NARROW_QUERY = '(max-width: 599px)';
+const CANVAS_HELP_ID = 'canvas-help';
+
+/** `localStorage` can be missing or throw (private mode, blocked storage): never rely on it. */
+function storage(): KeyValueStore | null {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 function applyPaletteTokens(): void {
   const root = document.documentElement.style;
@@ -98,12 +117,18 @@ async function replayMode(store: HudStore, url: string | null): Promise<void> {
 async function boot(): Promise<void> {
   applyPaletteTokens();
   const params = parseWorldParams(location.search);
-  const store = createHudStore();
+  const store = createHudStore({
+    ...initialHudState,
+    toolsOpen: !window.matchMedia(NARROW_QUERY).matches, // phones start with the panel folded
+    introOpen: !introDismissed(storage),
+  });
   const view = document.getElementById('view');
   const hud = document.getElementById('hud');
   if (!view || !hud) throw new Error('missing mount points');
 
   let client: SimClient | null = null;
+  let renderer: Renderer | null = null;
+  const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
   store.set({
     scenario: params.scenario,
     seed: params.seed,
@@ -111,22 +136,38 @@ async function boot(): Promise<void> {
     draftSeed: String(params.seed),
     draftAnts: params.antCount === undefined ? '' : String(params.antCount),
   });
+  const exportLog = (): void => {
+    void client?.exportLog().then((buffer) => {
+      const tick = store.get().tick;
+      downloadBytes(buffer, `formicarium-${params.scenario}-seed${params.seed}-t${tick}.flg`);
+    });
+  };
   mountHud(hud, store, {
     onPause: (paused) => client?.setPaused(paused),
     onSpeed: (level) => client?.setSpeed(level),
-    onExportLog: () => {
-      void client?.exportLog().then((buffer) => {
-        const tick = store.get().tick;
-        downloadBytes(buffer, `formicarium-${params.scenario}-seed${params.seed}-t${tick}.flg`);
-      });
-    },
+    onReleaseFocus: focusCanvas,
+    onExportLog: exportLog,
     onNewWorld: (choice) => {
       location.search = worldSearch(location.search, choice);
     },
+    onResetView: () => renderer?.resetView(),
+    onDismissIntro: () => {
+      store.set({ introOpen: false });
+      rememberIntroDismissed(storage);
+    },
+    onReload: () => location.reload(),
   });
 
+  if (params.unknownScenario !== null) {
+    store.set({ problem: { kind: 'unknownScenario', detail: params.unknownScenario } });
+    return;
+  }
   if (params.replay !== null || params.replayRejected) {
     await replayMode(store, params.replay);
+    return;
+  }
+  if (!hasWebGL()) {
+    store.set({ problem: { kind: 'noWebgl', detail: '' } });
     return;
   }
 
@@ -141,15 +182,39 @@ async function boot(): Promise<void> {
     });
     client = c;
     const world = await c.whenWorld();
-    const renderer = await Renderer.create(view, {
-      worldWidthCm: world.widthPu / PU_PER_CM,
-      worldHeightCm: world.heightPu / PU_PER_CM,
-    });
-    renderer.setWorld(world);
+    let r: Renderer;
+    try {
+      r = await Renderer.create(view, {
+        worldWidthCm: world.widthPu / PU_PER_CM,
+        worldHeightCm: world.heightPu / PU_PER_CM,
+        labels: { nest: t('nest.label') },
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      });
+    } catch (error) {
+      c.dispose();
+      client = null;
+      store.set({
+        problem: {
+          kind: 'noWebgl',
+          detail: error instanceof Error ? error.message : String(error),
+        },
+      });
+      return;
+    }
+    renderer = r;
+    r.setWorld(world);
+    makeCanvasReachable(view, r.canvas);
     const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0 };
-    Object.assign(globalThis, { __formicarium: { client: c, renderer, stats, store } });
+    Object.assign(globalThis, { __formicarium: { client: c, renderer: r, stats, store } });
 
-    store.set({ bridge: c.mode });
+    store.set({ bridge: c.mode, zoom: r.camera.zoom });
+    let shownZoom = r.camera.zoom;
+    r.setViewListener((cam) => {
+      if (Math.abs(cam.zoom - shownZoom) > shownZoom * 0.01) {
+        shownZoom = cam.zoom;
+        store.set({ zoom: cam.zoom });
+      }
+    });
     c.onStatus((s) =>
       store.set({ speed: s.speed, paused: s.paused, lagTicks: s.lagTicks, tickMs: s.tickMsAvg }),
     );
@@ -170,11 +235,23 @@ async function boot(): Promise<void> {
         phaseUs: Array.from(a.subarray(Agg.PHASE_US_FIRST, Agg.PHASE_US_LAST + 1)),
       });
     });
-    c.onError((code, message) => store.set({ error: `${code}: ${message}` }));
-    c.onWorld((w) => renderer.setWorld(w));
-    c.onFields((_tick, entries) => renderer.applyFields(entries));
-    c.onIntentAck((_seq, _tick, kind) => {
-      if (kind === 'brush') stats.brushAcks++;
+    c.onError((code, message) => {
+      store.set({ error: `${code}: ${message}` });
+      if (code === 'bad_intent') {
+        if (message.startsWith('brush:')) r.rejectStrokePreview();
+        return; // one refused intent does not stop the run
+      }
+      store.set({ problem: { kind: 'worker', detail: message } });
+    });
+    c.onWorld((w) => r.setWorld(w));
+    c.onFields((tick, entries) => {
+      r.applyFields(entries);
+      r.fieldsApplied(tick);
+    });
+    c.onIntentAck((_seq, tick, kind) => {
+      if (kind !== 'brush') return;
+      stats.brushAcks++;
+      r.ackStrokePreview(tick);
     });
 
     // Overlay types: the renderer draws them, the worker streams them.
@@ -182,17 +259,17 @@ async function boot(): Promise<void> {
     const syncOverlays = (next: number[]): void => {
       if (next.length === overlays.length && next.every((t, i) => t === overlays[i])) return;
       overlays = next;
-      renderer.setOverlayTypes(next);
+      r.setOverlayTypes(next);
       c.setOverlay(COLONY, next as PheromoneType[]);
     };
     syncOverlays(store.get().overlays);
     store.subscribe((s) => syncOverlays(s.overlays));
 
     const controls = attachControls({
-      target: renderer.canvas,
-      renderer,
+      target: r.canvas,
+      renderer: r,
       getTool: () => store.get().tool,
-      getBrushRadiusCm: () => store.get().brushRadius * 2,
+      getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
       onStroke: (points) => {
         const s = store.get();
         const intent: IntentPayload = {
@@ -205,6 +282,9 @@ async function boot(): Promise<void> {
           points,
         };
         c.send(intent);
+        // Show the stroke at once: it only reaches the field when its tick runs (never, while
+        // paused). The preview fades out when the real field has caught up.
+        r.addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
         stats.brushIntents++;
       },
       onSpaceTap: () => c.setPaused(!store.get().paused),
@@ -212,19 +292,21 @@ async function boot(): Promise<void> {
 
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
+      if (store.get().confirmNew !== null) return;
       const action = shortcutFor(e.key);
       if (action === null) return;
       if (action.kind === 'overlay') {
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
-      } else store.set({ tool: action.tool });
+      } else if (action.kind === 'view') r.resetView();
+      else store.set({ tool: action.tool });
     });
 
     const focus = new FocusThrottle();
     const sendFocus = (now: number): void => {
-      const cam = renderer.camera;
-      const r = visibleRectCm(cam);
-      const rect = focusRectForViewCm(r.x0, r.y0, r.x1, r.y1, cam.worldW, cam.worldH);
-      const next = focus.update(now, rect);
+      const cam = r.camera;
+      const rect = visibleRectCm(cam);
+      const fr = focusRectForViewCm(rect.x0, rect.y0, rect.x1, rect.y1, cam.worldW, cam.worldH);
+      const next = focus.update(now, fr);
       if (next !== null) {
         c.send({ kind: 'focus', layer: 0, ...next });
         stats.focusIntents++;
@@ -234,32 +316,57 @@ async function boot(): Promise<void> {
     let frames = 0;
     let windowStart = performance.now();
     let prev = windowStart;
-    const loop = (now: number): void => {
-      controls.frame(now - prev);
-      prev = now;
-      const frame = c.reader.acquire();
-      renderer.render(frame, now);
-      let tick = -1;
-      let live = 0;
-      if (frame !== null) {
-        tick = frame.latest.header[Hdr.TICK] as number;
-        live = frame.latest.header[Hdr.LIVE_COUNT] as number;
-        c.reader.release();
-      }
-      sendFocus(now);
-      frames++;
-      if (now - windowStart >= FPS_WINDOW_MS) {
-        const fps = (frames * 1000) / (now - windowStart);
-        frames = 0;
-        windowStart = now;
-        store.set(tick >= 0 ? { fps, tick, entities: live, acks: stats.brushAcks } : { fps });
-      }
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+    createFrameLoop({
+      acquire: () => c.reader.acquire(),
+      render: (frame, now) => r.render(frame, now),
+      release: () => c.reader.release(),
+      before: (now) => {
+        controls.frame(now - prev);
+        prev = now;
+      },
+      after: (now, frame) => {
+        let tick = -1;
+        let live = 0;
+        if (frame !== null) {
+          tick = frame.latest.header[Hdr.TICK] as number;
+          live = frame.latest.header[Hdr.LIVE_COUNT] as number;
+        }
+        sendFocus(now);
+        frames++;
+        if (now - windowStart >= FPS_WINDOW_MS) {
+          const fps = (frames * 1000) / (now - windowStart);
+          frames = 0;
+          windowStart = now;
+          store.set(tick >= 0 ? { fps, tick, entities: live, acks: stats.brushAcks } : { fps });
+        }
+      },
+      // A frame that throws is surfaced once; the loop and the snapshot slot recover by themselves.
+      onError: (error) =>
+        store.set({
+          problem: {
+            kind: 'render',
+            detail: error instanceof Error ? error.message : String(error),
+          },
+        }),
+      schedule: (cb) => requestAnimationFrame(cb),
+    }).start();
   } catch (error) {
-    store.set({ error: error instanceof Error ? error.message : String(error) });
+    const detail = error instanceof Error ? error.message : String(error);
+    store.set({ error: detail, problem: { kind: 'worker', detail } });
   }
+}
+
+/** The canvas takes keyboard focus and says what it is and how to drive it. */
+function makeCanvasReachable(view: HTMLElement, canvas: HTMLCanvasElement): void {
+  const help = document.createElement('p');
+  help.id = CANVAS_HELP_ID;
+  help.className = 'sr-only';
+  help.textContent = t('app.canvasHelp');
+  view.appendChild(help);
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-label', t('app.canvasLabel'));
+  canvas.setAttribute('aria-describedby', CANVAS_HELP_ID);
 }
 
 void boot();

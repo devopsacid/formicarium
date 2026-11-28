@@ -1,4 +1,4 @@
-import { TICKS_PER_DAY } from '@formicarium/protocol';
+import { SIM_SECONDS_PER_DAY, TICKS_PER_DAY, TICKS_PER_SIM_SECOND } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { formatClock, formatTick, worldClock } from './clock.ts';
 
@@ -17,6 +17,26 @@ describe('worldClock', () => {
     expect(worldClock(7 * TICKS_PER_DAY)).toMatchObject({ day: 8, season: 1 });
     expect(worldClock(21 * TICKS_PER_DAY).season).toBe(3);
     expect(worldClock(28 * TICKS_PER_DAY)).toMatchObject({ day: 29, season: 0 });
+  });
+});
+
+describe('clock against wall time (ADR-001)', () => {
+  // At 1x the sim runs 10 ticks per wall second, so a day (7,200 ticks) is 12 real minutes and
+  // the 24 h face advances 2 hours per real minute. That is by design, not a doubled clock.
+  const ticksAfter = (wallSeconds: number, speed: number): number =>
+    wallSeconds * TICKS_PER_SIM_SECOND * speed;
+
+  it('one day is 720 sim seconds, i.e. 12 real minutes at 1x', () => {
+    expect(TICKS_PER_DAY).toBe(SIM_SECONDS_PER_DAY * TICKS_PER_SIM_SECOND);
+    expect(worldClock(ticksAfter(12 * 60, 1))).toMatchObject({ day: 2, hour: 0, minute: 0 });
+  });
+  it('shows 2 game hours after one real minute at 1x', () => {
+    expect(worldClock(ticksAfter(60, 1))).toMatchObject({ day: 1, hour: 2, minute: 0 });
+    expect(worldClock(ticksAfter(30, 1))).toMatchObject({ hour: 1, minute: 0 });
+  });
+  it('runs 3 and 10 times as fast at 3x and 10x', () => {
+    expect(worldClock(ticksAfter(60, 3))).toMatchObject({ hour: 6 });
+    expect(worldClock(ticksAfter(60, 10))).toMatchObject({ hour: 20 });
   });
 });
 
