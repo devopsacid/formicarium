@@ -71,12 +71,10 @@ describe('an undertaker clears a corpse to the midden', () => {
     expect(cols.flags[dead!]! & Flag.CARRIED).toBe(0);
     const e = c.tables.entranceX[0] as number;
     const ey = c.tables.entranceY[0] as number;
-    expect(dist2(cols.posX[dead!]!, cols.posY[dead!]!, e, ey)).toBeGreaterThanOrEqual(
-      (30 * 256) ** 2,
-    );
+    expect(dist2(cols.posX[dead!]!, cols.posY[dead!]!, e, ey)).toBeGreaterThanOrEqual(7680 * 7680);
     expect(
       dist2(cols.posX[dead!]!, cols.posY[dead!]!, n.middenX[0]!, n.middenY[0]!),
-    ).toBeLessThanOrEqual(c.tuning.ant.entranceRadiusPu ** 2);
+    ).toBeLessThanOrEqual(c.tuning.ant.entranceRadiusPu * c.tuning.ant.entranceRadiusPu);
     expect(decodeVisual(c.tasks!.visualCode(dead!)).detail).toBe(CorpseVisual.AT_MIDDEN);
     expect(cols.carriedType[u!]).toBe(Carried.NONE);
     expect(cols.task[u!]).toBe(TaskId.UNDERTAKE);
