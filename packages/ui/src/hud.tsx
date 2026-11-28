@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
 import { t, type MessageKey } from './i18n/index.ts';
 import { scaleBar, scaleLabel } from './scale-bar.ts';
+import { ColonyDrawer } from './panel/colony-panel.tsx';
+import type { ColonyStore } from './panel/colony-store.ts';
 import {
   FATAL_PROBLEMS,
   MAX_NEW_WORLD_ANTS,
@@ -647,17 +649,25 @@ export function ReplayPanel(props: { state: HudState }) {
   );
 }
 
-export function Hud(props: { store: HudStore; handlers: HudHandlers }) {
+export function Hud(props: { store: HudStore; handlers: HudHandlers; colony?: ColonyStore }) {
   const state = useHudState(props.store);
   const { store, handlers } = props;
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
   const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
-  // DOM order is the tab order: tools, debug, messages, then the bottom dock.
+  // DOM order is the tab order: tools, colony, debug, messages, then the bottom dock.
   return (
     <div class="hud-layout">
       <div class="hud-top">
         <ToolPanel state={state} store={store} handlers={handlers} />
-        <DebugReadout state={state} store={store} />
+        <div class="hud-right">
+          {props.colony && !fatal && (
+            <ColonyDrawer
+              store={props.colony}
+              {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
+            />
+          )}
+          <DebugReadout state={state} store={store} />
+        </div>
         <ProblemPanel state={state} store={store} handlers={handlers} />
         {state.introOpen && !fatal && <IntroCard handlers={handlers} />}
       </div>
@@ -672,8 +682,13 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers }) {
   );
 }
 
-/** Mount the HUD into `root`; returns an unmount function. */
-export function mountHud(root: HTMLElement, store: HudStore, handlers: HudHandlers): () => void {
-  render(<Hud store={store} handlers={handlers} />, root);
+/** Mount the HUD into `root` (with the colony drawer when `colony` is given); returns an unmount function. */
+export function mountHud(
+  root: HTMLElement,
+  store: HudStore,
+  handlers: HudHandlers,
+  colony?: ColonyStore,
+): () => void {
+  render(<Hud store={store} handlers={handlers} {...(colony ? { colony } : {})} />, root);
   return () => render(null, root);
 }

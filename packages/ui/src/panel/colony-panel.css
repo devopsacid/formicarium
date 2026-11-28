@@ -1,0 +1,540 @@
+/* Colony panel (M1-F2): right-hand drawer above the dock; a full-height drill-in on phones.
+   Series colours are the Okabe-Ito colour-blind-safe set; sugar and prey match the pile colours
+   the renderer draws, so a store bar and its pile in the world read as the same thing. */
+:root {
+  --colony-w: clamp(296px, 26vw, 360px);
+  --colony-bg: #17130e; /* opaque: dense numbers over a moving canvas */
+  --colony-rule: #3a3020;
+  --colony-track: #2e2619;
+  --food-sugar: #56b4e9;
+  --food-prey: #d55e00;
+  --series-idle: #8a8170;
+  --series-forage: #e69f00;
+  --series-nurse: #56b4e9;
+  --series-undertake: #cc79a7;
+  --series-guard: #d55e00;
+  --series-dig: #0072b2;
+  --series-store: #f0e442;
+  --series-scout: #009e73;
+  --cause-starvation: #e69f00;
+  --cause-age: #8a8170;
+  --cause-outside: #56b4e9;
+  --cause-cannibalised: #cc79a7;
+  --cause-predation: #d55e00;
+  --cause-disease: #009e73;
+  --cause-other: #c8bfae;
+  --queen-ok: #009e73;
+  --queen-warn: #e69f00;
+  --queen-off: #a8997a;
+  --colony-warn-text: #ffc66b;
+}
+
+/* Right column: the colony drawer on top, the debug readout under it. Both stay in the area above
+   the dock (the column is inside .hud-top), so neither can reach the time bar. */
+.hud-right {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  max-height: calc(100% - 16px); /* 8px clear of the dock below */
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none !important;
+}
+.hud-right > * {
+  pointer-events: auto;
+}
+.hud-right > .debug-readout {
+  position: static;
+  flex: none;
+  max-height: none;
+}
+
+.colony-drawer {
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--colony-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.colony-drawer[data-open='true'] {
+  width: var(--colony-w);
+}
+.colony-toggle {
+  flex: none;
+  min-height: max(32px, var(--target));
+  border: 0;
+  background: none;
+  justify-content: flex-start;
+  gap: 8px;
+  white-space: nowrap;
+}
+.colony-toggle-meta {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+}
+.colony-toggle-title {
+  font-weight: 600;
+}
+.colony-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  flex: none;
+  background: var(--queen-dot, var(--queen-off));
+  border: 2px solid var(--queen-dot, var(--queen-off));
+}
+.colony-drawer[data-queen='laying'] {
+  --queen-dot: var(--queen-ok);
+}
+.colony-drawer[data-queen='starving'] {
+  --queen-dot: var(--queen-warn);
+}
+.colony-drawer[data-queen='dead'] .colony-dot,
+.colony-drawer[data-queen='absent'] .colony-dot {
+  background: none;
+}
+
+.colony-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 8px 8px;
+  display: grid;
+  gap: 0;
+}
+.colony-body:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.colony-section {
+  padding: 10px 0;
+  border-top: 1px solid var(--colony-rule);
+  display: grid;
+  gap: 8px;
+}
+.colony-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.colony-section h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.colony-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.colony-alert {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--queen-warn);
+  border-radius: 6px;
+  color: var(--colony-warn-text);
+  font-size: 13px;
+}
+.colony-figure {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.colony-figure figcaption {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* stats: label over a large number */
+.colony-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.colony-stats-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+.colony-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.colony-stat dt {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--dim);
+}
+.colony-stat dd {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+/* bars */
+.colony-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--colony-track);
+  overflow: hidden;
+}
+.colony-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill, 0%);
+  border-radius: 4px;
+  background: var(--bar, var(--text));
+}
+.colony-meter {
+  display: grid;
+  grid-template-columns: 64px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.colony-meter-label {
+  color: var(--dim);
+}
+.colony-meter-value {
+  text-align: right;
+}
+
+/* queen */
+.colony-queen .colony-bar {
+  --bar: var(--queen-dot, var(--queen-off));
+}
+.queen-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--queen-dot, var(--queen-off));
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.queen-badge::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--queen-dot, var(--queen-off));
+}
+.colony-drawer[data-queen='dead'] .queen-badge::before,
+.colony-drawer[data-queen='absent'] .queen-badge::before {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--queen-off);
+}
+.queen-rate {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.queen-rate strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.queen-age {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* population pyramid: one centred bar per tenth of the lifespan, old at the top */
+.pyramid {
+  display: grid;
+  gap: 2px;
+}
+.pyramid-row {
+  display: grid;
+  grid-template-columns: 40px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1;
+}
+.pyramid-axis {
+  color: var(--dim);
+}
+.pyramid-track {
+  display: flex;
+  justify-content: center;
+  height: 10px;
+}
+.pyramid-bar {
+  width: var(--w, 0%);
+  min-width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--series-nurse);
+}
+/* older tenths shift from nurse blue towards forager orange, as ants change job with age */
+.pyramid-row[data-decile='5'] .pyramid-bar,
+.pyramid-row[data-decile='6'] .pyramid-bar,
+.pyramid-row[data-decile='7'] .pyramid-bar,
+.pyramid-row[data-decile='8'] .pyramid-bar,
+.pyramid-row[data-decile='9'] .pyramid-bar {
+  background: var(--series-forage);
+}
+.pyramid-count {
+  text-align: right;
+}
+
+/* stacked bar + legend */
+.colony-stack {
+  display: flex;
+  height: 12px;
+  gap: 2px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--colony-track);
+}
+.colony-stack-part {
+  flex: var(--share, 0) 1 0;
+  min-width: 3px;
+  background: var(--series, var(--text));
+}
+.colony-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 2px 12px;
+  font-size: 12px;
+}
+.colony-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.colony-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.colony-legend-n {
+  margin-left: auto;
+}
+.colony-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+  background: var(--series, var(--text));
+}
+[data-series='task-0'] {
+  --series: var(--series-idle);
+}
+[data-series='task-1'] {
+  --series: var(--series-forage);
+}
+[data-series='task-2'] {
+  --series: var(--series-nurse);
+}
+[data-series='task-3'] {
+  --series: var(--series-undertake);
+}
+[data-series='task-4'] {
+  --series: var(--series-guard);
+}
+[data-series='task-5'] {
+  --series: var(--series-dig);
+}
+[data-series='task-6'] {
+  --series: var(--series-store);
+}
+[data-series='task-7'] {
+  --series: var(--series-scout);
+}
+[data-series^='cause-'] {
+  --series: var(--cause-other);
+}
+[data-series='cause-1'] {
+  --series: var(--cause-starvation);
+}
+[data-series='cause-2'] {
+  --series: var(--cause-age);
+}
+[data-series='cause-3'] {
+  --series: var(--cause-predation);
+}
+[data-series='cause-8'] {
+  --series: var(--cause-disease);
+}
+[data-series='cause-9'] {
+  --series: var(--cause-cannibalised);
+}
+[data-series='cause-12'] {
+  --series: var(--cause-outside);
+}
+[data-series='colony-sugar'] {
+  --series: var(--food-sugar);
+  --bar: var(--food-sugar);
+}
+[data-series='colony-prey'] {
+  --series: var(--food-prey);
+  --bar: var(--food-prey);
+}
+
+/* food */
+.food-row {
+  display: grid;
+  gap: 4px;
+}
+.food-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.food-head .colony-swatch {
+  align-self: center;
+  border-radius: 50%;
+}
+.food-name {
+  font-weight: 600;
+}
+.food-kind {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--dim);
+}
+.food-mass {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 600;
+}
+.food-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.food-carried,
+.colony-total,
+.colony-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* brood pipeline: eggs → larvae → pupae → new workers */
+.brood-flow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.brood-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 2px;
+  border: 1px solid var(--colony-rule);
+  border-radius: 6px;
+  min-width: 0;
+}
+.brood-stage + .brood-stage::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid var(--dim);
+  border-right: 2px solid var(--dim);
+  transform: translateY(-50%) rotate(45deg);
+}
+.brood-stage[data-stage='eclosed'] {
+  border-color: var(--queen-ok);
+}
+.brood-n {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.brood-label {
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.brood-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--dim);
+}
+.brood-warn {
+  color: var(--colony-warn-text);
+}
+
+/* births and deaths */
+.day-net {
+  margin: 0;
+  font-size: 13px;
+}
+.day-net strong {
+  font-size: 16px;
+}
+.day-net[data-sign='-1'] strong {
+  color: var(--colony-warn-text);
+}
+
+@media (max-width: 599px) {
+  /* Phones: the open panel is a drill-in that fills the area above the dock; the other top
+     panels give way while it is open, and it gives way while one of them is open. */
+  .hud-top:has(.colony-drawer[data-open='true']) .tool-panel,
+  .hud-top:has(.colony-drawer[data-open='true']) .debug-readout {
+    display: none;
+  }
+  .hud-top:has(.tool-panel[data-open='true']) .colony-drawer,
+  .hud-top:has(.debug-readout[data-open='true']) .colony-drawer {
+    display: none;
+  }
+  .hud-right:has(.colony-drawer[data-open='true']) {
+    left: 8px;
+    bottom: 8px;
+  }
+  .colony-drawer[data-open='true'] {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .colony-toggle-meta {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  /* Short screens (200 % zoom, landscape phones): the open panel gets the debug toggle's room. */
+  .hud-top:has(.colony-drawer[data-open='true']) .debug-readout {
+    display: none;
+  }
+}

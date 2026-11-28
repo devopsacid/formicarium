@@ -20,6 +20,7 @@ import {
   formatHash,
   initialHudState,
   introDismissed,
+  createColonyStore,
   mountHud,
   rememberIntroDismissed,
   shortcutFor,
@@ -141,21 +142,27 @@ async function boot(): Promise<void> {
       downloadBytes(buffer, `formicarium-${params.scenario}-seed${params.seed}-t${tick}.flg`);
     });
   };
-  mountHud(hud, store, {
-    onPause: (paused) => client?.setPaused(paused),
-    onSpeed: (level) => client?.setSpeed(level),
-    onReleaseFocus: focusCanvas,
-    onExportLog: exportLog,
-    onNewWorld: (choice) => {
-      location.search = worldSearch(location.search, choice);
+  const colony = createColonyStore();
+  mountHud(
+    hud,
+    store,
+    {
+      onPause: (paused) => client?.setPaused(paused),
+      onSpeed: (level) => client?.setSpeed(level),
+      onReleaseFocus: focusCanvas,
+      onExportLog: exportLog,
+      onNewWorld: (choice) => {
+        location.search = worldSearch(location.search, choice);
+      },
+      onResetView: () => renderer?.resetView(),
+      onDismissIntro: () => {
+        store.set({ introOpen: false });
+        rememberIntroDismissed(storage);
+      },
+      onReload: () => location.reload(),
     },
-    onResetView: () => renderer?.resetView(),
-    onDismissIntro: () => {
-      store.set({ introOpen: false });
-      rememberIntroDismissed(storage);
-    },
-    onReload: () => location.reload(),
-  });
+    colony,
+  );
 
   if (params.unknownScenario !== null) {
     store.set({ problem: { kind: 'unknownScenario', detail: params.unknownScenario } });
@@ -198,7 +205,9 @@ async function boot(): Promise<void> {
     r?.setWorld(world);
     if (r) makeCanvasReachable(view, r.canvas);
     const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0 };
-    Object.assign(globalThis, { __formicarium: { client: c, renderer: r, stats, store } });
+    Object.assign(globalThis, {
+      __formicarium: { client: c, renderer: r, stats, store, colony },
+    });
 
     store.set(r ? { bridge: c.mode, zoom: r.camera.zoom } : { bridge: c.mode });
     let shownZoom = r?.camera.zoom ?? 1;
@@ -237,9 +246,8 @@ async function boot(): Promise<void> {
       store.set({ problem: { kind: 'worker', detail: message } });
     });
     c.onWorld((w) => r?.setWorld(w));
-    // Colony panel data (protocol v3) for the panel lanes: kept on the debug hook until the
-    // panel UI subscribes through `client.onColonyPanel`. Inspect: `client.inspect(id)`.
-    c.onColonyPanel(() => undefined);
+    // Colony panel (protocol v3): shown only while a living colony runs. Inspect: `client.inspect(id)`.
+    c.onColonyPanel((d) => colony.set({ panel: d.living ? d.panel : null }));
     c.onFields((tick, entries) => {
       r?.applyFields(entries);
       r?.fieldsApplied(tick);

@@ -29,5 +29,8 @@ export type {
 } from './hud-store.ts';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
+export { ColonyDrawer } from './panel/colony-panel.tsx';
+export { createColonyStore } from './panel/colony-store.ts';
+export type { ColonyState, ColonyStore } from './panel/colony-store.ts';
 export { t, setCatalog } from './i18n/index.ts';
 export type { MessageKey } from './i18n/index.ts';
