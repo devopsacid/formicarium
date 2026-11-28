@@ -11,11 +11,13 @@ import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
 import { TaskRegistry, temporaryForageRule } from './tasks.ts';
-import { initAdultWorker } from './newborn.ts';
+import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { NestTable, nestsSection } from './nest.ts';
+import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
+import { ColonyLedger, QueenSystem, ledgerSection } from './queen.ts';
 import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
@@ -100,6 +102,20 @@ export interface Colony {
   readonly events: ScenarioEvents | null;
   /** Converted data of a living scenario, else null. */
   readonly runtime: Runtime | null;
+  /** Shared state and systems of a living colony (stores, ledger, brood, queen), else null. */
+  readonly living: LivingHandles | null;
+}
+
+/**
+ * What the living systems share and what later work packages hook into: the nest stores, the
+ * per-colony ledger (queen state, satiety, counters), the brood system (`feedLarva`, `hungry`,
+ * `directFeeding`, `famineCannibalism`) and the queen system (`directFeeding`).
+ */
+export interface LivingHandles {
+  readonly stores: NestStores;
+  readonly ledger: ColonyLedger;
+  readonly brood: BroodSystem;
+  readonly queen: QueenSystem;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -195,6 +211,7 @@ export function loadScenario(
     tasks: null,
     events: null,
     runtime: null,
+    living: null,
   };
   spawnInitialAnts(colony, options.antCount ?? scenario.antCount);
   return colony;
@@ -266,6 +283,16 @@ function loadLiving(
     nests.hashLayers(tables.widthPu, tables.heightPu),
     sim.world.ants.capacity,
   );
+  // S1-C: the stores, the ledger (hash section) and the brood and queen systems
+  const stores = new NestStores(nests, rt.foods);
+  const ledger = new ColonyLedger(scenario.colonyCount);
+  sim.registerHashSection(ledgerSection(ledger));
+  const living: LivingHandles = {
+    stores,
+    ledger,
+    brood: new BroodSystem({ ants: sim.world.ants, rt, nests, stores, ledger }),
+    queen: new QueenSystem(rt, nests, stores, ledger),
+  };
   const colony: Colony = {
     model: 'living',
     sim,
@@ -279,6 +306,7 @@ function loadLiving(
     tasks: new TaskRegistry(sim.world.ants.cols),
     events,
     runtime: rt,
+    living,
   };
   installLivingSystems(colony, fields);
   spawnFounders(colony);
@@ -306,7 +334,8 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   });
   // S1-B: physiology (phase 8, first of the physiology systems)
   const rt = c.runtime as Runtime;
-  const stores = new NestStores(c.nests, rt.foods);
+  const living = c.living as LivingHandles;
+  const stores = living.stores;
   sim.register('physiology', new PhysiologySystem(rt, c.nests, stores));
   // S2-B: task allocation (temporary rule until S2-C), then the ant systems (decision,
   // movement, interactions); FORAGE unloads through `StoreApi`, implemented by `NestStores`.
@@ -319,6 +348,9 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     foods: rt.foods,
     species: rt.species,
   });
+  // S1-C: brood (phase 8, after physiology), then the queen (after DEATH, which S2-C adds)
+  sim.register('physiology', living.brood);
+  sim.register('physiology', living.queen);
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
@@ -352,7 +384,9 @@ function spawnFounders(c: Colony): void {
     cols.species[i] = speciesIndex;
     cols.homeX[i] = (nests.portalX[nest] as number) - (cols.posX[i] as number);
     cols.homeY[i] = (nests.portalY[nest] as number) - (cols.posY[i] as number);
-    if (role === Role.QUEEN) {
+    if (role === SPAWN_ROLE_LAID_EGG) {
+      initLaidEgg(cols, i, id, sp, seed, ants.spawnArgs[q * 4 + 1] as number);
+    } else if (role === Role.QUEEN) {
       cols.size[i] = sp.queen.size005Mm;
       cols.birthTick[i] = 0;
       cols.lifespanTicks[i] = sp.queen.lifespanTicks;
@@ -375,6 +409,10 @@ function spawnFounders(c: Colony): void {
       cols.broodProgress[i] = progress;
       cols.lifespanTicks[i] = ticks;
       cols.birthTick[i] = -Math.floor((progress * ticks) / 65_536);
+      // protein already received: a larva is fed in proportion to its progress, a pupa fully
+      const need = sp.brood.proteinPerWorkerNg;
+      cols.broodFed[i] =
+        stage === 1 ? Math.floor((progress * need) / 65_536) : stage === 2 ? need : 0;
     }
   };
 

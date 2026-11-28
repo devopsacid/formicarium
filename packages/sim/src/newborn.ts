@@ -37,3 +37,9 @@ export function initAdultWorker(
     cols.thresholds[i * 8 + t] = th < 1 ? 1 : th > 255 ? 255 : th;
   }
 }
+
+/**
+ * `spawnArgs[q * 4]` role of an egg laid by a queen (ADR-008 c.3). The founder roles 1-5 are
+ * private to the loader; `spawnArgs[q * 4 + 1]` carries the laying tick.
+ */
+export const SPAWN_ROLE_LAID_EGG = 6;

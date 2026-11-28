@@ -20,7 +20,7 @@ const eggsPerDay = (workers: number): number => (Math.min(100, 1 + 0.04 * worker
 
 describe('laying rate (numbers file 2: min(100, 1 + 0.04 x workers) per real day x 365/28)', () => {
   for (const workers of [10, 100]) {
-    it(`${workers} workers lay about ${eggsPerDay(workers).toFixed(1)} eggs per game day when fed`, () => {
+    it(`${workers} workers lay about ${Math.round(eggsPerDay(workers))} eggs per game day when fed`, () => {
       // no brood, so the worker count stays at the founders' number
       const c = colonyOf(variant({ workers, eggs: 0, larvae: 0, pupae: 0 }));
       const L = handles(c).ledger;
@@ -29,7 +29,9 @@ describe('laying rate (numbers file 2: min(100, 1 + 0.04 x workers) per real day
       const lay0 = L.eggsLaid[0]!;
       run(c, DAY);
       const laid = L.eggsLaid[0]! - lay0;
-      expect(Math.abs(laid - eggsPerDay(workers))).toBeLessThanOrEqual(1.5 + 0.03 * eggsPerDay(workers));
+      expect(Math.abs(laid - eggsPerDay(workers))).toBeLessThanOrEqual(
+        1.5 + 0.03 * eggsPerDay(workers),
+      );
       expect(L.workers[0]).toBe(workers);
     });
   }
@@ -131,7 +133,9 @@ describe('protein cut (N10 P1-P4, tiny colony)', () => {
   });
 
   it('P2: eclosions are below 10 % of the pre-cut rate by t = 3 and stop by t = 4.5', () => {
-    expect(sum(after.eclosed, 3 * DAY, Math.round(4.5 * DAY)) / 1.5).toBeLessThan(0.1 * fedEclosionRate);
+    expect(sum(after.eclosed, 3 * DAY, Math.round(4.5 * DAY)) / 1.5).toBeLessThan(
+      0.1 * fedEclosionRate,
+    );
     expect(sum(after.eclosed, Math.round(4.5 * DAY), 7 * DAY)).toBe(0);
   });
 
@@ -194,7 +198,14 @@ describe('ledger in the state hash', () => {
       return `${x[0]}:${x[1]}`;
     };
     const base = h();
-    for (const col of ['acc', 'protSatQ16', 'sugarSatQ16', 'queenState', 'eggsLaid', 'eclosed'] as const) {
+    for (const col of [
+      'acc',
+      'protSatQ16',
+      'sugarSatQ16',
+      'queenState',
+      'eggsLaid',
+      'eclosed',
+    ] as const) {
       const a = L(c)[col];
       a[0] = (a[0] as number) + 1;
       expect(h(), col).not.toBe(base);
@@ -202,5 +213,19 @@ describe('ledger in the state hash', () => {
       expect(h(), col).toBe(base);
     }
     void Nutrient;
+  });
+});
+
+describe('growth smoke (stores topped up, no foraging yet)', () => {
+  it('10 founders reach about 60 workers in 5 game days with a brood of 1 to 2 per worker', () => {
+    const c = colonyOf(variant(), 1);
+    run(c, 5 * DAY);
+    const w = workersOf(c);
+    expect(w).toBeGreaterThan(40);
+    expect(w).toBeLessThan(90);
+    const ratio = broodOf(c) / w;
+    expect(ratio).toBeGreaterThan(1);
+    expect(ratio).toBeLessThan(2);
+    expect(L(c).cannibalised[0]).toBe(0);
   });
 });

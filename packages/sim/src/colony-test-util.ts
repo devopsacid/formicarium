@@ -67,7 +67,8 @@ export function topUp(c: Colony, sugar: boolean, prey: boolean, level = 1_000_00
 export function countKind(c: Colony, kind: number): number {
   const a = c.sim.world.ants;
   let n = 0;
-  for (let i = 0; i < a.hwm; i++) if (a.cols.kind[i] === kind && (a.cols.flags[i] as number) & 1) n++;
+  for (let i = 0; i < a.hwm; i++)
+    if (a.cols.kind[i] === kind && (a.cols.flags[i] as number) & 1) n++;
   return n;
 }
 export const workersOf = (c: Colony): number => countKind(c, Kind.WORKER);

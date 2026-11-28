@@ -1,0 +1,430 @@
+/**
+ * Brood (ADR-008 c.1, c.4, c.5, numbers file section 3): egg, larva and pupa are rows of the ant
+ * store (`Kind.BROOD`, `broodStage` 0/1/2) and the pupa becomes an adult worker in the same slot.
+ *
+ * Time and columns. `birthTick` is the start tick of the current stage and `lifespanTicks` its
+ * length, with the +-`stageJitterQ8` jitter drawn on entering the stage (the founders' columns
+ * follow the same convention). A stage ends when `(tick - birthTick) >= lifespanTicks`; the next
+ * stage starts exactly at `birthTick + lifespanTicks`, so the egg-to-adult time is the sum of the
+ * stage lengths plus at most one physiology period (detection of the last step). Progress
+ * (`broodProgress`, Q16) is derived from elapsed time and never rounds a rate. A stalled larva
+ * shifts its start by one period per visit, which freezes its progress.
+ *
+ * Larvae (N 3.2). Protein gates progress: `allowed = fed / need + lead`, one portion of lead.
+ * A larva with a protein shortfall of more than half a portion is hungry and, while
+ * `directFeeding` is on, draws one portion from the nest prey store at its visit. This direct
+ * draw is the hook of the nurse task: S2-C sets `directFeeding = false`, finds hungry larvae
+ * with `hungry(i)` and credits what a nurse carried with `feedLarva(i, proteinNg, sugarNg)`.
+ * The draw is capped at the remaining need, so a raised worker costs `proteinPerWorkerNg` (76.7 ug).
+ * Larval sugar travels with the protein and never gates progress. Pupae need no food. Brood
+ * mortality is not modelled: the numbers file gives survival fractions, but the species data
+ * carries no field for them (they include eggs eaten, which famine cannibalism covers).
+ *
+ * Famine cannibalism (`famineCannibalism`) runs here every period (`selfCannibalism`); S1-D can
+ * switch that off and call it from the colony phase.
+ */
+import { DeathCause } from '@formicarium/protocol';
+import { initAdultWorker } from './newborn.ts';
+import type { NestTable } from './nest.ts';
+import type { ColonyLedger } from './queen.ts';
+import { rand, systemKey, SystemId } from './rng.ts';
+import { Nutrient } from './runtime/foods.ts';
+import type { Runtime } from './runtime/load.ts';
+import { CannibalStage, type RuntimeSpecies } from './runtime/species.ts';
+import { due } from './scheduler.ts';
+import type { System, TickContext } from './scheduler.ts';
+import type { World } from './sim.ts';
+import { Flag, Kind, type AntColumns, type AntStore } from './store.ts';
+import type { NestStores } from './stores.ts';
+
+const Q16 = 65_536;
+/**
+ * TODO(data): the prey store, in larval feeding portions, at which a famine ends (hysteresis).
+ * The numbers file gives only the start rule (`cannibalismStartStoreUgPrey`); 20 portions is
+ * 200 ug of prey, about two and a half workers' worth.
+ */
+const FAMINE_CLEAR_PORTIONS = 20;
+const BROOD_KEY = systemKey(SystemId.BROOD, 0);
+export const BroodStage = { EGG: 0, LARVA: 1, PUPA: 2 } as const;
+
+/**
+ * Caste of a new pupa (ADR-008 c.4 hook). *L. niger* has one caste, the minor worker (index 0).
+ * Majors (release 1.1) and gynes and males (M5) decide here from the protein received, the colony
+ * size and the policy word.
+ */
+export function chooseCaste(
+  species: RuntimeSpecies,
+  broodFedNg: number,
+  colonyWorkers: number,
+  policy?: number,
+): number {
+  void [species, broodFedNg, colonyWorkers, policy]; // inputs of the future castes
+  return 0;
+}
+
+/** Stage length with the species jitter: `nominal x (1 + j x u)`, u uniform in [-1, 1]. */
+function stageLength(
+  nominal: number,
+  jitterQ8: number,
+  seed: number,
+  tick: number,
+  id: number,
+  draw: number,
+): number {
+  const off = (rand(seed, BROOD_KEY, tick, id, draw) % (2 * jitterQ8 + 1)) - jitterQ8;
+  return Math.floor((nominal * (256 + off)) / 256);
+}
+
+/**
+ * Initialise a queen-laid egg (spawn hook, `SPAWN_ROLE_LAID_EGG`): stage 0 starting at the
+ * laying tick, with its jittered length.
+ */
+export function initLaidEgg(
+  cols: AntColumns,
+  i: number,
+  id: number,
+  sp: RuntimeSpecies,
+  seed: number,
+  layTick: number,
+): void {
+  cols.broodStage[i] = BroodStage.EGG;
+  cols.broodProgress[i] = 0;
+  cols.birthTick[i] = layTick;
+  cols.lifespanTicks[i] = stageLength(
+    sp.brood.eggTicks,
+    sp.brood.stageJitterQ8,
+    seed,
+    layTick,
+    id,
+    0,
+  );
+}
+
+export interface BroodOptions {
+  ants: AntStore;
+  rt: Runtime;
+  nests: NestTable;
+  stores: NestStores;
+  ledger: ColonyLedger;
+}
+
+export class BroodSystem implements System<World> {
+  readonly id = SystemId.BROOD;
+  /** Larvae draw their protein and sugar from the nest stores themselves (until S2-C nurses). */
+  directFeeding = true;
+  /** Run famine cannibalism every period from this system (S1-D may take it over). */
+  selfCannibalism = true;
+
+  readonly #ants: AntStore;
+  readonly #rt: Runtime;
+  readonly #sp: RuntimeSpecies;
+  readonly #nests: NestTable;
+  readonly #stores: NestStores;
+  readonly #ledger: ColonyLedger;
+  readonly #rankEgg: number;
+  readonly #rankYoung: number;
+  readonly #rankOld: number;
+  readonly #leadQ16: number;
+  readonly #halfPortion: number;
+
+  constructor(o: BroodOptions) {
+    this.#ants = o.ants;
+    this.#rt = o.rt;
+    const sp = o.rt.species[o.rt.scenario.speciesIndex];
+    if (sp === undefined) throw new Error('BroodSystem needs a living scenario with a species');
+    this.#sp = sp;
+    this.#nests = o.nests;
+    this.#stores = o.stores;
+    this.#ledger = o.ledger;
+    const order = sp.brood.cannibalismOrder;
+    this.#rankEgg = order.indexOf(CannibalStage.EGG);
+    this.#rankYoung = order.indexOf(CannibalStage.LARVA_YOUNG);
+    this.#rankOld = order.indexOf(CannibalStage.LARVA_OLD);
+    const portion = o.rt.tuning.colony.larvaFeedPortionNg;
+    this.#leadQ16 = Math.floor((portion * Q16) / sp.brood.proteinPerWorkerNg);
+    this.#halfPortion = portion >> 1;
+  }
+
+  /** True when larva `i` is short of protein by more than half a portion (the brood-hunger rule). */
+  hungry(i: number): boolean {
+    const c = this.#ants.cols;
+    if (c.kind[i] !== Kind.BROOD || c.broodStage[i] !== BroodStage.LARVA) return false;
+    const need = this.#sp.brood.proteinPerWorkerNg;
+    const fed = c.broodFed[i] as number;
+    if (fed >= need) return false;
+    return fed - Math.floor(((c.broodProgress[i] as number) * need) / Q16) < this.#halfPortion;
+  }
+
+  /**
+   * Credit protein (and sugar) that a nurse brought to larva `i`. Returns the protein accepted
+   * (capped at the larva's remaining need).
+   */
+  feedLarva(i: number, proteinNg: number, sugarNg = 0): number {
+    const c = this.#ants.cols;
+    if (c.kind[i] !== Kind.BROOD || c.broodStage[i] !== BroodStage.LARVA) return 0;
+    const need = this.#sp.brood.proteinPerWorkerNg;
+    const fed = c.broodFed[i] as number;
+    const take = Math.min(proteinNg, need - fed);
+    if (take <= 0) return 0;
+    c.broodFed[i] = fed + take;
+    const roomS = this.#sp.brood.larvaSugarPerWorkerNg - (c.crop[i] as number);
+    if (sugarNg > 0 && roomS > 0) c.crop[i] = (c.crop[i] as number) + Math.min(sugarNg, roomS);
+    return take;
+  }
+
+  run = (ctx: TickContext, w: World): void => {
+    const ants = w.ants;
+    const cols = ants.cols;
+    const { flags, kind, stepDt } = cols;
+    const tick = ctx.tick;
+    const period = this.#rt.tuning.colony.physiologyPeriodTicks;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+      if (kind[i] !== Kind.BROOD) continue;
+      if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+      const dt = stepDt[i] as number;
+      if (dt === 0 || !due(i, tick, dt, period)) continue;
+      this.#visit(i, tick, ctx.seed, period);
+    }
+    if (tick % period === period - 1) {
+      for (let c = 0; c < this.#ledger.colonyCount; c++) {
+        this.#updateFamine(c);
+        if (this.selfCannibalism) this.famineCannibalism(c, tick);
+      }
+    }
+  };
+
+  #visit(i: number, tick: number, seed: number, period: number): void {
+    const cols = this.#ants.cols;
+    const sp = this.#sp;
+    const id = this.#ants.idOf(i);
+    let stage = cols.broodStage[i] as number;
+    let start = cols.birthTick[i] as number;
+    let len = cols.lifespanTicks[i] as number;
+
+    if (stage === BroodStage.EGG) {
+      const elapsed = (tick - start) >>> 0;
+      if (elapsed < len) {
+        cols.broodProgress[i] = Math.min(Q16 - 1, Math.floor((elapsed * Q16) / len));
+        return;
+      }
+      // hatch: the larva starts exactly where the egg ended
+      stage = BroodStage.LARVA;
+      start = (start + len) >>> 0;
+      len = stageLength(sp.brood.larvaTicks, sp.brood.stageJitterQ8, seed, tick, id, 1);
+      cols.broodStage[i] = stage;
+      cols.birthTick[i] = start;
+      cols.lifespanTicks[i] = len;
+      cols.broodProgress[i] = 0;
+      cols.broodFed[i] = 0;
+      cols.taskTimer[i] = 0;
+      cols.crop[i] = 0;
+    }
+
+    if (stage === BroodStage.LARVA) {
+      this.#larva(i, tick, seed, period, id, start, len);
+      return;
+    }
+
+    // pupa
+    const elapsed = (tick - start) >>> 0;
+    if (elapsed < len) {
+      cols.broodProgress[i] = Math.min(Q16 - 1, Math.floor((elapsed * Q16) / len));
+      return;
+    }
+    this.#eclose(i, tick, seed, id);
+  }
+
+  #larva(
+    i: number,
+    tick: number,
+    seed: number,
+    period: number,
+    id: number,
+    start: number,
+    len: number,
+  ): void {
+    const cols = this.#ants.cols;
+    const sp = this.#sp;
+    const need = sp.brood.proteinPerWorkerNg;
+    const ct = this.#rt.tuning.colony;
+    const progress = cols.broodProgress[i] as number;
+    let fed = cols.broodFed[i] as number;
+
+    if (this.directFeeding && fed < need && this.hungry(i)) {
+      const nest = this.#nests.nestOfLayer(cols.layer[i] as number);
+      if (nest >= 0) {
+        const got = this.#stores.withdraw(
+          nest,
+          Nutrient.PREY,
+          Math.min(ct.larvaFeedPortionNg, need - fed),
+        );
+        if (got > 0) {
+          fed += got;
+          cols.broodFed[i] = fed;
+          const roomS = sp.brood.larvaSugarPerWorkerNg - (cols.crop[i] as number);
+          if (roomS > 0)
+            cols.crop[i] =
+              (cols.crop[i] as number) +
+              this.#stores.withdraw(nest, Nutrient.SUGAR, Math.min(ct.larvaSugarPortionNg, roomS));
+        }
+      }
+    }
+
+    const elapsed = (tick - start) >>> 0;
+    let stalled: boolean;
+    if (elapsed >= len) {
+      if (fed >= need) {
+        // pupation: the next stage starts where the larval stage ended
+        const pupaLen = stageLength(sp.brood.pupaTicks, sp.brood.stageJitterQ8, seed, tick, id, 2);
+        cols.broodStage[i] = BroodStage.PUPA;
+        cols.birthTick[i] = (start + len) >>> 0;
+        cols.lifespanTicks[i] = pupaLen;
+        cols.broodProgress[i] = 0;
+        cols.taskTimer[i] = 0;
+        cols.destinedCaste[i] = chooseCaste(
+          sp,
+          fed,
+          this.#ledger.workers[cols.colony[i] as number] as number,
+        );
+        return;
+      }
+      stalled = true;
+    } else {
+      const p = Math.floor((elapsed * Q16) / len);
+      const allowed = Math.floor((fed * Q16) / need) + this.#leadQ16;
+      stalled = p > allowed;
+      if (!stalled) cols.broodProgress[i] = Math.min(Q16 - 1, p);
+    }
+    if (stalled) {
+      cols.birthTick[i] = (start + period) >>> 0;
+      const t = (cols.taskTimer[i] as number) + period;
+      cols.taskTimer[i] = t > 65_535 ? 65_535 : t;
+    } else {
+      cols.taskTimer[i] = 0;
+    }
+    void progress;
+  }
+
+  /** Eclosion in place: the slot becomes a worker (ADR-008 c.4). */
+  #eclose(i: number, tick: number, seed: number, id: number): void {
+    const cols = this.#ants.cols;
+    const sp = this.#sp;
+    const colony = cols.colony[i] as number;
+    cols.kind[i] = Kind.WORKER;
+    cols.caste[i] = cols.destinedCaste[i] as number;
+    cols.destinedCaste[i] = 0;
+    cols.birthTick[i] = tick;
+    cols.broodStage[i] = 0;
+    cols.broodProgress[i] = 0;
+    cols.broodFed[i] = 0;
+    cols.taskTimer[i] = 0;
+    cols.taskTarget[i] = 0;
+    cols.task[i] = 0;
+    cols.taskState[i] = 0;
+    initAdultWorker(cols, i, sp, this.#rt.tuning.colony, seed, id, 0);
+    cols.speed[i] = sp.worker.speedUnits;
+    this.#ledger.eclosed[colony]!++;
+  }
+
+  /**
+   * Famine cannibalism of one colony (ADR-008 c.5): when its prey store is at or below
+   * `cannibalismStartStoreNg` and a larva has been stalled for `larvaStallLimitTicks`, eat up to
+   * `cannibalPerEval` brood in `cannibalismOrder` (eggs, young larvae, old larvae; lowest progress
+   * first, ties by ascending slot; pupae never) and return `cannibalismRecoveryQ8` of each one's
+   * invested protein to the store. Returns the number eaten.
+   */
+  famineCannibalism(colony: number, tick: number): number {
+    const nest = this.#nests.nestOfColony(colony);
+    const ct = this.#rt.tuning.colony;
+    if (nest < 0 || this.#stores.amount(nest, Nutrient.PREY) > ct.cannibalismStartStoreNg) return 0;
+    if (!this.#anyStalled(colony)) return 0;
+    const ants = this.#ants;
+    const cols = ants.cols;
+    const { broodStage } = cols;
+    const recoveryQ8 = this.#sp.brood.cannibalismRecoveryQ8;
+    let recovered = 0;
+    let eaten = 0;
+    while (eaten < ct.cannibalPerEval) {
+      const v = this.#victim(colony);
+      if (v < 0) break;
+      const invested =
+        broodStage[v] === BroodStage.EGG
+          ? this.#sp.queen.proteinPerEggNg
+          : (cols.broodFed[v] as number);
+      recovered += (invested * recoveryQ8) >> 8;
+      cols.deathCause[v] = DeathCause.CANNIBALISED;
+      cols.deathTick[v] = tick;
+      ants.kill(v);
+      this.#ledger.cannibalised[colony]!++;
+      eaten++;
+    }
+    if (recovered > 0) this.#stores.depositNutrient(nest, Nutrient.PREY, recovered);
+    return eaten;
+  }
+
+  /**
+   * Famine flag of a colony: set when the cannibalism trigger holds (prey store at or below the
+   * start level with a stalled larva), cleared only once the store holds `FAMINE_CLEAR_PORTIONS`
+   * larval portions, so the little protein that cannibalism returns does not end it.
+   */
+  #updateFamine(colony: number): void {
+    const nest = this.#nests.nestOfColony(colony);
+    if (nest < 0) return;
+    const store = this.#stores.amount(nest, Nutrient.PREY);
+    const ct = this.#rt.tuning.colony;
+    const L = this.#ledger;
+    if (store <= ct.cannibalismStartStoreNg) {
+      if (L.famine[colony] === 0 && this.#anyStalled(colony)) L.famine[colony] = 1;
+    } else if (store >= ct.larvaFeedPortionNg * FAMINE_CLEAR_PORTIONS) {
+      L.famine[colony] = 0;
+    }
+  }
+
+  /** True when a living larva of the colony has been stalled for the stall limit. */
+  #anyStalled(colony: number): boolean {
+    const ants = this.#ants;
+    const { flags, kind, broodStage, taskTimer } = ants.cols;
+    const limit = this.#sp.brood.larvaStallLimitTicks;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+      if (
+        kind[i] === Kind.BROOD &&
+        broodStage[i] === BroodStage.LARVA &&
+        ants.cols.colony[i] === colony &&
+        (taskTimer[i] as number) >= limit &&
+        ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE
+      )
+        return true;
+    }
+    return false;
+  }
+
+  /** Next brood item to eat in the species' order, or -1. */
+  #victim(colony: number): number {
+    const ants = this.#ants;
+    const { flags, kind, broodStage, broodProgress } = ants.cols;
+    let best = -1;
+    let bestKey = 0;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+      if (kind[i] !== Kind.BROOD || ants.cols.colony[i] !== colony) continue;
+      if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+      const stage = broodStage[i];
+      let rank: number;
+      let key: number;
+      if (stage === BroodStage.EGG) {
+        rank = this.#rankEgg;
+        key = 0;
+      } else if (stage === BroodStage.LARVA) {
+        const p = broodProgress[i] as number;
+        rank = p < Q16 / 2 ? this.#rankYoung : this.#rankOld;
+        key = p;
+      } else continue;
+      if (rank < 0) continue;
+      key += rank * Q16;
+      if (best < 0 || key < bestKey) {
+        best = i;
+        bestKey = key;
+      }
+    }
+    return best;
+  }
+}
