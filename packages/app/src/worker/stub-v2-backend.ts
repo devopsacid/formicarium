@@ -15,13 +15,22 @@ import {
   fixtureInspectLarva,
   fixtureInspectWorker,
   buildSnapshotV2Slot,
+  buildSnapshotV3Slot,
+  createSlotViewsV2,
   createSlotViews,
   decodeVisual,
   fixtureColonyPanel,
+  fixtureColonyPanelV2Part,
+  fixtureColonyPanelV3,
+  fixtureNestRows,
   fixtureWorld,
+  fixtureWorldV3,
   writeColonyPanel,
+  writeColonyPanelV3,
+  writeNestRow,
   type InspectInfo,
   type SlotViews,
+  type SlotViewsV2,
   type WorldObjects,
 } from '@formicarium/protocol';
 import type { SimInitOptions } from './backend.ts';
@@ -29,6 +38,12 @@ import { StubBackend } from './stub-backend.ts';
 
 /** Scenario id of the v2 stub: the protocol fixture colony, not a simulation. */
 export const STUB_V2_SCENARIO = 'stub:v2';
+/**
+ * Scenario id of the v3 stub: the snapshot-v3 fixture (two nests, a seed pile and granary, seed,
+ * processing and relocating workers, a walking queen, body sizes, the per-nest block and the
+ * caste words). Clients are built against it before the real sim writes layout 3.
+ */
+export const STUB_V3_SCENARIO = 'stub:v3';
 
 const PU = 256;
 
@@ -39,7 +54,12 @@ function workerTask(detail: number): { id: number; state: number } {
       return { id: TaskId.FORAGE, state: 1 };
     case WorkerVisual.CARRYING_SUGAR:
     case WorkerVisual.CARRYING_PREY:
+    case WorkerVisual.CARRYING_SEED:
       return { id: TaskId.FORAGE, state: 4 };
+    case WorkerVisual.PROCESSING:
+      return { id: TaskId.STORE, state: 0 }; // PROCESS is a state of task id 6 (ADR-009 2.3)
+    case WorkerVisual.RELOCATING:
+      return { id: TaskId.IDLE, state: 3 }; // IdleState.RELOCATE
     case WorkerVisual.RETURNING_EMPTY:
       return { id: TaskId.FORAGE, state: 5 };
     case WorkerVisual.NURSE:
@@ -62,12 +82,22 @@ const INDEX_BITS = 18;
 /**
  * Stub that speaks protocol v3 from the committed fixture builders: entities of every visual
  * code (nest layer 2 as in the fixture, surface ants re-placed inside the fixture's 300 x 200 cm
- * world), aggregates layout 2 with the fixture colony panel, world objects format 2 with one
+ * world), aggregates layout 3 (colony panel; v3 variant adds nest rows and caste words), world objects
+ * format 3 with one
  * nest and a sugar and a prey pile, and inspect answers. Fields and brushes come from the base
  * stub. Dev and e2e builds only (loaded through `stub-factory.ts`).
  */
 export class StubV2Backend extends StubBackend {
-  private slot: SlotViews | null = null;
+  /**
+   * `variant` 2: the layout 2 fixture colony (the numbers the existing e2e specs know), written
+   * in snapshot layout 3 with sizes 0 and no nest block. `variant` 3: the snapshot-v3 fixture.
+   */
+  constructor(private readonly variant: 2 | 3 = 2) {
+    super();
+  }
+
+  private slot: SlotViewsV2 | null = null;
+  private sizes: Uint8Array | null = null;
   private total = 0;
   /** Surface x, y of the fixture ants in pu, before the walk offset. */
   private baseX = new Int32Array(0);
@@ -76,12 +106,19 @@ export class StubV2Backend extends StubBackend {
   override init(options: SimInitOptions): void {
     super.init({ ...options, scenario: 'stub:0' });
     this.nextTick = FIXTURE_TICK_A;
-    const fixture = createSlotViews(buildSnapshotV2Slot(0), 0, FIXTURE_CAPACITY);
+    let fixture: SlotViewsV2;
+    if (this.variant === 3) {
+      const v3 = createSlotViews(buildSnapshotV3Slot(0), 0, FIXTURE_CAPACITY);
+      this.sizes = v3.size;
+      fixture = v3;
+    } else {
+      fixture = createSlotViewsV2(buildSnapshotV2Slot(0), 0, FIXTURE_CAPACITY);
+    }
     this.slot = fixture;
     this.total = Math.min(fixture.header[Hdr.HWM] as number, options.capacity);
     this.baseX = new Int32Array(this.total);
     this.baseY = new Int32Array(this.total);
-    const midden = fixtureWorld().nests?.[0];
+    const midden = (this.variant === 3 ? fixtureWorldV3() : fixtureWorld()).nests?.[0];
     for (let i = 0; i < this.total; i++) {
       const x = fixture.posX[i] as number;
       const y = fixture.posY[i] as number;
@@ -100,7 +137,7 @@ export class StubV2Backend extends StubBackend {
   }
 
   override writeSnapshot(out: SlotViews): void {
-    const f = this.slot as SlotViews;
+    const f = this.slot as SlotViewsV2;
     const n = this.total;
     // surface ants (layer 0) walk a small triangle wave of the tick; the rest stay put
     const t = this.nextTick;
@@ -119,6 +156,8 @@ export class StubV2Backend extends StubBackend {
     out.flags.set(f.flags.subarray(0, n));
     out.colony.set(f.colony.subarray(0, n));
     out.visual.set(f.visual.subarray(0, n));
+    if (this.sizes !== null) out.size.set(this.sizes.subarray(0, n));
+    else out.size.fill(0, 0, n);
     const h = out.header;
     h[Hdr.TICK] = this.nextTick;
     h[Hdr.HWM] = n;
@@ -131,11 +170,17 @@ export class StubV2Backend extends StubBackend {
     super.writeAggregates(out); // piles (from our world objects) and active field chunks
     out[Agg.ANTS_ALIVE] = this.total;
     out[Agg.ANTS_CARRYING] = this.countCarrying();
-    writeColonyPanel(out, fixtureColonyPanel());
+    if (this.variant === 3) {
+      writeColonyPanel(out, fixtureColonyPanelV2Part());
+      writeColonyPanelV3(out, fixtureColonyPanelV3());
+      for (const row of fixtureNestRows()) writeNestRow(out, row);
+    } else {
+      writeColonyPanel(out, fixtureColonyPanel());
+    }
   }
 
   override readWorldObjects(): WorldObjects {
-    return fixtureWorld();
+    return this.variant === 3 ? fixtureWorldV3() : fixtureWorld();
   }
 
   readInspect(id: number, out: Int32Array): boolean {
@@ -152,10 +197,13 @@ export class StubV2Backend extends StubBackend {
    * to 6 corpse). A dev and e2e stand-in; the real answer comes from the sim.
    */
   private infoOf(index: number): InspectInfo {
-    const f = this.slot as SlotViews;
+    const f = this.slot as SlotViewsV2;
     const { kind, detail } = decodeVisual(f.visual[index] as number);
+    const layer = f.layer[index] as number;
     const where = {
-      layer: f.layer[index] as number,
+      layer,
+      nest: layer >= 2 ? layer - 2 : 0,
+      sizeTenthMm: this.sizes?.[index] ?? 0,
       posX: this.baseX[index] as number,
       posY: this.baseY[index] as number,
     };
@@ -220,9 +268,13 @@ export class StubV2Backend extends StubBackend {
               ? 1
               : detail === WorkerVisual.CARRYING_PREY
                 ? 2
-                : 0,
+                : detail === WorkerVisual.CARRYING_SEED
+                  ? 7 // carried type 7: seed (ADR-009 4.1, types 7 to 9)
+                  : 0,
           carriedAmount:
-            detail === WorkerVisual.CARRYING_SUGAR || detail === WorkerVisual.CARRYING_PREY
+            detail === WorkerVisual.CARRYING_SUGAR ||
+            detail === WorkerVisual.CARRYING_PREY ||
+            detail === WorkerVisual.CARRYING_SEED
               ? 20_000
               : 0,
         };
@@ -231,7 +283,7 @@ export class StubV2Backend extends StubBackend {
   }
 
   private countCarrying(): number {
-    const f = this.slot as SlotViews;
+    const f = this.slot as SlotViewsV2;
     let n = 0;
     for (let i = 0; i < this.total; i++)
       if (((f.flags[i] as number) & EntityFlag.CARRYING) !== 0) n++;

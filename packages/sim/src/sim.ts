@@ -4,7 +4,7 @@
  * (`registerHashSection`) and intent handlers (`setIntentHandler`); they never change the
  * order of the phases.
  */
-import { ENTITY_LAYOUT_VERSION } from '@formicarium/protocol';
+import { SIM_ENTITY_LAYOUT_VERSION } from './layout-version.ts';
 import type { Intent, IntentKind } from '@formicarium/protocol';
 import { HASH_INTERVAL_TICKS, StateHasher } from './hash.ts';
 import { IntentQueue } from './intents.ts';
@@ -263,7 +263,7 @@ function headerSection(nextTick: () => number): HashSection {
     write(h, w) {
       h.word(nextTick());
       h.word(w.seed);
-      h.word(ENTITY_LAYOUT_VERSION);
+      h.word(SIM_ENTITY_LAYOUT_VERSION);
       h.word(w.dataHash);
       h.word(w.reducedDetail ? 1 : 0);
       h.word(w.focus.layer);

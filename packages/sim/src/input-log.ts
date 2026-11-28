@@ -3,7 +3,6 @@
  * `@formicarium/protocol`. Binary, little-endian, append-only, records 4-byte aligned.
  */
 import {
-  ENTITY_LAYOUT_VERSION,
   LOG_CHECKPOINT_INTERVAL_TICKS,
   LOG_RECORD_HEADER_BYTES,
   LogKind,
@@ -18,11 +17,13 @@ import {
   readPolicyPayload,
   writePolicyPayload,
 } from '@formicarium/protocol';
+import { SIM_ENTITY_LAYOUT_VERSION } from './layout-version.ts';
 import { MAX_CAPACITY } from './store.ts';
 import { GENERIC_BOUNDS, MAX_END_TICK, validateIntent } from './validate-intent.ts';
 import type {
   CheckpointRecord,
   EndRecord,
+  GameSetup,
   InputLogHeader,
   Intent,
   PheromoneType,
@@ -44,8 +45,10 @@ export interface InputLogInit {
   capacity: number;
   /** Initial ant count of the scenario (0 without a scenario). */
   antCount: number;
-  /** Scenario id, "" without a scenario. */
+  /** Scenario id, "" without a scenario (or with a composed `setup`). */
   scenario: string;
+  /** Composed setup (log version 4); then `scenario` is ignored. */
+  setup?: GameSetup | null;
   startTick?: number;
   startHashA?: number;
   startHashB?: number;
@@ -64,11 +67,12 @@ export class InputLogWriter {
       startTick: init.startTick ?? 0,
       startHashA: init.startHashA ?? 0,
       startHashB: init.startHashB ?? 0,
-      entityLayoutVersion: ENTITY_LAYOUT_VERSION,
+      entityLayoutVersion: SIM_ENTITY_LAYOUT_VERSION,
       snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
       capacity: init.capacity,
       antCount: init.antCount,
       scenario: init.scenario,
+      setup: init.setup ?? null,
     });
     this.#reserve(head.length);
     this.#bytes.set(head);
@@ -202,7 +206,7 @@ export function readInputLog(bytes: Uint8Array): InputLog {
   if (header.protocolVersion !== PROTOCOL_VERSION) {
     throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
   }
-  if (header.entityLayoutVersion !== ENTITY_LAYOUT_VERSION) {
+  if (header.entityLayoutVersion !== SIM_ENTITY_LAYOUT_VERSION) {
     throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
   }
   if (!Number.isInteger(header.capacity) || header.capacity < 1 || header.capacity > MAX_CAPACITY)

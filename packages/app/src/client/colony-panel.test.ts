@@ -2,7 +2,7 @@ import {
   Nutrient,
   buildSnapshotV2Slot,
   buildSnapshotV2World,
-  createSlotViews,
+  createSlotViewsV2,
   decodeWorldObjects,
   fixtureColonyPanel,
   FIXTURE_CAPACITY,
@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { buildColonyPanelData } from './colony-panel.ts';
 
 const agg = (): Int32Array =>
-  createSlotViews(buildSnapshotV2Slot(0), 0, FIXTURE_CAPACITY).aggregates;
+  createSlotViewsV2(buildSnapshotV2Slot(0), 0, FIXTURE_CAPACITY).aggregates;
 
 describe('buildColonyPanelData', () => {
   it('carries the fixture numbers into the typed panel', () => {

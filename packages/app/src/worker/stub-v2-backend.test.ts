@@ -8,6 +8,12 @@ import {
   LarvaVisual,
   Nutrient,
   createSlotViews,
+  NEST_ROW_WORDS,
+  WorkerVisual,
+  fixtureColonyPanelV3,
+  fixtureWorldV3,
+  readColonyPanelV3,
+  readNestBlock,
   decodeInspectWords,
   decodeVisual,
   fixtureColonyPanel,
@@ -19,7 +25,7 @@ import {
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { createStubBackend } from './stub-factory.ts';
-import { STUB_V2_SCENARIO, StubV2Backend } from './stub-v2-backend.ts';
+import { STUB_V2_SCENARIO, STUB_V3_SCENARIO, StubV2Backend } from './stub-v2-backend.ts';
 
 const CAP = 256;
 function make(): { b: StubV2Backend; slot: SlotViews } {
@@ -132,5 +138,64 @@ describe('StubV2Backend', () => {
     const w = b.readWorldObjects();
     expect(w.nests).toHaveLength(1);
     expect(w.piles.map((p) => p.nutrient)).toEqual([Nutrient.SUGAR, Nutrient.PREY]);
+  });
+});
+
+describe('StubV2Backend, v3 variant (snapshot-v3 fixture)', () => {
+  const make3 = (): { b: StubV2Backend; slot: SlotViews } => {
+    const b = new StubV2Backend(3);
+    b.init({ seed: 1, scenario: STUB_V3_SCENARIO, data: new ArrayBuffer(0), capacity: CAP });
+    return { b, slot: createSlotViews(new ArrayBuffer(slotByteLength(CAP)), 0, CAP) };
+  };
+  it('is chosen by the factory for stub:v3', () => {
+    expect(createStubBackend('stub:v3')).toBeInstanceOf(StubV2Backend);
+  });
+  it('writes sizes and the new visual details', () => {
+    const { b, slot } = make3();
+    b.writeSnapshot(slot);
+    const n = slot.header[Hdr.HWM] as number;
+    const details = new Set<number>();
+    let sized = 0;
+    for (let i = 0; i < n; i++) {
+      const v = decodeVisual(slot.visual[i] as number);
+      if (v.kind === KindCode.WORKER) details.add(v.detail);
+      if ((slot.size[i] as number) > 0) sized++;
+    }
+    for (const d of [WorkerVisual.CARRYING_SEED, WorkerVisual.PROCESSING, WorkerVisual.RELOCATING])
+      expect(details.has(d), `detail ${d}`).toBe(true);
+    expect(sized).toBeGreaterThan(20);
+  });
+  it('writes the colony words, caste words and per-nest rows', () => {
+    const { b } = make3();
+    const agg = new Int32Array(512);
+    b.writeAggregates(agg);
+    expect(readColonyPanelV3(agg)).toEqual(fixtureColonyPanelV3());
+    expect(readNestBlock(agg)).toHaveLength(2);
+    expect(agg[Agg.NEST_BLOCK_FIRST + NEST_ROW_WORDS]).toBe(3); // row 1 layer
+    expect(agg[Agg.PILE_COUNT]).toBe(3);
+  });
+  it('serves world objects format 3 content and inspects with nest and size', () => {
+    const { b, slot } = make3();
+    expect(b.readWorldObjects().nests).toHaveLength(2);
+    expect(b.readWorldObjects()).toEqual(fixtureWorldV3());
+    b.writeSnapshot(slot);
+    const out = new Int32Array(INSPECT_WORDS);
+    let found = false;
+    for (let i = 0; i < (slot.header[Hdr.HWM] as number) && !found; i++) {
+      if (slot.layer[i] !== 3 || decodeVisual(slot.visual[i] as number).kind !== KindCode.QUEEN)
+        continue;
+      expect(b.readInspect(2 ** 18 + i, out)).toBe(true);
+      expect(decodeInspectWords(out)).toMatchObject({ kind: 2, nest: 1, sizeTenthMm: 90 });
+      found = true;
+    }
+    expect(found).toBe(true);
+  });
+  it('the v2 variant writes size 0 and no nest block', () => {
+    const { b, slot } = make();
+    b.writeSnapshot(slot);
+    expect(slot.size.every((x) => x === 0)).toBe(true);
+    const agg = new Int32Array(512);
+    b.writeAggregates(agg);
+    expect(readNestBlock(agg)).toHaveLength(0);
   });
 });

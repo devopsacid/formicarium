@@ -9,7 +9,7 @@ import {
   idIndex,
   makeId,
 } from './store.ts';
-import { ENTITY_LAYOUT_VERSION } from '@formicarium/protocol';
+import { SIM_ENTITY_LAYOUT_VERSION } from './layout-version.ts';
 
 function ants(capacity = 64, spawnQueueCapacity = 16) {
   return new ColumnStore(ANT_COLUMNS, capacity, { spawnQueueCapacity });
@@ -37,7 +37,7 @@ describe('entity ids', () => {
 
 describe('column registry layout version 2', () => {
   it('has the ADR-003 columns in order, then scratch', () => {
-    expect(ENTITY_LAYOUT_VERSION).toBe(2);
+    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(2);
     const names = ANT_COLUMNS.filter((c) => !('scratch' in c)).map((c) => c.name);
     expect(names).toEqual([
       'gen',

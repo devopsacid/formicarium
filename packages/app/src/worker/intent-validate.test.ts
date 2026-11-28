@@ -91,7 +91,7 @@ describe('validateIntentPayload', () => {
       );
     }
     expect(reason(policy(PolicyKey.CASTE_MAJOR_PCT, -1))).toMatch(/policy/);
-    expect(reason(policy(7, 0))).toMatch(/policy/);
+    expect(reason(policy(8, 0))).toMatch(/policy/);
     expect(reason(policy(-1, 0))).toMatch(/policy/);
     expect(reason(policy(0, 1.5))).toMatch(/policy/);
     expect(reason(policy(0, '5'))).toMatch(/policy/);

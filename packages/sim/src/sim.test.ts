@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Intent } from '@formicarium/protocol';
-import { ENTITY_LAYOUT_VERSION } from '@formicarium/protocol';
+import { SIM_ENTITY_LAYOUT_VERSION } from './layout-version.ts';
 import { createSim, HashTag, type Sim, type TickPhase } from './sim.ts';
 import { TICK_PHASES } from './scheduler.ts';
 import { SystemId } from './rng.ts';
@@ -156,7 +156,7 @@ describe('determinism', () => {
     const stepped = createSim({ seed: 1 });
     stepped.step();
     expect(hashOf(stepped)).not.toBe(h0);
-    expect(ENTITY_LAYOUT_VERSION).toBe(2);
+    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(2);
     expect(hashOf(createSim({ seed: 1 }))).toBe(h0);
   });
 
