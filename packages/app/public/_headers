@@ -1,9 +1,12 @@
-# Cloudflare Pages headers. Keep the isolation pair in sync with vite.config.ts.
+# Cloudflare Pages headers. vite dev and preview send the `/*` block of this same file
+# (see vite.config.ts), so the end-to-end tests run against exactly these values.
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 # Vite emits content-hashed files under /assets/
 /assets/*

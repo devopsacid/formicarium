@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
+import { globalHeaders, parseHeadersFile } from './src/headers-file.ts';
 
-// SharedArrayBuffer needs cross-origin isolation (spec section 12). The same headers
-// are in public/_headers for Cloudflare Pages.
-const isolationHeaders = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
-};
+// The Cloudflare Pages file is the single source of truth: dev and preview answer with its
+// `/*` block, so the end-to-end tests exercise the real isolation headers and CSP.
+const headersText = readFileSync(new URL('./public/_headers', import.meta.url), 'utf8');
+const pageHeaders = globalHeaders(parseHeadersFile(headersText));
+// `vite dev` injects <style> tags and an HMR socket, which the strict CSP forbids by design;
+// everything else (isolation, nosniff, referrer, permissions) still applies there.
+const devHeaders = Object.fromEntries(
+  Object.entries(pageHeaders).filter(([name]) => name !== 'Content-Security-Policy'),
+);
 
 /**
  * The static file server of `vite dev` and `vite preview` leaves the isolation headers off its
@@ -14,21 +19,23 @@ const isolationHeaders = {
  * under COEP, so a reload or "New world" would leave the page without a simulation. Setting
  * the headers in a middleware in front of it covers every status.
  */
-function isolationOnEveryResponse(): Plugin {
-  const set = (_req: IncomingMessage, res: ServerResponse, next: () => void): void => {
-    for (const [name, value] of Object.entries(isolationHeaders)) res.setHeader(name, value);
-    next();
-  };
+function headersOnEveryResponse(): Plugin {
+  const setter =
+    (headers: Record<string, string>) =>
+    (_req: IncomingMessage, res: ServerResponse, next: () => void): void => {
+      for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+      next();
+    };
   return {
-    name: 'isolation-headers-on-every-response',
-    configureServer: (server) => void server.middlewares.use(set),
-    configurePreviewServer: (server) => void server.middlewares.use(set),
+    name: 'headers-from-_headers-file',
+    configureServer: (server) => void server.middlewares.use(setter(devHeaders)),
+    configurePreviewServer: (server) => void server.middlewares.use(setter(pageHeaders)),
   };
 }
 
 export default defineConfig({
-  plugins: [isolationOnEveryResponse()],
-  server: { headers: isolationHeaders },
-  preview: { headers: isolationHeaders },
+  plugins: [headersOnEveryResponse()],
+  server: { headers: devHeaders },
+  preview: { headers: pageHeaders },
   build: { target: 'es2023' },
 });
