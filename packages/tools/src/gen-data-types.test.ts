@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SchemaDoc } from '@formicarium/data';
-import { parseBibliographyMd, renderBibliography, renderTypes, readSchemas } from './gen-data-types.ts';
+import {
+  parseBibliographyMd,
+  renderBibliography,
+  renderTypes,
+  readSchemas,
+} from './gen-data-types.ts';
 
 const dataDir = new URL('../../data/', import.meta.url);
 
@@ -28,7 +33,12 @@ describe('renderTypes', () => {
         additionalProperties: false,
         properties: { flag: { type: 'boolean' } },
       },
-      named: { type: 'object', additionalProperties: false, title: 'Named', properties: { n: { type: 'integer', minimum: 0, maximum: 1, 'x-unit': 'Count' } } },
+      named: {
+        type: 'object',
+        additionalProperties: false,
+        title: 'Named',
+        properties: { n: { type: 'integer', minimum: 0, maximum: 1, 'x-unit': 'Count' } },
+      },
       map: { type: 'object', 'x-values': { type: 'integer', minimum: 0, maximum: 9 } },
       extra: { type: 'string' },
     },
@@ -69,7 +79,10 @@ describe('committed generated files', () => {
   });
 
   it('bibliography.json is the transcription of docs/design/bibliography.md', () => {
-    const md = readFileSync(new URL('../../../docs/design/bibliography.md', import.meta.url), 'utf8');
+    const md = readFileSync(
+      new URL('../../../docs/design/bibliography.md', import.meta.url),
+      'utf8',
+    );
     const committed = readFileSync(new URL('src/bibliography.json', dataDir), 'utf8');
     expect(committed).toBe(renderBibliography(parseBibliographyMd(md)));
   });
@@ -85,7 +98,11 @@ describe('parseBibliographyMd', () => {
     ].join('\n');
     const e = parseBibliographyMd(md);
     expect(e.map((x) => x.key)).toEqual(['a1', 'b2']);
-    expect(e[0]).toMatchObject({ status: 'verified', reference: 'Author (2000). *Title*. Press.', usedFor: 'Things.' });
+    expect(e[0]).toMatchObject({
+      status: 'verified',
+      reference: 'Author (2000). *Title*. Press.',
+      usedFor: 'Things.',
+    });
     expect(e[1]?.status).toBe('to-verify');
   });
 });
