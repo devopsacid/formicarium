@@ -11,6 +11,7 @@ import { murmur3Bytes } from './murmur.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { AntSystem } from './ants.ts';
 import { TaskRegistry, temporaryForageRule } from './tasks.ts';
+import { initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { NestTable, nestsSection } from './nest.ts';
@@ -338,7 +339,6 @@ function spawnFounders(c: Colony): void {
   const ants = sim.world.ants;
   const seed = sim.world.seed;
   const world = systemKey(SystemId.WORLDGEN, 0);
-  const spawnKey = systemKey(SystemId.SPAWN, 0);
   const pt = new Int32Array(2);
   const speciesIndex = rt.scenario.speciesIndex;
 
@@ -365,19 +365,7 @@ function spawnFounders(c: Colony): void {
             Math.floor((k * (f.workerAgeMaxTicks - f.workerAgeMinTicks)) / (count - 1))
           : f.workerAgeMinTicks;
       cols.birthTick[i] = -age; // uint32 modular: age = (tick - birthTick) >>> 0
-      const birth = cols.birthTick[i] as number;
-      const j = sp.worker.lifespanJitterQ8;
-      const off = (rand(seed, spawnKey, birth, id, 0) % (2 * j + 1)) - j;
-      cols.lifespanTicks[i] = Math.floor((sp.worker.lifespanPotentialTicks * (256 + off)) / 256);
-      cols.size[i] = sp.worker.size005Mm;
-      cols.crop[i] = Math.floor((sp.worker.cropCapNg * 153) / 256);
-      cols.reserve[i] = sp.worker.reserveCapNg;
-      const spread = col.thresholdIndividualSpreadQ8;
-      for (let t = 0; t < 8; t++) {
-        const o = (rand(seed, spawnKey, birth, id, 8 + t) % (2 * spread + 1)) - spread;
-        const th = col.thresholdBaseQ8 + o;
-        cols.thresholds[i * 8 + t] = th < 1 ? 1 : th > 255 ? 255 : th;
-      }
+      initAdultWorker(cols, i, sp, col, seed, id, Math.floor((sp.worker.cropCapNg * 153) / 256));
     } else {
       const stage = role - Role.EGG; // 0 egg, 1 larva, 2 pupa
       const ticks =
