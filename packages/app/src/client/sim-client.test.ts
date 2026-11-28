@@ -144,7 +144,7 @@ describe.each(['shared', 'copy'] as const)('SimClient (%s)', (mode) => {
 
 describe('SimClient handshake', () => {
   it('fails on a version mismatch at ready', async () => {
-    const l = loopback((m) => (m.type === 'ready' ? { ...m, snapshotLayoutVersion: 2 as 1 } : m));
+    const l = loopback((m) => (m.type === 'ready' ? { ...m, snapshotLayoutVersion: 1 as 2 } : m));
     await expect(
       SimClient.create({ worker: l.worker, mode: 'copy', capacity: 64 }),
     ).rejects.toThrow(/version/);

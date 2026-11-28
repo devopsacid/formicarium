@@ -1,5 +1,5 @@
 /**
- * Snapshot buffer layout, version 1 (ADR-004 section 3). Pure maths and typed views; no
+ * Snapshot buffer layout, version 2 (ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
  * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
  */
 
@@ -56,6 +56,76 @@ export const Agg = {
   CHECKPOINT_HASH_A: 24,
   CHECKPOINT_HASH_B: 25,
   CHECKPOINT_TICK: 26,
+  // Layout 2 (ADR-008 section i.2). Written by the sim, words 27..199; see `aggregates-v2.ts`.
+  /** v2 name of word 3: sum over piles, ug. */
+  FOOD_REMAINING_UG: 3,
+  /** v2 name of words 8..23: stock per pile, ug. */
+  PILE_STOCK_UG_FIRST: 8,
+  PILE_STOCK_UG_LAST: 23,
+  PANEL_COLONY: 27,
+  COLONY_FLAGS: 28,
+  GAME_DAY: 29,
+  WORKERS_OUTSIDE: 30,
+  WORKERS: 32,
+  QUEENS: 33,
+  BROOD: 34,
+  CORPSES: 35,
+  AGE_CALLOW: 36,
+  AGE_NURSE: 37,
+  AGE_MIDDLE: 38,
+  AGE_FORAGER: 39,
+  TASK_COUNT_FIRST: 40,
+  TASK_COUNT_LAST: 47,
+  AGE_DECILE_FIRST: 48,
+  AGE_DECILE_LAST: 57,
+  WORKERS_STARVING: 58,
+  MEAN_CROP_FILL_Q8: 59,
+  EGGS: 60,
+  LARVAE: 61,
+  PUPAE: 62,
+  LARVAE_HUNGRY: 63,
+  LARVAE_STALLED: 64,
+  STORE_SUGAR_UG: 70,
+  STORE_PREY_UG: 71,
+  CROPS_SUGAR_UG: 72,
+  RESERVES_SUGAR_UG: 73,
+  CARRIED_SUGAR_UG: 74,
+  CARRIED_PREY_UG: 75,
+  BROOD_PREY_UG: 76,
+  QUEEN_PREY_UG: 77,
+  TARGET_SUGAR_UG: 78,
+  TARGET_PREY_UG: 79,
+  EGGS_LAID_CUM: 80,
+  ECLOSED_CUM: 81,
+  ADULT_DEATHS_CUM: 82,
+  BROOD_DEATHS_CUM: 83,
+  DEATHS_CUM_FIRST: 84,
+  DEATHS_CUM_LAST: 99,
+  PREV_DAY_EGGS_LAID: 100,
+  PREV_DAY_ECLOSED: 101,
+  PREV_DAY_ADULT_DEATHS: 102,
+  PREV_DAY_BROOD_DEATHS: 103,
+  PREV_DAY_DEATHS_FIRST: 104,
+  PREV_DAY_DEATHS_LAST: 119,
+  QUEEN_STATE: 120,
+  QUEEN_RESERVE_Q8: 121,
+  QUEEN_SATIETY_Q8: 122,
+  QUEEN_LAY_RATE_PER_GAME_DAY: 123,
+  QUEEN_AGE_GAME_DAYS: 124,
+  STIMULUS_Q8_FIRST: 128,
+  STIMULUS_Q8_LAST: 135,
+  POLICY_TARGET_FIRST: 136,
+  POLICY_TARGET_LAST: 142,
+  POLICY_BIAS_EFF_Q8_FIRST: 144,
+  POLICY_BIAS_EFF_Q8_LAST: 151,
+  CORPSES_CUE: 152,
+  CORPSES_MIDDEN: 153,
+  CORPSES_SURFACE: 154,
+  STARVE_DEATHS_SURFACE_CUM: 155,
+  LOADS_SUGAR_CUM: 156,
+  LOADS_PREY_CUM: 157,
+  LOAD_MULTIPLIER_SUGAR: 158,
+  LOAD_MULTIPLIER_PREY: 159,
   // Written by the bridge (words 200 to 255).
   LAST_TICK_US: 200,
   AVG_TICK_US: 201,
@@ -86,7 +156,7 @@ export const PHASE_NAMES = [
 export const PHASE_COUNT = PHASE_NAMES.length;
 
 /** Entity flags column bits (snapshot copy). */
-export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4 } as const;
+export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4, STARVING: 8 } as const;
 
 export const ENTITY_BYTES = 16;
 /** Slot bytes before the entity columns: header + aggregates. */

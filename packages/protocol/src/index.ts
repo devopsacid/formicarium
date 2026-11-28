@@ -8,3 +8,8 @@ export * from './fields.ts';
 export * from './world-objects.ts';
 export * from './input-log.ts';
 export * from './snapshot-view.ts';
+export * from './policy.ts';
+export * from './aggregates-v2.ts';
+export * from './visual.ts';
+export * from './inspect.ts';
+export * from './snapshot-v2-fixture.ts';

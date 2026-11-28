@@ -6,3 +6,4 @@ playwright-report
 pnpm-lock.yaml
 docs
 packages/sim/src/generated/
+packages/protocol/fixtures/

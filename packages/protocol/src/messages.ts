@@ -53,6 +53,8 @@ export type ToWorker =
   | { type: 'returnBuffer'; buffer: ArrayBuffer }
   | { type: 'step'; ticks: number }
   | { type: 'exportLog' }
+  /** Read-only entity inspection, not logged, not an intent; `id` 0 stops it (ADR-008 i.5). */
+  | { type: 'inspect'; id: number }
   /** Headless replay of an FLG1 log; needs no `init`. Answered with `replayResult`. */
   | { type: 'replay'; log: ArrayBuffer };
 
@@ -69,6 +71,8 @@ export type FromWorker =
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }
   | { type: 'world'; tick: number; buffer: ArrayBuffer } // world-objects.ts
+  /** Inspect words (`inspect.ts`), 4 Hz while an inspect id is set. */
+  | { type: 'inspect'; tick: number; id: number; alive: boolean; words: Int32Array }
   | { type: 'intentAck'; seq: number; tick: number; kind: IntentKind }
   | {
       type: 'status';

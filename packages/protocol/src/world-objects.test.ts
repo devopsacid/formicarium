@@ -29,7 +29,11 @@ const sample: WorldObjects = {
 describe('world objects message', () => {
   it('round-trips size, entrances and piles', () => {
     const buf = encodeWorldObjects(sample);
-    expect(decodeWorldObjects(buf)).toEqual(sample);
+    expect(decodeWorldObjects(buf)).toEqual({
+      ...sample,
+      piles: sample.piles.map((p) => ({ ...p, nutrient: 0, capUg: p.amount })),
+      nests: [],
+    });
   });
   it('clamps to the table maxima', () => {
     const many: WorldObjects = {

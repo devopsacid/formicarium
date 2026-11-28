@@ -17,6 +17,8 @@ export const LogKind = {
   Speed: 2,
   Pause: 3,
   Focus: 4,
+  /** ADR-008 section i.5; log version 3. */
+  Policy: 5,
   Checkpoint: 0x70,
   End: 0x7f,
 } as const;
@@ -45,6 +47,7 @@ export const LogPayloadBytes = {
   Speed: 4,
   Pause: 4,
   Focus: 12, // u8 layer, 3 zero, i16 cx0, cy0, cx1, cy1
+  Policy: 4, // u8 colony, u8 key, i8 value, u8 0 (see policy.ts)
   Hash: 8,
 } as const;
 
@@ -81,7 +84,11 @@ export interface EndRecord {
   hashB: number;
 }
 export type IntentLogKind =
-  typeof LogKind.Brush | typeof LogKind.Speed | typeof LogKind.Pause | typeof LogKind.Focus;
+  | typeof LogKind.Brush
+  | typeof LogKind.Speed
+  | typeof LogKind.Pause
+  | typeof LogKind.Focus
+  | typeof LogKind.Policy;
 
 /** Round up to the 4-byte record alignment. */
 export function alignRecord(bytes: number): number {
