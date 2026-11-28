@@ -8,12 +8,12 @@
  * log 2 added capacity, ant count and scenario id to the header; log 3 adds record kind 5
  * `policy` (the header is unchanged).
  *
- * `ENTITY_LAYOUT_VERSION` stays 1 in F0 on purpose: the sim writes it into the state hash header,
- * so changing it here would change the golden hash. The sim lane that adds columns 37 and 38
- * (ADR-008 S2-A) bumps it to 2 together with the new hash.
+ * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
+ * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
+ * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
 export const PROTOCOL_VERSION = 3 as const;
 export const SNAPSHOT_LAYOUT_VERSION = 2 as const;
 export const INPUT_LOG_VERSION = 3 as const;
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */
-export const ENTITY_LAYOUT_VERSION = 1 as const;
+export const ENTITY_LAYOUT_VERSION = 2 as const;

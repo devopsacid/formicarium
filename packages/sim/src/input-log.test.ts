@@ -38,7 +38,7 @@ describe('InputLogWriter and readInputLog', () => {
     expect(dv.getUint32(16, true)).toBe(0);
     expect(dv.getUint32(20, true)).toBe(0);
     expect(dv.getUint32(24, true)).toBe(0);
-    expect(dv.getUint16(28, true)).toBe(1); // entity layout
+    expect(dv.getUint16(28, true)).toBe(2); // entity layout
     expect(dv.getUint16(30, true)).toBe(2); // snapshot layout
     expect(dv.getUint32(32, true)).toBe(1024); // capacity
     expect(dv.getUint32(36, true)).toBe(300); // ant count
@@ -65,7 +65,7 @@ describe('InputLogWriter and readInputLog', () => {
     const log = readInputLog(w.finish());
     expect(log.header).toMatchObject({
       logVersion: 3, protocolVersion: 3, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
-      startHashA: 0, startHashB: 0, entityLayoutVersion: 1, snapshotLayoutVersion: 2,
+      startHashA: 0, startHashB: 0, entityLayoutVersion: 2, snapshotLayoutVersion: 2,
     }); // prettier-ignore
     expect(log.records).toHaveLength(6);
     const [r0, r1, r2, r3, r4, r5] = log.records;

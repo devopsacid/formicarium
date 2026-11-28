@@ -30,7 +30,7 @@ export type ColumnsOf<S extends readonly ColumnSpec[]> = {
 
 export type TypedColumn = Uint8Array | Uint16Array | Uint32Array | Int32Array | Float32Array;
 
-/** Entity column registry, layout version 1 (ADR-003 section 2). Append-only. */
+/** Entity column registry, layout version 2 (ADR-003 section 2, ADR-008 section i.4). Append-only. */
 export const ANT_COLUMNS = [
   { name: 'gen', type: 'u16' },
   { name: 'flags', type: 'u8' },
@@ -68,8 +68,13 @@ export const ANT_COLUMNS = [
   { name: 'broodProgress', type: 'u16' },
   { name: 'broodFed', type: 'i32' },
   { name: 'destinedCaste', type: 'u8' },
+  // layout 2: DeathCause (0 while alive) and the tick of death (ADR-008 section f)
+  { name: 'deathCause', type: 'u8' },
+  { name: 'deathTick', type: 'u32' },
   // scratch: ticks covered by this tick's step, 0 = skip
   { name: 'stepDt', type: 'u8', scratch: true },
+  // scratch: last tick in a trophallaxis pair (ADR-008 section d); not hashed, not saved
+  { name: 'contactTick', type: 'u32', scratch: true },
 ] as const satisfies readonly ColumnSpec[];
 
 export type AntColumns = ColumnsOf<typeof ANT_COLUMNS>;
@@ -79,7 +84,15 @@ export type AntStore = ColumnStore<typeof ANT_COLUMNS>;
 export const Flag = { ALIVE: 1, DYING: 2, FAR: 4, CARRIED: 8 } as const;
 
 /** Entity kinds. */
-export const Kind = { NONE: 0, WORKER: 1, QUEEN: 2, MALE: 3, GYNE: 4, BROOD: 5 } as const;
+export const Kind = {
+  NONE: 0,
+  WORKER: 1,
+  QUEEN: 2,
+  MALE: 3,
+  GYNE: 4,
+  BROOD: 5,
+  CORPSE: 6,
+} as const;
 
 export const NONE = 0;
 export const ENTITY_INDEX_BITS = 18;
