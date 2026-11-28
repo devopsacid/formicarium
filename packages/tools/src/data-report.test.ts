@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BIBLIOGRAPHY, DATA_FILES, FOODS, SPECIES, TUNING, type DataFiles, type SpeciesDef } from '@formicarium/data';
+import {
+  BIBLIOGRAPHY,
+  DATA_FILES,
+  FOODS,
+  SPECIES,
+  TUNING,
+  type DataFiles,
+  type SpeciesDef,
+} from '@formicarium/data';
 import { buildDataReport, dataReportCommand, formatDataReport } from './data-report.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -8,9 +16,13 @@ describe('fm data-report', () => {
   const r = buildDataReport(DATA_FILES, BIBLIOGRAPHY);
 
   it('counts every sourced value by confidence code (species and foods)', () => {
-    const sourced = SPECIES.reduce((n, s) => n + Object.keys(s.sources).length, 0) + Object.keys(FOODS.sources).length;
+    const sourced =
+      SPECIES.reduce((n, s) => n + Object.keys(s.sources).length, 0) +
+      Object.keys(FOODS.sources).length;
     expect(r.counts.total).toBe(sourced);
-    expect(r.counts.byConf.Ln + r.counts.byConf.rel + r.counts.byConf.gen + r.counts.byConf.des).toBe(sourced);
+    expect(
+      r.counts.byConf.Ln + r.counts.byConf.rel + r.counts.byConf.gen + r.counts.byConf.des,
+    ).toBe(sourced);
     expect(r.counts.byConf.Ln).toBe(3); // worker and queen body length, queen lifespan
     expect(r.counts.byConf.des).toBeGreaterThan(30);
   });
@@ -22,11 +34,18 @@ describe('fm data-report', () => {
     expect(r.review).toHaveLength(verifyEntries);
     expect(r.counts.verify).toBe(verifyEntries);
     const speed = r.review.find((x) => x.pointer === '/castes/worker/speedCmS');
-    expect(speed).toMatchObject({ file: 'species/lasius_niger', value: 3, unit: 'CmS', conf: 'des' });
+    expect(speed).toMatchObject({
+      file: 'species/lasius_niger',
+      value: 3,
+      unit: 'CmS',
+      conf: 'des',
+    });
     expect(speed?.description).toMatch(/walking speed/i);
     const body = r.review.find((x) => x.pointer === '/castes/worker/bodyLengthMm');
     expect(body?.keys).toEqual([{ key: 'seifert2007', status: 'to-verify' }]);
-    expect(r.review.find((x) => x.pointer === '/castes/worker/reserveCapacityUgSugar')).toBeUndefined();
+    expect(
+      r.review.find((x) => x.pointer === '/castes/worker/reserveCapacityUgSugar'),
+    ).toBeUndefined();
   });
 
   it('lists the tuning rows the numbers file marks for review', () => {
@@ -35,14 +54,18 @@ describe('fm data-report', () => {
     expect(rows).toContain('/colony/deathCueDelaySec');
     expect(rows).toContain('/colony/middenMinDistanceFromEntranceCm');
     expect(rows).not.toContain('/colony/thresholdBaseQ8');
-    expect(r.tuningReview.find((x) => x.pointer === '/colony/sourceFeedS')?.value).toBe(TUNING.colony.sourceFeedS);
+    expect(r.tuningReview.find((x) => x.pointer === '/colony/sourceFeedS')?.value).toBe(
+      TUNING.colony.sourceFeedS,
+    );
   });
 
   it('lists the bibliography keys still to verify that the data cites, with the pointers citing them', () => {
     const k = r.keysToVerify.find((x) => x.key === 'seifert2007');
     expect(k?.usedBy).toContain('species/lasius_niger/castes/worker/bodyLengthMm');
     expect(r.keysToVerify.map((x) => x.key)).not.toContain('holldobler2009'); // not cited by any value
-    expect(r.keysToVerify.every((x) => BIBLIOGRAPHY.entries[x.key]?.status === 'to-verify')).toBe(true);
+    expect(r.keysToVerify.every((x) => BIBLIOGRAPHY.entries[x.key]?.status === 'to-verify')).toBe(
+      true,
+    );
   });
 
   it('follows a verify flag when it is edited', () => {
