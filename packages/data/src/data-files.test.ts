@@ -39,7 +39,11 @@ describe('species lasius_niger: values of docs/design/m1-colony-numbers.md', () 
     ['worker bodyLengthMm (N1.1)', sp.castes.worker.bodyLengthMm, 4],
     ['worker speedCmS (N1.1)', sp.castes.worker.speedCmS, 3],
     ['worker lifespan (N1.2)', sp.castes.worker.lifespanPotentialRealDays, 500],
-    ['forager hazard (N1.2)', sp.castes.worker.foragerHazardPerRealDay, 0.02],
+    [
+      'forager hazard (N1.2; 0.005 since the M1.9 balance pass, the range floor)',
+      sp.castes.worker.foragerHazardPerRealDay,
+      0.005,
+    ],
     ['rest metabolism (N1.3)', sp.castes.worker.metabolismRestUgSugarPerRealDay, 20],
     ['crop capacity (N1.3)', sp.castes.worker.cropCapacityUgSugar, 100],
     ['reserve capacity (N1.3)', sp.castes.worker.reserveCapacityUgSugar, 10],

@@ -113,7 +113,7 @@
     "preyNeedHungryPerWorkerQ8": 128,
     "preyStorePortionsPerLarvaCount": 3,
     "larvaSugarDemandQ8": 203,
-    "forageShareFloorQ8": 153,
+    "forageShareFloorQ8": 89,
     "trailNeedFloorQ8": 16,
     "storeBufferGameDays": 2,
     "deathCueDelaySec": 60,

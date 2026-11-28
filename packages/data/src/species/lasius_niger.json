@@ -31,7 +31,7 @@
       "sugarLoadUgSugar": 100,
       "preyLoadUgPrey": 100,
       "soloCarryMaxFreshMassRatio": 5,
-      "foragerHazardPerRealDay": 0.02,
+      "foragerHazardPerRealDay": 0.005,
       "insideHazardPerRealDay": 0,
       "callowRealDays": 5,
       "nurseBiasEndRealDays": 30,
