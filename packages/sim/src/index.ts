@@ -20,3 +20,4 @@ export * from './tasks.ts';
 export * from './world.ts';
 export * from './scenario.ts';
 export * from './fields.ts';
+export * from './spatial-hash.ts';

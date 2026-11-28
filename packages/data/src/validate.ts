@@ -91,7 +91,7 @@ const ANT_SPEC: Record<string, Spec> = {
   noEntryMinUnits: [0, 1000, false],
   idleLeaveProb: [0, 1, false],
   recruitLeaveProb: [0, 1, false],
-  recruitSenseRadiusCm: [1, 50, false],
+  recruitSenseRadiusCm: [1, 30, false],
   recruitMinUnits: [0, 1000, false],
   crowdThresholdAnts: [1, 1000, true],
   crowdSpeedFraction: [0.05, 1, false],
