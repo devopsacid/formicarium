@@ -705,15 +705,15 @@
     },
     "cremer2007": {
       "type": "article",
-      "reference": "Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702.",
-      "status": "to-verify",
-      "usedFor": "Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). No figure taken."
+      "reference": "Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702. doi:10.1016/j.cub.2007.06.008 (Crossref record, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). Verified for this qualitative use only (bibliographic record; full text not opened). No figure taken."
     },
     "stroeymeyt2018": {
       "type": "article",
-      "reference": "Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945.",
-      "status": "to-verify",
-      "usedFor": "*Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). No figure taken."
+      "reference": "Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945. doi:10.1126/science.aat4793 (abstract via OpenAlex, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). Abstract only; verified for this qualitative use. No figure taken."
     },
     "toffin2009": {
       "type": "article",

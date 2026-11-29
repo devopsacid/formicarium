@@ -1,7 +1,7 @@
 # Bibliography (source keys for data files and the field guide)
 
 - Status: Draft, started for M1. Owner: game-designer.
-- Date: 2026-11-28
+- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29)
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
   `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
@@ -157,15 +157,16 @@ Written without web access (`docs/design/m2-nest-numbers.md`). The two textbooks
 references whose authors, titles and coverage I am certain of; the figures attributed to them
 are textbook ranges (thermal properties of soils, damping depths, hydraulic conductivity
 classes, soil-air humidity) and should still be checked against their tables before release.
-The two social-immunity papers are cited only qualitatively, with no figure, and stay
-`to verify`.
+The two social-immunity papers are cited only qualitatively, with no figure. Their details were
+confirmed with web access on 2026-11-29 (see the status checks below the research-lane table),
+so they are `verified` for that qualitative use.
 
 | key | reference | status | used for |
 | --- | --- | --- | --- |
 | `hillel1998` | Hillel, D. (1998). *Environmental Soil Physics*. Academic Press, San Diego. | verified | Soil horizons; hydraulic conductivity classes of sand, loam and clay (ordering of drainage rates); capillary cohesion of moist sand; soil-air humidity near saturation; CO₂ in soil air; soil heat flow and damping depth. |
 | `campbell1998` | Campbell, G. S. & Norman, J. M. (1998). *An Introduction to Environmental Biophysics*, 2nd ed. Springer, New York. | verified | Thermal conductivity and heat capacity of soils, rock, wood and air; diffusion of daily and annual temperature waves into soil (damping depth, phase lag); water potential and relative humidity. |
-| `cremer2007` | Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702. | to verify | Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). No figure taken. |
-| `stroeymeyt2018` | Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945. | to verify | *Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). No figure taken. |
+| `cremer2007` | Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702. doi:10.1016/j.cub.2007.06.008 (Crossref record, accessed 2026-11-29) | verified | Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). Verified for this qualitative use only (bibliographic record; full text not opened). No figure taken. |
+| `stroeymeyt2018` | Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945. doi:10.1126/science.aat4793 (abstract via OpenAlex, accessed 2026-11-29) | verified | *Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). Abstract only; verified for this qualitative use. No figure taken. |
 
 ## Entries added by the M2 research lane (2026-11-29)
 
@@ -203,8 +204,8 @@ only, from OpenAlex or Crossref) and no figure is attributed to them.
 | `keller1989` | Keller, L. & Passera, L. (1989). Size and fat content of gynes in relation to the mode of colony founding in ants (Hymenoptera; Formicidae). *Oecologia* 80, 236–240. doi:10.1007/BF00380157 | to verify | Not opened. Lead for queen fat share by founding mode. No figure taken. |
 | `ugelvig2007` | Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029 | to verify | Not opened (403). No figure taken. |
 
-**Status checks of earlier entries** (2026-11-29, with web access; the entries above are left
-unchanged for the game-designer to update):
+**Status checks of earlier entries** (2026-11-29, with web access; the game-designer updated
+`cremer2007` and `stroeymeyt2018` to `verified` accordingly in lane C2b):
 
 - `cremer2007`: Crossref confirms *Current Biology* 17, R693–R702, title "Social immunity",
   doi:10.1016/j.cub.2007.06.008. Bibliographic details correct; can become `verified` for its
@@ -229,7 +230,8 @@ unchanged for the game-designer to update):
   those listed above not recalled.
 - **Tschinkel, W. R.** Sociometry papers on fire-ant colony growth (brood : worker ratios over a
   year); a template for the measurements the balance pass needs, not a *Lasius* source.
-- **M2 nest leads** (2026-11-29): the nest-excavation, nest-architecture, traffic, ventilation,
+- **M2 nest leads** (2026-11-29; most are now entries in the M2 research-lane table above, and
+  `m2-nest-numbers.md` §11.3 says which): the nest-excavation, nest-architecture, traffic, ventilation,
   brood-translocation, founding-reserve and social-immunity works listed in
   `docs/design/m2-nest-numbers.md` §11.3 (Rasse & Deneubourg 2001; Buhl et al.; Toffin et al.
   2009; Tschinkel 2003, 2004, 2015; Mikheyev & Tschinkel 2004; Pielström & Roces; Dussutour et
