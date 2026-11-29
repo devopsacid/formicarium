@@ -643,12 +643,32 @@ export class Renderer {
     this.siteMarker = pt;
   }
 
-  /** The soil cell under a canvas point of the soil nest view, or null. */
-  screenToCell(sx: number, sy: number): { x: number; y: number } | null {
+  /**
+   * The soil cell under a canvas point of the soil nest view, or null. With `clamp` a point
+   * outside the section gives the nearest cell of it (a drag may leave the section).
+   */
+  screenToCell(sx: number, sy: number, clamp = false): { x: number; y: number } | null {
+    const w = this.screenToWorld(sx, sy);
+    return this.cellOfNestPoint(w.x, w.y, clamp);
+  }
+
+  /** The soil cell holding a point of the nest frame (cm), or null. */
+  cellOfNestPoint(xCm: number, yCm: number, clamp = false): { x: number; y: number } | null {
     const m = this.frame?.soil === true ? this.soilStore.mirror(this.viewLayer) : undefined;
     if (m === undefined) return null;
-    const w = this.screenToWorld(sx, sy);
-    return cellAtCm(m.sectionW, m.sectionD, w.x, w.y);
+    if (!clamp) return cellAtCm(m.sectionW, m.sectionD, xCm, yCm);
+    return cellAtCm(
+      m.sectionW,
+      m.sectionD,
+      Math.min(m.sectionW - 0.5, Math.max(0.5, xCm)),
+      Math.min(m.sectionD - 0.5, Math.max(-31.5, yCm)),
+    );
+  }
+
+  /** Section size of the viewed soil nest (cells), or null. */
+  get soilSection(): { w: number; d: number } | null {
+    const m = this.frame?.soil === true ? this.soilStore.mirror(this.viewLayer) : undefined;
+    return m === undefined ? null : { w: m.sectionW, d: m.sectionD };
   }
 
   /** Canvas px of the centre of a soil cell of the viewed nest. */

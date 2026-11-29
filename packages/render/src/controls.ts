@@ -5,8 +5,13 @@ import type { Renderer } from './renderer.ts';
 export interface ControlsOptions {
   target: HTMLElement;
   renderer: Renderer;
-  /** 'pan' or 'brush': what the primary pointer (left button, one finger) does. */
-  getTool(): 'pan' | 'brush';
+  /**
+   * What the primary pointer (left button, one finger) does: 'pan', 'brush', or 'select' (a drag
+   * is reported to `onSelect` instead of painting or panning; the other buttons still pan).
+   */
+  getTool(): 'pan' | 'brush' | 'select';
+  /** A drag of the 'select' tool: screen px in the view; a click is `start` then `end` at the same point. */
+  onSelect?(phase: 'start' | 'move' | 'end', x: number, y: number): void;
   /** Brush cursor radius in cm (shown as a ring while the brush tool is active). */
   getBrushRadiusCm(): number;
   /** One call per animation frame while a stroke moves: quantised pu points, 1..256. */
@@ -61,12 +66,13 @@ export function attachControls(opts: ControlsOptions): {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const syncTool = (): void => {
-    gestures.primary = (opts.getTool() === 'brush' ? 'paint' : 'pan') satisfies PrimaryTool;
+    gestures.primary = (opts.getTool() === 'pan' ? 'pan' : 'paint') satisfies PrimaryTool;
   };
   const showRing = (x: number, y: number): void => {
     renderer.setCursorRing(opts.getTool() === 'brush' ? opts.getBrushRadiusCm() : null, x, y);
   };
 
+  let lastSelect: { x: number; y: number } | null = null;
   const run = (actions: GestureAction[]): void => {
     for (const a of actions) {
       switch (a.kind) {
@@ -77,18 +83,33 @@ export function attachControls(opts: ControlsOptions): {
           renderer.zoomAbout(a.factor, a.x, a.y);
           break;
         case 'strokeStart': {
+          if (opts.getTool() === 'select') {
+            lastSelect = { x: a.x, y: a.y };
+            opts.onSelect?.('start', a.x, a.y);
+            break;
+          }
           const w = renderer.screenToWorld(a.x, a.y);
           stroke.begin(w.x, w.y);
           showRing(a.x, a.y);
           break;
         }
         case 'strokeMove': {
+          if (opts.getTool() === 'select') {
+            lastSelect = { x: a.x, y: a.y };
+            opts.onSelect?.('move', a.x, a.y);
+            break;
+          }
           const w = renderer.screenToWorld(a.x, a.y);
           stroke.add(w.x, w.y);
           showRing(a.x, a.y);
           break;
         }
         case 'strokeEnd':
+          if (opts.getTool() === 'select') {
+            if (lastSelect !== null) opts.onSelect?.('end', lastSelect.x, lastSelect.y);
+            lastSelect = null;
+            break;
+          }
           stroke.end();
           break;
         case 'hover':

@@ -8,6 +8,7 @@ import {
   FIELD_CHUNK_CM,
   PU_PER_CM,
   PheromoneType,
+  blueprintBoundsError,
   isPolicyValue,
   isSpeedLevel,
   type IntentPayload,
@@ -91,6 +92,24 @@ export function validateIntentPayload(payload: unknown, world: WorldBounds): str
         isPolicyValue(p['key'] as number, p['value'] as number)
         ? null
         : 'bad policy intent';
+    case 'blueprint':
+      // generic bounds only (ADR-006 section 7.5); the sim checks the nest row and the section
+      return blueprintBoundsError({
+        nest: p['nest'] as number,
+        op: p['op'] as number,
+        tag: p['tag'] as number,
+        x0: p['x0'] as number,
+        y0: p['y0'] as number,
+        x1: p['x1'] as number,
+        y1: p['y1'] as number,
+      } as Parameters<typeof blueprintBoundsError>[0]);
+    case 'nestSite': {
+      if (!isInt(p['colony'], 0, MAX_COLONY)) return 'colony out of range';
+      const { x, y } = p as Record<string, unknown>;
+      if (!isInt(x, 0, world.widthPu) || !isInt(y, 0, world.heightPu))
+        return 'nest site outside the world';
+      return null;
+    }
     default:
       return 'unknown intent kind';
   }

@@ -1,6 +1,8 @@
 import type { SimBackend } from './backend.ts';
 import { StubBackend } from './stub-backend.ts';
 import {
+  STUB_V4_ENDED_SCENARIO,
+  STUB_V4_FOUNDING_SCENARIO,
   STUB_V2_SCENARIO,
   STUB_V3_SCENARIO,
   STUB_V4_SCENARIO,
@@ -16,5 +18,7 @@ export function createStubBackend(scenario: string): SimBackend {
   if (scenario === STUB_V2_SCENARIO) return new StubV2Backend(2);
   if (scenario === STUB_V3_SCENARIO) return new StubV2Backend(3);
   if (scenario === STUB_V4_SCENARIO) return new StubV2Backend(4);
+  if (scenario === STUB_V4_FOUNDING_SCENARIO) return new StubV2Backend(4, 'founding');
+  if (scenario === STUB_V4_ENDED_SCENARIO) return new StubV2Backend(4, 'ended');
   return new StubBackend();
 }

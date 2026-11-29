@@ -109,6 +109,47 @@ describe('validateIntentPayload', () => {
   });
 });
 
+describe('blueprint and nestSite (protocol 5)', () => {
+  const bp = (patch: Record<string, unknown> = {}): unknown => ({
+    kind: 'blueprint',
+    nest: 0,
+    op: 0,
+    tag: 2,
+    x0: 70,
+    y0: 40,
+    x1: 80,
+    y1: 48,
+    ...patch,
+  });
+  it('accepts a rectangle inside the generic bounds', () => {
+    expect(reason(bp())).toBeNull();
+    expect(reason(bp({ y0: -32, y1: 8, op: 3 }))).toBeNull();
+  });
+  it('rejects a rectangle the log reader would refuse', () => {
+    expect(reason(bp({ x1: 70 }))).not.toBeNull();
+    expect(reason(bp({ x1: 200 }))).not.toBeNull(); // wider than 64
+    expect(reason(bp({ nest: 16 }))).not.toBeNull();
+    expect(reason(bp({ op: 5 }))).not.toBeNull();
+    expect(reason(bp({ tag: 16 }))).not.toBeNull();
+    expect(reason(bp({ x0: 1.5 }))).not.toBeNull();
+    expect(reason(bp({ y0: -33 }))).not.toBeNull();
+  });
+  it('accepts a nest site inside the world only', () => {
+    const site = (patch: Record<string, unknown> = {}): unknown => ({
+      kind: 'nestSite',
+      colony: 0,
+      x: 100 * PU_PER_CM,
+      y: 100 * PU_PER_CM,
+      ...patch,
+    });
+    expect(reason(site())).toBeNull();
+    expect(reason(site({ x: -1 }))).not.toBeNull();
+    expect(reason(site({ y: world.heightPu + 1 }))).not.toBeNull();
+    expect(reason(site({ colony: 99 }))).not.toBeNull();
+    expect(reason(site({ x: 1.5 }))).not.toBeNull();
+  });
+});
+
 describe('agreement with the sim', () => {
   it('never accepts what the sim refuses (stamped like the host does)', () => {
     const samples: IntentPayload[] = [

@@ -6,14 +6,25 @@ import {
   PU_PER_CM,
   focusRectForViewCm,
   PheromoneType,
+  readNestBuildPanel,
   type IntentPayload,
+  type NestBuildPanel,
   type WorldObjects,
   type SlotViews,
 } from '@formicarium/protocol';
 import {
+  CLIMATE_RANGE,
+  DIG_MARK_COLOR,
+  FILL_MARK_COLOR,
   FocusThrottle,
   PHEROMONE_COLORS,
   Renderer,
+  SOIL_COLORS,
+  SOIL_SKY,
+  WET_COLOR,
+  climateColor,
+  climateValue,
+  type ClimateMode,
   type RendererOptions,
   attachControls,
   cssColor,
@@ -26,6 +37,23 @@ import {
   visibleRectCm,
 } from '@formicarium/render';
 import {
+  applyCellAnswer,
+  blueprintIntents,
+  canPickSite,
+  chooseSite,
+  createBlueprintStore,
+  discarded,
+  findEntranceCell,
+  formatNumber,
+  nextFounding,
+  normalizeDrag,
+  previewKind,
+  previewLabel,
+  type BlueprintDraft,
+  type BlueprintMode,
+  type Cell,
+  type CellRect,
+  type FoundingInput,
   createHudStore,
   createSavesStore,
   formatHash,
@@ -118,13 +146,24 @@ function rendererLabels(): NonNullable<RendererOptions['labels']> {
     surface: t('nest.surface'),
     sugar: t('nest.sugar'),
     prey: t('nest.prey'),
+    room: t('nest.room'),
+    climateText: (mode, word) =>
+      mode === 'none'
+        ? ''
+        : t(`climate.value.${mode}`, {
+            value: formatNumber(
+              climateValue(mode, word),
+              mode === 'humidity' ? 0 : mode === 'temperature' ? 1 : 2,
+            ),
+          }),
+    previewText: (kind, stats) => previewLabel(kind, stats),
   };
 }
 
 /** Screen-reader help of the canvas: the surface text, plus the nest text when there is a nest. */
 function canvasHelpText(hasNest: boolean): string {
   const parts = [t('app.canvasHelp'), t('inspect.canvasHelp')];
-  if (hasNest) parts.push(t('app.canvasHelpNest'));
+  if (hasNest) parts.push(t('app.canvasHelpNest'), t('blueprint.canvasHelp'));
   return parts.reduce((a, b) => t('text.join', { a, b }));
 }
 
@@ -134,6 +173,38 @@ function applyPaletteTokens(): void {
   root.setProperty('--ph-home', cssColor(PHEROMONE_COLORS[PheromoneType.Home] as number));
   root.setProperty('--ph-noentry', cssColor(PHEROMONE_COLORS[PheromoneType.NoEntry] as number));
 }
+
+/** Colours of the soil key and the climate scales, from the tables the renderer draws with. */
+function applySoilTokens(): void {
+  const root = document.documentElement.style;
+  SOIL_COLORS.forEach((c, i) => root.setProperty(`--soil-${i}`, cssColor(c)));
+  root.setProperty('--soil-sky', cssColor(SOIL_SKY));
+  root.setProperty(
+    '--soil-mark-dig',
+    `repeating-linear-gradient(45deg, ${cssColor(DIG_MARK_COLOR)} 0 3px, #3a3410 3px 6px)`,
+  );
+  root.setProperty(
+    '--soil-mark-fill',
+    `repeating-conic-gradient(${cssColor(FILL_MARK_COLOR)} 0 25%, ${cssColor(SOIL_SKY)} 0 50%) 0 0 / 6px 6px`,
+  );
+  root.setProperty('--soil-mark-wet', cssColor(WET_COLOR));
+  for (const mode of ['temperature', 'humidity', 'co2'] as const) {
+    const [lo, hi] = CLIMATE_RANGE[mode];
+    const stops = Array.from({ length: 6 }, (_, i) => {
+      const v = lo + ((hi - lo) * i) / 5;
+      const word = mode === 'humidity' ? (v / 100) * 256 : v * 256;
+      return cssColor(climateColor(mode, word));
+    });
+    root.setProperty(`--climate-${mode}`, `linear-gradient(90deg, ${stops.join(', ')})`);
+  }
+}
+
+const shallowEqual = (a: object | null, b: object | null): boolean => {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  const ka = Object.keys(a) as (keyof typeof a)[];
+  return ka.every((k) => a[k] === b[k]);
+};
 
 /** The pile and nest tables the inspect card reads, from one colony panel update. */
 function tablesOf(d: ColonyPanelData): {
@@ -216,6 +287,7 @@ function applyDocumentLocale(): void {
 
 async function boot(): Promise<void> {
   applyPaletteTokens();
+  applySoilTokens();
   setLocale(detectLocale(savedLocale(storage), navigator.languages));
   applyDocumentLocale();
   const params = parseWorldParams(location.search);
@@ -338,12 +410,16 @@ async function boot(): Promise<void> {
       bottom: dock === null ? 0 : Math.max(0, box.bottom - dock.getBoundingClientRect().top + 8),
     });
   };
+  let afterLayer: () => void = () => undefined;
   const showLayer = (layer: number): void => {
     if (renderer === null || renderer.currentViewLayer === layer) return;
     syncInsets();
     renderer.setViewLayer(layer);
     store.set({ viewLayer: layer });
+    afterLayer();
   };
+  /** Founding state changes the banner needs (set once the client is up). */
+  let updateFounding: () => void = () => undefined;
   const toggleView = (): void => {
     const nest = store.get().nestLayer;
     if (renderer === null || nest === null) return;
@@ -356,6 +432,7 @@ async function boot(): Promise<void> {
     if (nest === null) showLayer(0);
     const help = document.getElementById(CANVAS_HELP_ID);
     if (help !== null) help.textContent = canvasHelpText(nest !== null);
+    updateFounding();
   };
   const showWorld = (scenario: string, seed: number, ants: number | undefined): void =>
     store.set({
@@ -383,8 +460,79 @@ async function boot(): Promise<void> {
     if (inspect.get().target === null) return;
     inspect.set(clearInspect(inspect.get()));
     client?.stopInspect();
+    client?.stopInspectCell();
+    renderer?.setCellMarker(null);
     focusCanvas();
   };
+  // Blueprint tool (protocol 5): a drag or click becomes a draft, Confirm sends the intents.
+  const bp = createBlueprintStore();
+  const bpCounts = { pending: 0, pieces: 0, intents: 0, acks: 0, siteIntents: 0 };
+  const isAirCell = (x: number, y: number): boolean => {
+    const c = renderer?.soilCellAt(x, y);
+    return c !== null && c !== undefined && (c.soil & 15) === 0;
+  };
+  const makeDraft = (a: Cell, b: Cell): void => {
+    const r = renderer;
+    const sec = r?.soilSection;
+    if (r === null || sec === null || sec === undefined) return;
+    const { mode, tag } = bp.get();
+    let rect: CellRect | null = null;
+    if (mode === 'dig' || mode === 'cancel') rect = normalizeDrag(a, b, sec);
+    else if (mode === 'room') {
+      if (isAirCell(b.x, b.y)) rect = { x0: b.x, y0: b.y, x1: b.x + 1, y1: b.y + 1 };
+    } else {
+      const e = findEntranceCell(b, isAirCell, sec);
+      if (e !== null) rect = { x0: e.x, y0: e.y, x1: e.x + 1, y1: e.y + 1 };
+    }
+    if (rect === null) {
+      bp.set(discarded());
+      return;
+    }
+    const st = r.blueprintStats(rect);
+    const draft: BlueprintDraft = { mode, rect, tag };
+    bp.set({
+      ...discarded(),
+      draft,
+      stats: st === null ? null : { toDig: st.toDig, blocked: st.blocked, marked: st.marked },
+      status: { kind: 'idle' },
+    });
+  };
+  const confirmDraft = (): void => {
+    const d = bp.get().draft;
+    const c = client;
+    const r = renderer;
+    if (d === null || c === null || r === null) return;
+    const intents = blueprintIntents(d, r.currentViewLayer - 2);
+    if (intents.length === 0) {
+      bp.set(discarded());
+      return;
+    }
+    for (const i of intents) c.send(i);
+    bpCounts.pending += intents.length;
+    bpCounts.pieces = intents.length;
+    bpCounts.intents += intents.length;
+    bp.set({ ...discarded(), status: { kind: 'idle' } });
+  };
+  /** The rectangle the canvas shows for the blueprint state: a drag, a keyboard anchor or the draft. */
+  const syncBlueprintPreview = (): void => {
+    const r = renderer;
+    if (r === null) return;
+    const s = bp.get();
+    const sec = r.soilSection;
+    let rect: CellRect | null = null;
+    if (s.draft !== null) {
+      rect = s.draft.rect;
+      if (s.draft.mode === 'room') {
+        const room = r.roomAtCell(rect.x0, rect.y0);
+        if (room !== null) rect = { x0: room.x0, y0: room.y0, x1: room.x1, y1: room.y1 };
+      }
+    } else if (s.drag !== null && sec !== null) rect = normalizeDrag(s.drag.a, s.drag.b, sec);
+    else if (s.anchor !== null)
+      rect = { x0: s.anchor.x, y0: s.anchor.y, x1: s.anchor.x + 1, y1: s.anchor.y + 1 };
+    const mode = s.draft?.mode ?? s.mode;
+    r.setBlueprintPreview(rect === null ? null : { kind: previewKind(mode), rect, tag: s.tag });
+  };
+  bp.subscribe(syncBlueprintPreview);
   // A language switch (the HUD buttons call setLocale): remember it and redraw what the HUD
   // does not own: the document, the canvas texts and the canvas help.
   onLocaleChange((locale) => {
@@ -418,6 +566,15 @@ async function boot(): Promise<void> {
       inspect: {
         store: inspect,
         handlers: { onClose: closeInspect, onLocate: (x, y) => renderer?.lookAt(x, y) },
+      },
+      blueprint: {
+        store: bp,
+        handlers: {
+          onConfirm: () => confirmDraft(),
+          onDiscard: () => bp.set(discarded()),
+          onMode: (mode: BlueprintMode) => bp.set({ mode, ...discarded() }),
+          onReleaseFocus: focusCanvas,
+        },
       },
     },
   );
@@ -558,10 +715,83 @@ async function boot(): Promise<void> {
         document.getElementById('btn-tools-toggle')?.focus();
       }
     });
-    const stats = { brushIntents: 0, brushAcks: 0, focusIntents: 0, policyAcks: 0 };
+    const stats = {
+      brushIntents: 0,
+      brushAcks: 0,
+      focusIntents: 0,
+      policyAcks: 0,
+      blueprintIntents: 0,
+      blueprintAcks: 0,
+      siteIntents: 0,
+    };
     Object.assign(globalThis, {
-      __formicarium: { client: c, renderer: r, stats, store, colony, inspect },
+      __formicarium: { client: c, renderer: r, stats, store, colony, inspect, blueprint: bp },
     });
+    // Soil of the viewed nest (protocol 5): streamed while its view is open, drawn by the renderer.
+    let soilNest = -1;
+    const syncSoil = (): void => {
+      const layer = r?.currentViewLayer ?? 0;
+      const want = layer === 0 ? -1 : layer - 2;
+      if (want !== soilNest) {
+        soilNest = want;
+        if (want < 0) c.stopSoil();
+        else c.subscribeSoil(want);
+      }
+      const ready = r !== null && r.soilSection !== null;
+      if (ready !== store.get().soilReady) store.set({ soilReady: ready });
+    };
+    afterLayer = () => {
+      syncSoil();
+      syncBlueprintPreview();
+    };
+    c.onSoil((soil) => {
+      r?.setSoil(soil);
+      syncSoil();
+      syncBlueprintPreview();
+    });
+    store.subscribe((st) => {
+      r?.setClimateMode(st.climate as ClimateMode);
+      // the blueprint tool exists only in a nest view that has soil
+      if (st.tool === 'blueprint' && !(st.viewLayer !== 0 && st.soilReady))
+        store.set({ tool: 'pan' });
+      if (
+        st.tool !== 'blueprint' &&
+        (bp.get().draft !== null || bp.get().drag !== null || bp.get().anchor !== null)
+      )
+        bp.set(discarded());
+    });
+    // Founding story: banners, the run-end screen and the site pick read these aggregates.
+    let living = false;
+    updateFounding = () => {
+      const st = store.get();
+      const input: FoundingInput = {
+        panel: st.nestBuild,
+        living,
+        nestAvailable: st.nestLayer !== null,
+      };
+      const model = nextFounding(st.founding, input);
+      if (
+        model === st.founding &&
+        input.living === st.foundingInput.living &&
+        input.nestAvailable === st.foundingInput.nestAvailable &&
+        input.panel === st.foundingInput.panel
+      )
+        return;
+      store.set({ founding: model, foundingInput: input });
+      if (!model.siteChosen) r?.setSiteMarker(null);
+      const help = document.getElementById(CANVAS_HELP_ID);
+      if (help !== null) help.textContent = canvasHelpText(st.nestLayer !== null);
+    };
+    const pickSiteAt = (xCm: number, yCm: number): void => {
+      const w = c.world;
+      if (w === null) return;
+      const x = Math.min(Math.max(Math.round(xCm * PU_PER_CM), 0), w.widthPu);
+      const y = Math.min(Math.max(Math.round(yCm * PU_PER_CM), 0), w.heightPu);
+      c.send({ kind: 'nestSite', colony: COLONY, x, y });
+      stats.siteIntents++;
+      r?.setSiteMarker({ x: x / PU_PER_CM, y: y / PU_PER_CM });
+      store.set({ founding: chooseSite(store.get().founding) });
+    };
 
     store.set(r ? { bridge: c.mode, zoom: r.camera.zoom } : { bridge: c.mode });
     let shownZoom = r?.camera.zoom ?? 1;
@@ -590,11 +820,22 @@ async function boot(): Promise<void> {
           : formatHash(a[Agg.CHECKPOINT_HASH_A] as number, a[Agg.CHECKPOINT_HASH_B] as number),
         phaseUs: Array.from(a.subarray(Agg.PHASE_US_FIRST, Agg.PHASE_US_LAST + 1)),
       });
+      const nb: NestBuildPanel = readNestBuildPanel(a);
+      if (!shallowEqual(nb, store.get().nestBuild)) {
+        store.set({ nestBuild: nb });
+        updateFounding();
+      }
     });
     c.onError((code, message) => {
       store.set({ error: `${code}: ${message}` });
       if (code === 'bad_intent') {
         if (message.startsWith('brush:')) r?.rejectStrokePreview();
+        if (message.startsWith('blueprint:')) {
+          bpCounts.pending = Math.max(0, bpCounts.pending - 1);
+          bp.set({
+            status: { kind: 'rejected', detail: message.slice('blueprint:'.length).trim() },
+          });
+        }
         return; // one refused intent does not stop the run
       }
       store.set({ problem: { kind: 'worker', detail: message } });
@@ -606,6 +847,10 @@ async function boot(): Promise<void> {
     // Colony panel (protocol v3): shown only while a living colony runs. Inspect: `client.inspect(id)`.
     c.onColonyPanel((d) => {
       colony.set({ panel: d.living ? d.panel : null });
+      if (d.living !== living) {
+        living = d.living;
+        updateFounding();
+      }
       r?.setNestStores(
         storeLevel(d.panel.storeSugarUg, d.panel.targetSugarUg),
         storeLevel(d.panel.storePreyUg, d.panel.targetPreyUg),
@@ -614,12 +859,21 @@ async function boot(): Promise<void> {
         inspect.set(tablesOf(d));
       }
     });
+    c.onCellInfo((res) => {
+      inspect.set(applyCellAnswer(inspect.get(), { nest: res.nest, x: res.x, y: res.y }, res.info));
+    });
     c.onFields((tick, entries) => {
       r?.applyFields(entries);
       r?.fieldsApplied(tick);
     });
     c.onIntentAck((_seq, tick, kind) => {
       if (kind === 'policy') stats.policyAcks++;
+      if (kind === 'blueprint') {
+        stats.blueprintAcks++;
+        bpCounts.pending = Math.max(0, bpCounts.pending - 1);
+        if (bpCounts.pending === 0 && bp.get().status.kind !== 'rejected')
+          bp.set({ status: { kind: 'sent', pieces: bpCounts.pieces } });
+      }
       if (kind !== 'brush') return;
       stats.brushAcks++;
       r?.ackStrokePreview(tick);
@@ -644,7 +898,27 @@ async function boot(): Promise<void> {
             renderer: r as Renderer,
             // the brush paints the surface fields: in the nest view the primary pointer pans
             getTool: () =>
-              r?.currentViewLayer === 0 && store.get().tool === 'brush' ? 'brush' : 'pan',
+              r?.currentViewLayer === 0 && store.get().tool === 'brush'
+                ? 'brush'
+                : store.get().tool === 'blueprint' && r?.currentViewLayer !== 0
+                  ? 'select'
+                  : 'pan',
+            onSelect: (phase, x, y) => {
+              const sec = r?.soilSection;
+              if (r === null || sec === null || sec === undefined) return;
+              const cell = r.screenToCell(x, y, phase !== 'start');
+              if (cell === null) return;
+              const s = bp.get();
+              if (phase === 'start')
+                bp.set({ ...discarded(), status: { kind: 'idle' }, drag: { a: cell, b: cell } });
+              else if (phase === 'move') {
+                if (s.drag !== null) bp.set({ drag: { a: s.drag.a, b: cell } });
+              } else {
+                const a = s.drag?.a ?? cell;
+                bp.set({ drag: null });
+                makeDraft(a, cell);
+              }
+            },
             getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
             onStroke: (points) => {
               const s = store.get();
@@ -666,6 +940,15 @@ async function boot(): Promise<void> {
             onSpaceTap: () => c.setPaused(!store.get().paused),
             onTap: (x, y) => {
               if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
+              const st = store.get();
+              if (
+                (r as Renderer).currentViewLayer === 0 &&
+                canPickSite(st.foundingInput, st.founding)
+              ) {
+                const w = (r as Renderer).screenToWorld(x, y);
+                pickSiteAt(w.x, w.y); // the queen waits for a site: a click on the ground picks it
+                return;
+              }
               const layer = (r as Renderer).layerAtPoint(x, y);
               if (layer !== null) showLayer(layer);
             },
@@ -678,6 +961,9 @@ async function boot(): Promise<void> {
       inspect.set({ ...selectInspect(inspect.get(), target), ...(tables ? tablesOf(tables) : {}) });
       if (target.kind === 'entity') void c.inspect(target.id);
       else c.stopInspect();
+      if (target.kind === 'cell') c.inspectCell(target.nest, target.x, target.y);
+      else c.stopInspectCell();
+      r?.setCellMarker(target.kind === 'cell' ? { x: target.x, y: target.y } : null);
       if (window.matchMedia(NARROW_QUERY).matches)
         store.set({ toolsOpen: false, debugOpen: false });
     };
@@ -710,6 +996,8 @@ async function boot(): Promise<void> {
       if (pile !== null) return select({ kind: 'pile', index: pile });
       const zone = pickZone(world?.nests ?? [], layer, p.xCm, p.yCm);
       if (zone !== null) return select({ kind: 'zone', nest: zone.nest, zone: zone.zone });
+      const cell = layer === 0 ? null : r.cellOfNestPoint(p.xCm, p.yCm);
+      if (cell !== null) return select({ kind: 'cell', nest: layer - 2, x: cell.x, y: cell.y });
       closeInspect();
     };
     pickSink = resolvePick;
@@ -754,11 +1042,59 @@ async function boot(): Promise<void> {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
       if (store.get().confirmNew !== null) return;
       if (e.key === 'Escape') {
+        const b = bp.get();
+        if (b.draft !== null || b.drag !== null || b.anchor !== null) {
+          e.preventDefault();
+          bp.set(discarded());
+          return;
+        }
+        if (store.get().tool === 'blueprint') {
+          store.set({ tool: 'pan' });
+          return;
+        }
         if (inspect.get().target !== null) {
           e.preventDefault();
           closeInspect();
         } else if (store.get().tool === 'inspect') store.set({ tool: 'pan' });
         return;
+      }
+      if (
+        e.key === 'Enter' &&
+        bp.get().draft !== null &&
+        !(e.target as HTMLElement | null)?.closest?.('button')
+      ) {
+        e.preventDefault();
+        confirmDraft();
+        return;
+      }
+      if (e.key === 'Enter' && r !== null && e.target === r.canvas) {
+        const st = store.get();
+        const v = r.visibleRect;
+        const cx = (v.x0 + v.x1) / 2;
+        const cy = (v.y0 + v.y1) / 2;
+        if (st.tool === 'blueprint' && r.soilSection !== null) {
+          // keyboard route of the drag: Enter sets the first corner at the view centre, Enter again the second
+          e.preventDefault();
+          const cell = r.cellOfNestPoint(cx, cy, true);
+          const b = bp.get();
+          if (cell !== null) {
+            if ((b.mode === 'dig' || b.mode === 'cancel') && b.anchor === null)
+              bp.set({ ...discarded(), anchor: cell, status: { kind: 'idle' } });
+            else {
+              makeDraft(b.anchor ?? cell, cell);
+            }
+          }
+          return;
+        }
+        if (
+          st.tool === 'pan' &&
+          r.currentViewLayer === 0 &&
+          canPickSite(st.foundingInput, st.founding)
+        ) {
+          e.preventDefault();
+          pickSiteAt(cx, cy);
+          return;
+        }
       }
       if (
         e.key === 'Enter' &&
@@ -780,6 +1116,9 @@ async function boot(): Promise<void> {
         toggleView(); // N: the same switch as Tab and the button
       else if (action.kind === 'colony') {
         if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
+      } else if (action.tool === 'blueprint') {
+        const st = store.get();
+        if (st.viewLayer !== 0 && st.soilReady) store.set({ tool: 'blueprint' });
       } else store.set({ tool: action.tool });
     });
 

@@ -1,6 +1,10 @@
 import {
   Agg,
+  CELL_INFO_WORDS,
   CarriedType,
+  DeathCause,
+  FoundingState,
+  readNestBuildPanel,
   EntityFlag,
   EntranceFlag,
   QueenVisual,
@@ -285,5 +289,95 @@ describe('StubV2Backend, v4 variant (snapshot-v4 and soil-v1 fixtures)', () => {
     expect(decodeCellInfo(out).roomId).toBe(3);
     expect(b.readCellInfo(1, 0, 0, out)).toBe(false);
     expect(new StubV2Backend(3).readSoil(0, true)).toBeNull();
+  });
+});
+
+describe('scripted founding stubs (M2-F-N)', () => {
+  const run = (id: string): StubV2Backend => {
+    const b = createStubBackend(id) as StubV2Backend;
+    b.init({ seed: 1, scenario: id, data: new ArrayBuffer(0), capacity: CAP });
+    return b;
+  };
+  const state = (
+    b: StubV2Backend,
+  ): { f: number; nests: number; cause: number; nanitics: number } => {
+    const agg = new Int32Array(512);
+    b.writeAggregates(agg);
+    const p = readNestBuildPanel(agg);
+    return {
+      f: p.foundingState,
+      nests: b.readWorldObjects().nests?.length ?? 0,
+      cause: p.runEndCause,
+      nanitics: p.naniticsEclosed,
+    };
+  };
+  const stepTo = (b: StubV2Backend, n: number): void => {
+    while (b.nextTick < n) b.step();
+  };
+  const site = (b: StubV2Backend): void => {
+    b.applyIntent({
+      kind: 'nestSite',
+      colony: 0,
+      x: 100 * 256,
+      y: 100 * 256,
+      tick: b.nextTick,
+      seq: 1,
+    });
+  };
+
+  it('is chosen by the factory and accepted as a scenario id', () => {
+    expect(createStubBackend('stub:v4-founding')).toBeInstanceOf(StubV2Backend);
+    expect(parseWorldParams('?scenario=stub:v4-founding', true).scenario).toBe('stub:v4-founding');
+    expect(parseWorldParams('?scenario=stub:v4-ended', true).scenario).toBe('stub:v4-ended');
+  });
+
+  it('keeps the queen LANDED with no nest until a nestSite intent arrives', () => {
+    const b = run('stub:v4-founding');
+    stepTo(b, b.nextTick + 500);
+    expect(state(b)).toMatchObject({ f: FoundingState.LANDED, nests: 0 });
+  });
+
+  it('walks, digs, seals, hatches nanitics and opens after the site was chosen', () => {
+    const b = run('stub:v4-founding');
+    site(b);
+    const start = b.nextTick;
+    const seen: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      b.step();
+      const f = state(b).f;
+      if (seen[seen.length - 1] !== f) seen.push(f);
+    }
+    expect(seen).toEqual([
+      FoundingState.WALKING,
+      FoundingState.DIGGING,
+      FoundingState.SEALED,
+      FoundingState.NANITICS,
+      FoundingState.OPEN,
+    ]);
+    expect(state(b)).toMatchObject({ f: FoundingState.OPEN, nests: 1, nanitics: 3 });
+    expect(start).toBeGreaterThan(0);
+    // the founding nest is row 1 on layer 3 and has soil
+    expect(b.readWorldObjects().nests?.[0]?.layer).toBe(3);
+    expect(readSoil(b.readSoil(1, true) as ArrayBuffer).layer).toBe(3);
+  });
+
+  it('ends the run with the predation cause in the ended script', () => {
+    const b = run('stub:v4-ended');
+    site(b);
+    stepTo(b, b.nextTick + 60);
+    expect(state(b)).toMatchObject({
+      f: FoundingState.ENDED,
+      cause: DeathCause.PREDATION,
+      nests: 0,
+    });
+  });
+
+  it('answers inspectCell for the founding section', () => {
+    const b = run('stub:v4-founding');
+    const out = new Int32Array(CELL_INFO_WORDS);
+    expect(b.readCellInfo(1, 30, 5, out)).toBe(true);
+    expect(decodeCellInfo(out)).toMatchObject({ material: 0, grains: 0, exitDistanceCm: 5 });
+    expect(b.readCellInfo(1, 5, 5, out)).toBe(true);
+    expect(decodeCellInfo(out).grains).toBe(8);
   });
 });

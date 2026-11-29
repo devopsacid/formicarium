@@ -41,6 +41,16 @@ import {
   writeColonyPanel,
   writeColonyPanelV3,
   writeNestRow,
+  FoundingState,
+  fixtureRooms1,
+  outsideCellInfo,
+  type CellInfo,
+  fixtureSoilCell1,
+  markBits,
+  markTag,
+  soilGrains,
+  soilMaterial,
+  type Intent,
   type InspectInfo,
   type SlotViews,
   type SlotViewsV2,
@@ -67,6 +77,21 @@ export const STUB_V3_SCENARIO = 'stub:v3';
  * `inspectCell` for nest 0. Clients F-N and F-S build against it before the sim streams soil.
  */
 export const STUB_V4_SCENARIO = 'stub:v4';
+/**
+ * Scripted founding runs on top of `stub:v4` (lane M2-F-N): the queen is LANDED with no nest in the
+ * world until a `nestSite` intent arrives, then walks (2 s of sim time), digs (4 s, the nest
+ * appears: the founding section, nest row 1), is sealed in (4 s), hatches nanitics (4 s) and the
+ * nest opens. `stub:v4-ended` walks and then dies of predation (run end). A dev and e2e stand-in
+ * for the sim's founding states of ADR-006 section 8.
+ */
+export const STUB_V4_FOUNDING_SCENARIO = 'stub:v4-founding';
+export const STUB_V4_ENDED_SCENARIO = 'stub:v4-ended';
+export type StubFoundingScript = 'founding' | 'ended';
+/** Sim ticks each scripted founding phase lasts after the site was chosen. */
+const SCRIPT_WALK_TICKS = 20;
+const SCRIPT_DIG_TICKS = 40;
+const SCRIPT_SEAL_TICKS = 40;
+const SCRIPT_NANITIC_TICKS = 40;
 
 /** Sim ticks between the two states of the v4 stub's brood chamber (10 s at 1x). */
 const SOIL_TOGGLE_TICKS = 100;
@@ -102,6 +127,30 @@ function workerTask(detail: number): { id: number; state: number } {
       return { id: TaskId.IDLE, state: 0 };
   }
 }
+/** Cell words of the founding section (nest row 1): the shaft and the first chamber. */
+function foundingCellInfo(x: number, y: number): CellInfo {
+  const out = outsideCellInfo();
+  if (x < 0 || x >= 64 || y < -32 || y >= 32) return out;
+  const c = fixtureSoilCell1(x, y);
+  const grains = soilGrains(c.soil);
+  const room = fixtureRooms1().find((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1);
+  return {
+    material: soilMaterial(c.soil),
+    grains,
+    tag: markTag(c.mark),
+    markBits: markBits(c.mark),
+    roomId: room?.id ?? 0,
+    flooded: false,
+    exitDistanceCm: grains === 0 && y >= 0 ? Math.abs(x - 30) + y : -1,
+    roomCells: room?.cells ?? 0,
+    roomDepthCm: room?.depthCm ?? 0,
+    roomTemperatureCQ8: room?.temperatureCQ8 ?? 0,
+    roomHumidityQ8: room?.humidityQ8 ?? 0,
+    roomCo2Q8: room?.co2Q8 ?? 0,
+    roomFlags: room?.flags ?? 0,
+  };
+}
+
 /** Entity index mask of an id (ADR-003: `id = gen * 2^18 + index`). */
 const INDEX_BITS = 18;
 
@@ -119,8 +168,42 @@ export class StubV2Backend extends StubBackend {
    * in the current snapshot layout with sizes and carried 0 and no nest block. `variant` 3: the
    * snapshot-v3 fixture. `variant` 4: the snapshot-v4 fixture with soil.
    */
-  constructor(private readonly variant: 2 | 3 | 4 = 2) {
+  constructor(
+    private readonly variant: 2 | 3 | 4 = 2,
+    private readonly script: StubFoundingScript | null = null,
+  ) {
     super();
+  }
+
+  /** Tick of the first `nestSite` intent of a scripted run (-1 = none yet). */
+  private siteTick = -1;
+
+  override applyIntent(intent: Intent): boolean {
+    const ok = super.applyIntent(intent);
+    if (ok && this.script !== null && intent.kind === 'nestSite' && this.siteTick < 0)
+      this.siteTick = intent.tick;
+    return ok;
+  }
+
+  /** Founding state of the script at the current tick (null without a script). */
+  private scriptState(): { state: number; nanitics: number } | null {
+    if (this.script === null) return null;
+    if (this.siteTick < 0 || this.nextTick < this.siteTick)
+      return { state: FoundingState.LANDED, nanitics: 0 };
+    const t = this.nextTick - this.siteTick;
+    if (t < SCRIPT_WALK_TICKS) return { state: FoundingState.WALKING, nanitics: 0 };
+    if (this.script === 'ended') return { state: FoundingState.ENDED, nanitics: 0 };
+    const dig = SCRIPT_WALK_TICKS + SCRIPT_DIG_TICKS;
+    const seal = dig + SCRIPT_SEAL_TICKS;
+    const nan = seal + SCRIPT_NANITIC_TICKS;
+    if (t < dig) return { state: FoundingState.DIGGING, nanitics: 0 };
+    if (t < seal) return { state: FoundingState.SEALED, nanitics: 0 };
+    if (t < nan)
+      return {
+        state: FoundingState.NANITICS,
+        nanitics: 1 + Math.floor(((t - seal) * 3) / SCRIPT_NANITIC_TICKS),
+      };
+    return { state: FoundingState.OPEN, nanitics: 3 };
   }
 
   private slot: SlotViewsV2 | null = null;
@@ -212,7 +295,15 @@ export class StubV2Backend extends StubBackend {
       writeColonyPanel(out, fixtureColonyPanelV4Part());
       writeColonyPanelV3(out, fixtureColonyPanelV4());
       for (const row of fixtureNestRowsV4()) writeNestRow(out, row);
-      writeNestBuildPanel(out, fixtureNestBuildPanel(this.soilParity()));
+      const panel = fixtureNestBuildPanel(this.soilParity());
+      const sc = this.scriptState();
+      if (sc !== null) {
+        panel.foundingState = sc.state;
+        panel.naniticsEclosed = sc.nanitics;
+        panel.runEndCause =
+          sc.state === FoundingState.ENDED ? DeathCause.PREDATION : DeathCause.NONE;
+      }
+      writeNestBuildPanel(out, panel);
     } else if (this.variant === 3) {
       writeColonyPanel(out, fixtureColonyPanelV2Part());
       writeColonyPanelV3(out, fixtureColonyPanelV3());
@@ -223,7 +314,20 @@ export class StubV2Backend extends StubBackend {
   }
 
   override readWorldObjects(): WorldObjects {
-    if (this.variant === 4) return fixtureWorldV4();
+    if (this.variant === 4) {
+      const w = fixtureWorldV4();
+      const sc = this.scriptState();
+      if (sc === null) return w;
+      // scripted founding: no nest until the queen digs; then the founding section (nest row 1)
+      const nests =
+        sc.state >= FoundingState.DIGGING && sc.state !== FoundingState.ENDED
+          ? [(w.nests ?? [])[1]]
+          : [];
+      return {
+        ...w,
+        nests: nests.filter((n) => n !== undefined) as NonNullable<WorldObjects['nests']>,
+      };
+    }
     return this.variant === 3 ? fixtureWorldV3() : fixtureWorld();
   }
 
@@ -245,7 +349,12 @@ export class StubV2Backend extends StubBackend {
 
   /** v4 only: cell words of nest 0 from the soil fixture. */
   readCellInfo(nest: number, x: number, y: number, out: Int32Array): boolean {
-    if (this.variant !== 4 || nest !== 0 || out.length !== CELL_INFO_WORDS) return false;
+    if (this.variant !== 4 || out.length !== CELL_INFO_WORDS) return false;
+    if (nest === 1 && this.script !== null) {
+      encodeCellInfo(foundingCellInfo(x, y), out);
+      return true;
+    }
+    if (nest !== 0) return false;
     encodeCellInfo(fixtureCellInfo(x, y), out);
     return true;
   }
