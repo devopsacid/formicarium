@@ -25,9 +25,9 @@ import {
   Agg,
   EntityFlag,
   Hdr,
-  createSlotViews,
-  slotByteLength,
-  type SlotViews,
+  createSlotViewsV4,
+  slotByteLengthV4,
+  type SlotViewsV4,
 } from './snapshot-layout.ts';
 import {
   fixtureColonyPanelV2Part,
@@ -167,7 +167,7 @@ export function fixtureNestRowsV4(): NestRow[] {
   return fixtureNestRows().map((r) => (r.index === 0 ? { ...r, workersInside: 13 } : r));
 }
 
-function fillSlot(v: SlotViews, step: 0 | 1): void {
+function fillSlot(v: SlotViewsV4, step: 0 | 1): void {
   const ents = fixtureEntitiesV4(step);
   const tick = step === 0 ? FIXTURE_TICK_A : FIXTURE_TICK_B;
   v.header[Hdr.TICK] = tick;
@@ -214,8 +214,8 @@ function fillSlot(v: SlotViews, step: 0 | 1): void {
 
 /** One slot (header, aggregates, columns) as bytes, for `step` 0 (tick A) or 1 (tick B). */
 export function buildSnapshotV4Slot(step: 0 | 1): ArrayBuffer {
-  const buf = new ArrayBuffer(slotByteLength(FIXTURE_CAPACITY));
-  fillSlot(createSlotViews(buf, 0, FIXTURE_CAPACITY), step);
+  const buf = new ArrayBuffer(slotByteLengthV4(FIXTURE_CAPACITY));
+  fillSlot(createSlotViewsV4(buf, 0, FIXTURE_CAPACITY), step);
   return buf;
 }
 

@@ -25,12 +25,17 @@
  * record kind 7 `blueprint`. The save container is versioned separately (`SAVE_FORMAT_VERSION`
  * in `save-format.ts`). The entity layout stays 3.
  *
+ * Snapshot layout 5 (ADR-011 section 5, lane WAR-C1): aggregates grow to 768 words
+ * (`AGGREGATE_BYTES` 3,072, `ENTITY_COLUMNS_OFFSET` 3,136) with the colony table (words 512..639)
+ * and the war header (640..655), and `EntityFlag` gains FIGHTING (16) and INJURED (32). The other
+ * versions stay: no message, input-log record or entity column changes.
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
 export const PROTOCOL_VERSION = 5 as const;
-export const SNAPSHOT_LAYOUT_VERSION = 4 as const;
+export const SNAPSHOT_LAYOUT_VERSION = 5 as const;
 export const INPUT_LOG_VERSION = 5 as const;
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */
 export const ENTITY_LAYOUT_VERSION = 3 as const;

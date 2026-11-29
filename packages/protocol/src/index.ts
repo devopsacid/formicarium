@@ -24,3 +24,5 @@ export * from './blueprint.ts';
 export * from './save-format.ts';
 export * from './snapshot-v4-fixture.ts';
 export * from './soil-fixture.ts';
+export * from './war-panel.ts';
+export * from './snapshot-v5-fixture.ts';

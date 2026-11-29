@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  AGGREGATE_WORDS,
+  AGGREGATE_WORDS_V4,
   Agg,
   BLUEPRINT_PAYLOAD_BYTES,
   BlueprintOp,
@@ -62,7 +62,7 @@ import {
   buildSoilFull,
   checkSaveBody,
   checkSaveHeader,
-  createSlotViews,
+  createSlotViewsV4,
   createSoilMirror,
   decodeCellInfo,
   decodeInspectWords,
@@ -100,8 +100,8 @@ import {
   readNestBlock,
   readNestBuildPanel,
   readSoil,
-  slotByteLength,
-  slotColumnOffsets,
+  slotByteLengthV4,
+  slotColumnOffsetsV4,
   soilCellIndexInChunk,
   soilChunkGrid,
   soilChunkOf,
@@ -126,7 +126,7 @@ describe('versions (ADR-006 section 11.6)', () => {
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([5, 4, 3, 5]);
+    ]).toEqual([5, 5, 3, 5]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(SAVE_FORMAT_VERSION).toBe(1);
   });
@@ -146,19 +146,19 @@ describe('versions (ADR-006 section 11.6)', () => {
 describe('snapshot layout 4', () => {
   it('has 18 entity bytes with the carried column last', () => {
     expect(ENTITY_BYTES).toBe(18);
-    const o = slotColumnOffsets(100);
+    const o = slotColumnOffsetsV4(100);
     expect(o.carried).toBe(o.size + 100);
-    expect(slotByteLength(64)).toBe(3264);
+    expect(slotByteLengthV4(64)).toBe(3264);
   });
   it('carried is a view of its own and the aggregates have room for 448..470', () => {
     const c = 9;
-    const buf = new ArrayBuffer(slotByteLength(c));
-    const v = createSlotViews(buf, 0, c);
+    const buf = new ArrayBuffer(slotByteLengthV4(c));
+    const v = createSlotViewsV4(buf, 0, c);
     v.carried[c - 1] = 6;
     v.size[c - 1] = 41;
     expect([v.size[c - 1], v.carried[c - 1]]).toEqual([41, 6]);
     expect(v.carried.byteOffset + v.carried.byteLength).toBeLessThanOrEqual(buf.byteLength);
-    expect(AGGREGATE_WORDS).toBeGreaterThan(Agg.INFECTED_COUNT);
+    expect(AGGREGATE_WORDS_V4).toBeGreaterThan(Agg.INFECTED_COUNT);
   });
   it('names words 448..470 as the ADR table', () => {
     const names = [
@@ -191,7 +191,7 @@ describe('snapshot layout 4', () => {
     expect(Agg.NEST_BLOCK_LAST).toBeLessThan(Agg.CELLS_DUG_CUM);
   });
   it('round-trips the nest-building panel without touching other words', () => {
-    const a = new Int32Array(AGGREGATE_WORDS).fill(9);
+    const a = new Int32Array(AGGREGATE_WORDS_V4).fill(9);
     const p = fixtureNestBuildPanel(0);
     writeNestBuildPanel(a, p);
     expect(readNestBuildPanel(a)).toEqual(p);
@@ -565,7 +565,7 @@ describe('save container', () => {
     expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('FSV1');
     expect(v.getUint16(4, true)).toBe(1);
     expect(v.getUint16(6, true)).toBe(1);
-    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([5, 3, 5, 4]);
+    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([5, 3, 5, 5]);
     expect(v.getUint32(16, true)).toBe(0xdeadbeef);
     expect(v.getUint32(20, true)).toBe(42);
     expect(v.getUint32(24, true)).toBe(7200);
@@ -634,7 +634,7 @@ describe('save container', () => {
       protocolVersion: 5,
       entityLayoutVersion: 3,
       inputLogVersion: 5,
-      snapshotLayoutVersion: 4,
+      snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
       dataHash: 0xdeadbeef,
       capacity: 65_536,
     };
@@ -644,6 +644,10 @@ describe('save container', () => {
     expect(checkSaveHeader(h, length, total, build)).toBeNull();
     expect(checkSaveHeader({ ...h, protocolVersion: 4 }, length, total, build)).toBe('version');
     expect(checkSaveHeader({ ...h, snapshotLayoutVersion: 3 }, length, total, build)).toBe(
+      'version',
+    );
+    // a save written under layout 4 is refused by a layout 5 build (ADR-011 section 5.1)
+    expect(checkSaveHeader({ ...h, snapshotLayoutVersion: 4 }, length, total, build)).toBe(
       'version',
     );
     expect(checkSaveHeader({ ...h, inputLogVersion: 4 }, length, total, build)).toBe('version');
@@ -660,7 +664,7 @@ describe('save container', () => {
       protocolVersion: 5,
       entityLayoutVersion: 3,
       inputLogVersion: 5,
-      snapshotLayoutVersion: 4,
+      snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
     };
     expect(checkSaveHeader(h, length, total, noHash)).toBeNull();
     expect(MAX_EMBEDDED_LOG_BYTES).toBe(4 * 1024 * 1024);
@@ -775,11 +779,11 @@ describe('snapshot-v4 fixtures', () => {
     'manifest.json':
       JSON.stringify(
         {
-          layout: SNAPSHOT_LAYOUT_VERSION,
+          layout: 4, // frozen: the snapshot-v4 slots keep layout 4
           protocol: PROTOCOL_VERSION,
           worldFormat: WORLD_OBJECTS_FORMAT,
           capacity: FIXTURE_CAPACITY,
-          slotBytes: slotByteLength(FIXTURE_CAPACITY),
+          slotBytes: slotByteLengthV4(FIXTURE_CAPACITY),
           tickA: FIXTURE_TICK_A,
           tickB: FIXTURE_TICK_B,
           soil: 'fixtures/soil-v1/ (nest 0: 128 x 96 cm, nest 1: 64 x 32 cm)',
@@ -808,8 +812,8 @@ describe('snapshot-v4 fixtures', () => {
       false,
     );
   });
-  const view = (step: 0 | 1 = 0): ReturnType<typeof createSlotViews> =>
-    createSlotViews(buildSnapshotV4Slot(step), 0, FIXTURE_CAPACITY);
+  const view = (step: 0 | 1 = 0): ReturnType<typeof createSlotViewsV4> =>
+    createSlotViewsV4(buildSnapshotV4Slot(step), 0, FIXTURE_CAPACITY);
   it('has consistent counts, carried columns and visual codes', () => {
     const v = view();
     const hwm = v.header[1] as number;
@@ -900,7 +904,7 @@ describe('snapshot-v4 fixtures', () => {
     expect(decodeInspectWords(inspect[1] as Int32Array)).toMatchObject({ task: 2, carriedType: 5 });
   });
   it('entity bytes are 18 in the committed slot', () => {
-    expect(readFileSync(dir + 'slot-a.bin').length).toBe(slotByteLength(FIXTURE_CAPACITY));
+    expect(readFileSync(dir + 'slot-a.bin').length).toBe(slotByteLengthV4(FIXTURE_CAPACITY));
     expect(ENTITY_BYTES).toBe(18);
   });
 });

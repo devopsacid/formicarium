@@ -55,7 +55,7 @@ import {
 
 describe('versions', () => {
   it('are the ADR-009 section 8.1 values (protocol 4, layout 3, log 4)', () => {
-    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([5, 4, 5]);
+    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([5, 5, 5]);
   });
 });
 
@@ -113,7 +113,7 @@ describe('aggregates layout 2', () => {
     const simWords = Object.entries(Agg).filter(([, v]) => v < 200);
     for (const [, v] of simWords) expect(v).toBeLessThan(SIM_AGGREGATE_WORDS);
     expect(Agg.LAST_TICK_US).toBe(200);
-    expect(AGGREGATE_WORDS).toBe(512);
+    expect(AGGREGATE_WORDS).toBe(768);
   });
   it('has the ADR word indices', () => {
     expect(Agg.PANEL_COLONY).toBe(27);
@@ -170,7 +170,14 @@ describe('aggregates layout 2', () => {
 
 describe('entity flags and visual codes', () => {
   it('adds starving as bit 3', () => {
-    expect(EntityFlag).toEqual({ ALIVE: 1, CARRYING: 2, FAR: 4, STARVING: 8 });
+    expect(EntityFlag).toEqual({
+      ALIVE: 1,
+      CARRYING: 2,
+      FAR: 4,
+      STARVING: 8,
+      FIGHTING: 16,
+      INJURED: 32,
+    });
   });
   it('packs and decodes kind << 4 | detail', () => {
     expect(packVisual(KindCode.LARVA, 3)).toBe(0x33);
@@ -186,8 +193,8 @@ describe('entity flags and visual codes', () => {
     expect(isCarryingVisual(packVisual(KindCode.WORKER, WorkerVisual.NURSE))).toBe(false);
     expect(isCarryingVisual(packVisual(KindCode.LARVA, 2))).toBe(false);
   });
-  it('slot size is 64 + 2048 + 18 per entity, rounded to 64 (layout 4; 17 in layout 3)', () => {
-    expect(slotByteLength(64)).toBe(3264);
+  it('slot size is 64 + 3072 + 18 per entity, rounded to 64 (layout 5; 2048 words in layout 4; 17 per entity in layout 3)', () => {
+    expect(slotByteLength(64)).toBe(4288);
     expect(slotByteLengthV3(64)).toBe(3200);
     expect(slotByteLengthV2(64)).toBe(2112);
   });

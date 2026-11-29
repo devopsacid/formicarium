@@ -1,5 +1,5 @@
 /**
- * Snapshot buffer layout, version 4 (layout 2 and 3 helpers are kept as `*V2` and `*V3` for the frozen fixtures; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
+ * Snapshot buffer layout, version 5 (layout 2, 3 and 4 helpers are kept as `*V2`, `*V3` and `*_V4` for the frozen fixtures; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
  * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
  */
 
@@ -37,9 +37,14 @@ export const Hdr = {
 export const HDR_FLAG_REDUCED_DETAIL = 1;
 export const HDR_FLAG_PAUSED = 2;
 
-/** Aggregates, 512 Int32 words at slot byte 64 (layout 3; layout 2 had 256, see `*_V2`). */
-export const AGGREGATE_WORDS = 512;
-export const AGGREGATE_BYTES = 2048;
+/**
+ * Aggregates, 768 Int32 words at slot byte 64 (layout 5; layout 3 and 4 had 512, see `*_V4`;
+ * layout 2 had 256, see `*_V2`).
+ */
+export const AGGREGATE_WORDS = 768;
+export const AGGREGATE_BYTES = 3072;
+export const AGGREGATE_WORDS_V4 = 512;
+export const AGGREGATE_BYTES_V4 = 2048;
 export const AGGREGATE_WORDS_V2 = 256;
 export const AGGREGATE_BYTES_V2 = 1024;
 export const AGGREGATE_OFFSET = HEADER_BYTES;
@@ -198,6 +203,19 @@ export const Agg = {
   BROOD_CARRIED: 469,
   /** M2.7. */
   INFECTED_COUNT: 470,
+  // Layout 5 (ADR-011 section 5.2): colony table, 8 rows of 16 words from `COLONY_TABLE_FIRST`
+  // (row c at 512 + 16c; see `war-panel.ts` for the per-row offsets), then the war header.
+  COLONY_TABLE_FIRST: 512,
+  COLONY_ROW_WORDS: 16,
+  COLONY_TABLE_LAST: 639,
+  WAR_STATE: 640,
+  WAR_COLONY_COUNT: 641,
+  WAR_PLAYER_COLONY: 642,
+  WAR_WINNER: 643,
+  WAR_END_REASON: 644,
+  WAR_END_TICK: 645,
+  WAR_MAX_TICK: 646,
+  // 647..655 reserved (war header); 656..767 reserved for M4 (territory, fog, density statistics).
 } as const;
 
 /** Names of the 12 tick phases in sim order (`TICK_PHASES` in sim; a test keeps them equal). */
@@ -219,7 +237,16 @@ export const PHASE_NAMES = [
 export const PHASE_COUNT = PHASE_NAMES.length;
 
 /** Entity flags column bits (snapshot copy). */
-export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4, STARVING: 8 } as const;
+export const EntityFlag = {
+  ALIVE: 1,
+  CARRYING: 2,
+  FAR: 4,
+  STARVING: 8,
+  /** Layout 5: task FIGHT, or held by an opponent. */
+  FIGHTING: 16,
+  /** Layout 5: injury flag set. */
+  INJURED: 32,
+} as const;
 
 /**
  * Bytes per entity in the snapshot (layout 4 adds the u8 `carried`, the sim's `carriedType`;
@@ -229,7 +256,8 @@ export const ENTITY_BYTES = 18;
 export const ENTITY_BYTES_V3 = 17;
 export const ENTITY_BYTES_V2 = 16;
 /** Slot bytes before the entity columns: header + aggregates. */
-export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 2112
+export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 3136
+export const ENTITY_COLUMNS_OFFSET_V4 = HEADER_BYTES + AGGREGATE_BYTES_V4; // 2112
 export const ENTITY_COLUMNS_OFFSET_V2 = HEADER_BYTES + AGGREGATE_BYTES_V2; // 1088
 
 export function ceil64(n: number): number {
@@ -251,9 +279,14 @@ export function snapshotByteLength(capacity: number): number {
   return CONTROL_BYTES + SLOT_COUNT * slotByteLength(capacity);
 }
 
+/** Bytes per slot for layout 4 (kept for the frozen snapshot-v4 fixtures). */
+export function slotByteLengthV4(capacity: number): number {
+  return ceil64(ENTITY_COLUMNS_OFFSET_V4 + ENTITY_BYTES * capacity);
+}
+
 /** Bytes per slot for layout 3 (kept for the frozen snapshot-v3 fixtures). */
 export function slotByteLengthV3(capacity: number): number {
-  return ceil64(ENTITY_COLUMNS_OFFSET + ENTITY_BYTES_V3 * capacity);
+  return ceil64(ENTITY_COLUMNS_OFFSET_V4 + ENTITY_BYTES_V3 * capacity);
 }
 
 /** Bytes per slot for layout 2 (kept for the frozen snapshot-v2 fixtures). */
@@ -278,7 +311,15 @@ export interface SlotColumnOffsets {
 
 /** Column byte offsets relative to the slot start. */
 export function slotColumnOffsets(capacity: number): SlotColumnOffsets {
-  const b = ENTITY_COLUMNS_OFFSET;
+  return columnOffsetsAt(ENTITY_COLUMNS_OFFSET, capacity);
+}
+
+/** Layout 4 column offsets (512 aggregate words), for the frozen v4 and v3 fixtures. */
+export function slotColumnOffsetsV4(capacity: number): SlotColumnOffsets {
+  return columnOffsetsAt(ENTITY_COLUMNS_OFFSET_V4, capacity);
+}
+
+function columnOffsetsAt(b: number, capacity: number): SlotColumnOffsets {
   const c = capacity;
   return {
     posX: b,
@@ -343,18 +384,46 @@ export function createSlotViews(
   };
 }
 
+/** Layout 4 slot views (512 aggregate words); for the frozen v4 fixtures. */
+export type SlotViewsV4 = SlotViews;
+
+/** Views over a layout 4 slot (read-only helper for the frozen v4 fixtures). */
+export function createSlotViewsV4(
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  capacity: number,
+): SlotViewsV4 {
+  const o = slotColumnOffsetsV4(capacity);
+  const at = (rel: number): number => byteOffset + rel;
+  return {
+    capacity,
+    header: new Uint32Array(buffer, at(0), HEADER_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS_V4),
+    posX: new Int32Array(buffer, at(o.posX), capacity),
+    posY: new Int32Array(buffer, at(o.posY), capacity),
+    heading: new Uint16Array(buffer, at(o.heading), capacity),
+    gen: new Uint16Array(buffer, at(o.gen), capacity),
+    layer: new Uint8Array(buffer, at(o.layer), capacity),
+    flags: new Uint8Array(buffer, at(o.flags), capacity),
+    colony: new Uint8Array(buffer, at(o.colony), capacity),
+    visual: new Uint8Array(buffer, at(o.visual), capacity),
+    size: new Uint8Array(buffer, at(o.size), capacity),
+    carried: new Uint8Array(buffer, at(o.carried), capacity),
+  };
+}
+
 /** Views over a layout 3 slot (read-only helper for the frozen v3 fixtures). */
 export function createSlotViewsV3(
   buffer: ArrayBufferLike,
   byteOffset: number,
   capacity: number,
 ): SlotViewsV3 {
-  const o = slotColumnOffsets(capacity);
+  const o = slotColumnOffsetsV4(capacity);
   const at = (rel: number): number => byteOffset + rel;
   return {
     capacity,
     header: new Uint32Array(buffer, at(0), HEADER_WORDS),
-    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS_V4),
     posX: new Int32Array(buffer, at(o.posX), capacity),
     posY: new Int32Array(buffer, at(o.posY), capacity),
     heading: new Uint16Array(buffer, at(o.heading), capacity),

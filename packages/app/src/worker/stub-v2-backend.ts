@@ -20,7 +20,7 @@ import {
   buildSnapshotV4Slot,
   createSlotViewsV2,
   createSlotViewsV3,
-  createSlotViews,
+  createSlotViewsV4,
   encodeCellInfo,
   encodeSoil,
   fixtureCellInfo,
@@ -222,7 +222,7 @@ export class StubV2Backend extends StubBackend {
     this.nextTick = FIXTURE_TICK_A;
     let fixture: SlotViewsV2;
     if (this.variant === 4) {
-      const v4 = createSlotViews(buildSnapshotV4Slot(0), 0, FIXTURE_CAPACITY);
+      const v4 = createSlotViewsV4(buildSnapshotV4Slot(0), 0, FIXTURE_CAPACITY);
       this.sizes = v4.size;
       this.carried = v4.carried;
       fixture = v4;

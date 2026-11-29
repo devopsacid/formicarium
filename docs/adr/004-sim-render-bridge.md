@@ -447,3 +447,37 @@ writes them). The 38-word protocol 3 vector (`INSPECT_WORDS_V3`) is still decode
 So the 20,000-adult living bench runs live in the browser but cannot be replayed there; browser
 golden replays stay on scenarios of 32,768 slots or fewer (`trail-toy`, `m1-colony`). This
 resolves the open point at the end of §8 above: live cap raised, replay cap kept.
+
+## Addendum (2026-11-30, lane WAR-C1): snapshot layout 5 (ADR-011 section 5)
+
+`SNAPSHOT_LAYOUT_VERSION` 4 → **5**. `PROTOCOL_VERSION` (5), `INPUT_LOG_VERSION` (5),
+`ENTITY_LAYOUT_VERSION` (3) and `WORLD_OBJECTS_FORMAT` (4) are unchanged: there is no new message,
+log record or entity column.
+
+| Item | Layout 4 | Layout 5 |
+| --- | --- | --- |
+| `AGGREGATE_WORDS` / `AGGREGATE_BYTES` | 512 / 2,048 | **768 / 3,072** |
+| `ENTITY_COLUMNS_OFFSET` | 2,112 | **3,136** (slot bytes = `ceil64(3136 + 18 × capacity)`; the entity columns keep their order and the 18 bytes) |
+| `EntityFlag` | ALIVE 1, CARRYING 2, FAR 4, STARVING 8 | adds **FIGHTING 16** (task FIGHT, or held by an opponent) and **INJURED 32** |
+
+- **Words 512..639, the colony table:** 8 rows of 16 words, row `c` at `512 + 16c`
+  (`Agg.COLONY_TABLE_FIRST`, `Agg.COLONY_ROW_WORDS`, offsets in `WarCol`). A row is zero when
+  `c ≥ colonyCount` or the scenario has no war.
+- **Words 640..655, the war header:** `Agg.WAR_STATE` (0 no war, 1 running, 2 ended), `WAR_COLONY_COUNT`,
+  `WAR_PLAYER_COLONY` (255 = observer), `WAR_WINNER` (255 = draw or none yet), `WAR_END_REASON`,
+  `WAR_END_TICK`, `WAR_MAX_TICK`; 647..655 reserved. Words 656..767 are reserved for M4. Every
+  non-war scenario leaves words 512..767 at zero, so `WAR_STATE` is 0.
+- **Codec:** `war-panel.ts` (`readWarPanel`, `writeWarPanel`, `readWarColonyRow`, the enums
+  `WarState`, `WarEndReason`, `NestWarState`, `WarControl`, `WarProfileId`). The reader clamps a
+  corrupt colony count to 0..8.
+- **Words 471..511 stay with MS** (ADR-009 addendum); the war block starts at 512 to leave them alone.
+- **Frozen layout 4 helpers:** `AGGREGATE_WORDS_V4`, `AGGREGATE_BYTES_V4`,
+  `ENTITY_COLUMNS_OFFSET_V4`, `slotByteLengthV4`, `slotColumnOffsetsV4`, `createSlotViewsV4`,
+  `SlotViewsV4`. The layout 3 helpers (`*V3`) now use the layout 4 offsets. The snapshot-v2, -v3
+  and -v4 fixtures are unchanged and still read through their own helpers; the v5 fixture is
+  `fixtures/snapshot-v5/` (`buildSnapshotV5Slot`).
+- **Compatibility:** none in either direction. The `ready` handshake, `SharedSnapshotReader`
+  (version and slot size checks) and `CopySnapshotReader` (drops a buffer of the wrong size) all
+  refuse a layout 4 peer. A save container records the snapshot layout version in its header
+  (`checkSaveHeader`), so **saves written by a layout 4 build report `version` and are refused**
+  by a layout 5 build, as for every earlier layout bump.

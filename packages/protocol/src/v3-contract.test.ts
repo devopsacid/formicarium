@@ -79,17 +79,17 @@ describe('versions and sizes (ADR-009 section 8.1)', () => {
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([5, 4, 3, 5]);
+    ]).toEqual([5, 5, 3, 5]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(MAX_NESTS).toBe(16);
   });
-  it('has 512 aggregate words and 18 entity bytes (17 in layout 3)', () => {
-    expect(AGGREGATE_WORDS).toBe(512);
-    expect(AGGREGATE_BYTES).toBe(2048);
+  it('has 768 aggregate words (512 in layout 3 and 4) and 18 entity bytes (17 in layout 3)', () => {
+    expect(AGGREGATE_WORDS).toBe(768);
+    expect(AGGREGATE_BYTES).toBe(3072);
     expect(ENTITY_BYTES).toBe(18);
     expect(ENTITY_BYTES_V3).toBe(17);
-    expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 2048);
-    expect(slotByteLength(1000)).toBe(Math.ceil((2112 + 18_000) / 64) * 64);
+    expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 3072);
+    expect(slotByteLength(1000)).toBe(Math.ceil((3136 + 18_000) / 64) * 64);
     expect(slotByteLengthV3(1000)).toBe(Math.ceil((2112 + 17_000) / 64) * 64);
     expect(snapshotByteLength(64)).toBe(64 + 5 * slotByteLength(64));
   });
