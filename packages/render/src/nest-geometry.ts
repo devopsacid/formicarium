@@ -28,6 +28,8 @@ export interface NestFrame {
   /** Portal point, nest frame. */
   portalX: number;
   portalY: number;
+  /** A soil section (protocol 5): soil chunks fill the frame, `offY` is the headroom. */
+  soil?: boolean;
 }
 
 const MIN_MARGIN_CM = 6;

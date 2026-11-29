@@ -25,6 +25,7 @@ import {
   type FieldChunkEntry,
   type Nest,
   type SnapshotFrame,
+  type SoilReader,
   type WorldObjects,
 } from '@formicarium/protocol';
 import {
@@ -58,6 +59,18 @@ import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor } from './field-col
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
 import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS } from './tokens.ts';
+import { SoilStore } from './soil-store.ts';
+import { SoilView, type BlueprintPreview, type SoilInfo } from './soil-view.ts';
+import {
+  blueprintStats,
+  cellAtCm,
+  climateWord,
+  roomAt,
+  soilNestFrame,
+  type BlueprintStats,
+  type CellRect,
+  type ClimateMode,
+} from './soil-geometry.ts';
 import {
   CLASS_LENGTH_FACTOR,
   Crumb,
@@ -83,6 +96,10 @@ export interface RendererOptions {
     surface?: string;
     sugar?: string;
     prey?: string;
+    /** Soil nest (protocol 5): a room without a tag, the climate value text, the blueprint preview text. */
+    room?: string;
+    climateText?: (mode: ClimateMode, word: number) => string;
+    previewText?: (kind: BlueprintPreview['kind'], stats: BlueprintStats) => string;
   };
   /** `prefers-reduced-motion`: previews vanish instead of fading. */
   reducedMotion?: boolean;
@@ -120,6 +137,9 @@ export interface RenderInfo {
   chamberPx: number[];
   portalPx: number[];
   entrancePx: number[];
+  /** Soil of the viewed nest (protocol 5), null when the view has none. */
+  soil: SoilInfo | null;
+  climate: ClimateMode;
 }
 
 const TEX_ANT_W = 64;
@@ -224,6 +244,14 @@ export class Renderer {
   /** Nest view frame (null on the surface): the camera world is the nest frame shifted by it. */
   private frame: NestFrame | null = null;
   private readonly nestGfx = new Graphics();
+  private readonly soilStore = new SoilStore();
+  private readonly soilView: SoilView;
+  private readonly markGfx = new Graphics();
+  private climate: ClimateMode = 'none';
+  private bpPreview: BlueprintPreview | null = null;
+  private cellMarker: { x: number; y: number } | null = null;
+  private siteMarker: { x: number; y: number } | null = null;
+  private roomsKey = '';
   private readonly nestTexts = new Map<string, Text>();
   private nestLabelsShown: string[] = [];
   private labels: NonNullable<RendererOptions['labels']> = { nest: '' };
@@ -277,9 +305,11 @@ export class Renderer {
     this.densitySprite = new Sprite(new Texture({ source: this.densitySource }));
     this.densitySprite.visible = false;
     const wl = this.worldLayer;
+    this.soilView = new SoilView(this.soilStore);
     wl.addChild(
       this.ground,
       this.nestGfx,
+      this.soilView.container,
       this.overlayLayer,
       this.previewGfx,
       this.objects,
@@ -289,6 +319,7 @@ export class Renderer {
       // brood under workers, the queen above them; crumbs on top
       ...CLOSE_DRAW_ORDER.map((c) => (this.classPools[c] as Pool).container),
       ...this.crumbPools.map((p) => p.container),
+      this.markGfx,
     );
     app.stage.addChild(wl, this.labelLayer, this.ring);
     for (const p of [...this.dotPools, ...this.markerPools, ...this.classPools, ...this.crumbPools])
@@ -362,10 +393,16 @@ export class Renderer {
     return this.worldObjects?.nests?.find((n) => n.layer === layer);
   }
 
+  /** The frame of a nest: its soil section once soil has arrived, else the M1 chamber. */
+  private frameOf(nest: Nest): NestFrame {
+    const m = this.soilStore.mirror(nest.layer);
+    return m === undefined ? nestFrame(nest) : soilNestFrame(nest, m.sectionW, m.sectionD);
+  }
+
   /** Install the frame, camera and visibility of `viewLayer`. */
   private enterLayer(): void {
     const nest = this.viewLayer === 0 ? undefined : this.nestOf(this.viewLayer);
-    this.frame = nest === undefined ? null : nestFrame(nest);
+    this.frame = nest === undefined ? null : this.frameOf(nest);
     const f = this.frame;
     const w = f?.worldW ?? this.surfaceW;
     const h = f?.worldH ?? this.surfaceH;
@@ -376,7 +413,9 @@ export class Renderer {
     this.overlayLayer.visible = surface;
     this.previewGfx.visible = surface;
     this.nestGfx.visible = f !== null;
+    this.soilView.setLayer(f?.soil === true ? this.viewLayer : null);
     this.objectsZoom = 0;
+    this.roomsKey = '';
     this.lastView = { x: -1, y: -1, zoom: -1 };
   }
 
@@ -548,18 +587,93 @@ export class Renderer {
     }
     if (this.viewLayer !== 0) {
       // the nest may have appeared or changed size since the layer was entered
-      const nest = this.nestOf(this.viewLayer);
-      const f = nest === undefined ? null : nestFrame(nest);
-      if (f?.worldW !== this.frame?.worldW || f?.worldH !== this.frame?.worldH) {
-        this.layerCams.save(this.viewLayer, this.cam);
-        this.enterLayer();
-      } else this.frame = f;
+      this.refreshFrame();
     }
     while (this.pileMax.length < world.piles.length) this.pileMax.push(0);
     world.piles.forEach((p, i) => {
       this.pileMax[i] = Math.max(this.pileMax[i] as number, p.amount, p.capUg ?? 0);
     });
     this.objectsZoom = 0; // force a redraw
+  }
+
+  /** The viewed nest may have appeared, changed size or got its soil: install the new frame. */
+  private refreshFrame(): void {
+    if (this.viewLayer === 0) return;
+    const nest = this.nestOf(this.viewLayer);
+    const f = nest === undefined ? null : this.frameOf(nest);
+    if (
+      f?.worldW !== this.frame?.worldW ||
+      f?.worldH !== this.frame?.worldH ||
+      f?.soil !== this.frame?.soil
+    ) {
+      this.layerCams.save(this.viewLayer, this.cam);
+      this.enterLayer();
+    } else this.frame = f;
+  }
+
+  // ------------------------------------------------------------------ soil (protocol 5)
+
+  /** Merge a `soil` message: chunk textures are rebuilt for the chunks it carries. */
+  setSoil(soil: SoilReader): void {
+    this.soilView.apply(soil);
+    this.refreshFrame();
+    this.soilView.setLayer(this.frame?.soil === true ? this.viewLayer : null);
+    this.objectsZoom = 0;
+  }
+
+  /** Climate overlay of the rooms (none, temperature, humidity, CO2). */
+  setClimateMode(mode: ClimateMode): void {
+    if (mode === this.climate) return;
+    this.climate = mode;
+    this.roomsKey = '';
+  }
+
+  /** The blueprint rectangle being drawn or waiting for its commit; null clears it. */
+  setBlueprintPreview(p: BlueprintPreview | null): void {
+    this.bpPreview = p;
+  }
+
+  /** Outline of the inspected soil cell (nest frame cell); null clears it. */
+  setCellMarker(cell: { x: number; y: number } | null): void {
+    this.cellMarker = cell;
+  }
+
+  /** Founding site chosen on the surface (cm); null clears it. */
+  setSiteMarker(pt: { x: number; y: number } | null): void {
+    this.siteMarker = pt;
+  }
+
+  /** The soil cell under a canvas point of the soil nest view, or null. */
+  screenToCell(sx: number, sy: number): { x: number; y: number } | null {
+    const m = this.frame?.soil === true ? this.soilStore.mirror(this.viewLayer) : undefined;
+    if (m === undefined) return null;
+    const w = this.screenToWorld(sx, sy);
+    return cellAtCm(m.sectionW, m.sectionD, w.x, w.y);
+  }
+
+  /** Canvas px of the centre of a soil cell of the viewed nest. */
+  cellToScreen(x: number, y: number): { x: number; y: number } {
+    return this.toScreen(x + 0.5 + this.offX, y + 0.5 + this.offY);
+  }
+
+  /** Planes of a cell of the viewed nest (null without soil): what the tests and the preview read. */
+  soilCellAt(x: number, y: number): { soil: number; mark: number } | null {
+    const m = this.soilStore.mirror(this.viewLayer);
+    if (m === undefined) return null;
+    const ry = y + 32;
+    if (x < 0 || x >= m.wa || ry < 0 || ry >= m.ha) return null;
+    return { soil: m.soil[ry * m.wa + x] as number, mark: m.mark[ry * m.wa + x] as number };
+  }
+
+  /** What a rectangle of the viewed nest holds (cells to dig, blocked, marked ...). */
+  blueprintStats(rect: CellRect): BlueprintStats | null {
+    const m = this.soilStore.mirror(this.viewLayer);
+    return m === undefined ? null : blueprintStats(m, rect);
+  }
+
+  /** The room (by bounding box) holding a cell of the viewed nest. */
+  roomAtCell(x: number, y: number): { id: number; x0: number; y0: number; x1: number; y1: number; tag: number } | null {
+    return roomAt(this.soilStore.rooms(this.viewLayer), x, y);
   }
 
   /** Apply decoded field chunk entries; only layer 0 is drawn. */
@@ -635,6 +749,8 @@ export class Renderer {
       chamberPx: this.chamberPx(),
       portalPx: this.portalPx(),
       entrancePx: this.entrancePx(),
+      soil: this.frame?.soil === true ? this.soilView.info(this.viewLayer) : null,
+      climate: this.climate,
     };
   }
 
@@ -662,6 +778,7 @@ export class Renderer {
     if (frame !== null) this.drawAnts(frame, nowMs);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
     this.drawPreviews(nowMs);
+    this.drawSoilOverlays();
     this.drawLabels();
     this.drawRing();
     const v = this.lastView;
@@ -674,6 +791,7 @@ export class Renderer {
   }
 
   destroy(): void {
+    this.soilView.destroy();
     for (const key of [...this.chunks.keys()]) this.dropChunk(key);
     this.app.destroy(true, { children: true, texture: true });
   }
@@ -885,6 +1003,7 @@ export class Renderer {
     const w = this.worldObjects;
     if (this.frame !== null) {
       this.drawNest(this.frame);
+      this.roomsKey = '';
       return;
     }
     if (w === null) return;
@@ -1007,6 +1126,53 @@ export class Renderer {
 
   // ------------------------------------------------------------------ nest view
 
+  /**
+   * Soil nest view: room outlines and climate fill (only when something changed), then the
+   * portal, blueprint preview and cell marker (every frame, they are a few shapes). On the
+   * surface: the founding site marker.
+   */
+  private drawSoilOverlays(): void {
+    const g = this.markGfx;
+    g.clear();
+    const f = this.frame;
+    const px = 1 / this.cam.zoom;
+    if (f === null) {
+      const s = this.siteMarker;
+      if (s !== null && this.viewLayer === 0) {
+        const r = Math.max(2, 9 * px);
+        g.circle(s.x, s.y, r).stroke({ width: 3 * px, color: 0x000000, alpha: 0.7 });
+        g.circle(s.x, s.y, r).stroke({ width: 1.5 * px, color: 0xf0e442 });
+        g.moveTo(s.x - r * 1.6, s.y).lineTo(s.x + r * 1.6, s.y);
+        g.moveTo(s.x, s.y - r * 1.6).lineTo(s.x, s.y + r * 1.6);
+        g.stroke({ width: 1.5 * px, color: 0xf0e442 });
+      }
+      return;
+    }
+    if (f.soil !== true) return;
+    const key = `${this.soilStore.revision}|${this.climate}|${Math.round(Math.log2(this.cam.zoom) * 4)}`;
+    if (key !== this.roomsKey) {
+      this.roomsKey = key;
+      this.soilView.drawRooms(this.viewLayer, this.climate, this.cam.zoom);
+    }
+    // entrance: a dark ring on the ground line
+    const pr = Math.max(PORTAL_RADIUS_CM, MIN_NEST_PX * px * 0.6);
+    g.circle(f.portalX, f.portalY, pr).stroke({ width: 3 * px, color: COLORS.entranceRing });
+    const p = this.bpPreview;
+    if (p !== null) {
+      const color =
+        p.kind === 'dig' ? 0xf0e442 : p.kind === 'unmark' ? 0xcc79a7 : p.kind === 'seal' ? 0xe69f00 : 0x56b4e9;
+      const { x0, y0, x1, y1 } = p.rect;
+      g.rect(x0, y0, x1 - x0, y1 - y0).fill({ color, alpha: 0.28 });
+      g.rect(x0, y0, x1 - x0, y1 - y0).stroke({ width: 3.5 * px, color: 0x000000, alpha: 0.8 });
+      g.rect(x0, y0, x1 - x0, y1 - y0).stroke({ width: 2 * px, color });
+    }
+    const c = this.cellMarker;
+    if (c !== null) {
+      g.rect(c.x, c.y, 1, 1).stroke({ width: 3.5 * px, color: 0x000000 });
+      g.rect(c.x, c.y, 1, 1).stroke({ width: 1.8 * px, color: 0xffffff });
+    }
+  }
+
   /** Soil, surface strip, tunnel stub, chamber, zones, store gauges and portal, nest frame cm. */
   private drawNest(f: NestFrame): void {
     const g = this.nestGfx;
@@ -1015,6 +1181,11 @@ export class Renderer {
     const { chamber: c } = f;
     const x0 = -f.offX;
     const y0 = -f.offY;
+    if (f.soil === true) {
+      // the soil sprites draw the section; this is only what shows before a chunk arrives
+      g.rect(x0, y0, f.worldW, f.worldH).fill(COLORS.nestSoil);
+      return;
+    }
     g.rect(x0, y0, f.worldW, f.worldH).fill(COLORS.nestSoil);
     // faint strata: soil gets darker with depth
     const bandH = Math.max(6, f.worldH / 8);
@@ -1133,6 +1304,7 @@ export class Renderer {
         z.w * zoom - 8,
       );
     });
+    if (f.soil === true) this.placeSoilLabels(place);
     const store = zones.find((z) => z.kind === ZoneKind.STORE);
     if (store !== undefined) {
       const gauges = storeGauges(store, this.stores[0], this.stores[1]);
@@ -1157,6 +1329,57 @@ export class Renderer {
     }
     for (const [key, t] of this.nestTexts) if (!keep.has(key)) t.visible = false;
     this.nestLabelsShown = shown;
+  }
+
+  /** Room names with their climate value, and the blueprint preview text, over the soil view. */
+  private placeSoilLabels(
+    place: (
+      key: string,
+      text: string | undefined,
+      size: number,
+      xCm: number,
+      yCm: number,
+      maxPx: number,
+      dy?: number,
+    ) => void,
+  ): void {
+    const zoom = this.cam.zoom;
+    for (const room of this.soilStore.rooms(this.viewLayer)) {
+      const w = (room.x1 - room.x0) * zoom - 8;
+      const name = ZONE_NAMES[room.tag];
+      place(
+        `room${room.id}`,
+        (name === undefined ? undefined : this.labels.zones?.[name]) ?? this.labels.room,
+        12,
+        room.x0,
+        room.y0,
+        w,
+      );
+      if (this.climate !== 'none' && this.labels.climateText !== undefined) {
+        place(
+          `roomc${room.id}`,
+          this.labels.climateText(this.climate, climateWord(this.climate, room)),
+          11,
+          room.x0,
+          room.y0,
+          w,
+          16,
+        );
+      }
+    }
+    const p = this.bpPreview;
+    const stats = p === null ? null : this.blueprintStats(p.rect);
+    if (p !== null && stats !== null && this.labels.previewText !== undefined) {
+      place(
+        'preview',
+        this.labels.previewText(p.kind, stats),
+        12,
+        p.rect.x0,
+        p.rect.y0,
+        Math.max(160, (p.rect.x1 - p.rect.x0) * zoom),
+        -18,
+      );
+    }
   }
 
   private drawRing(): void {

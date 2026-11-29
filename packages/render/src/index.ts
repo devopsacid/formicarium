@@ -37,3 +37,8 @@ export {
 } from './nest-geometry.ts';
 export type { GaugeRect, NestFrame, StoreLevel, ZoneRect } from './nest-geometry.ts';
 export * from './hit-test.ts';
+export { SoilStore } from './soil-store.ts';
+export type { ChunkUpdate } from './soil-store.ts';
+export type { BlueprintPreview, SoilInfo } from './soil-view.ts';
+export * from './soil-colors.ts';
+export * from './soil-geometry.ts';
