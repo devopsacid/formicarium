@@ -75,11 +75,16 @@ test.describe('saves', () => {
     await row(page, 'slot-1').locator('[data-action="load"]').click();
     await page.waitForURL(/load=slot-1/);
     expect(await loadedTick(page)).toBe(tick);
-    const fm = await page.evaluate(() => {
-      const f = (globalThis as unknown as { __formicarium: Fm }).__formicarium;
-      return f.store.get();
-    });
-    expect(fm).toMatchObject({ scenario: 'stub:300', seed: 4, paused: true });
+    // the status message that carries "paused" arrives a moment after `loaded`
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const f = (globalThis as unknown as { __formicarium: Fm }).__formicarium;
+          const { scenario, seed, paused } = f.store.get();
+          return { scenario, seed, paused };
+        }),
+      )
+      .toEqual({ scenario: 'stub:300', seed: 4, paused: true });
     await expect(page.locator('#saves-toast-text')).toContainText('Loaded');
     // paused: the tick does not move
     await page.waitForTimeout(600);
