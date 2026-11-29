@@ -1,14 +1,15 @@
 # War numbers: two-colony combat, alarm, territory, raids and the `fm war` gate
 
-- Status: Draft for the two-colony war slice (plan M4.1/M4.2 early version, ADR-010). Owner: game-designer.
-- Date: 2026-11-30 (lane WAR-D).
+- Status: Draft for the two-colony war slice (plan M4.1/M4.2 early version, ADR-011). Owner: game-designer.
+- Date: 2026-11-30 (lane WAR-D); aligned with ADR-011 the same day (section 9).
 - Read with: `docs/spec.md` §4 and §8; `docs/adr/001-time-scales.md`; `docs/adr/002-determinism.md`;
-  `docs/adr/005-data-schema-and-units.md`; `docs/adr/010-two-colony-war-slice.md` (written in parallel by
-  lane WAR-A); `docs/design/m1-colony-numbers.md` (format and *L. niger* body values);
+  `docs/adr/005-data-schema-and-units.md`; `docs/adr/011-two-colony-war-slice.md` (lane WAR-A; it took
+  number 011 because ADR-009 reserves 010); `docs/design/m1-colony-numbers.md` (format and *L. niger* body values);
   `docs/design/bibliography.md` (source keys; the entries this file adds are in the section "Entries added
   by the war-numbers lane").
-- Consumers: the sim lane transcribes section 2 into `packages/data/src/tuning.json` (a `war` block) and
-  section 3 into `scenarios.json`; the tools lane builds `fm war` against section 4; the client lane moves
+- Consumers: the sim lane (WAR-S) transcribes **section 9** (the values under the binding ADR-011 key
+  names) into `packages/data/src/war.json` and section 3 into `scenarios-war.json`. Sections 2 and 3 give
+  the reasoning in this file's own key names; the tools lane builds `fm war` against section 4; the client lane moves
   section 5 into `packages/ui/src/i18n/en.ts` and `sk.ts`.
 - This file does not change code, `tuning.json` or `scenarios.json`.
 
@@ -30,8 +31,8 @@ figure comes through a secondary source, the row names both.
 | `game` | game choice: no published value applies, or biology is deliberately changed for play; reasoning in the note |
 
 **Units and suffixes.** These follow ADR-005 §3 (`S` real seconds = sim seconds, behaviour class; `Cm`,
-`CmS`, `Units`, `Q8`, `Count`, `Fraction`, `Ratio`, `Bam`, `D`). Two suffixes are new and need an ADR-010
-or ADR-005 addendum (open question Q1):
+`CmS`, `Units`, `Q8`, `Count`, `Fraction`, `Ratio`, `Bam`, `D`). Two suffixes are new and would need an
+ADR-005 addendum; ADR-011 avoids them (health is `hpUnits`, rates are per check), see section 9 and Q1:
 
 | New suffix | Meaning | Runtime form |
 | --- | --- | --- |
@@ -85,7 +86,7 @@ NA − NB under the linear law.
 **Design consequence (game choice, deliberate).** Real ants mostly sit between the two laws, closer to
 linear (θ ≈ 1.0–1.7). The spec (§8) and the owner want numbers to dominate in the open, so the game aims
 at **θ ≈ 1.6–2.2 on open ground** and expects lower θ at nest entrances, where only the front can fight.
-The asymmetric gate (section 4) measures this. The field guide must not say that real ants follow the
+The square-law gate on `war-arena-2to1` and the outnumbered gate (section 4) measure this. The field guide must not say that real ants follow the
 square law; it can say that numbers matter most in the open and the linear law fits narrow places
 (`mcglynn2000`, `lymbery2023`).
 
@@ -133,9 +134,9 @@ alarm blend. Both are on the review list (section 7).
 
 ## 2. Tuning keys
 
-All keys go into a new `war` block of `tuning.json`, grouped as below. Key names are proposals and should
-follow ADR-010 where it differs (section 8). Per-species values are in section 3.3; the table values are
-the *L. niger* defaults.
+These are the design keys in this file's own names, with the reasoning. ADR-011 fixed a smaller schema
+(`war.json`); section 9 maps every value onto it and lists the keys that have no ADR-011 home. The
+table values are the *L. niger* defaults; per-species values are in section 3.3.
 
 ### 2.1 Contact and engagement
 
@@ -216,7 +217,7 @@ Example values with root 4: F:E = 1:1 → 1.00, 2:1 → 1.19, 3:1 → 1.32, 1:2 
 
 ### 2.5 Alarm pheromone (one field per colony)
 
-Two new field types, `alarmA` and `alarmB` (or one `alarm` type per colony slot, as ADR-010 decides). The
+Two new field types, `alarmA` and `alarmB` (ADR-011: `PheromoneType.Alarm` = 2, one field per colony). The
 field cell is 2 cm and diffusion runs every 5 ticks (0.5 s) with the explicit 5-point stencil of
 `fields.ts`, so the physical diffusivity is `diffusionD × 4 cm² / 0.5 s = 8 × diffusionD` cm²/s.
 
@@ -252,7 +253,7 @@ are around.
 | `territoryHomeRatioQ8` | 384 | 256–512 | Q8 (×1.5) | — | game | … and at least 1.5 × the enemy's territory there. Contested ground between the nests is home to neither. |
 | home-ground bonus | `engageHomeMultQ8`, `fleeHomeMultQ8` | — | — | spec §8, `knaden2004`, `sakata2001` | game | ×1.2 on engaging and on the ratio needed to flee. No damage bonus (spec). |
 
-Memory note for ADR-010: five field types per colony (food trail, home, no entry, alarm, territory) are
+Memory note for ADR-011 and M4.1: five field types per colony (food trail, home, no entry, alarm, territory) are
 ten per world in a two-colony scenario. Territory covers large areas, so `chunkCap` (1,024) must be
 checked against the 2 × 5,000 benchmark map.
 
@@ -284,7 +285,7 @@ checked against the 2 × 5,000 benchmark map.
 The AI drives the same brushes as the player (spec §8: "AI colonies use the same ladder"). It decides
 every `aiDecisionPeriodS` from colony-level counts the sim already keeps, uses only the sim RNG stream of
 its colony, and its brush strokes are internal intents derived from state, so replays stay deterministic
-without logging them (to confirm in ADR-010).
+without logging them (ADR-011 §4 and decision 6: control is part of the scenario id).
 
 | id | balanced | aggressive | cautious | unit | class | note |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -306,7 +307,7 @@ without logging them (to confirm in ADR-010).
 All war scenarios use point symmetry about the world centre: a point (x, y) of colony A maps to
 (W − x, H − y) for colony B, so neither side has a better map. Colony A spawns in the west. Food is in M0
 units with the M0 `loadUnits` of 1. The scenario JSON needs per-colony ant counts and per-colony
-species/AI settings; the field names below are proposals for ADR-010.
+species/AI settings; ADR-011 §2.2 fixes the field names (`war.colonies[].ants`, `war.control`, `war.arena`); the JSON sketch below predates it, section 9.3 has the ADR form.
 
 ### 3.1 `war-symmetric` (300 vs 300)
 
@@ -342,17 +343,21 @@ is found after about 3–4 min, and the first contact happens there or between s
 }
 ```
 
-### 3.2 `war-asymmetric` (400 vs 200)
+### 3.2 `war-outnumbered` (200 vs 400)
 
-Same map, piles and AI as `war-symmetric`; `antCounts: [400, 200]`. Lanchester predicts the larger
-colony's survivors as √(400² − 200²) ≈ 346 (square law) or 200 (linear law). Section 4 gives the band.
+Same map, piles and AI as `war-symmetric`. ADR-011 Q1 defaults to the player leading the **smaller**
+colony, so colony A has 200 ants and colony B 400 (`-watch`: both AI). Lanchester predicts the larger
+colony's survivors as √(400² − 200²) ≈ 346 (square law) or 200 (linear law). Section 4 gives the band;
+the clean square-law test is `war-arena-2to1` (3.5), because here the entrance fights pull towards the
+linear law.
 
-### 3.3 `war-species` (*Lasius niger* 300 vs *Tetramorium caespitum* 450)
+### 3.3 `war-pavement` (*Lasius niger* 300 vs *Tetramorium caespitum* 400)
 
 Same map and piles. Colony A is *L. niger*, colony B *T. caespitum*. Real colonies are about 5,000 and
-15,000 workers (`seifert2017`); a 3:1 ratio would be a walkover in the game, so the scenario uses 1.5:1
-(game choice), which balances the larger, acid-spraying *Lasius* against the smaller, stinging, more
-numerous *Tetramorium*.
+15,000 workers (`seifert2017`); a 3:1 ratio would be a walkover in the game, so the scenario uses 4:3
+(game choice), which balances the larger *Lasius* against the smaller, stinging, more numerous
+*Tetramorium* under the ADR-011 damage model (strength check below). Economy (ADR-011 Q2) stays **off**
+here too, so all three player scenarios are pure attrition and comparable.
 
 | Trait | *L. niger* | *T. caespitum* | Source | Class |
 | --- | --- | --- | --- | --- |
@@ -378,117 +383,156 @@ numerous *Tetramorium*.
 | `alarmNestLeaveProbQ8` | 77 | 115 (0.45) | `plowes2008` | game: bursts of recruits once a fight is on |
 | `corpseFoodUnits` | 3 | 1 | — | der: dry mass 0.46 mg and 0.18 mg (fresh × 0.3) over 0.15 mg |
 
-Rough square-law strength check (N² × health × damage rate, θ = 2): *L. niger* 300² × 1,000 × (40 + 6) =
-4.1 × 10⁹; *T. caespitum* 450² × 620 × (26 + about 8 for stings) = 4.3 × 10⁹. Even in the open; at
-entrances (closer to linear) the stronger *Lasius* worker should do better. Intraspecific *Tetramorium*
+Rough square-law strength check (N² × health × damage rate, θ = 2), with the ADR-011 model and the
+profile values of section 9.2: *L. niger* deals 2 mN × 22 × (1 − 0.15) = 37.4 hp/s to *Tetramorium*,
+which deals 1.7 × 22 × (1 − 0.1) = 33.7 hp/s back. Strength 300² × 1,000 × 37.4 = 3.4 × 10⁹ against
+400² × 620 × 33.7 = 3.3 × 10⁹: even in the open; at entrances (closer to linear) the stronger *Lasius*
+worker should do better. (With this file's own model in section 2, which has separate sting and acid
+terms, 450 *Tetramorium* gave the same balance.) Intraspecific *Tetramorium*
 ritual fights (dyads that push, few deaths; `hoover2016`) are out of scope for this slice; they need a
 `ritual` mode with damage near zero (M4.3).
 
-### 3.4 `war-bench-10k` (2 × 5,000, benchmark)
+### 3.4 `war-bench-10k` (2 × 5,000, benchmark; tools only)
 
 | Item | Value | Note |
 | --- | --- | --- |
 | World | 2,000 × 1,200 cm | |
 | Entrances | A (500, 600); B (1,500, 600) | 1,000 cm apart |
-| Ants | 5,000 + 5,000, `spawn.mode: scatter`, `scatterRadiusCm` 450 around each own entrance | The two clouds are 100 cm apart, so the first fights start within about 30 s |
+| Ants | 5,000 + 5,000, `war.arena: true` (scattered as EXPLORE), `scatterRadiusCm` 450 around each own entrance | The two clouds are 100 cm apart, so the first fights start within about 30 s |
 | Food | (1,000, 600) r 15, 2,000,000 units; (1,000, 250) and (1,000, 950) r 15, 1,000,000 units; home piles A (650, 350), B (1,350, 850) r 15, 1,000,000 units | Large amounts so piles never run out during the bench |
 | `capacityAnts` | 16,384 | |
 | Gate | mean tick ≤ 25 ms on the CI runner over ticks 600–3,000 (the main melee), reporting the peak engaged-ant count | Same 25 ms budget as `bench-20k`, with half the ants and the combat work on top |
+
+### 3.5 `war-duel` and `war-arena-2to1` (ADR-011 test scenarios)
+
+| Item | `war-duel` (AI + AI; e2e and the war golden) | `war-arena-2to1` (AI + AI; Lanchester test, tools only) |
+| --- | --- | --- |
+| World | 200 × 120 cm | 400 × 400 cm |
+| Entrances | A (80, 60); B (120, 60) | A (180, 200); B (220, 200) |
+| Ants | 20 + 20, `arena: true`, `scatterRadiusCm` 14 | 200 + 100, `arena: true`, `scatterRadiusCm` 40 |
+| Food | one pile (100, 60), r 6, 300 units, q 255 | none |
+| `capacityAnts` | 128 | 512 |
+| Expected | first fights within 5 s; war over in under 120 s (ADR-011). If the median is longer, WAR-S may move the entrances closer (keep them on 2 cm cells) | the clouds overlap, so nearly every ant fights in the open: the closest the slice gets to the square-law setting of `mcglynn2000` |
+
+All coordinates are even, so they lie on 2 cm field-cell boundaries as ADR-011 §2.2 asks.
 
 ---
 
 ## 4. Balance bands for `fm war`
 
-All runs are AI against AI with the presets of section 3, 20 seeds unless stated, timed in sim seconds at
-1×. "First contact" is the first grip between ants of different colonies. "Battle end" is the war end
-(elimination, points or draw) minus first contact.
+All runs are `-watch` scenarios (AI against AI, ADR-011 §7), 20 seeds unless stated, timed in sim seconds
+at 1×. "First contact" is the first FIGHT between ants of different colonies. "Battle length" is the
+war end tick (`WAR_END_TICK`) minus first contact. The `W:` names are the placeholders of ADR-011 §7.
 
-| # | Test | Scenario | Target (median) | Gate |
+| # | ADR-011 gate | Test | Scenario | Value |
 | --- | --- | --- | --- | --- |
-| W1 | Symmetric win rate | `war-symmetric` | Each colony wins 40–60 % of decisive seeds (owner) | See the note on statistics below: run 20 seeds in both orientations (A west, then A east, 40 battles); pass if colony A wins 14–26 of 40 decisive runs and each orientation's west side wins 6–14 of 20. Draws ≤ 3 of 20 per orientation. |
-| W2 | First contact | `war-symmetric` | 150–360 s (2.5–6 min) | ≥ 18 of 20 seeds within 60–600 s |
-| W3 | Battle length (watchable) | `war-symmetric` | 180–600 s (3–10 min) | ≥ 18 of 20 seeds within 120–900 s; no seed reaches `warCapS` |
-| W4 | Numbers win | `war-asymmetric` | The 400 colony wins | ≥ 18 of 20 seeds (90 %) |
-| W5 | Survivors near the square law | `war-asymmetric` | R = survivors_A / √(400² − (200² − nB_end²)) in 0.85–1.10 | Median in band; ≥ 16 of 20 seeds within 0.75–1.20. nB_end is B's living count at the war end (usually ≤ 5 after elimination). R = 1.00 is the square law (θ = 2), 0.86 is θ = 1.5, 0.58 the linear law. |
-| W6 | Asymmetric is faster | `war-asymmetric` | Battle length median ≤ W3 median | Report |
-| W7 | Species | `war-species` | Each side wins 30–70 % | Report only (flavour, not a gate) |
-| W8 | No-combat control | `war-symmetric` with combat off | No deaths; every seed ends as a draw at the cap | Hard gate: proves that W1–W6 come from combat, as the emergence gate uses no-trail controls |
-| W9 | Determinism | all | Same seed and input log give the same final hash in Node and the browser | Hard gate, as the golden replay |
+| W1 | G1, `W:fairnessBand10` | Colony A's decisive wins in CI | `war-symmetric-watch`, 10 seeds | **1–9 of 10.** Only catches gross bias: a fair build fails 2 % of runs; a band of 2–8 would fail 11 % (flaky). |
+| W1′ | G1′, `W:fairnessBand40` | Colony A's decisive wins before merge | `war-symmetric-watch`, 40 seeds | **14–26 of 40** (35–65 %). A fair build passes 96 % of runs; a 65:35 bias fails 44 %. The owner's target, 40–60 %, is the goal for the median of repeated runs and for the Wilson interval to straddle 50 %. Draws ≤ 6 of 40. |
+| W2 | (new, report) | First contact | `war-symmetric-watch` | Median **150–360 s** (2.5–6 min); ≥ 18 of 20 seeds within 60–600 s. |
+| W3 | `W:durationBand` | Battle length, watchable at 1× | `war-symmetric-watch` | Median **180–600 s** (3–10 min, owner); ≥ 18 of 20 seeds within 120–900 s; no seed reaches `maxDurationS`. |
+| W4 | G3, `W:outnumberedWinMin` | Numbers win | `war-outnumbered-watch` | The 400 colony wins **≥ 18 of 20** (90 %). |
+| W5 | G2, `W:arenaWinMin` | Numbers win in the open | `war-arena-2to1` | The 200 colony wins **≥ 19 of 20**. |
+| W6 | G2, `W:squareSurvivorBand` | Survivors near the square law | `war-arena-2to1` | Surviving fraction of the larger side, f = alive_end / 200 (if the loser still has nB ants at the end, the square-law reference becomes √(200² − 100² + nB²) / 200 instead of 0.87). Median **0.78–0.95**, ≥ 16 of 20 seeds within **0.69–0.97**. Reference: square law (θ = 2) 0.87, θ = 1.5 0.75, θ = 2.5 0.93, linear law 0.50; 0.69 is the midpoint, so "nearer the square law than the linear law" (ADR-011) is the wide band's floor. |
+| W7 | (report) | Species flavour | `war-pavement-watch` | Each side wins 30–70 %. Not a gate. |
+| W8 | (new, hard) | No-combat control | `war-symmetric-watch` with `contactRadiusCm` 0 | No deaths; every seed times out as a draw. Proves that W1–W6 come from combat, as the emergence gate uses no-trail controls. |
+| W9 | G4 | Determinism | `war-duel` | As ADR-011. |
 
-**θ report.** `fm war --sweep` should also run 300:300, 360:240 and 400:200 and print the fitted θ
-from the end counts (Eq. 1 with equal α, solved in the tool with floats; tools are not under the sim
-determinism rules). Target θ 1.6–2.2 on open ground. If θ < 1.5, lower `localAdvantageRoot` to 2; if
-θ > 2.3, set it to 0.
+**θ report.** `fm war --sweep` should run `war-arena-2to1` and arena variants at 1:1 and 1.5:1 and print
+the fitted θ from the end counts (Eq. 1 with equal α, solved in the tool with floats; tools are not under
+the sim determinism rules). Target θ 1.6–2.2 in the arena. If θ > 2.3, the local-advantage factor is too
+strong (section 9.4); if θ < 1.5, it is too weak.
 
-**Statistics of W1.** With a fair game (p = 0.5) and 20 seeds, the chance that colony A wins 8–12 times
-(40–60 %) is only 74 %, so a 40–60 % hard gate on 20 seeds would fail a fair build about one run in four.
-With 40 mirrored battles and the 14–26 band (35–65 %), a fair build passes 96 % of the time, and a build
-that favours one colony 65:35 still fails 44 % of the time. Mirrored runs also separate a map bias
-(west always wins) from an id bias (colony 0 always wins, for example from processing order).
+**Statistics.** With a fair game and 20 seeds, colony A wins 8–12 times (40–60 %) only 74 % of the time,
+so the owner's band cannot be a hard gate on 20 seeds; the 40-seed band above is the gate. Running the 40
+seeds as 20 per orientation (A west, A east) also separates a map bias from an id bias, if WAR-S can add a
+mirrored variant cheaply.
 
 ---
 
 ## 5. Player-facing text (for the client lane)
 
-Proposed keys follow the existing `world.scenario.<id>` pattern. Slovak uses the glossary in `sk.ts`
-(kolónia, mravenisko, potrava, scenár) and the informal "ty". Words not in the glossary are marked.
+Keys are those of ADR-011 §6. Slovak uses the glossary in `sk.ts` (kolónia, mravenisko, potrava, feromón,
+zákaz vstupu, scenár) and the informal "ty". Words not in the glossary are marked `TODO(sk-review)` where
+I am unsure. New glossary candidates: war → vojna, battle → bitka, raid → nájazd, alarm (pheromone) →
+poplach, territory → územie.
 
-### 5.1 Scenario names and descriptions
+### 5.1 Menu labels and descriptions
+
+The `-watch` labels add "(watch)". The descriptions (`war.desc.*`) are an optional extra for the start
+menu; ADR-011 does not list them.
 
 | key | en | sk |
 | --- | --- | --- |
 | `world.scenario.war-symmetric` | War: equal colonies | Vojna: rovnaké kolónie |
-| `world.scenario.war-asymmetric` | War: big against small | Vojna: veľká proti malej |
-| `world.scenario.war-species` | War: garden ants against pavement ants | Vojna: mravce čierne proti mravcom dláždicovým TODO(sk-review) |
-| `world.scenario.war-bench-10k` | Load test, 2 × 5,000 ants | Záťažový test, 2 × 5 000 mravcov |
+| `world.scenario.war-symmetric-watch` | War: equal colonies (watch) | Vojna: rovnaké kolónie (pozorovanie) |
+| `world.scenario.war-outnumbered` | War: against the odds | Vojna: proti presile |
+| `world.scenario.war-outnumbered-watch` | War: against the odds (watch) | Vojna: proti presile (pozorovanie) |
+| `world.scenario.war-pavement` | War: pavement ants | Vojna: mravce dláždicové TODO(sk-review) |
+| `world.scenario.war-pavement-watch` | War: pavement ants (watch) | Vojna: mravce dláždicové (pozorovanie) TODO(sk-review) |
+| `world.scenario.war-duel` | Duel: 20 against 20 | Súboj: 20 proti 20 |
 | `war.desc.war-symmetric` | Two colonies of 300 ants with mirrored nests and food. The fight starts at the shared food in the middle. | Dve kolónie po 300 mravcov so zrkadlovými mraveniskami a potravou. Boj sa začne pri spoločnej potrave v strede. |
-| `war.desc.war-asymmetric` | 400 ants against 200. In the open, numbers decide. Can the small colony hold its nest? | 400 mravcov proti 200. Na otvorenom priestore rozhoduje počet. Udrží malá kolónia svoje mravenisko? |
-| `war.desc.war-species` | Black garden ants are bigger and spray acid. Pavement ants are smaller, sting and come in greater numbers. | Mravce čierne sú väčšie a striekajú kyselinu. Mravce dláždicové TODO(sk-review) sú menšie, bodajú žihadlom a je ich viac. |
-| `war.desc.war-bench-10k` | Two colonies of 5,000 ants meet at once. Measures how fast the simulation runs. | Dve kolónie po 5 000 mravcov sa stretnú hneď. Meria, ako rýchlo beží simulácia. |
+| `war.desc.war-outnumbered` | Your 200 ants against 400. In the open, numbers decide. Can you hold your nest? | Tvojich 200 mravcov proti 400. Na otvorenom priestore rozhoduje počet. Udržíš svoje mravenisko? |
+| `war.desc.war-pavement` | Black garden ants are bigger and use acid. Pavement ants are smaller, sting and come in greater numbers. | Mravce čierne sú väčšie a majú kyselinu. Mravce dláždicové TODO(sk-review) sú menšie, bodajú žihadlom a je ich viac. |
+| `war.desc.war-duel` | Twenty ants on each side, close together. Over in two minutes. | Dvadsať mravcov na každej strane, blízko seba. Koniec do dvoch minút. |
 
-Notes for the reviewer: "mravec čierny" for *L. niger* is the name used in `species-research.md`, also
-marked unsure there. No Slovak name for *T. caespitum* was found (`species-research.md` §6);
-"mravec dláždicový" is a literal rendering of "pavement ant", TODO(sk-review); the reviewer should take
-the name from Ferianc 1975 if it has one. "Vojna" (war), "bitka" (battle), "nájazd" (raid) are not yet in
-the glossary; add them when these strings land.
+Notes for the reviewer: "mravec čierny" for *L. niger* is the name in `species-research.md`, marked
+unsure there too. No Slovak name for *T. caespitum* was found (`species-research.md` §6); "mravec
+dláždicový" is a literal rendering of "pavement ant", TODO(sk-review); take the name from Ferianc 1975 if
+it has one.
 
-### 5.2 End banners and war status
+### 5.2 HUD, nest states, banner and controls
 
-Colony names are placeholders filled by the client: `{colony}` is "Colony A" / "Kolónia A", or the species
-name in `war-species`. Counts use `plural()` and `formatNumber()`.
+`{colony}` is filled by the client with `war.colony.name` or a profile name. `{index}` is the colony
+letter (A, B). Numbers go through `formatNumber()`.
 
 | key | en | sk |
 | --- | --- | --- |
-| `war.colony.a` | Colony A | Kolónia A |
-| `war.colony.b` | Colony B | Kolónia B |
-| `war.banner.winner` | {colony} wins the war | {colony} vyhráva vojnu |
-| `war.banner.winnerPoints` | {colony} wins on numbers | {colony} vyhráva na počet |
-| `war.banner.draw` | Draw: neither colony could win | Remíza: ani jedna kolónia nezvíťazila |
-| `war.banner.eliminated` | {colony} is eliminated | {colony} je zničená |
-| `war.banner.nestFallen` | The nest of {colony} has fallen | Mravenisko kolónie {colony} padlo TODO(sk-review) |
-| `war.banner.timeCap` | Time is up | Čas vypršal |
-| `war.banner.survivors` | {n} ant survived\|{n} ants survived\|{n} ants survived | Prežil {n} mravec\|Prežili {n} mravce\|Prežilo {n} mravcov |
+| `war.hud.title` | War | Vojna |
+| `war.hud.alive` | Alive | Nažive |
+| `war.hud.inside` | In the nest | V mravenisku |
+| `war.hud.fighting` | Fighting | Bojujú |
+| `war.hud.injured` | Injured | Zranené |
+| `war.hud.dead` | Dead | Mŕtve |
+| `war.hud.kills` | Enemies killed | Zabití nepriatelia |
+| `war.hud.food` | Food store | Zásoba potravy |
+| `war.hud.raidPressure` | Raid pressure | Tlak nájazdu TODO(sk-review) |
+| `war.nest.ok` | Nest safe | Mravenisko je v bezpečí |
+| `war.nest.underAttack` | Nest under attack | Mravenisko je pod útokom |
+| `war.nest.breached` | Entrance broken: the defenders pour out | Vchod prelomený: obrancovia sa valia von TODO(sk-review) |
+| `war.nest.raidedOut` | Nest raided out | Mravenisko je vyplienené |
+| `war.colony.name` | Colony {index} | Kolónia {index} |
+| `war.profile.generic` | Ants | Mravce |
+| `war.profile.lasiusNiger` | Black garden ants | Mravce čierne |
+| `war.profile.tetramoriumCaespitum` | Pavement ants | Mravce dláždicové TODO(sk-review) |
+| `war.banner.wins` | {colony} wins | {colony} vyhráva |
+| `war.banner.draw` | Draw | Remíza |
+| `war.reason.elimination` | Every enemy ant is dead. | Všetky nepriateľské mravce sú mŕtve. |
+| `war.reason.raidedOut` | The enemy nest was raided out. | Nepriateľské mravenisko je vyplienené. |
+| `war.reason.timeout` | Time is up: the ants still alive decide. | Čas vypršal: rozhodol počet živých mravcov. |
 | `war.banner.duration` | The war lasted {minutes} min | Vojna trvala {minutes} min |
-| `war.status.firstContact` | First fight between the colonies | Prvý boj medzi kolóniami |
-| `war.status.raid` | {colony} is raiding the enemy nest | {colony} útočí na nepriateľské mravenisko |
-| `war.status.underAttack` | Your nest is under attack | Tvoje mravenisko je pod útokom |
+| `war.banner.newBattle` | New battle | Nová bitka |
+| `war.mode.observer` | Watching: the computer runs both colonies | Pozoruješ: obe kolónie riadi počítač |
+| `brush.alarm` | Alarm | Poplach |
+| `overlay.alarm` | Alarm | Poplach |
+| `overlay.territory` | Territory | Územie |
+| `war.brushRefused` | You can only paint for your own colony. | Maľovať môžeš len pre svoju kolóniu. |
 
-The `war.banner.nestFallen` Slovak needs the genitive of the placeholder ("kolónie A"), which a
-placeholder cannot inflect; the client should pass the whole genitive phrase or the reviewer should pick
-a wording without it, for example "Mravenisko padlo: {colony}" (TODO(sk-review)).
+The banner reads as two lines, for example "Colony B wins" over "The enemy nest was raided out." With a
+timeout draw it is "Draw" over the timeout reason.
 
 ---
 
 ## 6. What the sim must not do (constraints from the rules)
 
-- All counts, health and damage are integers; probabilities are Q8 per check or Q16 per tick; the
-  local-advantage table is built at init with integer square roots (ADR-002 §2, §4).
-- No allocation in the tick path: holders are a fixed `maxHoldersCount` column per ant (6 ids with
-  generation), victims keep a holder count; corpses use the deferred spawn of ADR-003.
+- All counts, health and damage are integers; probabilities are Q8 per check or Q16 per tick; a
+  local-advantage root, if adopted, is a 16 × 16 table built at init with integer square roots
+  (ADR-002 §2, §4).
+- No allocation in the tick path: ADR-011 recounts holders each tick from `taskTarget` into a scratch
+  array and reuses the `Kind.CORPSE` path, which is cheaper than a holder column.
 - Combat runs at full detail at every speed; the reduced-detail stepping at 10× (ADR-003) must not skip
   combat ticks, or 10× would change results.
-- Damage is applied in two phases (`damageApplyMode: twoPhase`) and spawn order alternates A, B, A, B, so
-  processing order cannot bias the symmetric gate.
+- Damage is applied in two phases (ADR-011 §3.2 passes A and B) and spawn order alternates A, B, A, B,
+  so processing order cannot bias the symmetric gate.
 
 ## 7. Review list (myrmecologist)
 
@@ -507,10 +551,115 @@ a wording without it, for example "Mravenisko padlo: {colony}" (TODO(sk-review))
 
 | # | Question | For | Proposal |
 | --- | --- | --- | --- |
-| Q1 | New suffixes `Hp` and `PerS` for the validator | ADR-010 / ADR-005 addendum | Add both; `PerS` converts to Q16 per tick by `rate / 10`. |
+| Q1 | Suffixes `Hp` and `PerS` | — | Resolved by ADR-011: health is `hpUnits`, rates are probabilities per check; no new suffix. |
 | Q2 | Combat compression of 5–10× against nature (§0) | architect, owner | Accept for the slice, as C5 did for the death cue; the field guide says real battles last longer. |
-| Q3 | Should food buy new ants in the slice (no brood in M0)? Without it food is only a score and the war is purely attritional. | owner, ADR-010 | Off for the gates (Lanchester checks need fixed numbers); optional `reinforceFoodUnitsPerAnt` = 30 for a later "economy" variant. |
-| Q4 | Territory as its own field or reuse of the M0 `home` field (deposited only within 120 cm of the nest) | ADR-010 | Own field: `home` would make home ground a fixed disc around the nest and never mark the contested middle. |
-| Q5 | A linear-law control map (narrow corridor or the M2 tunnels) to show θ falling near 1 | sim lane, M4 | Add when walls or tunnels exist; until then the entrance siege is the only narrow place. |
-| Q6 | Do the AI brush strokes go into the input log? | ADR-010 | No: derive them from state each decision period, so the log holds player input only. |
-| Q7 | Key names | ADR-010 | If ADR-010 lands with other names, ADR-010 wins and this file gets an addendum. |
+| Q3 | Food buys new ants (ADR-011 Q2) | owner | Off in all three player scenarios, `war-pavement` included, so the gates measure pure attrition; try 30 food units per ant later as an "economy" variant. |
+| Q4 | Territory field against the Home-field proxy | ADR-011 decided | Accept the proxy for the slice. Consequence: home ground is a disc around each nest, and the contested middle is nobody's ground. The territory field of section 2.6 is the M4.1 design. |
+| Q5 | A linear-law control map (narrow corridor or the M2 tunnels) | sim lane, M4 | Add when walls or tunnels exist (ADR-011 §7 agrees). |
+| Q6 | Extra keys requested from WAR-S (section 9.4) | WAR-S | `localAdvantageRoot`, `fleeHurtProb` with `fleeHurtBelowFraction` and `fleeOutnumberedRatio`, `engagePerNestmateFraction`; and later per-profile `corpseFoodUnits`, `nestSortieCount`, sting and acid terms (M4.5). Each is optional; section 9.4 gives the fallback without it. |
+| Q7 | Home-ground reading | owner | The species file says 0.3 neutral and 0.8 home, a much stronger effect than spec §8's "+20 %". This file follows the species file (near-nest aggression as in `knaden2004`). If raids never succeed (many timeouts in W3), lower `homeGroundFraction` towards 0.36 (= 0.3 × 1.2, the spec reading) in both the species file and the profile. |
+
+---
+
+## 9. Values for `war.json` under the ADR-011 keys (binding transcription)
+
+Every value below is for WAR-S to commit to `packages/data/src/war.json`. `src`, `der` and `game` as in §0;
+the "from" column points to the reasoning in sections 1–3. Values marked "species file" must equal
+`packages/data/src/species/lasius_niger.json`, as ADR-011 §2.1 requires.
+
+### 9.1 Tables
+
+| ADR-011 key | value | unit | class | from | note |
+| --- | --- | --- | --- | --- | --- |
+| `combat.contactRadiusCm` | 0.6 | cm | der | 2.1 `combatContactRangeCm` | Equal to the M1 contact radius. |
+| `combat.contactCheckPeriodTicks` | 10 | ticks | game | 2.1 `combatEvalPeriodTicks` | One check per second; ADR-011's cost estimate assumed 5, so 10 is cheaper. |
+| `combat.holdersMaxCount` | 6 | ants | src (spec) | 2.1 | |
+| `combat.heldNoFleeCount` | 2 | ants | src/game | 2.4 | Spread-eagled at two holders (`holldobler1990`, `moss2022`). |
+| `combat.heldOutputFraction` | 0.5 | fraction | game | — | An attacker held by two or more still bites, at half rate. |
+| `combat.localAdvantageRadiusCm` | 4 | cm | game | 2.1 | Two field cells. |
+| `combat.localAdvantageMaxRatio` | 3 | ratio | src (spec) | 2.3 | |
+| `combat.localAdvantageMinRatio` | 1.0 | ratio | game | 2.3, 9.4 | With ADR-011's plain ratio (no root) a floor below 1 would stack a penalty on the loser on top of the winner's bonus and push θ well above 2. Use 0.5 only if `localAdvantageRoot` = 4 is adopted. |
+| `combat.localAdvantageScanMaxCount` | 16 | entries | der | 2.1 | Same as `queryScanMaxCount`. |
+| `combat.damagePerMnPerSecondUnits` | 22 | hp per mN per second | game | 2.2 | *L. niger* against *L. niger*: 2 mN × 22 × (1 − 0.1) = 39.6 hp/s against 1,000 hp, so a one-on-one fight kills in about 25 s (§0 time scale). |
+| `combat.injuredBelowFraction` | 0.5 | fraction of hp | game | 2.2 | |
+| `combat.injuredSpeedFraction` | 0.6 | fraction | game | 2.2 | |
+| `combat.fleeProb` | 0.01 | per check | game | 2.4 | With both ants of a one-on-one fight rolling once a second for about 25 s, roughly two fights in five end with a flight instead of a death (1 − 0.99⁵⁰ ≈ 0.4); divided by 0.8/0.3 on home ground (ADR-011 §3.4). Real fights often end without a death (`moss2022`, `santarlasci2014`). |
+| `combat.fleeCheckPeriodTicks` | 10 | ticks | game | 2.4 | |
+| `combat.carrierEngageFraction` | 0.5 | fraction | game | — | A loaded forager engages half as often; it is heading home. |
+| `combat.homeGroundMinUnits` | 0.5 | Home units | game | 2.6 | WAR-S check: after 5 min of `war-symmetric-watch` home ground should cover roughly 50–100 cm around each entrance; adjust the threshold, not the field. |
+| `corpses.corpseFoodUnits` | 3 | food units | der | 2.2 | *L. niger* corpse 0.46 mg dry over a 0.15 mg prey load. A *Tetramorium* corpse would be 1 (per-profile value requested, 9.4). |
+| `corpses.corpsePickupRadiusCm` | 1.0 | cm | game | — | |
+| `corpses.corpseDecayS` | 1200 | s | game | 2.2 `corpseLifetimeS` | |
+| `alarm.field.typeId` | 2 | — | ADR | — | `PheromoneType.Alarm`. |
+| `alarm.field.halfLifeS` | 8 | s | der/game | 2.5 | `wilson1971b`, `kannan2022` (`wilson1965`). |
+| `alarm.field.diffusionD` | 0.2 | per step | der | 2.5 | 1.6 cm²/s; about 8 cm in 10 s. |
+| `alarm.field.floorUnits` | 0.005 | units | game | 2.5 | |
+| `alarm.field.chunkFreeSumUnits` | 0.05 | units | game | 2.5 | |
+| `alarm.field.maxUnits` | 100 | units | game | 2.5 | |
+| `alarm.field.brushMaxDepositUnits` | 10 | units | game | 2.5 | |
+| `alarm.depositUnits` | 0.4 | units per tick | game | 2.5 | 4 units per second per fighter (ADR-011 deposits `depositUnits × dt` per tick). |
+| `alarm.burstUnits` | 10 | units | game | 2.2 `deathAlarmUnits` | On the first hit. |
+| `alarm.detectUnits` | 0.1 | units | game | 2.5 `alarmFollowMinUnits` | |
+| `alarm.recruitProb` | 0.5 | per check | game | 2.5 | |
+| `alarm.checkPeriodTicks` | 10 | ticks | game | 2.5 | |
+| `alarm.giveUpS` | 15 | s | game | — | About two alarm half-lives. |
+| `alarm.respondAggressionFraction` | 0.6 | fraction | game | 2.1 | Between neutral 0.3 and home 0.8; equals base 0.35 plus the alarm bonus 0.25 of section 2.1. |
+| `alarm.nestSortieCount` | 5 | ants per check | game | 2.5 `alarmNestLeaveProbQ8` | Five idle ants per second leave an alarmed nest. *Tetramorium* would be 8 (per-profile value requested). |
+| `raid.radiusCm` | 15 | cm | game | 2.7 `siegeRadiusCm` | |
+| `raid.minAttackersCount` | 10 | ants | game | 2.7 | |
+| `raid.dominanceRatio` | 3 | ratio | game | 2.7 | |
+| `raid.breachUnits` | 400 | pressure | game | 2.7 | Pressure rises by A − D per evaluation (1 s); 12 raiders against 2 defenders breach in 40 s, close to the 45 s hold of section 2.7. |
+| `raid.pressureDecayFraction` | 0.1 | per evaluation | game | 2.7 | |
+| `raid.holdS` | 20 | s | game | 2.7 | |
+| `raid.lootUnits` | 1 | food units | game | — | One load per raider. |
+| `economy.reinforceFoodUnitsPerAnt` | 0 | food units | game | Q3 | Off. |
+| `economy.reinforceMaxCount` | 0 | ants | game | Q3 | Off. |
+| `outcome.maxDurationS` | 1800 | s | game | 2.8 `warCapS` | |
+| `outcome.timeoutWinRatio` | 1.5 | ratio | game | 2.8 | |
+| `ai.periodS` | 10 | s | game | 2.9 | |
+| `ai.windowS` | 30 | s | game | — | Three periods. |
+| `ai.maxStrokesPerPeriodCount` | 2 | strokes | game | — | |
+| `ai.strokeStrengthQ8` | 150 | Q8 | game | 2.9 `aiRallyBrushUnits` | About 6 of the 10 brush units; ≤ `BRUSH_STRENGTH_MAX` (255). |
+| `ai.strokeRadiusCount` | 3 | cells | game | 2.9 | 6 cm; ≤ `BRUSH_RADIUS_MAX` (16). |
+| `ai.defendRadiusCm` | 60 | cm | game | 2.7 `raidZoneRadiusCm` | |
+| `ai.raidKillRatio` | 1.5 | ratio | game | 2.9 `aiRaidAliveRatioQ8` | |
+| `ai.raidMinAntsCount` | 40 | ants | game | 2.9 | |
+| `ai.retreatLossRatio` | 2.0 | ratio | game | 2.9 | |
+
+The `aggressive` and `cautious` AI presets of section 2.9 have no place in ADR-011 (one AI table); they
+can come back as profiles later.
+
+### 9.2 Profiles
+
+| key | `lasius_niger` (1) | `tetramorium_caespitum` (2) | `generic` (0) | note |
+| --- | --- | --- | --- | --- |
+| `biteForceMn` | 2 (species file) | 1.7 | 2 | *Tetramorium*: bite 2 × (774/977)² = 1.26 (der, head width², `seifert2017`) plus 0.44 for the sting folded in (game; ADR-011 has no sting term). |
+| `armourFraction` | 0.1 (species file) | 0.15 | 0.1 | *Tetramorium* cuticle is heavily sculptured (game, verify). |
+| `hpUnits` | 1000 | 620 | 1000 | *Tetramorium*: √(0.59/1.54) = 0.62 (der, `seifert2017`). |
+| `speedCmS` | 3 (species file) | 2.5 | 3 | Game, verify (no measured speeds). |
+| `neutralGroundFraction` | 0.3 (species file) | 0.4 | 0.3 | `sakata2001` (lone *L. niger* mostly do not fight); *Tetramorium* more aggressive to other species (`moss2022`). |
+| `homeGroundFraction` | 0.8 (species file) | 0.85 | 0.8 | See Q7 for the reading. |
+| `raidSizeRatio` | 0.8 | 0.7 | 0.8 | AI raids while it keeps this share of its start count; *Tetramorium* pushes on to the nest after winning at food (`moss2022`). |
+| `sources` | `sakata2001`, `seifert2017`, `knaden2004` | `seifert2017`, `bwars2026h`, `moss2022`, `plowes2008` | — | |
+
+### 9.3 Scenario blocks
+
+| id | `war.colonies` | `war.control` | `war.arena` | layout |
+| --- | --- | --- | --- | --- |
+| `war-symmetric` / `-watch` | `lasius_niger` 300, `lasius_niger` 300 | player, ai / ai, ai | false | 3.1 |
+| `war-outnumbered` / `-watch` | `lasius_niger` 200, `lasius_niger` 400 | player, ai / ai, ai | false | 3.1 map, 3.2 |
+| `war-pavement` / `-watch` | `lasius_niger` 300, `tetramorium_caespitum` 400 | player, ai / ai, ai | false | 3.1 map, 3.3 |
+| `war-duel` | `lasius_niger` 20, `lasius_niger` 20 | ai, ai | true | 3.5 |
+| `war-arena-2to1` | `lasius_niger` 200, `lasius_niger` 100 | ai, ai | true | 3.5 |
+| `war-bench-10k` | `lasius_niger` 5,000, `lasius_niger` 5,000 | ai, ai | true | 3.4 |
+
+`capacityAnts`: 1,024 for the three map scenarios, 128, 512 and 16,384 for the others.
+
+### 9.4 Keys this file would add (optional; ADR-011: "WAR-S adds it to the schema")
+
+| key | value | why | fallback without it |
+| --- | --- | --- | --- |
+| `combat.localAdvantageRoot` | 4 | L = (F/E)^(1/4) instead of F/E keeps θ near 2 when the holder rule already gangs up (section 2.3); built as a 16 × 16 table at init | `localAdvantageMinRatio` 1.0 (above); if the W6 θ report is still above 2.3, cap the ratio lower in an addendum |
+| `combat.engagePerNestmateFraction` | 0.1 | engage chance rises with nearby nestmates (`sakata2001`) | the local-advantage factor alone carries the numbers effect |
+| `combat.fleeHurtProb`, `combat.fleeHurtBelowFraction`, `combat.fleeOutnumberedRatio` | 0.25, 0.3, 2.5 | badly hurt or outnumbered ants try to escape (section 2.4) | flat `fleeProb` |
+| per-profile `corpseFoodUnits`, `nestSortieCount`, sting and acid terms | 3 / 1; 5 / 8; section 3.3 | species differences of section 3.3 | single values above; sting folded into `biteForceMn` |
