@@ -1,6 +1,14 @@
 import {
   Agg,
+  CarriedType,
   EntityFlag,
+  EntranceFlag,
+  QueenVisual,
+  decodeCellInfo,
+  decodeWorldObjects,
+  encodeWorldObjects,
+  isBroodCarriedVisual,
+  readSoil,
   FIXTURE_TICK_A,
   Hdr,
   INSPECT_WORDS,
@@ -25,7 +33,13 @@ import {
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { createStubBackend } from './stub-factory.ts';
-import { STUB_V2_SCENARIO, STUB_V3_SCENARIO, StubV2Backend } from './stub-v2-backend.ts';
+import {
+  STUB_V2_SCENARIO,
+  STUB_V3_SCENARIO,
+  STUB_V4_SCENARIO,
+  StubV2Backend,
+} from './stub-v2-backend.ts';
+import { parseWorldParams } from '../client/world-params.ts';
 
 const CAP = 256;
 function make(): { b: StubV2Backend; slot: SlotViews } {
@@ -197,5 +211,79 @@ describe('StubV2Backend, v3 variant (snapshot-v3 fixture)', () => {
     const agg = new Int32Array(512);
     b.writeAggregates(agg);
     expect(readNestBlock(agg)).toHaveLength(0);
+  });
+});
+
+describe('StubV2Backend, v4 variant (snapshot-v4 and soil-v1 fixtures)', () => {
+  const make4 = (): { b: StubV2Backend; slot: SlotViews } => {
+    const b = new StubV2Backend(4);
+    b.init({ seed: 1, scenario: STUB_V4_SCENARIO, data: new ArrayBuffer(0), capacity: CAP });
+    return { b, slot: createSlotViews(new ArrayBuffer(slotByteLength(CAP)), 0, CAP) };
+  };
+  it('is chosen by the factory for stub:v4 and accepted as a scenario id', () => {
+    expect(createStubBackend('stub:v4')).toBeInstanceOf(StubV2Backend);
+    expect(parseWorldParams('?scenario=stub:v4', true).scenario).toBe('stub:v4');
+    expect(parseWorldParams('?scenario=stub:v4', false).unknownScenario).toBe('stub:v4');
+  });
+  it('writes the carried column, carried brood and the queen states', () => {
+    const { b, slot } = make4();
+    b.writeSnapshot(slot);
+    const n = slot.header[Hdr.HWM] as number;
+    const carried = new Set<number>();
+    let broodCarried = 0;
+    const queens: number[] = [];
+    for (let i = 0; i < n; i++) {
+      carried.add(slot.carried[i] as number);
+      const v = decodeVisual(slot.visual[i] as number);
+      if (isBroodCarriedVisual(slot.visual[i] as number)) broodCarried++;
+      if (v.kind === KindCode.QUEEN) queens.push(v.detail);
+    }
+    expect(carried.has(CarriedType.SOIL) && carried.has(CarriedType.BROOD)).toBe(true);
+    expect(broodCarried).toBe(1);
+    expect(queens).toEqual([QueenVisual.STILL, QueenVisual.DIGGING]);
+  });
+  it('v2 and v3 stubs write carried 0', () => {
+    const slot = createSlotViews(new ArrayBuffer(slotByteLength(CAP)), 0, CAP);
+    slot.carried.fill(9);
+    for (const variant of [2, 3] as const) {
+      const b = new StubV2Backend(variant);
+      b.init({ seed: 1, scenario: 'stub:v2', data: new ArrayBuffer(0), capacity: CAP });
+      b.writeSnapshot(slot);
+      expect(slot.carried.subarray(0, slot.header[Hdr.HWM] as number).every((c) => c === 0)).toBe(
+        true,
+      );
+      slot.carried.fill(9);
+    }
+  });
+  it('writes the nest-building words, nest rows and a format 4 world', () => {
+    const { b } = make4();
+    const agg = new Int32Array(512);
+    b.writeAggregates(agg);
+    expect(agg[Agg.ROOM_COUNT]).toBe(3);
+    expect(agg[Agg.ENTRANCES_SEALED]).toBe(1);
+    expect(readNestBlock(agg)).toHaveLength(2);
+    const w = decodeWorldObjects(encodeWorldObjects(b.readWorldObjects()));
+    expect(w.entrances.map((e) => e.flags)).toContain(EntranceFlag.SEALED);
+    expect(w.nests[0]?.heightPu).toBe(96 * 256);
+  });
+  it('serves soil in full and as a toggling delta, and cell words', () => {
+    const { b } = make4();
+    const full = readSoil(b.readSoil(0, true) as ArrayBuffer);
+    expect([full.chunkCount, full.roomCount]).toEqual([4, 3]);
+    expect(b.readSoil(0, false)).toBeNull(); // nothing changed since the full message
+    const founding = readSoil(b.readSoil(1, true) as ArrayBuffer);
+    expect([founding.nest, founding.chunkCount]).toEqual([1, 1]);
+    expect(b.readSoil(1, false)).toBeNull();
+    expect(b.readSoil(2, true)).toBeNull();
+    for (let i = 0; i < 100; i++) b.step();
+    const delta = readSoil(b.readSoil(0, false) as ArrayBuffer);
+    expect(delta.chunkCount).toBe(1);
+    expect(delta.room(1).x1).toBe(87);
+    expect(b.readSoil(0, false)).toBeNull();
+    const out = new Int32Array(16);
+    expect(b.readCellInfo(0, 35, 38, out)).toBe(true);
+    expect(decodeCellInfo(out).roomId).toBe(3);
+    expect(b.readCellInfo(1, 0, 0, out)).toBe(false);
+    expect(new StubV2Backend(3).readSoil(0, true)).toBeNull();
   });
 });

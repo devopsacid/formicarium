@@ -1,13 +1,18 @@
 import {
   Agg,
   ENTITY_LAYOUT_VERSION,
+  CELL_INFO_WORDS,
   HDR_FLAG_PAUSED,
   Hdr,
   INSPECT_WORDS,
   PHASE_COUNT,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
+  SOIL_NO_NEST,
+  SOIL_MAX_NEST_ROWS,
+  encodeCellInfo,
   encodeWorldObjects,
+  outsideCellInfo,
   type FocusIntent,
   type FromWorker,
   type Intent,
@@ -70,6 +75,10 @@ export class SimHost {
   private lastWorld: Uint8Array | null = null;
   /** Entity id under inspection (0 = none); answered at the status rate. */
   private inspectId = 0;
+  /** Nest row whose soil is streamed (`SOIL_NO_NEST` = none). */
+  private soilNest: number = SOIL_NO_NEST;
+  /** Cell under `inspectCell`, answered at the status rate. */
+  private cellProbe: { nest: number; x: number; y: number } | null = null;
   /** A publish found no free buffer (copy mode); retry when one is back, also while paused. */
   private publishPending = false;
   /** World extent for intent validation (fixed at init). */
@@ -122,6 +131,20 @@ export class SimHost {
         case 'inspect':
           this.onInspect(message.id);
           break;
+        case 'soilSubscribe':
+          this.onSoilSubscribe(message.nest);
+          break;
+        case 'inspectCell':
+          this.onInspectCell(message.nest, message.x, message.y);
+          break;
+        case 'save':
+          // The sim has no save writer yet (ADR-007 lane M2-S); the request is answered, not dropped.
+          this.io.post({
+            type: 'error',
+            code: 'save_failed',
+            message: 'save is not supported by this backend yet',
+          });
+          break;
       }
     } catch (error) {
       this.fail('exception', error);
@@ -165,6 +188,15 @@ export class SimHost {
         type: 'error',
         code: 'protocol_version',
         message: `protocol ${String(message.protocolVersion)} != ${PROTOCOL_VERSION}`,
+      });
+      return;
+    }
+    if (message.load !== undefined) {
+      this.io.post({
+        type: 'error',
+        code: 'load_refused',
+        reason: 'version',
+        message: 'load is not supported by this backend yet',
       });
       return;
     }
@@ -287,6 +319,65 @@ export class SimHost {
     this.io.post({ type: 'inspect', tick: backend.nextTick, id: this.inspectId, alive, words });
   }
 
+  /** `soilSubscribe`: answer in full now, then send the dirty chunks at the status rate. */
+  private onSoilSubscribe(nest: number): void {
+    if (
+      nest !== SOIL_NO_NEST &&
+      !(Number.isInteger(nest) && nest >= 0 && nest < SOIL_MAX_NEST_ROWS)
+    ) {
+      this.io.post({ type: 'error', code: 'bad_intent', message: 'soilSubscribe: bad nest row' });
+      return;
+    }
+    this.soilNest = nest;
+    if (nest !== SOIL_NO_NEST) this.postSoil(true);
+  }
+
+  private postSoil(full: boolean): void {
+    const backend = this.backend;
+    if (backend === null || this.soilNest === SOIL_NO_NEST) return;
+    const buffer = backend.readSoil?.(this.soilNest, full) ?? null;
+    if (buffer !== null) this.io.post({ type: 'soil', tick: backend.nextTick, buffer }, [buffer]);
+  }
+
+  /** `inspectCell`: `SOIL_NO_NEST` stops; otherwise answer now and then at every status message. */
+  private onInspectCell(nest: number, x: number, y: number): void {
+    if (nest === SOIL_NO_NEST) {
+      this.cellProbe = null;
+      return;
+    }
+    const ok =
+      Number.isInteger(nest) &&
+      nest >= 0 &&
+      nest < SOIL_MAX_NEST_ROWS &&
+      Number.isInteger(x) &&
+      Number.isInteger(y) &&
+      Math.abs(x) < 32768 &&
+      Math.abs(y) < 32768;
+    if (!ok) {
+      this.io.post({ type: 'error', code: 'bad_intent', message: 'inspectCell: bad cell' });
+      return;
+    }
+    this.cellProbe = { nest, x, y };
+    this.postCellInfo();
+  }
+
+  private postCellInfo(): void {
+    const backend = this.backend;
+    const p = this.cellProbe;
+    if (backend === null || p === null) return;
+    const words = new Int32Array(CELL_INFO_WORDS);
+    if (!(backend.readCellInfo?.(p.nest, p.x, p.y, words) ?? false))
+      encodeCellInfo(outsideCellInfo(), words);
+    this.io.post({
+      type: 'cellInfo',
+      tick: backend.nextTick,
+      nest: p.nest,
+      x: p.x,
+      y: p.y,
+      words,
+    });
+  }
+
   private onExportLog(): void {
     const backend = this.backend;
     if (backend === null) return;
@@ -354,7 +445,9 @@ export class SimHost {
 
   private postStatus(): void {
     this.pumpWorld();
+    this.postSoil(false);
     this.postInspect();
+    this.postCellInfo();
     this.io.post({
       type: 'status',
       tick: this.tick,

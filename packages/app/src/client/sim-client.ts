@@ -2,11 +2,15 @@ import {
   ENTITY_LAYOUT_VERSION,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
+  SOIL_NO_NEST,
+  decodeCellInfo,
   decodeFieldMessage,
   decodeInspectWords,
   decodeWorldObjects,
+  readSoil,
   snapshotByteLength,
   type BridgeMode,
+  type CellInfo,
   type FieldChunkEntry,
   type FromWorker,
   type InspectInfo,
@@ -14,6 +18,7 @@ import {
   type IntentPayload,
   type PheromoneType,
   type PolicyKey,
+  type SoilReader,
   type SpeedLevel,
   type ToWorker,
   type WorldObjects,
@@ -60,6 +65,19 @@ export interface InspectResult {
   alive: boolean;
   info: InspectInfo;
 }
+/** One `cellInfo` answer (protocol 5), decoded. */
+export interface CellInfoResult {
+  tick: number;
+  nest: number;
+  x: number;
+  y: number;
+  info: CellInfo;
+}
+/** A finished save: the `.fmsave` bytes (ADR-007). */
+export interface SaveResult {
+  tick: number;
+  file: ArrayBuffer;
+}
 export type Unsubscribe = () => void;
 
 export const DEFAULT_CAPACITY = 32_768;
@@ -98,6 +116,14 @@ export class SimClient {
   private readonly inspectEmitter = new Emitter<[InspectResult]>();
   private lastInspect: InspectResult | null = null;
   private inspectWaiters: { id: number; resolve: (r: InspectResult) => void }[] = [];
+  private readonly soilEmitter = new Emitter<[SoilReader, number]>();
+  private readonly cellInfoEmitter = new Emitter<[CellInfoResult]>();
+  private readonly loadedEmitter = new Emitter<[number, boolean]>();
+  private saveRequestId = 0;
+  private saveWaiters = new Map<
+    number,
+    { resolve: (r: SaveResult) => void; reject: (e: Error) => void }
+  >();
   private readonly snapshotEmitter = new Emitter<[number]>();
   private readonly ackEmitter = new Emitter<[number, number, IntentKind]>();
   private readonly errorEmitter = new Emitter<[string, string]>();
@@ -234,6 +260,39 @@ export class SimClient {
     this.worker.postMessage({ type: 'inspect', id: 0 });
   }
 
+  /**
+   * Stream the soil chunks and rooms of a nest row (protocol 5): one full `soil` message now,
+   * then the changed chunks at 4 Hz, delivered to `onSoil`. Call when the nest view opens.
+   */
+  subscribeSoil(nest: number): void {
+    this.worker.postMessage({ type: 'soilSubscribe', nest });
+  }
+
+  stopSoil(): void {
+    this.worker.postMessage({ type: 'soilSubscribe', nest: SOIL_NO_NEST });
+  }
+
+  /** Read-only inspection of one nest cell, answered now and then at 4 Hz to `onCellInfo`. */
+  inspectCell(nest: number, x: number, y: number): void {
+    this.worker.postMessage({ type: 'inspectCell', nest, x, y });
+  }
+
+  stopInspectCell(): void {
+    this.worker.postMessage({ type: 'inspectCell', nest: SOIL_NO_NEST, x: 0, y: 0 });
+  }
+
+  /**
+   * Ask the worker for a save file (ADR-007). Resolves with the file, rejects when the worker
+   * answers `save_failed`. A backend without a save writer rejects at once.
+   */
+  save(): Promise<SaveResult> {
+    const requestId = ++this.saveRequestId;
+    return new Promise((resolve, reject) => {
+      this.saveWaiters.set(requestId, { resolve, reject });
+      this.worker.postMessage({ type: 'save', requestId });
+    });
+  }
+
   exportLog(): Promise<ArrayBuffer> {
     return new Promise((resolve) => {
       this.logResolvers.push(resolve);
@@ -272,6 +331,21 @@ export class SimClient {
   /** Newest panel data delivered to a `onColonyPanel` subscriber (null before the first). */
   get colonyPanel(): ColonyPanelData | null {
     return this.lastPanel;
+  }
+
+  /** Every `soil` message of the subscribed nest; the reader is valid for that message only. */
+  onSoil(listener: (soil: SoilReader, tick: number) => void): Unsubscribe {
+    return this.soilEmitter.on(listener);
+  }
+
+  /** Every `cellInfo` answer. */
+  onCellInfo(listener: (result: CellInfoResult) => void): Unsubscribe {
+    return this.cellInfoEmitter.on(listener);
+  }
+
+  /** After a load (`init.load`): tick, and whether the embedded log was rebased. */
+  onLoaded(listener: (tick: number, rebased: boolean) => void): Unsubscribe {
+    return this.loadedEmitter.on(listener);
   }
 
   /** Every inspect answer (4 Hz while an id is set). */
@@ -354,6 +428,31 @@ export class SimClient {
       case 'inspect':
         this.onInspectMessage(msg);
         break;
+      case 'soil':
+        try {
+          this.soilEmitter.emit(readSoil(msg.buffer), msg.tick);
+        } catch (e) {
+          this.errorEmitter.emit('bad_soil', e instanceof Error ? e.message : String(e));
+        }
+        break;
+      case 'cellInfo':
+        this.cellInfoEmitter.emit({
+          tick: msg.tick,
+          nest: msg.nest,
+          x: msg.x,
+          y: msg.y,
+          info: decodeCellInfo(msg.words),
+        });
+        break;
+      case 'saved': {
+        const w = this.saveWaiters.get(msg.requestId);
+        this.saveWaiters.delete(msg.requestId);
+        w?.resolve({ tick: msg.tick, file: msg.file });
+        break;
+      }
+      case 'loaded':
+        this.loadedEmitter.emit(msg.tick, msg.rebased);
+        break;
       case 'intentAck':
         this.ackEmitter.emit(msg.seq, msg.tick, msg.kind);
         break;
@@ -361,6 +460,13 @@ export class SimClient {
         this.logResolvers.shift()?.(msg.buffer);
         break;
       case 'error':
+        if (msg.code === 'save_failed') {
+          const first = this.saveWaiters.entries().next();
+          if (first.done !== true) {
+            this.saveWaiters.delete(first.value[0]);
+            first.value[1].reject(new Error(msg.message));
+          }
+        }
         this.errorEmitter.emit(msg.code, msg.message);
         break;
       case 'ready':

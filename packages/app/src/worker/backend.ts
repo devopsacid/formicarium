@@ -67,6 +67,18 @@ export interface SimBackend {
    * every inspect request as "not alive". Called at most at the status rate.
    */
   readInspect?(id: number, out: Int32Array): boolean;
+  /**
+   * Soil chunks and rooms of nest row `nest` as an encoded `soil` message (`encodeSoil`): every
+   * chunk when `full`, else only the chunks changed since the last call (null when nothing
+   * changed). Null also for a nest that has no soil. Optional (protocol 5): backends without it
+   * never stream soil. Called on `soilSubscribe` and at the status rate; may allocate.
+   */
+  readSoil?(nest: number, full: boolean): ArrayBuffer | null;
+  /**
+   * Cell words for `inspectCell` (`CELL_INFO_WORDS`): write them into `out` and return true, or
+   * false when the nest does not exist. Optional (protocol 5).
+   */
+  readCellInfo?(nest: number, x: number, y: number, out: Int32Array): boolean;
   /** Serialise the input log (FLG1) recorded so far; may be empty for a stub. */
   exportLog(): ArrayBuffer;
   /**

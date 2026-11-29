@@ -15,9 +15,22 @@ import {
   fixtureInspectLarva,
   fixtureInspectWorker,
   buildSnapshotV2Slot,
+  CELL_INFO_WORDS,
   buildSnapshotV3Slot,
+  buildSnapshotV4Slot,
   createSlotViewsV2,
+  createSlotViewsV3,
   createSlotViews,
+  encodeCellInfo,
+  encodeSoil,
+  fixtureCellInfo,
+  fixtureNestBuildPanel,
+  fixtureNestRowsV4,
+  fixtureSoilMessage,
+  fixtureColonyPanelV4,
+  fixtureColonyPanelV4Part,
+  fixtureWorldV4,
+  writeNestBuildPanel,
   decodeVisual,
   fixtureColonyPanel,
   fixtureColonyPanelV2Part,
@@ -44,6 +57,19 @@ export const STUB_V2_SCENARIO = 'stub:v2';
  * caste words). Clients are built against it before the real sim writes layout 3.
  */
 export const STUB_V3_SCENARIO = 'stub:v3';
+/**
+ * Scenario id of the v4 stub (protocol 5, lane M2-P2): the snapshot-v4 fixture (carried column,
+ * carried brood, diggers with soil, a founding queen digging then sealed in, nest-building
+ * aggregates, format 4 world with a sealed entrance) and the soil-v1 fixtures. It answers
+ * `soilSubscribe` with the full soil message of that nest (nest 0: a 128 x 96 cm section with
+ * three rooms; nest 1: the founding section), then streams a one-chunk delta every 10 s of sim time
+ * (the brood chamber widens and narrows) so the nest view can test its chunk updates. It answers
+ * `inspectCell` for nest 0. Clients F-N and F-S build against it before the sim streams soil.
+ */
+export const STUB_V4_SCENARIO = 'stub:v4';
+
+/** Sim ticks between the two states of the v4 stub's brood chamber (10 s at 1x). */
+const SOIL_TOGGLE_TICKS = 100;
 
 const PU = 256;
 
@@ -90,14 +116,18 @@ const INDEX_BITS = 18;
 export class StubV2Backend extends StubBackend {
   /**
    * `variant` 2: the layout 2 fixture colony (the numbers the existing e2e specs know), written
-   * in snapshot layout 3 with sizes 0 and no nest block. `variant` 3: the snapshot-v3 fixture.
+   * in the current snapshot layout with sizes and carried 0 and no nest block. `variant` 3: the
+   * snapshot-v3 fixture. `variant` 4: the snapshot-v4 fixture with soil.
    */
-  constructor(private readonly variant: 2 | 3 = 2) {
+  constructor(private readonly variant: 2 | 3 | 4 = 2) {
     super();
   }
 
   private slot: SlotViewsV2 | null = null;
   private sizes: Uint8Array | null = null;
+  private carried: Uint8Array | null = null;
+  /** Parity of the last soil state sent per nest row (-1 = nothing sent). */
+  private soilSent: number[] = [-1, -1];
   private total = 0;
   /** Surface x, y of the fixture ants in pu, before the walk offset. */
   private baseX = new Int32Array(0);
@@ -107,8 +137,13 @@ export class StubV2Backend extends StubBackend {
     super.init({ ...options, scenario: 'stub:0' });
     this.nextTick = FIXTURE_TICK_A;
     let fixture: SlotViewsV2;
-    if (this.variant === 3) {
-      const v3 = createSlotViews(buildSnapshotV3Slot(0), 0, FIXTURE_CAPACITY);
+    if (this.variant === 4) {
+      const v4 = createSlotViews(buildSnapshotV4Slot(0), 0, FIXTURE_CAPACITY);
+      this.sizes = v4.size;
+      this.carried = v4.carried;
+      fixture = v4;
+    } else if (this.variant === 3) {
+      const v3 = createSlotViewsV3(buildSnapshotV3Slot(0), 0, FIXTURE_CAPACITY);
       this.sizes = v3.size;
       fixture = v3;
     } else {
@@ -118,7 +153,7 @@ export class StubV2Backend extends StubBackend {
     this.total = Math.min(fixture.header[Hdr.HWM] as number, options.capacity);
     this.baseX = new Int32Array(this.total);
     this.baseY = new Int32Array(this.total);
-    const midden = (this.variant === 3 ? fixtureWorldV3() : fixtureWorld()).nests?.[0];
+    const midden = this.readWorldObjects().nests?.[0];
     for (let i = 0; i < this.total; i++) {
       const x = fixture.posX[i] as number;
       const y = fixture.posY[i] as number;
@@ -158,6 +193,8 @@ export class StubV2Backend extends StubBackend {
     out.visual.set(f.visual.subarray(0, n));
     if (this.sizes !== null) out.size.set(this.sizes.subarray(0, n));
     else out.size.fill(0, 0, n);
+    if (this.carried !== null) out.carried.set(this.carried.subarray(0, n));
+    else out.carried.fill(0, 0, n);
     const h = out.header;
     h[Hdr.TICK] = this.nextTick;
     h[Hdr.HWM] = n;
@@ -170,7 +207,12 @@ export class StubV2Backend extends StubBackend {
     super.writeAggregates(out); // piles (from our world objects) and active field chunks
     out[Agg.ANTS_ALIVE] = this.total;
     out[Agg.ANTS_CARRYING] = this.countCarrying();
-    if (this.variant === 3) {
+    if (this.variant === 4) {
+      writeColonyPanel(out, fixtureColonyPanelV4Part());
+      writeColonyPanelV3(out, fixtureColonyPanelV4());
+      for (const row of fixtureNestRowsV4()) writeNestRow(out, row);
+      writeNestBuildPanel(out, fixtureNestBuildPanel(this.soilParity()));
+    } else if (this.variant === 3) {
       writeColonyPanel(out, fixtureColonyPanelV2Part());
       writeColonyPanelV3(out, fixtureColonyPanelV3());
       for (const row of fixtureNestRows()) writeNestRow(out, row);
@@ -180,7 +222,31 @@ export class StubV2Backend extends StubBackend {
   }
 
   override readWorldObjects(): WorldObjects {
+    if (this.variant === 4) return fixtureWorldV4();
     return this.variant === 3 ? fixtureWorldV3() : fixtureWorld();
+  }
+
+  /** 0 or 1: which state of the brood chamber the soil shows (toggles every 10 s of sim time). */
+  private soilParity(): 0 | 1 {
+    return (Math.trunc(this.nextTick / SOIL_TOGGLE_TICKS) % 2) as 0 | 1;
+  }
+
+  /** v4 only: the soil message of a nest row, in full or only when its state toggled. */
+  readSoil(nest: number, full: boolean): ArrayBuffer | null {
+    if (this.variant !== 4 || (nest !== 0 && nest !== 1)) return null;
+    const parity = this.soilParity();
+    if (!full && (nest === 1 || this.soilSent[nest] === parity)) return null;
+    this.soilSent[nest] = parity;
+    if (nest === 1) return encodeSoil(fixtureSoilMessage('founding'));
+    const kind = full ? (parity === 0 ? 'full' : 'full1') : parity === 0 ? 'delta0' : 'delta';
+    return encodeSoil(fixtureSoilMessage(kind));
+  }
+
+  /** v4 only: cell words of nest 0 from the soil fixture. */
+  readCellInfo(nest: number, x: number, y: number, out: Int32Array): boolean {
+    if (this.variant !== 4 || nest !== 0 || out.length !== CELL_INFO_WORDS) return false;
+    encodeCellInfo(fixtureCellInfo(x, y), out);
+    return true;
   }
 
   readInspect(id: number, out: Int32Array): boolean {

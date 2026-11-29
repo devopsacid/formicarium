@@ -5,8 +5,10 @@ import {
   PHASE_COUNT,
   PROTOCOL_VERSION,
   PheromoneType,
+  decodeCellInfo,
   decodeFieldMessage,
   decodeWorldObjects,
+  readSoil,
   type FromWorker,
   type ToWorker,
 } from '@formicarium/protocol';
@@ -97,7 +99,7 @@ describe('SimHost', () => {
     const r = rig();
     r.host.handle({
       type: 'init',
-      protocolVersion: 99 as 4,
+      protocolVersion: 99 as 5,
       seed: 1,
       scenario: 'x',
       data: new ArrayBuffer(0),
@@ -493,5 +495,100 @@ describe('SimHost inspect (ADR-008 i.5)', () => {
     r.host.handle({ type: 'inspect', id: -3 });
     expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'bad_intent' });
     expect(r.host.halted).toBe(false);
+  });
+});
+
+describe('SimHost protocol 5 messages (soil, cellInfo, save, load)', () => {
+  const initV4 = (r: Rig): void =>
+    r.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 1,
+      scenario: 'stub:v4',
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      bridge: 'copy',
+    });
+  const soils = (r: Rig): Extract<FromWorker, { type: 'soil' }>[] =>
+    r.out.flatMap((o) => (o.message.type === 'soil' ? [o.message] : []));
+  const cells = (r: Rig): Extract<FromWorker, { type: 'cellInfo' }>[] =>
+    r.out.flatMap((o) => (o.message.type === 'cellInfo' ? [o.message] : []));
+
+  it('streams soil only after soilSubscribe: full once, then a delta when the stub toggles', () => {
+    const r = rig(createStubBackend);
+    initV4(r);
+    r.advance(1000);
+    expect(soils(r)).toHaveLength(0);
+    r.host.handle({ type: 'soilSubscribe', nest: 0 });
+    expect(soils(r)).toHaveLength(1);
+    const first = readSoil((soils(r)[0] as { buffer: ArrayBuffer }).buffer);
+    expect([first.nest, first.chunkCount, first.roomCount]).toEqual([0, 4, 3]);
+    r.advance(1500); // 15 ticks at 1x: no toggle yet
+    expect(soils(r)).toHaveLength(1);
+    for (let i = 0; i < 2 && soils(r).length < 2; i++) r.advance(20_000);
+    const delta = readSoil((soils(r)[1] as { buffer: ArrayBuffer }).buffer);
+    expect([delta.nest, delta.chunkCount]).toEqual([0, 1]);
+    r.host.handle({ type: 'soilSubscribe', nest: 255 });
+    const n = soils(r).length;
+    r.advance(20_000);
+    expect(soils(r)).toHaveLength(n);
+  });
+
+  it('answers inspectCell now and at the status rate, and stops on nest 255', () => {
+    const r = rig(createStubBackend);
+    initV4(r);
+    r.host.handle({ type: 'inspectCell', nest: 0, x: 35, y: 38 });
+    expect(cells(r)).toHaveLength(1);
+    expect(decodeCellInfo((cells(r)[0] as { words: Int32Array }).words)).toMatchObject({
+      material: 0,
+      flooded: true,
+      roomId: 3,
+    });
+    r.advance(1000);
+    expect(cells(r).length).toBeGreaterThan(2);
+    r.host.handle({ type: 'inspectCell', nest: 255, x: 0, y: 0 });
+    const n = cells(r).length;
+    r.advance(1000);
+    expect(cells(r)).toHaveLength(n);
+  });
+
+  it('answers a cell of a backend without cell words as outside, and rejects bad arguments', () => {
+    const r = rig();
+    initCopy(r);
+    r.host.handle({ type: 'inspectCell', nest: 0, x: 1, y: 1 });
+    expect(decodeCellInfo((cells(r)[0] as { words: Int32Array }).words).material).toBe(8);
+    r.host.handle({ type: 'inspectCell', nest: 16, x: 1, y: 1 });
+    expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'bad_intent' });
+    r.host.handle({ type: 'inspectCell', nest: 0, x: 1.5, y: 1 });
+    expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'bad_intent' });
+    r.host.handle({ type: 'soilSubscribe', nest: 99 });
+    expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'bad_intent' });
+    r.host.handle({ type: 'soilSubscribe', nest: 0 }); // no soil in this backend: nothing sent
+    expect(soils(r)).toHaveLength(0);
+    expect(r.host.halted).toBe(false);
+  });
+
+  it('answers save with save_failed and a load with load_refused until the sim can', () => {
+    const r = rig();
+    initCopy(r);
+    r.host.handle({ type: 'save', requestId: 3 });
+    expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'save_failed' });
+    const r2 = rig();
+    r2.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 1,
+      scenario: '',
+      load: new ArrayBuffer(8),
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      bridge: 'copy',
+    });
+    expect(r2.out[0]?.message).toMatchObject({
+      type: 'error',
+      code: 'load_refused',
+      reason: 'version',
+    });
+    expect(r2.out.some((o) => o.message.type === 'ready')).toBe(false);
   });
 });
