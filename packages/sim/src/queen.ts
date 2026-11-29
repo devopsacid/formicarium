@@ -35,6 +35,19 @@ import { ZoneKind } from '@formicarium/protocol';
 const ONE_Q16 = 65_536;
 /** One egg in the Q24 laying accumulator. */
 export const EGG_Q24 = 16_777_216;
+
+/**
+ * The queen's protein buffer cap (ng): two satiety windows of laying at the target rate, at least
+ * one egg's worth per window. Nurses size what they bring to her by this.
+ */
+export function queenBufferCapNg(
+  targetRateQ24: number,
+  windowTicks: number,
+  proteinPerEggNg: number,
+): number {
+  const eggsWindow = Math.max(1, Math.ceil((targetRateQ24 * windowTicks) / EGG_Q24));
+  return 2 * eggsWindow * proteinPerEggNg;
+}
 /** Eggs per tick in Q24 to eggs per game day. */
 const TICKS_PER_DAY = 7200;
 
@@ -205,8 +218,7 @@ export class QueenSystem implements System<World> {
       L.targetRateQ24[c] = target;
 
       // protein: the buffer holds two windows of laying; the request is the top-up
-      const eggsWindow = Math.max(1, Math.ceil((target * window) / EGG_Q24));
-      const cap = 2 * eggsWindow * q.proteinPerEggNg;
+      const cap = queenBufferCapNg(target, window, q.proteinPerEggNg);
       const cols = ants.cols;
       let buf = cols.broodFed[i] as number;
       let fill = ONE_Q16;

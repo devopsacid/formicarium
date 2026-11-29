@@ -9,15 +9,15 @@
  * GO walks to the claimed target, stands for `larvaFeedBoutTicks` and credits the portion, and
  * RETURN_PORTION brings a portion nobody wanted back to the store.
  *
- * A claim is the target's `taskTarget` = the nurse's id (and the nurse's `taskTarget` = the target's
- * id). A claim is only believed while its holder is alive, a nurse, and points back: a nurse that
+ * A claim on a larva is the larva's `taskTarget` = the nurse's id (and the nurse's `taskTarget` = the target's
+ * id). The queen takes no claim: any number of nurses feed her at once. A claim is only believed while its holder is alive, a nurse, and points back: a nurse that
  * dies or quits leaves nothing to clean up.
  */
 import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
 import type { NestTable } from './nest.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { ColonyLedger } from './queen.ts';
-import { EGG_Q24 } from './queen.ts';
+import { queenBufferCapNg } from './queen.ts';
 import { rand, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
@@ -65,8 +65,7 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
   const window = rt.tuning.colony.queenLayingSatietyWindowTicks;
   const capOf = (i: number): number => {
     const target = ledger.targetRateQ24[ants.cols.colony[i] as number] as number;
-    const eggsWindow = Math.max(1, Math.ceil((target * window) / EGG_Q24));
-    return 2 * eggsWindow * sp.queen.proteinPerEggNg;
+    return queenBufferCapNg(target, window, sp.queen.proteinPerEggNg);
   };
   return {
     hungry(i) {
@@ -166,8 +165,9 @@ export class NurseTask {
     const { ants, hooks } = this.#o;
     const c = ants.cols;
     if (!ants.isAlive(tid) || ((c.flags[j] as number) & Flag.DYING) !== 0) return false;
-    if (c.taskTarget[j] !== me) return false;
+    // the queen takes any number of nurses at once (her buffer cap bounds what they can give)
     if (c.kind[j] === Kind.QUEEN) return hooks.queen !== null && hooks.queen.hungry(j);
+    if (c.taskTarget[j] !== me) return false;
     return (
       c.kind[j] === Kind.BROOD &&
       c.broodStage[j] === 1 &&
@@ -183,7 +183,7 @@ export class NurseTask {
     const tid = c.taskTarget[i] as number;
     if (tid !== 0 && c.taskState[i] === NurseState.GO && ants.isAlive(tid)) {
       const j = idIndex(tid);
-      if (c.taskTarget[j] === me) c.taskTarget[j] = 0;
+      if (c.kind[j] !== Kind.QUEEN && c.taskTarget[j] === me) c.taskTarget[j] = 0;
     }
     if (c.carriedType[i] === Carried.PREY_PORTION) {
       const nest = nests.nestOfLayer(c.layer[i] as number);
@@ -287,10 +287,12 @@ export class NurseTask {
         c.kind[q] === Kind.QUEEN &&
         ((c.flags[q] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE &&
         c.layer[q] === c.layer[i] &&
-        hooks.queen.hungry(q) &&
-        !this.#claimedByOther(q, me)
-      )
-        j = q;
+        hooks.queen.hungry(q)
+      ) {
+        // no claim on the queen: several nurses feed her at once
+        c.taskTarget[i] = ants.idOf(q);
+        return true;
+      }
     }
     if (j < 0 && hooks.brood !== null) {
       const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
@@ -369,7 +371,7 @@ export class NurseTask {
       const used = (c.crop[j] as number) - before; // larval sugar is its crop column
       if (used > 0) c.crop[i] = (c.crop[i] as number) - used;
     }
-    c.taskTarget[j] = 0;
+    if (c.kind[j] !== Kind.QUEEN) c.taskTarget[j] = 0;
     c.taskTarget[i] = 0;
     c.taskTimer[i] = 0;
     const left = amount - accepted;
