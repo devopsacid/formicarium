@@ -1,0 +1,159 @@
+/* Saves launcher, toast and dialog. Uses the shared tokens, .modal and .modal-backdrop of the app. */
+#saves-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+#saves-root > * {
+  pointer-events: auto;
+}
+.saves-launcher {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+}
+.saves-toast-area {
+  position: fixed;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 16px));
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.saves-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1b150d;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+}
+.saves-toast[data-tone='error'] {
+  border-color: #ff9d8a;
+}
+.saves-toast-close {
+  min-width: var(--target);
+  padding: 0;
+}
+.saves-modal {
+  width: min(680px, calc(100% - 16px));
+}
+.saves-modal[data-dragging='true'] {
+  outline: 2px dashed var(--btn-on);
+  outline-offset: -6px;
+}
+.saves-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.saves-head h2 {
+  margin: 0;
+}
+.saves-head h2:focus {
+  outline: none;
+}
+.saves-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.saves-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+.saves-row[data-filled='false'] {
+  opacity: 0.8;
+}
+.saves-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.saves-name {
+  overflow-wrap: anywhere;
+}
+.saves-detail,
+.saves-empty {
+  color: var(--text);
+}
+.saves-meta,
+.saves-note {
+  color: var(--dim);
+  font-size: 12px;
+}
+.saves-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.saves-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.saves-rename input,
+.saves-slot-pick select {
+  min-height: var(--target);
+  box-sizing: border-box;
+  padding: 0 8px;
+  background: var(--btn);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+}
+.saves-offer,
+.saves-unavailable {
+  margin: 0 0 10px;
+  padding: 8px;
+  border: 1px solid var(--btn-on);
+  border-radius: 6px;
+}
+.saves-offer .row,
+.saves-foot .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.saves-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target);
+}
+.saves-check input {
+  width: 20px;
+  height: 20px;
+}
+.saves-foot p {
+  margin: 4px 0;
+}
+@media (max-width: 599px) {
+  /* next to the Tools button, in the free part of the top row */
+  .saves-launcher {
+    left: 96px;
+    transform: none;
+  }
+  .saves-toast-area {
+    bottom: 150px;
+  }
+}
