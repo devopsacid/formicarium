@@ -37,7 +37,7 @@ describe('scenario table (main thread copy of data facts)', () => {
     expect(capacityFor(id, undefined)).toBe(own);
     expect(capacityFor(id, 10)).toBe(own);
     expect(capacityFor(id, own * 2)).toBe(Math.min(MAX_CAPACITY, own * 2 * 1.25));
-    expect(capacityFor(id, 30_000)).toBe(MAX_CAPACITY);
+    expect(capacityFor(id, 60_000)).toBe(MAX_CAPACITY);
     expect(capacityFor('stub:5000', undefined)).toBe(FALLBACK_CAPACITY);
   });
 });

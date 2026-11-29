@@ -41,7 +41,7 @@ export const KNOWN_SCENARIOS: readonly string[] = [
 /** Capacity used when the scenario is not in the table (stub scenarios). */
 export const FALLBACK_CAPACITY = 32_768;
 /** Never more than the bridge's largest buffer. */
-export const MAX_CAPACITY = 32_768;
+export const MAX_CAPACITY = 65_536;
 
 /**
  * Entity capacity for a run: the scenario's own, or room for the requested initial ants plus
