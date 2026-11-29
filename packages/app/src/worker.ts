@@ -3,6 +3,7 @@ import type { ToWorker } from '@formicarium/protocol';
 import type { SimBackend } from './worker/backend.ts';
 import { SimHost } from './worker/sim-host.ts';
 import { SimBackendReal } from './worker/real-backend.ts';
+import { saveScenarioId } from './worker/save-host.ts';
 import { STUBS_ENABLED } from './stubs-enabled.ts';
 
 type StubFactory = (scenario: string) => SimBackend;
@@ -33,7 +34,14 @@ self.onmessage = (event: MessageEvent<ToWorker>): void => {
     waiting.push(message);
     return;
   }
-  if (STUBS_ENABLED && message.type === 'init' && message.scenario.startsWith('stub:')) {
+  // a save names its scenario in its header, so a saved stub run needs the stub module too
+  const scenario =
+    message.type === 'init'
+      ? message.load === undefined
+        ? message.scenario
+        : (saveScenarioId(message.load) ?? '')
+      : '';
+  if (STUBS_ENABLED && message.type === 'init' && scenario.startsWith('stub:')) {
     waiting = [message];
     void import('./worker/stub-factory.ts')
       .then((m) => {

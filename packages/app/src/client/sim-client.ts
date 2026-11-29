@@ -16,6 +16,7 @@ import {
   type InspectInfo,
   type IntentKind,
   type IntentPayload,
+  type LoadRefusal,
   type PheromoneType,
   type PolicyKey,
   type SoilReader,
@@ -52,6 +53,18 @@ export interface SimClientOptions {
   env?: BridgeEnv;
   /** Force a mode regardless of env (tests). */
   mode?: BridgeMode;
+  /** A `.fmsave` to load instead of a scenario (transferred; `capacity` must equal its header's). */
+  load?: ArrayBuffer;
+}
+
+/** The worker refused `init.load`; `reason` says why (ADR-007 section 8.1). */
+export class LoadRefusedError extends Error {
+  readonly reason: LoadRefusal | undefined;
+  constructor(message: string, reason: LoadRefusal | undefined) {
+    super(message);
+    this.name = 'LoadRefusedError';
+    this.reason = reason;
+  }
 }
 
 export type StatusMessage = Extract<FromWorker, { type: 'status' }>;
@@ -119,6 +132,7 @@ export class SimClient {
   private readonly soilEmitter = new Emitter<[SoilReader, number]>();
   private readonly cellInfoEmitter = new Emitter<[CellInfoResult]>();
   private readonly loadedEmitter = new Emitter<[number, boolean]>();
+  private lastLoaded: { tick: number; rebased: boolean } | null = null;
   private saveRequestId = 0;
   private saveWaiters = new Map<
     number,
@@ -162,7 +176,11 @@ export class SimClient {
           return;
         }
         if (msg.type === 'error') {
-          reject(new Error(`${msg.code}: ${msg.message}`));
+          reject(
+            msg.code === 'load_refused'
+              ? new LoadRefusedError(`${msg.code}: ${msg.message}`, msg.reason)
+              : new Error(`${msg.code}: ${msg.message}`),
+          );
           return;
         }
         if (msg.type !== 'ready') return;
@@ -192,16 +210,18 @@ export class SimClient {
         type: 'init' as const,
         protocolVersion: PROTOCOL_VERSION,
         seed: options.seed ?? 1,
-        scenario: options.scenario ?? 'stub:5000',
+        scenario: options.load === undefined ? (options.scenario ?? 'stub:5000') : '',
         ...(options.antCount === undefined ? {} : { antCount: options.antCount }),
+        ...(options.load === undefined ? {} : { load: options.load }),
         data,
         capacity,
       };
+      const transfer: Transferable[] = options.load === undefined ? [data] : [data, options.load];
       if (mode === 'shared') {
         sab = createSharedSnapshotBuffer(capacity);
-        worker.postMessage({ ...base, bridge: 'shared', sab }, [data]);
+        worker.postMessage({ ...base, bridge: 'shared', sab }, transfer);
       } else {
-        worker.postMessage({ ...base, bridge: 'copy' }, [data]);
+        worker.postMessage({ ...base, bridge: 'copy' }, transfer);
       }
     });
   }
@@ -343,6 +363,11 @@ export class SimClient {
     return this.cellInfoEmitter.on(listener);
   }
 
+  /** What the worker reported when the run came from a save (null for a fresh run). */
+  get loaded(): { tick: number; rebased: boolean } | null {
+    return this.lastLoaded;
+  }
+
   /** After a load (`init.load`): tick, and whether the embedded log was rebased. */
   onLoaded(listener: (tick: number, rebased: boolean) => void): Unsubscribe {
     return this.loadedEmitter.on(listener);
@@ -451,6 +476,7 @@ export class SimClient {
         break;
       }
       case 'loaded':
+        this.lastLoaded = { tick: msg.tick, rebased: msg.rebased };
         this.loadedEmitter.emit(msg.tick, msg.rebased);
         break;
       case 'intentAck':

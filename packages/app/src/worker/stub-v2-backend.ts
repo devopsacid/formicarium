@@ -135,6 +135,7 @@ export class StubV2Backend extends StubBackend {
 
   override init(options: SimInitOptions): void {
     super.init({ ...options, scenario: 'stub:0' });
+    this.scenarioId = options.scenario;
     this.nextTick = FIXTURE_TICK_A;
     let fixture: SlotViewsV2;
     if (this.variant === 4) {

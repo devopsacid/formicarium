@@ -568,12 +568,19 @@ describe('SimHost protocol 5 messages (soil, cellInfo, save, load)', () => {
     expect(r.host.halted).toBe(false);
   });
 
-  it('answers save with save_failed and a load with load_refused until the sim can', () => {
-    const r = rig();
+  it('answers save with save_failed and a load with load_refused when the backend has no hooks', async () => {
+    const noHooks = (): StubBackend => {
+      const b = new StubBackend();
+      Object.defineProperty(b, 'saveState', { value: undefined });
+      Object.defineProperty(b, 'loadState', { value: undefined });
+      return b;
+    };
+    const r = rig(noHooks);
     initCopy(r);
     r.host.handle({ type: 'save', requestId: 3 });
     expect(r.out.at(-1)?.message).toMatchObject({ type: 'error', code: 'save_failed' });
-    const r2 = rig();
+    // bytes that are not a save: refused as `magic`
+    const r2 = rig(noHooks);
     r2.host.handle({
       type: 'init',
       protocolVersion: PROTOCOL_VERSION,
@@ -584,10 +591,11 @@ describe('SimHost protocol 5 messages (soil, cellInfo, save, load)', () => {
       capacity: CAP,
       bridge: 'copy',
     });
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(r2.out[0]?.message).toMatchObject({
       type: 'error',
       code: 'load_refused',
-      reason: 'version',
+      reason: 'magic',
     });
     expect(r2.out.some((o) => o.message.type === 'ready')).toBe(false);
   });

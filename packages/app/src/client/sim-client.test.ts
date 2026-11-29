@@ -17,7 +17,7 @@ import { createStubBackend } from '../worker/stub-factory.ts';
 import { SimHost } from '../worker/sim-host.ts';
 import { selectBridgeMode } from './bridge-mode.ts';
 import type { ColonyPanelData } from './colony-panel.ts';
-import { SimClient, type WorkerLike } from './sim-client.ts';
+import { LoadRefusedError, SimClient, type WorkerLike } from './sim-client.ts';
 
 interface Loop {
   worker: WorkerLike;
@@ -273,5 +273,51 @@ describe.each(['shared', 'copy'] as const)('SimClient against the v2 stub (%s)',
     expect(r.info.thetaEff).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     const r2 = await c.inspect(2 ** 18 + 60_000);
     expect(r2.alive).toBe(false);
+  });
+});
+
+describe('SimClient save and load', () => {
+  const waitFor = async (cond: () => boolean): Promise<void> => {
+    for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
+  };
+
+  it('saves a file and starts a fresh worker from it, paused, at the saved tick', async () => {
+    const a = loopback();
+    const c = await SimClient.create({
+      worker: a.worker,
+      mode: 'copy',
+      capacity: 512,
+      scenario: 'stub:200',
+      seed: 5,
+    });
+    c.setPaused(true);
+    c.step(25);
+    const saved = await c.save();
+    expect(saved.tick).toBe(25);
+    const b = loopback();
+    const c2 = await SimClient.create({
+      worker: b.worker,
+      mode: 'copy',
+      capacity: 512,
+      seed: 5,
+      load: saved.file,
+    });
+    await waitFor(() => c2.loaded !== null);
+    expect(c2.loaded).toEqual({ tick: 25, rebased: false });
+    expect(b.sent[0]).toMatchObject({ type: 'init', scenario: '' });
+    expect(b.host.tick).toBe(25);
+  });
+
+  it('rejects a load the worker refuses with the reason', async () => {
+    const b = loopback();
+    const bad = new ArrayBuffer(200);
+    const error = await SimClient.create({
+      worker: b.worker,
+      mode: 'copy',
+      capacity: 512,
+      load: bad,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(LoadRefusedError);
+    expect((error as LoadRefusedError).reason).toBe('magic');
   });
 });

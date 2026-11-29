@@ -16,7 +16,21 @@ import {
   type SlotViews,
   type WorldObjects,
 } from '@formicarium/protocol';
-import type { SimBackend, SimInitOptions } from './backend.ts';
+import {
+  SaveFormatError,
+  SaveTag,
+  SetupKind,
+  encodeSaveBody,
+  murmur3Bytes,
+  parseSaveBody,
+} from '@formicarium/protocol';
+import type {
+  LoadResult,
+  LoadedSave,
+  SaveSnapshot,
+  SimBackend,
+  SimInitOptions,
+} from './backend.ts';
 
 /** String that appears in the bundle only if the stub backend is in it (bundle test). */
 export const STUB_BACKEND_MARKER = 'fm-stub-backend-marker-v1';
@@ -86,6 +100,7 @@ export class StubBackend implements SimBackend {
   capacity = 0;
   nextTick = 0;
   private seed = 0;
+  protected scenarioId = 'stub:5000';
   private count = 0;
   private reducedDetail = false;
   private posX = new Int32Array(0);
@@ -100,6 +115,7 @@ export class StubBackend implements SimBackend {
   init(options: SimInitOptions): void {
     this.capacity = options.capacity;
     this.seed = options.seed >>> 0;
+    this.scenarioId = options.scenario;
     this.nextTick = 0;
     this.chunks = new Map();
     this.count = parseStubScenario(options.scenario, options.capacity);
@@ -308,5 +324,74 @@ export class StubBackend implements SimBackend {
 
   exportLog(): ArrayBuffer {
     return new ArrayBuffer(0);
+  }
+
+  /**
+   * Fake save (ADR-007 UI work before the sim lane M2-S): the dots' own state in two records, so
+   * a load restores the tick and the dots exactly. Not a sim save: no fields, no pending input.
+   */
+  saveState(): SaveSnapshot {
+    const n = this.count;
+    const head = new Uint32Array([this.nextTick, this.seed, n]);
+    const cols = new Uint8Array(n * 11);
+    const dv = new DataView(cols.buffer);
+    for (let i = 0; i < n; i++) {
+      dv.setInt32(i * 11, this.posX[i] as number, true);
+      dv.setInt32(i * 11 + 4, this.posY[i] as number, true);
+      dv.setUint16(i * 11 + 8, this.heading[i] as number, true);
+      cols[i * 11 + 10] = this.flags[i] as number;
+    }
+    const headBytes = new Uint8Array(head.buffer.slice(0));
+    const body = encodeSaveBody([
+      { tag: SaveTag.HEADER, version: 1, payload: headBytes },
+      { tag: SaveTag.ENTITIES, version: 1, payload: cols },
+      { tag: SaveTag.LOG, version: 1, payload: new Uint8Array(0) },
+    ]);
+    return {
+      id: this.scenarioId,
+      setupKind: SetupKind.SCENARIO,
+      difficulty: 0,
+      seed: this.seed,
+      tick: this.nextTick,
+      capacity: this.capacity,
+      antCount: n,
+      dataHash: 0,
+      hashA: murmur3Bytes(cols, 0),
+      hashB: this.nextTick,
+      rebased: false,
+      body,
+      meta: {
+        gameDay: Math.floor(this.nextTick / TICKS_PER_DAY) + 1,
+        workers: n,
+        queenAlive: true,
+        nests: 1,
+      },
+    };
+  }
+
+  loadState(file: LoadedSave): LoadResult {
+    const records = parseSaveBody(file.body);
+    const head = records.find((r) => r.tag === SaveTag.HEADER);
+    const ents = records.find((r) => r.tag === SaveTag.ENTITIES);
+    if (head === undefined || ents === undefined || head.payload.length !== 12)
+      throw new SaveFormatError('corrupt', 'stub save lacks its sections');
+    const hv = new DataView(head.payload.buffer, head.payload.byteOffset, 12);
+    const n = hv.getUint32(8, true);
+    if (n !== this.count || ents.payload.length !== n * 11)
+      throw new SaveFormatError('corrupt', 'stub save does not fit this run');
+    const dv = new DataView(ents.payload.buffer, ents.payload.byteOffset, ents.payload.length);
+    for (let i = 0; i < n; i++) {
+      this.posX[i] = dv.getInt32(i * 11, true);
+      this.posY[i] = dv.getInt32(i * 11 + 4, true);
+      this.heading[i] = dv.getUint16(i * 11 + 8, true);
+      this.flags[i] = ents.payload[i * 11 + 10] as number;
+    }
+    this.nextTick = hv.getUint32(0, true);
+    this.queue = [];
+    return {
+      hashA: murmur3Bytes(ents.payload, 0),
+      hashB: this.nextTick,
+      rebased: false,
+    };
   }
 }

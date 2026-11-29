@@ -1,4 +1,10 @@
-import type { Intent, PheromoneType, SlotViews, WorldObjects } from '@formicarium/protocol';
+import type {
+  Intent,
+  PheromoneType,
+  SaveHeader,
+  SlotViews,
+  WorldObjects,
+} from '@formicarium/protocol';
 
 export interface SimInitOptions {
   seed: number;
@@ -9,6 +15,59 @@ export interface SimInitOptions {
   data: ArrayBuffer;
   /** Entity capacity; the snapshot buffers are sized for it. */
   capacity: number;
+}
+
+/** Display-only facts of a save (header metadata JSON, ADR-007 section 3.1); not hashed. */
+export interface SaveDisplayMeta {
+  /** 1-based game day at the save tick. */
+  gameDay: number;
+  workers: number;
+  queenAlive: boolean;
+  nests: number;
+}
+
+/**
+ * What `SimBackend.saveState` returns (ADR-007 sections 2 to 4): the sim's state at a tick
+ * boundary, already framed as an uncompressed body. The worker's save host adds compression,
+ * the checksum and the 64-byte header (`worker/save-host.ts`); the sim never compresses.
+ */
+export interface SaveSnapshot {
+  /** Scenario id, or `<biome>/<start>` for a composed setup (ASCII, at most 255 bytes). */
+  id: string;
+  /** `SetupKind`: 0 named scenario, 1 composed setup. */
+  setupKind: number;
+  /** Difficulty of a composed setup; 0 for a scenario. */
+  difficulty: number;
+  seed: number;
+  /** `nextTick`: ticks executed. */
+  tick: number;
+  capacity: number;
+  antCount: number;
+  /** ADR-005 section 8 data hash of the run. */
+  dataHash: number;
+  /** State hash at `tick` (ADR-002 section 7). */
+  hashA: number;
+  hashB: number;
+  /** The embedded log restarts at `tick` (header flag bit1). */
+  rebased: boolean;
+  /** `encodeSaveBody(records)`: sections ascending, optional PENDING, LOG. A copy the host owns. */
+  body: Uint8Array;
+  meta: SaveDisplayMeta;
+}
+
+/** A verified file handed to `SimBackend.loadState`: header decoded, body inflated and checksummed. */
+export interface LoadedSave {
+  header: SaveHeader;
+  /** The uncompressed body; `parseSaveBody` frames it. */
+  body: Uint8Array;
+}
+
+/** What `SimBackend.loadState` reports: the state hash it recomputed after loading. */
+export interface LoadResult {
+  hashA: number;
+  hashB: number;
+  /** The embedded log was rebased (header flag bit1). */
+  rebased: boolean;
 }
 
 /**
@@ -79,6 +138,22 @@ export interface SimBackend {
    * false when the nest does not exist. Optional (protocol 5).
    */
   readCellInfo?(nest: number, x: number, y: number, out: Int32Array): boolean;
+  /**
+   * Save hook (ADR-007; implemented by the sim lane M2-S, by the stub as a fake). Called by the
+   * worker between two ticks, so the sim is paused for exactly this synchronous copy; the result
+   * must not alias live state. May allocate. Optional: a backend without it answers `save` with
+   * `save_failed`.
+   */
+  saveState?(): SaveSnapshot;
+  /**
+   * Load hook: called once, right after `init` built an empty run for the file's scenario and
+   * capacity. Restore every section, `restoreDerived()`, validate, and return the recomputed hash
+   * (the host refuses the load with `hash_mismatch` when it differs from the header's). Throw a
+   * `SaveFormatError` from `@formicarium/protocol` with the right `LoadRefusal` (`data_hash`,
+   * `corrupt`, ...) to refuse; any other throw is reported as `corrupt`. Leaves the host untouched
+   * on refusal (the worker is discarded). Optional: without it a load is refused as `version`.
+   */
+  loadState?(file: LoadedSave): LoadResult;
   /** Serialise the input log (FLG1) recorded so far; may be empty for a stub. */
   exportLog(): ArrayBuffer;
   /**

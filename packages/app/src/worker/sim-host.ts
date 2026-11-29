@@ -10,6 +10,8 @@ import {
   SNAPSHOT_LAYOUT_VERSION,
   SOIL_NO_NEST,
   SOIL_MAX_NEST_ROWS,
+  SaveFormatError,
+  isLoadRefusal,
   encodeCellInfo,
   encodeWorldObjects,
   outsideCellInfo,
@@ -30,6 +32,7 @@ import { FieldStreamer } from './field-stream.ts';
 import { validateIntentPayload, type WorldBounds } from './intent-validate.ts';
 import { Pacer } from './pacer.ts';
 import { runReplay } from './replay-run.ts';
+import { currentSaveBuild, packSave, unpackSave } from './save-host.ts';
 
 /** Wall time spent on ticks in one loop iteration before yielding. */
 export const BATCH_BUDGET_MS = 40;
@@ -85,6 +88,8 @@ export class SimHost {
   private bounds: WorldBounds | null = null;
   /** A tick threw: pacing stopped for good, one error was posted. */
   private haltedBy: string | null = null;
+  /** An `init.load` is being checked and inflated (the file is read asynchronously). */
+  private loading = false;
 
   constructor(
     private readonly io: HostIO,
@@ -138,12 +143,7 @@ export class SimHost {
           this.onInspectCell(message.nest, message.x, message.y);
           break;
         case 'save':
-          // The sim has no save writer yet (ADR-007 lane M2-S); the request is answered, not dropped.
-          this.io.post({
-            type: 'error',
-            code: 'save_failed',
-            message: 'save is not supported by this backend yet',
-          });
+          this.onSave(message.requestId);
           break;
       }
     } catch (error) {
@@ -179,7 +179,7 @@ export class SimHost {
   }
 
   private init(message: Extract<ToWorker, { type: 'init' }>): void {
-    if (this.backend !== null) {
+    if (this.backend !== null || this.loading) {
       this.fail('already_initialised', new Error('init sent twice'));
       return;
     }
@@ -192,12 +192,8 @@ export class SimHost {
       return;
     }
     if (message.load !== undefined) {
-      this.io.post({
-        type: 'error',
-        code: 'load_refused',
-        reason: 'version',
-        message: 'load is not supported by this backend yet',
-      });
+      this.loading = true;
+      void this.initFromLoad(message, message.load);
       return;
     }
     const backend = this.createBackend(message.scenario);
@@ -208,6 +204,88 @@ export class SimHost {
       data: message.data,
       capacity: message.capacity,
     });
+    this.start(message, backend, false);
+  }
+
+  /**
+   * `init.load` (ADR-007 section 4): check and inflate the file, build the run for its scenario,
+   * let the backend restore it and compare the recomputed hash. A refusal posts `load_refused`
+   * with the reason and leaves this host without a run (the client discards the worker).
+   */
+  private async initFromLoad(
+    message: Extract<ToWorker, { type: 'init' }>,
+    file: ArrayBuffer,
+  ): Promise<void> {
+    try {
+      const { header, body } = await unpackSave(
+        new Uint8Array(file),
+        currentSaveBuild({ capacity: message.capacity }),
+      );
+      const backend = this.createBackend(header.id);
+      if (backend.loadState === undefined) {
+        throw new SaveFormatError('version', 'this backend cannot load saves yet');
+      }
+      backend.init({
+        seed: header.seed,
+        scenario: header.id,
+        data: message.data,
+        capacity: message.capacity,
+      });
+      const result = backend.loadState({ header, body });
+      if (result.hashA !== header.hashA || result.hashB !== header.hashB) {
+        throw new SaveFormatError('hash_mismatch', 'the loaded state does not match its hash');
+      }
+      this.start(message, backend, true);
+      this.io.post({
+        type: 'loaded',
+        tick: backend.nextTick,
+        hashA: result.hashA,
+        hashB: result.hashB,
+        rebased: result.rebased,
+      });
+    } catch (error) {
+      const refused = error instanceof SaveFormatError && isLoadRefusal(error.reason);
+      this.io.post({
+        type: 'error',
+        code: 'load_refused',
+        reason: refused ? error.reason : 'corrupt',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** `save`: copy the state now (between ticks, the only pause), compress and post later. */
+  private onSave(requestId: number): void {
+    const backend = this.backend;
+    const fail = (message: string): void =>
+      this.io.post({ type: 'error', code: 'save_failed', message });
+    if (backend === null || backend.saveState === undefined) {
+      fail('save is not supported by this backend yet');
+      return;
+    }
+    let snap;
+    try {
+      snap = backend.saveState();
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    packSave(snap).then(
+      (file) => {
+        const buffer = file.buffer as ArrayBuffer;
+        this.io.post({ type: 'saved', requestId, tick: snap.tick, file: buffer }, [buffer]);
+      },
+      (error: unknown) => fail(error instanceof Error ? error.message : String(error)),
+    );
+  }
+
+  private start(
+    message: Extract<ToWorker, { type: 'init' }>,
+    backend: SimBackend,
+    paused: boolean,
+  ): void {
     if (backend.capacity !== message.capacity) {
       throw new Error(`backend capacity ${backend.capacity} != ${message.capacity}`);
     }
@@ -224,7 +302,8 @@ export class SimHost {
       this.copyWriter = copy;
       this.writer = copy;
     }
-    this.pacer.setPaused(false, this.io.now());
+    this.pacer.setPaused(paused, this.io.now());
+    this.writer?.setPaused(paused);
     this.io.post({
       type: 'ready',
       protocolVersion: PROTOCOL_VERSION,
