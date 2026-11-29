@@ -588,6 +588,15 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "forageSearchMaxS": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 900,
+          "description": "How long a forager of a living colony searches before it turns for home empty-handed (the toy scenarios keep ant.searchMaxS). A forager that finds no pile gives up instead of searching for a quarter hour.",
+          "x-unit": "S",
+          "x-class": "behaviour",
+          "x-verify": true
+        },
         "scoutExitProb": {
           "type": "number",
           "minimum": 0,

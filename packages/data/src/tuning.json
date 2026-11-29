@@ -103,6 +103,7 @@
     "forageTripWindowGameDays": 0.25,
     "policyTaskBiasMaxShiftQ8": 40,
     "policyRampGameDays": 1,
+    "forageSearchMaxS": 150,
     "scoutExitProb": 0.15,
     "scoutIgnoreTrailS": 300,
     "millProb": 0.1,

@@ -12,6 +12,8 @@ function tiny(workers: number, pileCm: number, radiusCm: number): Runtime {
   const p = base.scenario.piles[0]!;
   return {
     ...base,
+    // the mechanics under test need a long search (the shipped limit is shorter)
+    tuning: { ...base.tuning, colony: { ...base.tuning.colony, forageSearchMaxTicks: 9000 } },
     scenario: {
       ...base.scenario,
       founders: {
@@ -260,5 +262,38 @@ describe('a forager takes a pile by the colony need of its nutrient (trail weigh
   });
   it('takes the load when the weight is full', () => {
     expect(run(255).stock).toBeGreaterThan(0);
+  });
+});
+
+describe('a forager gives up its search after forageSearchMaxS', () => {
+  function emptyReturnTick(searchMaxTicks: number | null): number {
+    // no pile in reach: the forager can only search
+    const rt = tiny(1, 250, 1);
+    const colonyT =
+      searchMaxTicks === null
+        ? { ...rt.tuning.colony, forageSearchMaxTicks: base.tuning.colony.forageSearchMaxTicks }
+        : { ...rt.tuning.colony, forageSearchMaxTicks: searchMaxTicks };
+    const c = createScenarioSim({
+      seed: 1,
+      scenario: 'm1-colony',
+      runtime: { ...rt, tuning: { ...rt.tuning, colony: colonyT } },
+    });
+    c.tasks!.allocationEnabled = false;
+    const cols = c.sim.world.ants.cols;
+    c.nests.storeSugar[0] = 1e9;
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    for (let t = 0; t < 6000; t++) {
+      c.sim.step();
+      if (cols.task[0] === TaskId.FORAGE && cols.taskState[0] === ForageState.RETURN_EMPTY)
+        return t;
+    }
+    return -1;
+  }
+  it('turns for home once the search timer passes the colony limit, not the toy one', () => {
+    const t = emptyReturnTick(600);
+    expect(t).toBeGreaterThan(550);
+    expect(t).toBeLessThan(900);
+    // the shipped limit (tuning.colony.forageSearchMaxS) is shorter than the toy's 900 s
+    expect(emptyReturnTick(null)).toBeGreaterThan(0);
   });
 });

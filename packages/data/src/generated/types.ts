@@ -325,6 +325,8 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** How long a forager of a living colony searches before it turns for home empty-handed (the toy scenarios keep ant.searchMaxS). A forager that finds no pile gives up instead of searching for a quarter hour. Unit S, class behaviour. */
+  forageSearchMaxS: number;
   /** Probability that a forager leaving the nest scouts: it ignores an existing food trail for scoutIgnoreTrailS and searches, so a nutrient without a trail (prey, once sugar has one) is still found. Unit Prob. */
   scoutExitProb: number;
   /** How long a scout ignores a trail it meets while searching. Unit S, class behaviour. */

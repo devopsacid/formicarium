@@ -126,6 +126,8 @@ export class AntSystem {
   readonly #nestCrowd: boolean;
   readonly #sourceFeedTicks: number;
   readonly #scoutQ16: number;
+  /** Search limit of a living forager, ticks (`colony.forageSearchMaxS`); the toy keeps `ant.searchMaxS`. */
+  readonly #searchMaxLiving: number;
   readonly #needFloorQ8: number;
   readonly #scoutIgnoreTicks: number;
   /** Per species index: worker crop capacity, ng. */
@@ -144,6 +146,7 @@ export class AntSystem {
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
     this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
     this.#scoutQ16 = tuning.colony.scoutQ16;
+    this.#searchMaxLiving = tuning.colony.forageSearchMaxTicks;
     this.#needFloorQ8 = tuning.colony.trailNeedFloorQ8;
     this.#scoutIgnoreTicks = tuning.colony.scoutIgnoreTicks;
     this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
@@ -309,7 +312,7 @@ export class AntSystem {
     let timer = (c.taskTimer[i] as number) + dt;
     if (timer > 65_535) timer = 65_535;
     c.taskTimer[i] = timer;
-    if (timer >= a.searchMaxTicks) {
+    if (timer >= (this.#living === null ? a.searchMaxTicks : this.#searchMaxLiving)) {
       if (this.#living === null) {
         c.task[i] = Task.RETURN_EMPTY;
         c.taskState[i] = 0;

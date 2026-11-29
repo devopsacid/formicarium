@@ -55,6 +55,7 @@ export interface RuntimeColonyTuning {
   forageTripWindowTicks: number;
   policyMaxShiftQ8: number;
   policyRampTicks: number;
+  forageSearchMaxTicks: number;
   scoutQ16: number;
   scoutIgnoreTicks: number;
   millQ16: number;
@@ -165,6 +166,7 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     ),
     policyMaxShiftQ8: c.policyTaskBiasMaxShiftQ8,
     policyRampTicks: designGameDaysTicks(c.policyRampGameDays, p('policyRampGameDays')),
+    forageSearchMaxTicks: behaviourTicksOf(p('forageSearchMaxS'), c.forageSearchMaxS),
     scoutQ16: q16(c.scoutExitProb),
     scoutIgnoreTicks: behaviourTicksOf(p('scoutIgnoreTrailS'), c.scoutIgnoreTrailS),
     millQ16: q16(c.millProb),
