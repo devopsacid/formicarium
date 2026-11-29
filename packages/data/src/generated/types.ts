@@ -349,6 +349,8 @@ export interface ColonyTuning {
   larvaSugarDemandQ8: number;
   /** Least share of the workers (Q8) that the forage stimulus may send out: the pool of foragers is the workers past the forage bias start, but at least this share, so that a young colony still forages (forage-need lane; M1.9 tunes it). Unit Q8. */
   forageShareFloorQ8: number;
+  /** Largest share of the colony that the forage stimulus may send outside (Q8): the pool of forager-age workers is capped at this share of the workers. Unit Q8. */
+  forageShareCapQ8: number;
   /** Least relative weight of a food trail deposit for a nutrient that is not in deficit (ADR-008 a.5 need-weighted trail). Unit Q8. */
   trailNeedFloorQ8: number;
   /** Store level, in game days of demand, at which the forage need falls to 0 (ADR-008 a.4). Unit GameDays, class design. */

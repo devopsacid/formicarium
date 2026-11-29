@@ -686,6 +686,14 @@
           "x-unit": "Q8",
           "x-verify": true
         },
+        "forageShareCapQ8": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "description": "Largest share of the colony that the forage stimulus may send outside (Q8): the pool of forager-age workers is capped at this share of the workers.",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
         "trailNeedFloorQ8": {
           "type": "integer",
           "minimum": 0,

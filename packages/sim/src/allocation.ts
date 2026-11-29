@@ -176,10 +176,15 @@ export function forageRoomQ8(
   old: number,
   workers: number,
   floorQ8: number,
+  capQ8 = 255,
 ): number {
   if (workers <= 0) return 256;
   const floor = Math.ceil((floorQ8 * workers) / 255);
-  const pool = old > floor ? old : floor;
+  let pool = old > floor ? old : floor;
+  // the pool never exceeds the cap share of the colony: an old colony does not send all of its
+  // old workers out (the forager share is a fraction of the colony, B5)
+  const cap = Math.ceil((capQ8 * workers) / 255);
+  if (pool > cap) pool = cap;
   if (pool <= 0 || foragers >= pool) return 0;
   return Math.floor((256 * (pool - foragers)) / pool);
 }
@@ -527,9 +532,13 @@ export class AllocationSystem implements System<World> {
       return;
     }
     const evaluable =
+      // a nurse is evaluable while it waits for a portion (FETCH, empty-handed) and while it seeks a
+      // larva with no target (SEEK), carrying a portion or not: quitting returns the portion to the
+      // store (nurse `leave`). A nurse that could quit only when empty-handed stayed through
+      // minute-long seeks, and the stimulus never took the surplus nurses back.
       (task === TaskId.NURSE &&
-        c.carriedType[i] === Carried.NONE &&
-        (state === NURSE_FETCH || (state === NURSE_SEEK && c.taskTarget[i] === 0))) ||
+        ((state === NURSE_FETCH && c.carriedType[i] === Carried.NONE) ||
+          (state === NURSE_SEEK && c.taskTarget[i] === 0))) ||
       (task === TaskId.UNDERTAKE && state === UNDERTAKE_SEEK);
     if (!evaluable) return;
     const lane = task - 1;
@@ -689,6 +698,7 @@ export class AllocationSystem implements System<World> {
       a[base + A_OLD] as number,
       a[base + A_WORKERS] as number,
       ct.forageShareFloorQ8,
+      ct.forageShareCapQ8,
     );
     // each nutrient's call is capped by the share of recent trips that delivered it
     const emptyEma = s.tripEmaQ16[col * 3 + 2] as number;

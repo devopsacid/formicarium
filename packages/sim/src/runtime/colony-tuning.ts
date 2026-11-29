@@ -72,6 +72,7 @@ export interface RuntimeColonyTuning {
   orphanAfterTicks: number;
   larvaSugarDemandQ8: number;
   forageShareFloorQ8: number;
+  forageShareCapQ8: number;
   trailNeedFloorQ8: number;
   storeBufferTicks: number;
   deathCueDelayTicks: number;
@@ -181,6 +182,7 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     orphanAfterTicks: designSecTicks(c.orphanAfterSec, p('orphanAfterSec')),
     larvaSugarDemandQ8: c.larvaSugarDemandQ8,
     forageShareFloorQ8: c.forageShareFloorQ8,
+    forageShareCapQ8: c.forageShareCapQ8,
     trailNeedFloorQ8: c.trailNeedFloorQ8,
     storeBufferTicks: Math.round(c.storeBufferGameDays * 7200),
     deathCueDelayTicks: designSecTicks(c.deathCueDelaySec, p('deathCueDelaySec')),

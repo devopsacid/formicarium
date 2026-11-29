@@ -120,6 +120,7 @@
     "orphanAfterSec": 300,
     "larvaSugarDemandQ8": 203,
     "forageShareFloorQ8": 89,
+    "forageShareCapQ8": 255,
     "trailNeedFloorQ8": 16,
     "storeBufferGameDays": 2,
     "deathCueDelaySec": 60,
