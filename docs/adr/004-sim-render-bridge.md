@@ -369,3 +369,81 @@ world objects format 2).
    M1 living scenarios use capacity 8,192 to 65,536, so ADR-008's 20,000-adult bench cannot be
    replayed in the browser under the 32,768 cap. The client lane should raise the cap to 65,536
    when it lands F1, or keep browser golden replays to `m1-colony`.
+
+## Addendum 2026-11-29: protocol 4 as built (ADR-009 P0)
+
+Checked against main `8f59abc`. The contract landed in `66c075e` (protocol) and `33832d0`
+(callers); the client capacity cap in `8f59abc`. ADR-009 §8.1 is the design; this records what
+the code holds, including where it differs. The text above is not changed.
+
+### Versions (`packages/protocol/src/versions.ts`)
+
+| Constant | Value | Note |
+| --- | --- | --- |
+| `PROTOCOL_VERSION` | 4 | `init.setup`, `nestSite` intent, `PolicyKey.EXPANSION`, world objects format 3, inspect 40 words |
+| `SNAPSHOT_LAYOUT_VERSION` | 3 | aggregates 512 words, entity bytes 17 |
+| `INPUT_LOG_VERSION` | 4 | setup kind and difficulty in the header, record kind 6 |
+| `ENTITY_LAYOUT_VERSION` | 3 | reported in `ready` by the worker (`sim-host.ts`) |
+| `SIM_ENTITY_LAYOUT_VERSION` (`packages/sim/src/layout-version.ts`) | **2** | the layout the sim really implements. It is the word in the state-hash header and the value written to and checked against the log header. So logs written today say entity layout 2, and the golden hash stayed `62dd5d6171510ed3` (the golden log was rewritten as FLG1 v4 only). The lane that lands the layout 3 columns sets it to 3 and re-pins the golden; ADR-006 §11 gives that job to M2-K |
+
+### Messages and setup
+
+- `GameSetup { biome, start, difficulty: 0 | 1 | 2 }`, ids `^[a-z0-9_.]+$` up to 120 characters,
+  `setupId` = `<biome>/<start>` (`setup.ts`).
+- `init` carries `scenario: string` and an optional `setup`. When `setup` is present,
+  `scenario` is `""` (a P0 decision, so the field stays a string).
+- **Not wired yet:** the worker ignores `init.setup`, and the sim has no composer
+  (`composeScenario` is ADR-009 D1). Named scenarios are the only way to start a run.
+
+### Intents and input log (FLG1 version 4)
+
+| Item | As built |
+| --- | --- |
+| Header @42..43 | `u8 setupKind` (0 named scenario, 1 composed setup), `u8 difficulty`. @40 is still the id length and @44 the ASCII id (`<biome>/<start>` for kind 1) |
+| `LogKind.NestSite` = 6 | payload 12 bytes `u8 colony, u8 0, u16 0, i32 x, i32 y` (surface pu); the reader throws on non-zero pad bytes (`nest-site.ts`) |
+| `PolicyKey.EXPANSION` = 7 | range −100..100; its target is aggregate word 143 (P0 decision: the unused word between the target block 136–142 and the bias block 144–151) |
+| Sim side | `validateIntent` (`packages/sim/src/validate-intent.ts`) has no `nestSite` case, so a `nestSite` intent is refused as "unknown intent kind". `EXPANSION` policy intents pass validation and are stored, with no effect. ADR-006 §8 gives `nestSite` its first use (the founding site) |
+
+### Snapshot layout 3
+
+- `AGGREGATE_WORDS` 512 (`AGGREGATE_BYTES` 2,048); `ENTITY_COLUMNS_OFFSET` = 2,112. Layout 2
+  constants (`AGGREGATE_WORDS_V2` 256, `ENTITY_BYTES_V2` 16) stay for the frozen v2 fixtures.
+- Words 0–199 keep their layout 2 meaning (sums over a colony's nests once there are several);
+  160–189 are the seed, nest and caste words of ADR-009 §8.1; 200–216 bridge words unchanged.
+- **Per-nest block** (`aggregates-v3.ts`): words 256–447, 16 rows × 12 words (`NEST_ROW_WORDS`):
+  `LAYER` (0 = unused row), `FLAGS` (bit0 active, bit1 queen present, bit2 founding, bit3
+  orphan), `WORKERS_INSIDE`, `QUEENS`, `BROOD`, `STORE_SUGAR_UG`, `STORE_PREY_UG`,
+  `STORE_SEED_UG`, `TARGET_SUGAR_UG`, `TARGET_PREY_UG`, `TARGET_SEED_UG`, `CORPSES_CUE`. Rows
+  are indexed by nest row, never packed. Words 448–511 are reserved (ADR-006 §10 takes them).
+- **Entity bytes 17:** `posX`, `posY` (i32), `heading`, `gen` (u16), `layer`, `flags`,
+  `colony`, `visual`, `size` (u8, body length in 0.1 mm). The sim writes `size` as 0 until a
+  lane fills it.
+- **Visual nibble is full for workers:** details 13 carrying seed, 14 processing, 15 relocating
+  took the last three values. Any new worker detail needs a new entity byte (ADR-006 §10 adds
+  one in layout 4). Queen detail 1 = walking.
+
+### World objects format 3
+
+`WORLD_OBJECTS_FORMAT` 3 (`world-objects.ts`): `MAX_NESTS` 16, `MAX_ENTRANCES` 16,
+`MAX_FOOD_PILES` 64; piles are 8 words `x, y, layer, radiusPu, stockUg, storeKind, capUg, food`
+(`storeKind` replaces `nutrient` with the same values); nest word 10 is `flags` (bit0 active,
+bit1 mobile, reserved); zone kinds GRANARY 8, GARDEN 9 and WASTE 10 exist. Formats 2 and 1 are
+still decoded. The sim's own `MAX_NESTS` is still `MAX_COLONIES` = 8 (`nest.ts`).
+
+### Inspect
+
+`INSPECT_WORDS` 40: `nest` and `sizeTenthMm` appended after the θ block (both 0 until the sim
+writes them). The 38-word protocol 3 vector (`INSPECT_WORDS_V3`) is still decoded.
+
+### Client capacity (`8f59abc`)
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| `MAX_CAPACITY` (live runs) | 65,536 | `packages/app/src/client/scenario-table.ts`; `bench-20k-living` is listed at 65,536 |
+| `FALLBACK_CAPACITY` (unknown scenario) | 32,768 | same file |
+| `DEFAULT_CAPACITY` (`SimClient` without a capacity) | 32,768 | `packages/app/src/client/sim-client.ts` |
+| `MAX_REPLAY_CAPACITY` (worker replay of a `?replay=` log) | **32,768, unchanged** | `packages/app/src/replay-limits.ts` |
+
+So the 20,000-adult living bench runs live in the browser but cannot be replayed there; browser
+golden replays stay on scenarios of 32,768 slots or fewer (`trail-toy`, `m1-colony`). This
+resolves the open point at the end of §8 above: live cap raised, replay cap kept.

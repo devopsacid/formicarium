@@ -18,14 +18,36 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 | M3 Ecosystem | Plants, aphids, prey, predators, seasons, weather | 5–7 | 22 | 2027-05-03 |
 | M4 Rivals | AI colonies, combat, territory, fog of war | 5–7 | 29 | 2027-06-21 |
 | M5 Humans and MVP | House, humans, nuptial flight, tutorial, field guide, audio | 6–8 | 37 | 2027-08-16 |
+| MS Species roster (after the MVP) | *Linepithema* and *Messor* playable, New Game screen (ADR-009) | 3–5 (estimate) | 42 | 2027-09-20 |
 
-## Status (2026-11-28)
+The MVP is the spec's one playable species, *Lasius niger*, in the garden. MS is post-MVP content
+(owner decision O1, 2026-11-29; ADR-009 addendum 2026-11-29); it does not move the MVP date.
+
+## Status (2026-11-29)
 
 | Milestone | State | Evidence |
 | --- | --- | --- |
 | M0 Trail toy | Built; review fixes in progress; preview deploy pending | Sim, fields, ants, worker bridge, renderer, UI on `main`. CI green at `5220a8a` (three-browser e2e, golden replay in Node and three browsers, emergence, 20k bench under 25 ms). Review findings fixed in sim (`7eb211a`); app/UI fixes (CSP, error handling, intent validation, first-run guidance, layout) in a running lane. |
-| M1 Living colony | Built; balance pass and exit scenarios in progress | ADR-005, ADR-008 (with its as-built addendum) and `docs/design/m1-colony-numbers.md`. Sim systems, colony panel, nest view, policy sliders and inspect are on `main` (`1f42b76`). |
-| M2–M5 | Not started | |
+| M1 Living colony | **Exit phase.** Balance pass merged; lane M1-COLONY-FIX running | ADR-005, ADR-008 (with its as-built addendum) and `docs/design/m1-colony-numbers.md`. Systems, panel, nest view, sliders and inspect on `main` (`1f42b76`). Balance pass and exit scenarios merged (`c99ad5a` and the commits before it; `docs/design/m1-balance-log.md`). M1-COLONY-FIX works on the structural gaps the log names: several nurses feed the queen at once, and a forager give-up rule for empty prey searches. Client capacity cap 65,536 for `bench-20k-living` (`8f59abc`). |
+| M2 Nest | Designed: ADR-006 and ADR-007 (2026-11-29, proposed) | Starts after the M1 exit gate. Lane split in ADR-006 §15 and ADR-007 §9; P2 (protocol) and C2 (nest numbers) may start before. |
+| M3–M5 | Not started | |
+| MS Species roster | Wave 0 done; the rest after M5 | P0 protocol contract merged (`66c075e`, `33832d0`), two-nest spike done (`d05a44f`), species numbers files (`ddcca5d`). ADR-009 addendum 2026-11-29. |
+
+M1 exit gate (ADR-008 §k, 20 seeds, median in band and ≥ 18 of 20 seeds in the wide band):
+
+| Plan criterion | Tests | State after the balance pass (`docs/design/m1-balance-log.md`) |
+| --- | --- | --- |
+| Grows from 10 to 1,000 workers | B2 (and B1, B3, B10) | B1 passes (7.3 game days); B2 median 20.1 game days but 17 of 20 seeds (needs 18); B3 16 of 20; B10 plateau 578 against 1,300–2,300 |
+| Sugar cut: forager deaths rise, brood continues | S1–S4 | S2–S4 pass; S1 fails (first starvation death at t = 0.1 from background starvation) |
+| Protein cut: workforce survives, no new brood | P1–P4 | P2 passes; P1 0.34 (≤ 0.2), P3 0.68 (≤ 0.5), P4a 0.73 (< 0.01) fail |
+| Queen removed: no new workers after one brood cycle | Q1–Q4 | all pass |
+| 30–40 % idle in a fed colony | B4 | median 0.48, 15 of 20 (fails) |
+| Colony shape | B5–B8 | fail (forager share 0.50, brood : worker 0.41) |
+| Tick budget | X1: `fm bench bench-20k-living --gate --max-ms 10`, idle runner | 18.7 ms mean measured under load after the nurse search fix; re-measure idle |
+| M0 regression | X2: emergence unchanged, golden replay in three browsers and Node | passes on `main` |
+| Rust/WebAssembly decision | final, against ADR-008 §h | after X1 on an idle machine |
+
+The gate is met when every row passes; M2 sim lanes start then.
 
 M0 exit gate:
 
@@ -45,25 +67,37 @@ Decisions taken while building M0 (recorded in ADR addenda):
   - Play length: a full colony life of 5–15 game years is 21–84 h at 1×, against the spec's 8–15 h.
   - The human weekly routine: one 7-day week is one season.
 
-### Species roster (2026-11-28)
+### Species roster (owner decisions 2026-11-29)
 
 The owner wants the player to choose the species at the start. `docs/design/species-research.md`
 picks six species by Blue Ocean value; `docs/adr/009-species-and-biomes.md` fixes the structures
-and the lane split. Proposed scope, pending owner decisions O1–O8 in ADR-009 §10:
+and the lane split. The owner decided ADR-009 §10 O1 and O3–O8 on 2026-11-29 (ADR-009 addendum
+2026-11-29):
+
+- **O1:** the roster comes **after M5**. The MVP keeps the spec's one playable species,
+  *Lasius niger*, in the `garden` biome. Species are post-MVP content (1.0+).
+- **O3:** three biomes: `garden` (and its `garden_warm` variant), `arid_saltpan` for
+  *Cataglyphis*, `rainforest` for *Atta* and *Eciton*. The chosen species decides the biome.
+- **O4:** *Linepithema* and *Messor* are open from the start, with difficulty badges.
+- **O5:** budding species score by surviving budded nests and their queens; flying species keep the
+  daughter-colony score.
+- **O6, O7:** keep the sourced 16 % *Linepithema* brood survival and raise laying; *Messor* in its
+  Retz form.
+- **O8:** the "nest site" tool for budding species is in.
 
 | Release | Playable species | Biome | New engine work |
 | --- | --- | --- | --- |
-| MVP | *Lasius niger* (built in M1), *Linepithema humile*, *Messor structor* | `garden`, `garden_warm` | species schema v2 with castes and mechanics; several queens and up to 16 nests per colony; budding and relocation; seeds, granary and seed opening; minor and major castes; biome and start data; New Game screen (EN/SK) |
-| 1.1 | *Cataglyphis fortis* | `arid_saltpan` | M3 temperature field, trails off, path integration with error, swept movement tests at 50 cm/s |
-| 1.2 | *Atta* | `rainforest` | fungus garden, 4+ castes, aggregate populations (ADR-010) |
-| 1.3 | *Eciton burchellii* | `rainforest` | mobile bivouac nest, brood cycle, swarm raids, fission |
+| MVP (M0–M5) | *Lasius niger* | `garden` | as in section 6 |
+| MS, after M5 | *Linepithema humile*, *Messor structor* | `garden_warm`, `garden` | species schema v2 with castes and mechanics; several queens and up to 16 nests per colony (12 for *Linepithema*); budding and relocation; seeds, granary and seed opening; minor and major castes; biome and start data; New Game screen (EN/SK) |
+| later, in order | *Cataglyphis fortis*; *Atta*; *Eciton burchellii* | `arid_saltpan`; `rainforest`; `rainforest` | M3 temperature field, trails off, path integration with error, swept movement at 50 cm/s; fungus garden, 4+ castes, aggregate populations (ADR-010); mobile bivouac nest, brood cycle, swarm raids, fission |
 
-- **New milestone MS (species roster)**, recommended after the M1 exit gate and before M2:
-  about 3–5 weeks (estimate). Work packages P0, D1, S-A, S-B, S-C1, S-C2, F1, F2, C1 and S-E
-  (ADR-009 §8.2), after a two-nest cost spike (ADR-009 §9).
-- This replaces the spec's "MVP: one playable species" and moves *Messor* from 1.1 and the
-  supercolony from 1.3 into the MVP. The spec doc needs the same update (ADR-009 §10, O2).
-- If MS goes before M2, the MVP end moves by the same 3–5 weeks.
+- **MS (species roster)**, after the M5 exit gate: about 3–5 weeks (estimate). Work packages D1,
+  S-A, S-C1, S-C2, S-B, F1, F2, C1 and S-E (ADR-009 §8.2). Wave 0 is done: P0 protocol contract
+  (`66c075e`, `33832d0`), two-nest spike (`d05a44f`), species numbers files (`ddcca5d`).
+- M2 already builds what MS needs from the nest kernel (entity column `nest`, 16 nest rows, nest
+  rows created at run time); ADR-006 §14.
+- Open for the owner: O2 (spec doc roster text), whether *Messor* buds (so O5 gives it a score),
+  and the version numbers of MS and later releases.
 
 ## 2. Decisions needed before or during the build
 
@@ -71,7 +105,7 @@ and the lane split. Proposed scope, pending owner decisions O1–O8 in ADR-009 �
 | --- | --- | --- | --- |
 | D1 | Time scales. The spec says movement and pheromone decay "run on" the 120:1 day clock, but an ant at 3 cm/s compressed 120:1 would cover 36 cm per 100 ms tick, which makes trail following impossible. | Start of M0 | One sim clock where 1 sim second is 1 real second at 1×. Speeds and pheromone half-lives use real values (this matches `trailHalfLifeS: 240` and the 4 min half-life). A day is 720 sim seconds. Life-history durations are scaled by 28/365 in days. Every energy flow is multiplied by 120 (metabolism, plant growth, and the value of each carried load and trophallaxis transfer), because a 12-minute day holds only 1/120 of a real day's foraging trips. Adopted as a working decision in ADR-001. |
 | D2 | Art direction (spec open question 2) | Start of M5 | Use procedural vector placeholders through M4. Decide after M2, when both views exist. |
-| D3 | Underground model (spec open question 3) | Start of M2 | Keep the side cross-section. M0 and M1 already carry a layer id on every position, so a change later costs only M2 work. |
+| D3 | Underground model (spec open question 3) | Start of M2 | Keep the side cross-section. M0 and M1 already carry a layer id on every position, so a change later costs only M2 work. **Confirmed in ADR-006 (2026-11-29).** |
 | D4 | Languages (spec open question 5) | Start of M1 | All UI and field-guide text goes through message keys from M1. Ship English first; adding Slovak and Czech is then content work. |
 | D5 | Business model and telemetry (spec open questions 4 and 8) | Start of M5 | Telemetry needs an endpoint, consent and a privacy page, which conflicts with "no backend". Leave it out of the MVP unless the business model needs it. |
 
@@ -120,8 +154,10 @@ formicarium/
 | 003 Entity storage | Structure-of-arrays columns from spec section 13, fixed capacity, free list, id + generation | M0 week 1 |
 | 004 Sim-render bridge | Multi-slot snapshot in SharedArrayBuffer (five slots, lock-free; two buffers cannot give two consecutive ticks without blocking the worker), fallback copy, aggregates channel, intent queue, input log | M0 week 1 |
 | 005 Data schema and units | One JSON schema per data kind, units in field names, mandatory `sources`, generated types | M1 start |
-| 006 Layers and navigation | Surface, underground and indoor as layers linked by portals; flow fields; home vector | M2 start (layer id exists from M0) |
-| 007 Save format | Header, columns, sparse chunk tables, input log, version migration | M2 start |
+| 006 Layers and navigation | Surface, underground and indoor as layers linked by entrances; soil grid, digging, collapse, flooding, rooms and climate, founding; distance fields; home vector | Written 2026-11-29 (proposed) |
+| 007 Save format | Hashed state plus pending input and log, compression, IndexedDB slots, export and import, migrations, save-continue guarantee | Written 2026-11-29 (proposed) |
+| 008 M1 colony model | Energy, brood, trophallaxis, tasks, death, aggregates | M1 (with as-built addendum) |
+| 009 Species and biomes | Species schema v2, multi-nest colonies, biomes, New Game flow | 2026-11-28; owner decisions 2026-11-29; built after M5 |
 
 Core rules these ADRs encode:
 
@@ -194,10 +230,13 @@ Exit gate (headless emergence tests):
 | M2.9 Save and load | Binary snapshot, compression, IndexedDB slots, file export and import, version header | frontend-dev + developer |
 | M2.10 Nest view and blueprint tool | Cross-section rendering, split screen, tunnel and chamber marking, tags | frontend-dev + ui-designer |
 
+Lane split, file ownership and order: ADR-006 §15 (P2, C2, M2-D, M2-K, M2-N, M2-G, M2-H, M2-F, M2-C, F-N, M2-E) and ADR-007 §9 (M2-S, F-S). M2.1 is done (ADR-006, ADR-007).
+
 Exit gate:
 - A player founds, digs and runs a nest for a full game year (28 days) in the browser.
 - Save, load, and continue gives the same state hash as an uninterrupted run; save and load each take 2 s or less.
 - A chamber wider than the span collapses in the rain test.
+- **Added:** `bench-20k-nest` at most 10 ms mean in Node on an idle machine and at most 1 ms over `bench-20k-living` (ADR-006 §13).
 
 ### M3 Ecosystem (5–7 weeks)
 
@@ -284,6 +323,9 @@ Changes to `protocol` or to a schema in `data` go through `architect` first. Eac
 | Scope growth in M5 | M5 exceeds 8 weeks | Cut order: relocation, child and pet events, tablet touch, audio layers beyond one bed |
 
 ## 9. After the MVP
+
+The species releases are now planned by the roster in "Species roster" above (MS after M5, then
+*Cataglyphis*, *Atta*, *Eciton*); the table below is the spec's original list for the other content.
 
 | Release | Scope | New engine work |
 | --- | --- | --- |

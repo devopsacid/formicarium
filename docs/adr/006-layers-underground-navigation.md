@@ -1,0 +1,773 @@
+# ADR-006: Layers, underground grid and navigation
+
+- Status: Proposed (2026-11-29). Architect's working decisions for M2; points for the owner are
+  in §17.
+- Date: 2026-11-29
+- Governs: M2.2–M2.8 and M2.10 of `docs/implementation-plan.md`, in `packages/sim`, `data`,
+  `protocol`, `app`, `render`, `ui` and `tools`. ADR-007 covers saves (M2.9).
+- Confirms plan decision **D3**: the underground stays a side-view cross-section per nest.
+- Sources:
+  - `docs/spec.md` §3 (layers table, 1 cm cells, up to 2 m deep, moisture, winter chamber depth),
+    §5 (founding, digging, chambers table, ventilation, dig pheromone), §11 (nest view, blueprint
+    tool, inspect any cell), §13 (tick order, hierarchical flow field, digging and collapse rule,
+    budgets).
+  - ADR-001 (100 ms tick, 7,200 ticks per game day, 28-day year), ADR-002 (integer maths, RNG,
+    hash), ADR-003 (columns, layer column 7, scheduler), ADR-004 with both addenda, ADR-005 (data
+    kinds, unit suffixes), ADR-008 §b (the M1 nest) and its as-built addendum, ADR-009 (multi-nest
+    model, owner addendum 2026-11-29).
+  - Code at main `8f59abc`: `packages/sim/src/{nest,nest-walk,spatial-hash,world,scenario,store,
+    trophallaxis,fields,sim,layout-version}.ts`, `packages/protocol/src/{versions,visual,
+    world-objects,snapshot-layout,aggregates-v3,input-log}.ts`,
+    `packages/render/src/{nest-geometry,renderer}.ts`.
+- Values: this ADR fixes structure, formats, rules and ownership. Numbers are marked *tuning*
+  (design value in `tuning.json`), *des* (placeholder the content lane replaces in
+  `docs/design/m2-nest-numbers.md`) or are constants of the format.
+
+## Summary of decisions
+
+| # | Decision |
+| --- | --- |
+| 1 | Each nest row owns one **dense** cross-section grid of 1 cm cells: width up to 512 cm, depth up to 200 cm below the ground line plus 32 rows of mound headroom above it. Two hashed byte planes per cell: `soil` (material and grains left) and `mark` (tag, dig mark, fill mark, wet). Planes are allocated at load for every nest row the scenario may use, never in the tick. Dirty bits per 64 × 64 chunk drive streaming and the renderer, not storage. |
+| 2 | M1's flat chamber becomes **excavated cells with painted tags**. A zone is the set of air cells whose tag equals the zone kind, so `zoneAt` stays one array read and the M1 zone rectangles of a legacy scenario become tag rectangles inside one carved chamber. Rooms (chambers) are derived connected regions used for climate, UI and room tagging. |
+| 3 | Entrances are registered ground-row cells, each linked to one surface entrance row whose position follows the nest's section axis. A nest has 1..4 entrances; `MAX_ENTRANCES` rises to 64. Crossing stays a teleport that resets the home vector. |
+| 4 | Navigation underground uses **exact distance fields** (u16, one per target class, up to 8 per nest) over air cells, plus direct steering inside a room. Fields are a pure function of the planes: opening a cell updates them by decrease-only relaxation, closing a cell recomputes them, both inside the same tick. They are derived, never hashed or saved. Movement is a swept cell test. Tunnels slow crowded ants; rooms do not. |
+| 5 | Digging is task DIG (id 5): walk the DIG field to a marked face, remove grains (8 per cell) at a material-dependent rate, carry each grain out (carried type 6 SOIL), drop it at the entrance's mound. Every 8 grains add one mound cell in the headroom. Soil grains are conserved (invariant test). Player marks come from a new `blueprint` intent (log kind 7); colonies also mark cells by rule when crowded. |
+| 6 | Collapse: at a trigger (rain start and every rain check, vibration event), every ceiling run wider than its material span at the current moisture falls into the column below as LOOSE soil; ants and brood in filled cells die (new cause BURIED). Flooding: a per-nest groundwater level (hashed) rises with rain; cells below it and cells with the WET bit are flooded and drown their occupants at a hazard. |
+| 7 | Climate per room is structural: depth, mound above, entrances and distance to them, biome temperature and groundwater. It is a pure function of state, recomputed at topology commits and on the environment cadence. M2 uses it for brood placement (nurses carry brood, carried type 5) and a CO₂ slowdown; brood development by temperature waits for M3.1. |
+| 8 | Founding: the queen spawns on the surface, walks to the `nestSite` intent's point (the intent's first use), digs a shaft and a chamber, seals the shaft, raises nanitics from her reserves, and workers dig the seal open. A surface hazard can kill her before she seals in; that ends the run. |
+| 9 | Versions: protocol 5 (`soil` message, `blueprint` intent, `inspectCell`, save messages of ADR-007), snapshot layout 4 (entity byte `carried`, aggregate words 448–511, brood detail bit), entity layout 3 implemented for real (the `nest` column, `size` in 0.1 mm, `contactTick` hashed), input log 5 (kind 7), world objects format 4. New hash section SOIL (tag 11); NESTS, WORLD, COLONY and EVENTS grow. |
+| 10 | Budget: `bench-20k-nest` (20,000 adults in a dug nest, 200 diggers) at most +1.0 ms mean over `bench-20k-living`, absolute gate 10 ms mean in Node on an idle machine as ADR-008 §k X1; worst tick with a full field recompute ≤ 5 ms. Memory about 37 MB in the worst case (16 nests at the largest section, mostly derived fields), under 2 MB for the M2 default. |
+| 11 | Nests stay `NestTable` rows with layer `2 + row` and up to 16 rows, so ADR-009's colony-owns-1..16-nests model drops in later without format changes. |
+| 12 | Eleven work packages (§15); the protocol contract P2 lands first; sim lanes start after the M1 exit gate. |
+
+---
+
+## 1. Context and options
+
+M1 has one rectangular chamber per colony on layer `2 + nest` in the side-view frame (ADR-008
+§b.1), zones as rectangles, a portal on the top edge and direct steering to targets. Spec §3
+and §5 need a real underground: soil with hardness and stability, digging grain by grain,
+tunnels and chambers the player tags, collapse, flooding, climate per chamber, a founding
+phase, and the spec §13 "hierarchical flow field toward the nest entrance, recomputed only when
+tunnels change".
+
+**Underground model** (D3): (A) side cross-section per nest, 1 cm cells (spec §3); (B) 3D voxels;
+(C) an abstract graph of chambers and tunnels. A keeps digging readable and costs about a
+hundredth of B's memory (spec §3); C cannot show grain-by-grain digging or collapse. **A.**
+
+**Grid storage:** (a) dense planes per nest; (b) a sparse chunk pool like `FieldSet`. A whole
+section of 512 × 232 cells is 116 k cells, 232 KB for two byte planes, and every cell can be dug,
+so sparsity saves nothing and adds an indirection per cell read. **Dense, with chunk dirty bits
+for streaming.**
+
+**Navigation:** (i) per-ant path search; (ii) a room graph with next-hop tables; (iii) one
+distance field per target class. (i) allocates and scales with ants. (ii) needs a stable
+partition of tunnels into nodes, which digging changes cell by cell. (iii) is one u16 read per
+neighbour, its cost is paid only when the topology changes, and the classes are few (exit, the
+tagged room kinds, dig faces). **(iii), with direct steering inside a room** as the second level
+of the spec's hierarchical field.
+
+---
+
+## 2. Frames, layers and nest rows
+
+- **Layers** unchanged (ADR-003 column 7): 0 surface, 1 indoor (M5), `2 + row` for nest row
+  `row`. `MAX_NESTS` in `packages/sim/src/nest.ts` rises from `MAX_COLONIES` (8) to 16, equal to
+  the protocol's value; layers 2..17 are used.
+- **Section frame** (pu, 1/256 cm): x to the right, y down, origin at the left end of the
+  **ground line**. Cell `(cx, cy)` covers `[cx·256, cx·256+256) × [cy·256, cy·256+256)`. Soil rows
+  are `cy = 0 … D−1` (D = section depth in cm, ≤ 200). Mound headroom rows are
+  `cy = −32 … −1`. The plane index of `(cx, cy)` is `(cy + 32) × Wa + cx`, where `Wa` and `Ha` are
+  the allocated width and height rounded up to 64.
+- Cells outside the logical section (`cx ≥ W`, `cy ≥ D`, padding up to `Wa`, `Ha`) are BEDROCK:
+  not passable, not diggable, never streamed. Ants never stand in headroom rows; those rows exist
+  for the mound and climate only.
+- **Section axis.** A nest row stores a surface anchor `(ax, ay)` (pu) and an axis heading `axis`
+  (u16 binary angle). Section x maps to the surface point `anchor + x × (cos, sin)(axis)` through
+  the cos and sin lookup tables (ADR-002 §4). Entrance positions on the surface come from this
+  map (§5), so the two views agree.
+- **NestTable** gains, per row: `active` (u8), `foundedTick` (u32), `state` (u8: 0 inactive, 1
+  founding dig, 2 sealed, 3 open), `sectionW`, `sectionD` (cells), `anchorX`, `anchorY`, `axis`,
+  `groundwaterY` (pu), entrance list (up to 4 indices into the world entrance table, 255 =
+  none), counters (cells dug, grains to mound, collapses, cells collapsed). Rows are written in
+  ascending index and never compacted (spike note, `docs/design/spike-two-nest.md` §4). The
+  M1 fields `widthPu`, `heightPu`, `portalX`, `portalY` and the zone rectangles go: zones live in
+  the tag plane (§4), entrances replace the portal (§5).
+
+---
+
+## 3. Soil grid
+
+### 3.1 Materials (ids fixed forever)
+
+| Id | Material | Passable when dug | Diggable | Support | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 0 | AIR | yes | — | — | excavated or open |
+| 1 | TOPSOIL | | yes | span rule | fast; collapses when dry or over-spanned (spec §5) |
+| 2 | CLAY | | yes | span rule | slow, stable, drains slowly (floods) |
+| 3 | SAND | | yes | span rule | fast, unstable |
+| 4 | LOOSE | | yes | span rule | mound, backfill, seals, collapse debris; fastest |
+| 5 | ROOT | no | no | anchors a ceiling run | impassable (spec §5) |
+| 6 | STONE | no | no | anchors a ceiling run | impassable; heat store (§10) |
+| 7 | WOOD | no | only with a species mechanic | anchors | rotting wood, carpenter species (none in the MVP) |
+| 8 | BEDROCK | no | no | anchors | outside the section and padding |
+| 9–15 | reserved | | | | |
+
+Per-material values live in a new data kind **`materials.json`** (ADR-005 §1 pattern: schema,
+`schemaVersion: 1`, unit suffixes, sources where a number describes nature, design values
+otherwise): `grainDigS` (sim seconds for one worker to loosen one grain at 25 °C), `spanDryCm`,
+`spanMoistCm`, `spanWetCm`, `drainageCmPerGameDay`, `heatStoreRatio`, `diggableFlag`,
+`passableWhenDugFlag`. All *des* until the content lane sets them.
+
+### 3.2 Cell packing (two hashed planes, Uint8 each)
+
+| Plane | Bits | Meaning |
+| --- | --- | --- |
+| `soil` | 7–4 | material id |
+| | 3–0 | grains left, 0..8 (`grainsPerCell` = 8, spec §5). AIR has 0. A cell with grains > 0 is solid |
+| `mark` | 7–4 | tag (zone kind 0..15, §4). On an air cell: its current tag. On a solid cell with DIG_MARK: the tag it gets when dug |
+| | 0 | DIG_MARK: diggers should open this cell |
+| | 1 | FILL_MARK: workers should fill this air cell (seals, §7.4) |
+| | 2 | WET: perched water from rain (§9.2) |
+| | 3 | reserved |
+
+The same two bytes per cell go on the wire (§11.2), so streaming a chunk is a row copy.
+
+### 3.3 Generation
+
+- At load, every nest row the scenario declares (`maxNests`, default 1, ≤ 16) gets its planes
+  allocated at the scenario's largest section (`sectionWidthCm` ≤ 512, `sectionDepthCm` ≤ 200),
+  so founding and later budding never allocate in the tick.
+- A section is filled when its row becomes active (load or founding), from the scenario's
+  **`soil` block** until ADR-009 D1 moves it into biome files: depth bands
+  `[{ toDepthCm, materialWeights }]`, stones `{ perSquareMetreCount, radiusMinCm, radiusMaxCm }`,
+  roots `{ perMetreCount, lengthMinCm, lengthMaxCm, maxDepthCm }`, `groundwaterDepthCm`,
+  `moistureBaseFraction`. Draws are `rand(seed, WORLDGEN, 0, row × 65,536 + k, j)` in a fixed
+  order (bands row by row, then stones, then roots), integer maths only, writing into the
+  preallocated planes.
+- Generated cells start with 8 grains.
+
+### 3.4 Memory
+
+| Item | Per nest at 512 × 232 | 16 nests |
+| --- | --- | --- |
+| `soil` + `mark` planes (hashed) | 232 KB | 3.7 MB |
+| room id plane (u16, derived) | 232 KB | 3.7 MB |
+| distance fields, 8 × u16 (derived) | 1.86 MB | 29.7 MB |
+| spatial-hash buckets for the section (4 cm) | 7.4 k buckets | 119 k buckets |
+
+The M2 default (one 256 × 200 section, 2 rows allocated) is under 2 MB. The worst case is the
+16-row world of ADR-009 at the largest section; if that ever matters, fields drop to 2 cm cells
+for sections wider than 256 cm (a later change, layout bump).
+
+---
+
+## 4. From the M1 chamber to excavated, tagged rooms
+
+### 4.1 Tags replace zone rectangles
+
+- A **tag** is a zone kind (`ZoneKind`, `packages/protocol/src/world-objects.ts`) stored per air
+  cell: QUEEN 1, BROOD 2, STORE 3, MIDDEN 4 (reserved underground, the M1 midden stays outside),
+  ENTRY 5, PUPA 6, GUARD 7, GRANARY 8, GARDEN 9, WASTE 10, and 11 WINTER (new, M3.8; spec §5
+  winter chamber). 0 is general.
+- `zoneAt(nest, x, y)` reads the tag nibble of the cell: −1 for a solid or out-of-section cell,
+  else the tag. Same cost as M1 (one byte read).
+- `zoneKindM1` (PUPA → BROOD, GUARD → ENTRY) stays until the lanes that give PUPA and GUARD their
+  own behaviour remove it (M2-C for PUPA).
+- Tags are painted by the player (`blueprint` TAG and TAG_ROOM, §7.5) or by rule (founding
+  chamber §8, colony expansion §7.3). A newly dug cell takes the tag stored in its mark (the
+  blueprint's intended tag), never a neighbour's, so a tunnel dug out of the queen room does not
+  become queen room.
+
+### 4.2 M1 queries over the planes
+
+| M1 query (`nest.ts`) | M2 rule |
+| --- | --- |
+| `zoneAt` | tag nibble (above) |
+| `zoneIndexOfKind`, `zoneCentre` | per nest and tag: a derived bounding box and cell count of the cells with that tag, rebuilt at topology and tag commits; the centre is the box centre snapped to the nearest tagged cell in scan order |
+| `pointInZone(kind, word)` | draw 0 uses M1's formula on the tag's bounding box (`x0 + floor(lo16 × w / 65536)`, same for y); if that cell does not carry the tag, up to 7 more words `rand(…, draw + k)` from the caller's key; then the first tagged cell in scan order. For a rectangular tag region draw 0 always hits, so M1 results are unchanged |
+| `pointInChamber(word)` | the same rule over air cells of the ant's current room (§10.1), else over the nest's air bounding box |
+| `clampToChamber` | replaced by the swept cell test (§6.1) |
+| `nearPortal`, `crossToNest`, `crossToSurface` | per entrance (§5) |
+| `hashLayers` | one grid per allocated nest row over its whole section (§6.4) |
+
+### 4.3 Legacy scenarios (`m1-*`, benches)
+
+The scenario loader turns the M1 `nest` block into a **prebuilt section**: the soil block's
+material everywhere (default TOPSOIL when the scenario has none), the chamber rectangle carved
+to AIR with its top edge at the ground line (depth 0, so the chamber frame equals the M1
+frame), each zone rectangle painted as its tag, and the portal cell registered as entrance 0
+of the nest. The ground skin above row 0 never falls (§9.1), so a chamber at depth 0 is stable.
+Section width = `max(256, chamber + 64)` cm, depth = `max(chamber + 32, 64)` cm. M1 scenarios
+then need no data edit, and their bands must hold (the hash changes by layout; reported).
+
+---
+
+## 5. Entrances and portals
+
+- An **entrance** is a ground-row cell `(cx, 0)` of a nest, registered in the world's entrance
+  table. Only registered cells link the layers; other air cells in row 0 are closed by the ground
+  skin. Its surface position is the section axis map of `cx + 0.5` (§2).
+- `WorldTables`: `MAX_ENTRANCES` 16 → 64; each row gains `nest` (u8), `cellX` (u16) and `flags`
+  (bit0 open, bit1 sealed, bit2 main) and `moundGrains` (u16, grains dropped but not yet a
+  cell). Rows are appended in the lowest free index and never compacted; a sealed entrance keeps
+  its row. A nest has at most 4 entrances (`MAX_ENTRANCES_PER_NEST`); 16 × 4 = 64.
+- **Opening.** When a digger opens a row-0 cell from below (or the founding queen from above,
+  §8), the cell becomes an entrance if the nest has fewer than 4 open or sealed entrances and no
+  entrance within `entranceMinSpacingCm` (*tuning*, 8). Otherwise the cell is refilled by rule:
+  it gets FILL_MARK so the colony closes it.
+- **Crossing** stays a deterministic teleport in the interactions phase (ADR-008 §b.2), now per
+  entrance:
+  - surface → nest: a homeward ant within `entranceRadiusCm` of any **open** entrance of its
+    nest lands in that entrance's cell, heading down, home vector reset to `cell − pos`;
+  - nest → surface: an ant leaving (LEAVE, CARRY_OUT, undertaker CARRY) that reaches an open
+    entrance cell appears at that entrance's surface point, home vector 0.
+  - The home vector on the surface points to the entrance the ant left by; on return it may enter
+    any open entrance of its nest. This matches ADR-009 §3.4 drift for later multi-nest play.
+- The entity column `nest` (§11.1) says which nest an ant belongs to; nothing keys a nest by
+  colony any more (`nestOfColony` call sites switch to the ant's `nest`, spike note 4).
+
+---
+
+## 6. Navigation
+
+### 6.1 Movement and collision
+
+- Ants move freely through air cells in any direction; there is no gravity for ants, brood or
+  corpses (a 5 mm ant clings to any surface of a 1 cm cell). Brood and corpses stay where they
+  are put.
+- **Swept cell test.** A step from `p` to `q` on a nest layer walks the cells crossed by the
+  segment (integer DDA, at most `ceil(|q − p| / 1 cm) + 1` cells: 3 at 10× far stepping). At the
+  first solid cell the ant stops at the last air cell's edge and its heading reflects on the
+  blocked axis (both axes at a corner), as the M1 clamp did. This is the swept rule ADR-009 §7.3
+  asks for, applied underground from M2.
+- **Tunnel congestion** (spec §5): a cell is *tunnel* when it is air but not in a room (§10.1).
+  In tunnel cells the M0/M1 crowd slowdown applies with a capacity of
+  `tunnelAntsPerCmWidth` × local width (1 or 2 cells) per 4 cm bucket (*tuning*); rooms keep
+  `nestCrowdSlowdown = false`. So narrow tunnels jam under load.
+
+### 6.2 Distance fields (second level of the hierarchy)
+
+- Per nest, up to 8 fields of u16 cost (orthogonal step 2, diagonal 3, no corner cutting; 65,535 =
+  unreachable, 65,534 = saturated):
+
+  | Field | Seeds |
+  | --- | --- |
+  | 0 EXIT | open entrance cells |
+  | 1 QUEEN | QUEEN-tagged cells |
+  | 2 BROOD | cells of the preferred brood room (§10.3) |
+  | 3 PUPA | cells of the preferred pupa room |
+  | 4 STORE | STORE-tagged cells |
+  | 5 DIG | air cells next to a DIG_MARK cell, and air cells with FILL_MARK |
+  | 6 ENTRY | ENTRY- or GUARD-tagged cells |
+  | 7 spare | GRANARY (MS) or WINTER (M3.8) |
+
+- **Fallbacks** when a field has no seeds: BROOD → QUEEN, PUPA → BROOD, STORE → QUEEN, ENTRY →
+  EXIT, QUEEN → the room nearest the main entrance by EXIT distance. A colony that never tags
+  anything still works around its founding chamber.
+- **Exactness and purity.** Fields hold exact shortest-path costs, so they depend only on the
+  planes (and the derived seed sets), not on how they were computed. Opening a cell: decrease-only
+  relaxation from that cell (a bounded BFS with a fixed queue order). Closing a cell (collapse,
+  fill, seal) or a seed-set change: full recompute of the affected fields of that nest. Both run in
+  the **topology commit** at the end of the phase that changed the planes, so at every tick
+  boundary fields are a function of the hashed state. That is why they need no hash and no save
+  (ADR-007 §2).
+- **Use.** An ant steers toward the neighbour cell with the lowest cost (ties: fixed order N, E,
+  S, W, NE, SE, SW, NW), through `NestWalker.steer` with the existing turn limit and noise. A
+  target point in the ant's own room (same room id, §10.1) is steered to directly, as in M1.
+  Targets in unlisted space (a corpse in a tunnel) are found by local search through the
+  spatial hash while walking; undertakers and idle ants pass through tunnels on their way to the
+  EXIT and tagged rooms.
+- **Nest pheromone fields:** none in M2 (ADR-008 §b.4 stays). The spec's dig pheromone becomes the
+  DIG field plus the DIG stimulus; brood hunger and the queen signal stay stimuli. `FieldSet`
+  keys already carry the layer, so nest fields can come later without a key change.
+
+### 6.3 Home vector per layer
+
+Unchanged in meaning: relative to the entrance used on the surface, relative to the entrance cell
+in the nest; reset at every crossing (ADR-008 §b.2). Underground it is kept current by path
+integration but steering uses fields; it is the fallback when a field is unreachable (for
+example while every entrance is sealed, when leavers wait at the seal).
+
+### 6.4 Spatial hash
+
+`LayeredSpatialHash` builds one 4 cm bucket grid per allocated nest row over its whole section
+(soil rows only), at load, so founding and budding need no rebuild of the bucket index space.
+Inclusion rules of ADR-008 §b.3 are unchanged.
+
+---
+
+## 7. Digging, mound, sealing and the blueprint intent
+
+### 7.1 DIG task (lane 4, task id 5; ADR-008 §e.1)
+
+| State (`taskState`) | Rule |
+| --- | --- |
+| 0 TO_FACE | follow the DIG field to an air cell next to a DIG_MARK cell (or onto a FILL_MARK cell, §7.4) |
+| 1 EXCAVATE | pick the marked neighbour cell in fixed order (N, W, E, S of the ant's cell); wait `round(grainDigS × 10 × moistureFactorQ8 / 256)` ticks; remove one grain from the cell; carry it (`carriedType` 6 SOIL, `carriedAmount` = material id) |
+| 2 CARRY_OUT | follow the EXIT field; cross at the entrance |
+| 3 DUMP | on the surface: walk to a point within `moundRadiusCm` of the entrance (draw `rand(seed, DIG, tick, id, 0)`), drop: the entrance's `moundGrains` + 1; at 8 grains one mound cell is placed (§7.2) |
+| 4 RETURN | home vector back to the entrance, cross, back to TO_FACE or IDLE by the evaluation |
+
+- A cell whose grains reach 0 becomes AIR with the tag from its mark (§4.1); its DIG_MARK clears;
+  topology commit.
+- Several diggers may work one cell; each grain is removed by exactly one EXCAVATE completion
+  (the cell's grain count is read and decremented in slot order inside the interactions phase).
+- If the colony has no open entrance (sealed), CARRY_OUT drops the grain on the nearest
+  FILL_MARK cell instead, or holds it in TO_FACE; no grain is created or lost.
+- **Stimulus** (ALLOC, per nest; ADR-008 §e.2 form):
+  `255 × min(1, markedFaceCells / ((diggersEngaged + 1) × cellsPerDigger))` with
+  `markedFaceCells` = DIG_MARK cells next to air plus FILL_MARK cells (counted at the topology
+  commit). Engaging diggers lowers it, as for nurses.
+- Age band: digging is an inside-to-outside task; it uses the forager age bias half-way (*des*).
+
+### 7.2 Mound
+
+- Grains dumped at an entrance accumulate in its `moundGrains`. Every 8 grains place one LOOSE
+  cell in the headroom above the entrance's section x: in the lowest headroom cell of the column
+  in `[cx − moundHalfWidthCm, cx + moundHalfWidthCm]` whose height stays within one cell of both
+  neighbours (angle of repose), first in order of distance from `cx`, ties to the left. The
+  entrance column and its two neighbours stay open (a crater mound). A full headroom keeps the
+  grains in `moundGrains` (counted).
+- The surface sees the mound through world objects (`moundCells` per entrance, §11.3); M3 may use
+  it as terrain.
+- **Soil conservation invariant:** grains in solid cells + grains carried + `moundGrains` + 8 ×
+  mound cells is constant for a nest, except for cells created at generation. A unit test runs it
+  through digging, sealing and collapse.
+
+### 7.3 Colony-chosen digging (no player marks)
+
+Every colony window (10 ticks, colony phase), per active nest with an open state:
+
+- **Crowding** `= (adults + brood inside) × nestAreaPerEntityCm2 / airCellsOf(tagged rooms)`
+  (*tuning* `nestAreaPerEntityCm2` exists, ADR-008 §b.1).
+- If crowding > `expandAboveRatio` (*tuning*) and `markedFaceCells` < `autoMarkCellsMax`, the
+  colony marks up to `autoMarkCellsPerWindow` solid cells on the boundary of the most crowded
+  tagged room (most crowded = highest entities per air cell, ties lowest room id), with that room's
+  tag, preferring the side away from the nearest entrance (deeper first), skipping cells that
+  would make a ceiling run exceed the span at the moist value (so the colony does not dig its
+  own collapse). A missing kind (no BROOD or no STORE room) is created first: a 6 × 4 cm block
+  (*des*) one tunnel of `autoTunnelCm` away from the QUEEN room, at the first candidate in a
+  fixed order of directions.
+- Player marks take priority: while player DIG_MARK cells exist, auto-marking adds none.
+- M4 AI colonies use the same rule (spec §13: AI colonies run the same sim).
+
+### 7.4 Sealing and filling
+
+- FILL_MARK on an air cell asks workers to fill it. A digger in TO_FACE that reaches a FILL_MARK
+  cell takes grains from the nearest entrance's `moundGrains` (sealing from the inside uses the
+  grains it just carried, so a digger with a SOIL load fills first) and adds them to the cell
+  until it holds 8 grains of LOOSE; then FILL_MARK clears and the topology commit runs.
+- Sealing an entrance = FILL_MARK on its cell and the cell below it. A sealed entrance gets flag
+  bit1 and closes (EXIT field loses the seed). Digging the LOOSE cell out again reopens it.
+
+### 7.5 `blueprint` intent (protocol 5, log kind 7)
+
+```ts
+interface BlueprintIntent {
+  kind: 'blueprint';
+  nest: number;        // nest row 0..15
+  op: 0 | 1 | 2 | 3 | 4; // 0 MARK_DIG, 1 UNMARK, 2 TAG, 3 TAG_ROOM, 4 SEAL
+  tag: number;         // zone kind for MARK_DIG and TAG/TAG_ROOM (0 = general / clear)
+  x0: number; y0: number; x1: number; y1: number;   // cells, section frame, half-open rectangle
+}
+```
+
+- Payload 12 bytes: `u8 nest, u8 op, u8 tag, u8 0, i16 x0, i16 y0, i16 x1, i16 y1`.
+- Generic bounds (log reader): nest < 16, `0 ≤ x0 < x1 ≤ x0 + 64 ≤ 512`, `−32 ≤ y0 < y1 ≤ y0 + 64 ≤
+  200`, tag ≤ 15. Scenario bounds (replay and host): the nest row is active and owned by the
+  player colony, the rectangle lies in the section.
+- Effects (applied in phase 1, bounded by the 64 × 64 rectangle):
+  - MARK_DIG: every diggable solid cell gets DIG_MARK and the tag; cells that would make a ceiling
+    run longer than the dry span are still marked (the player may dig a collapse);
+  - UNMARK: clear DIG_MARK and FILL_MARK;
+  - TAG: set the tag on air cells;
+  - TAG_ROOM: flood fill from `(x0, y0)` over the cells of its room (§10.1; a tunnel cell tags
+    only itself), set the tag;
+  - SEAL: `(x0, y0)` must be an entrance cell; mark it and the cell below with FILL_MARK.
+- Validate, then log, then apply (ADR-004 addendum §7). The UI's blueprint tool (F-N) sends one
+  intent per drag rectangle, split into 64 × 64 pieces.
+
+---
+
+## 8. Founding phase (M2.8)
+
+Start kind `founding` in the scenario (`nest.mode: "founding"`; legacy scenarios are
+`"prebuilt"`). Founders: one queen, no workers, no brood.
+
+| Queen founding state (queen ledger, COLONY section) | Rule |
+| --- | --- |
+| 0 LANDED | spawns on the surface at the scenario's landing point, wings shed (no flight model). Waits for a `nestSite` intent up to `foundingPickTimeoutS` (*tuning*), else digs where she is |
+| 1 WALKING | walks on the surface to the site at `queenWalkSpeedCmS` (species *des*) |
+| 2 DIGGING | the lowest inactive nest row becomes active: section filled (§3.3), anchor = site, axis = the scenario's (default east), `state` 1. She opens the ground-row cell under her (entrance, main), then digs a shaft of `foundingShaftDepthCm` and a chamber of `foundingChamberWidthCm × foundingChamberHeightCm` (species *des*), tagged QUEEN. She removes grains like a digger at `queenDigRatio` of the worker rate and drops them at the shaft top (`moundGrains`), without walking to the surface for each grain |
+| 3 SEALED | she seals the shaft (FILL_MARK on the two top cells, filled from `moundGrains` at her rate); nest `state` 2. She lays and raises the first brood from her reserves: at founding she holds `foundingReserveUgSugar` in `reserve` (above the normal cap while founding) and `foundingProteinUgPrey` in her protein buffer (`broodFed`), both counted as initial stock in the energy ledger. While sealed she feeds larvae herself from these (the ADR-008 addendum `directFeeding` path, limited to the queen) |
+| 4 NANITICS | the first `naniticCount` eclosions are nanitics: size drawn at `naniticSizeRatio` of the worker size (`size` column, 0.1 mm), crop and lifespan scaled by the same ratio (*des*). When `naniticsToOpenCount` workers exist, the colony marks the seal with DIG_MARK (rule, not the player) |
+| 5 OPEN | the seal is dug out; nest `state` 3; normal colony |
+
+- **Threats** (plan M2.8: "threats end the run"): until SEALED the queen on the surface or in an
+  open shaft has `foundingHazardPerGameHour` (*des*), drawn per physiology visit
+  (`rand(seed, FOUND, tick, id, 0)`); death cause PREDATION (3). M3 and M4 replace the hazard with
+  real predators and rivals.
+- **Run end.** When a colony has no queen, no workers and no brood, `COLONY.ended` is set with the
+  tick and the cause of the last death; aggregates 463–464 show it (§11.4). The sim keeps
+  ticking; the UI shows the end state (F-N).
+- `nestSite` (log kind 6, protocol 4) gets its first use here: valid in states LANDED and WALKING
+  for the player colony, ignored afterwards (still logged, so replays match). Its payload is
+  unchanged. Validation: inside the world and at least `entranceMinSpacingCm` from every other
+  entrance; the sim adds a scenario-bounds case to `validateIntent`.
+
+---
+
+## 9. Collapse and flooding (M2.4)
+
+### 9.1 Collapse
+
+- **Moisture class** of a cell (dry 0, moist 1, wet 2): moist by default
+  (`moistureBaseFraction` of the soil block above `moistThreshold`, else dry); wet while rain is
+  active for cells within `rainWetDepthCm` of the ground or of an open entrance, for cells with
+  WET, and for cells at or below the groundwater level. Pure function of state.
+- **Span rule** (spec §5 and §13), evaluated only at a trigger:
+  - a *ceiling run* is a maximal horizontal run of air cells in row `y + 1` whose cells in row `y`
+    are diggable solids; ROOT, STONE, WOOD and BEDROCK cells in row `y` split runs (they anchor);
+  - its span `S = min over its ceiling cells of span(material, moisture) × ceilingSpanRatio`
+    (species, *des*);
+  - if the run is longer than `S` cells, its ceiling cells farther than `S / 2` from both run ends
+    are unstable.
+  - The ground skin above row 0 never falls (legacy chambers at depth 0 stay stable).
+- **Triggers:** a `rain` scenario event starts (and every `rainCollapseCheckTicks` while it
+  lasts), and a `vibration { nest }` scenario event. M3.2 weather and M5 humans call the same
+  trigger later.
+- **Fall:** unstable cells are processed top row first, then by x. Each becomes AIR (tag cleared),
+  and its grains land as LOOSE in the lowest air cell of its column above the first solid cell
+  below. Workers, queens and brood whose cell is filled die with cause **BURIED** (new
+  `DeathCause` 13); corpses in it are removed and counted as buried. One pass per trigger;
+  cascades show at the next trigger. Topology commit at the end.
+- Exit test "A chamber wider than the span collapses in the rain test" (plan M2): scenario
+  `m2-rain-collapse` with one chamber wider than the moist span and one narrower; after one rain
+  event the wide one has fallen cells, the narrow one none.
+
+### 9.2 Flooding
+
+- **Groundwater.** Each nest row holds `groundwaterY` (pu, hashed). Base: the soil block's
+  `groundwaterDepthCm`. While rain is active it rises toward `base − rainGroundwaterRiseCm` at
+  `groundwaterRiseCmPerGameHour`; after rain it falls back at the section's mean
+  `drainageCmPerGameDay` (by the materials of the cells between it and the base). Updated on the
+  environment cadence (every 50 ticks, staggered by nest row; spec §13 step 2).
+- **Perched water.** While rain is active, a room (§10.1) whose floor cells are mostly CLAY and
+  which an open entrance reaches by the EXIT field gets WET on its lowest air row per
+  `clayPondRowsPerGameHour`, up to its height; after rain WET rows clear from the top at the clay
+  drainage rate. WET is a cell bit, so it survives room renumbering and saves.
+- **Effect.** An ant or brood item in a flooded cell (WET, or at or below `groundwaterY`) has
+  `drownHazardPerGameHour` (adults) or `broodDrownHazardPerGameHour` (*des*) per physiology visit;
+  death cause DROWNING (5). Flooded rooms are excluded from brood preference (§10.3), so nurses
+  carry brood out. Fields ignore water (no recompute per rain tick).
+
+---
+
+## 10. Rooms, climate and brood placement (M2.6)
+
+### 10.1 Rooms (derived)
+
+- An air cell is *open* when some 3 × 3 block of air cells (`roomMinWidthCells` = 3, *tuning*)
+  contains it. Rooms are the 4-connected components of open cells with at least `roomMinCells`
+  (*tuning*, 16) cells; other air cells are tunnel.
+- Room ids: 1.. in order of each room's first cell in row-major scan; at most 64 per nest
+  (`MAX_ROOMS_PER_NEST`), the rest are id 0 (unlisted). The id plane (u16) and a room table
+  (cell count, bounding box, centroid, floor material mix, dominant tag, entrance distance) are
+  rebuilt at each topology commit of that nest. Derived, not hashed.
+- Rooms are what the UI outlines, what TAG_ROOM fills, what climate is computed for and what
+  `pointInChamber` samples.
+
+### 10.2 Climate per room (structural, spec §5 "ventilation and heat … coarsely per chamber")
+
+All values are pure functions of the planes, the nest row's scalars, the biome temperature and
+(from M3) the tick, recomputed at topology commits and on the 50-tick environment cadence:
+
+- **Temperature** (°C × 256): `T = Tsurf + (Tdeep − Tsurf) × depthCurveQ16[depthCm] / 65536 +
+  moundBonus × moundCellsAbove / moundRef + stoneBonus` (lookup table, no `exp`; ADR-002 §4).
+  Until M3.1, `Tsurf` is the scenario's constant (today `m1TemperatureC`), and `Tdeep` = `Tsurf`
+  − `deepCoolingC` (*des*), so depth matters already.
+- **Humidity** (Q8): `soilMoisture + depthGain × depth + groundwaterGain × proximity`, clamped.
+- **CO₂** (Q8): `ventLoad = airCellsOfNest / (openEntrances × airCellsPerEntrance)` plus
+  `exitDistanceGain × EXIT distance of the room centroid`. Spec: "too few shafts in a big nest
+  slows everything inside". No occupancy term: occupancy is not a function of structure, and
+  keeping climate structural keeps it out of the hash and the save.
+- **Effect in M2:** nest-layer speed × `co2SpeedQ8[co2Q8]` (lookup, *tuning*); brood placement
+  (§10.3). Brood development by temperature (Q10) is M3.1: until then the development factor stays
+  1, as in M1 (ADR-008 §b.1).
+
+### 10.3 Brood placement and carrying
+
+- **Preferred rooms** (pure, recomputed with climate): the BROOD-tagged room, not flooded, whose
+  temperature is closest to `broodOptimumC` (24–28 °C band, spec §5) with humidity in
+  `broodHumidityMinQ8..MaxQ8`, ties lowest room id; the PUPA room is the warmest and driest
+  PUPA-tagged room (spec §5), else the preferred BROOD room. These seed fields 2 and 3.
+- **Carrying** (carried type 5 BROOD, `carriedAmount` = the brood entity id): NURSE gains states
+  4 PICK_BROOD and 5 CARRY_BROOD. At the NURSE evaluation, a nurse without a portion that finds,
+  through the spatial hash, an egg or larva outside the preferred BROOD room (including eggs in the
+  QUEEN room, spec §5 "eggs are carried out by nurses") or a pupa outside the preferred PUPA room
+  picks it up with probability `broodMoveProb` (*tuning*) and follows field 2 or 3; it drops it
+  at the first cell of the target room plus a draw inside the room. The carried brood follows the
+  carrier's layer and position in the existing follow pass (ADR-008 §f.3), with the brood visual
+  bit CARRIED (§11.2).
+
+---
+
+## 11. Protocol, columns, aggregates and versions
+
+### 11.1 Entity layout 3, implemented (sim)
+
+The protocol has declared entity layout 3 since P0 (ADR-004 addendum 2026-11-29); the sim still
+runs layout 2. M2-K implements it with this content (ADR-009 addendum 2026-11-29 moves the
+species constants to layout 4):
+
+- column 39 `nest` (u8, 255 = none), written by `ants.spawn` from the spawn layer or the founder's
+  nest row (spike note 1), kept through eclosion;
+- `size` (column 12) in 0.1 mm; the M1 sim writes it from the species body length at eclosion
+  (founders too); nanitics are smaller (§8);
+- `contactTick` moves from scratch to hashed (column 40), because trophallaxis reads it in later
+  ticks (`trophallaxis.ts`: `stamp − ci < bout`), so it is state (ADR-007 §2);
+- `carriedType` values 5 BROOD and 6 SOIL in use (ADR-008 §a.1 reserved them);
+- `SIM_ENTITY_LAYOUT_VERSION` = 3; the golden is re-pinned once (layout only; reported).
+
+### 11.2 Snapshot layout 4 and the `soil` message (protocol 5)
+
+- **Entity bytes 18:** a new u8 `carried` (the `carriedType`) after `size`. Reason: the worker
+  detail nibble is full (ADR-004 addendum 2026-11-29), and "carrying soil" or "carrying brood"
+  need no new detail: DIG + carried 6, NURSE + carried 5.
+- **Brood visual bit:** detail bit 3 (value 8) = CARRIED for EGG, LARVA and PUPA kinds (larva
+  bits 1 and 2 keep their meaning).
+- **Queen details:** 2 digging, 3 sealed in (founding states 2–4), 1 walking as today.
+- **`soil` message** (`FromWorker { type: 'soil'; tick; buffer }`), sent after `world` and then at
+  the 4 Hz status rate when any chunk of an active nest is dirty, and in full when the client asks
+  (`{ type: 'soilSubscribe', nest }`, sent when the nest view opens):
+
+  ```
+  Int32 header: [format 1, nestRow, layer, sectionW, sectionD, chunkCount, roomCount, 0]
+  per chunk:    i32 cx, i32 cy (chunk coords, cy counts from the top of the headroom),
+                then 64 × 64 × 2 bytes (soil, mark), row-major
+  per room:     12 words: id, tag, cells, x0, y0, x1, y1 (cells), depthCm, temperatureCQ8,
+                humidityQ8, co2Q8, flags (bit0 flooded, bit1 preferred brood, bit2 preferred pupa,
+                bit3 has unstable ceiling at moist)
+  ```
+
+  The renderer keeps one texture per chunk (§11.5).
+- **`inspectCell { nest, x, y }`** → `cellInfo` words: material, grains, tag, mark bits, room id,
+  flooded, EXIT distance, and the room's climate words (spec §11 "inspect any cell").
+
+### 11.3 World objects format 4
+
+As format 3 plus: `MAX_ENTRANCES` 64; entrance records 7 words `x, y, layer, colony, nest, flags,
+moundCells`; nest records keep 51 words with `w` and `h` = section width and depth in pu,
+`portalX` = main entrance cell x in pu, `portalY` 0, word 10 flags bit2 founding, bit3 sealed; the
+zone slots carry legacy rectangles only (count 0 for M2 nests; tags travel in `soil`). Formats 3,
+2 and 1 are still decoded.
+
+### 11.4 Aggregates (words 448–511, player colony, summed over its nests)
+
+| Word | Name |
+| --- | --- |
+| 448 | CELLS_DUG_CUM |
+| 449 | GRAINS_DUG_CUM |
+| 450 | GRAINS_ON_MOUND (accumulators + 8 × mound cells) |
+| 451 | DIG_MARKED_CELLS |
+| 452 | AIR_CELLS (nest area, cm²) |
+| 453 | ROOM_COUNT |
+| 454 | ENTRANCES_OPEN |
+| 455 | ENTRANCES_SEALED |
+| 456 | DEEPEST_CM |
+| 457 | COLLAPSES_CUM |
+| 458 | CELLS_COLLAPSED_CUM |
+| 459 | BURIED_CUM |
+| 460 | FLOODED_CELLS |
+| 461 | GROUNDWATER_DEPTH_CM (main nest) |
+| 462 | RAIN_ACTIVE |
+| 463 | FOUNDING_STATE (queen state of §8; 6 = run ended) |
+| 464 | RUN_END_CAUSE (`DeathCause` of the last death; 0 while running) |
+| 465 | NANITICS_ECLOSED |
+| 466 | CO2_MAX_Q8 (over listed rooms) |
+| 467 | BROOD_ROOM_TEMPERATURE_CQ8 (preferred brood room) |
+| 468 | SOIL_CARRIERS |
+| 469 | BROOD_CARRIED |
+| 470 | INFECTED_COUNT (M2.7) |
+| 471–511 | reserved |
+
+`TASK_COUNT[5]` (word 45) already counts diggers. The per-nest block (256–447) is filled for every
+active row; `FLAGS` bit2 founding is set in founding states 1–4.
+
+### 11.5 Renderer (nest view)
+
+- Soil: one 64 × 64 texture per streamed chunk (1 texel = 1 cm), colour from material and grains
+  left, tag tint, DIG_MARK and FILL_MARK hatching, WET tint; re-uploaded when its chunk arrives.
+  At most 32 textures per nest.
+- Rooms: outlines and labels from the room table; climate overlay (temperature, humidity, CO₂)
+  as a room fill.
+- The nest frame of `nest-geometry.ts` becomes the section: soil margins are real soil now; the
+  surface strip shows the mound cells.
+- Split screen on wide viewports (M2.10, spec §11) keeps the surface camera and a nest camera.
+
+### 11.6 Version bumps
+
+| Constant | Old | New | Why |
+| --- | --- | --- | --- |
+| `PROTOCOL_VERSION` | 4 | 5 | `soil`, `soilSubscribe`, `blueprint`, `inspectCell`/`cellInfo`, save and load messages (ADR-007 §8), world objects format 4 |
+| `SNAPSHOT_LAYOUT_VERSION` | 3 | 4 | entity byte `carried` (`ENTITY_BYTES` 18), words 448–470, brood CARRIED bit, queen details 2–3 |
+| `ENTITY_LAYOUT_VERSION` (protocol) | 3 | 3 | unchanged number; the sim's `SIM_ENTITY_LAYOUT_VERSION` goes 2 → 3 with the content of §11.1 |
+| `INPUT_LOG_VERSION` | 4 | 5 | record kind 7 `blueprint`; kind 6 `nestSite` accepted by the sim |
+| `WORLD_OBJECTS_FORMAT` | 3 | 4 | §11.3 |
+| `DeathCause` | 0–12 | + 13 BURIED | §9.1 |
+| `ZoneKind` | 0–10 | + 11 WINTER | §4.1 (tag reserved for M3.8) |
+| `SAVE_FORMAT_VERSION` | — | 1 | ADR-007 |
+
+---
+
+## 12. Hash sections and determinism rules
+
+| Tag | Section | Change in M2 |
+| --- | --- | --- |
+| 1 | HEADER | entity layout word 3 |
+| 2 | ENTITIES | columns 39 `nest`, 40 `contactTick` |
+| 3 | WORLD | entrances: 64-row table, per row `nest`, `cellX`, `flags`, `moundGrains` (written for `entranceCount` rows) |
+| 5 | COLONY | founding state and timers per colony, `ended` and its tick and cause |
+| 6 | NESTS | per row (all `count` rows, ascending): `active`, `foundedTick`, `state`, section W and D, anchor, axis, `groundwaterY`, entrance list, counters, stores. The zone rectangles leave this section |
+| 7 | EVENTS | rain state (active, end tick, intensity) |
+| 10 | ALLOC | DIG stimulus inputs per nest |
+| **11** | **SOIL** (new) | per active row ascending: row index, W, D, then the `soil` and `mark` bytes of rows −32..D−1, columns 0..W−1 |
+
+- Tag 8 stays unused (ADR-008 addendum). Derived and not hashed: room ids and table, distance
+  fields, climate, tag bounding boxes, unstable marks.
+- **New `SystemId`s** (`rng.ts`, fixed): 22 DIG, 23 SOIL (collapse, mound), 24 FOUND, 25 DISEASE.
+  18–21 stay reserved for ADR-009 (BUD, RELOCATE, CASTE, PROCESS). Soil generation uses WORLDGEN
+  (11) with entity `row × 65,536 + k`.
+- **Topology commit rule.** Plane changes (dig completion, fill completion, collapse, blueprint
+  tags) are applied where they happen, and each nest with a change runs one commit at the end of
+  that phase: rooms, tag boxes, fields (relaxation or recompute), climate and preferred rooms,
+  face counts. Nothing derived may lag the planes across a tick boundary. A test compares, at
+  random ticks, the derived state with a full rebuild from the planes.
+- Cell order: every per-cell scan is row-major from the top-left of the section; every per-ant
+  choice uses slot order or a counter-based draw, never object iteration.
+
+---
+
+## 13. Performance budget and memory
+
+`bench-20k-nest` (new, M2-E): `m1`-style colony of 20,000 adults and about 26,000 brood in a
+prebuilt section of 512 × 200 cm with 12 tagged rooms and 40 m of tunnels, 200 diggers on player
+marks, rain off; capacity 65,536. Node, idle machine (CLAUDE.md: quote the load average).
+
+| Phase | Work | Target over `bench-20k-living` |
+| --- | --- | --- |
+| 4 sensing | section bucket grids (7.4 k buckets more) | +0.05 ms |
+| 5 decision | DIG states, field steering for nest movers (about 8,000 movers, 8 u16 reads each) | +0.3 ms |
+| 6 movement | swept cell test (≤ 3 cells per step), tunnel slowdown | +0.3 ms |
+| 7 interactions | grain removal, mound, fills, brood pick and drop | +0.05 ms |
+| 7–8 commits | topology commits: about 0.3 cells opened per second at 1×, relaxation of 8 fields plus room relabel | +0.1 ms amortised |
+| 2 env | climate and groundwater every 50 ticks per nest | ~0 |
+| — | state hash: 232 KB of planes per active nest every 100 ticks | +0.02 ms amortised |
+| | **Total** | **≤ +1.0 ms mean** |
+
+- Gate: `fm bench bench-20k-nest --gate --max-ms 10` (absolute, as ADR-008 §k X1) and the paired
+  ABBA comparison of `docs/design/spike-two-nest.md` §1 against `bench-20k-living` reported. Worst
+  tick with a full recompute of 8 fields of the largest section (collapse): ≤ 5 ms, measured by a
+  unit bench.
+- If over: fields every second tick for steering (u16 reads are the cost), fields at 2 cm for
+  sections wider than 256 cm, or room relabel only when an opened cell is *open* (3 × 3 rule).
+- Memory: §3.4; with ADR-004's snapshot buffers at 65,536 slots (18 bytes per entity in layout
+  4: about 6 MB for five slots) the M4 budget of 600 MB is not at risk.
+
+---
+
+## 14. Compatibility with ADR-009 (multi-nest colonies after M5)
+
+- Nests remain `NestTable` rows; `MAX_NESTS` 16, layers `2 + row`, rows never compacted, the
+  lowest inactive row is taken when a nest is created (founding now, budding later).
+- Every per-nest structure here (planes, fields, entrances, counters, aggregates rows) is indexed
+  by nest row, never by colony; the entity column `nest` is in from M2.
+- A budded nest (ADR-009 §3.3) will be a founding without a queen walk: section filled, a
+  starting chamber carved from the nest template, an entrance registered. §8's row activation is
+  the shared path.
+- *Eciton*'s mobile bivouac (ADR-009 §7.3) has no section (nest `type` `bivouac`): the row has no
+  planes, and its entrance moves. Nothing in this ADR caches an entrance position outside
+  `WorldTables`, which keeps that open.
+- The `nestSite` intent keeps its payload; its meaning extends from "where the founding queen
+  digs" (M2) to "where the next bud goes" (MS).
+- Per-nest stimuli, pooled laying and relocation stay ADR-009 S-A/S-B work. M2 keeps one stimulus
+  set per colony, which is exact with one nest per colony.
+
+---
+
+## 15. Lane split
+
+Ownership follows CLAUDE.md (sim lanes: `sim`, `tools`, `data`, `eslint.config.js`, `config`;
+client lanes: `app`, `render`, `ui`, `protocol`, `e2e`; content lanes: `docs/design` and data
+content). Each WP is one worktree and branch, test first, ff-merged after `tester` or `tester-ui`
+and `code-reviewer`. ADR-007 §9 lists the save WPs (M2-S, F-S); they are in the order below.
+
+**Order:**
+
+1. Wave 0: the M1 exit (lane M1-COLONY-FIX and the M1 exit gate). No M2 sim lane starts in
+   `packages/sim` or `packages/data` before it merges. P2 and C2 may start now.
+2. Wave 1: **P2**, **C2**, then **M2-D** once the M1 exit has merged.
+3. Wave 2: **M2-K**; **F-N** and **F-S** against the P2 stub.
+4. Wave 3: **M2-N**, then **M2-G** (rebases on M2-N); **M2-S** and **M2-H** in parallel.
+5. Wave 4: **M2-F**, **M2-C**.
+6. Wave 5: **M2-E**, then the M2 balance pass (game-designer with M2-E).
+
+| WP | Owner | Scope | Files owned (exclusive while open) | Needs | Done when |
+| --- | --- | --- | --- | --- | --- |
+| **P2** Protocol contract | frontend-dev | §11: versions; `soil` and `soilSubscribe` codecs with a chunk and room reader; `blueprint` intent and `LogKind` 7 codec; `inspectCell`/`cellInfo`; world objects format 4 (formats 3–1 still decoded); `ZoneKind.WINTER` 11; `Agg` words 448–470; `ENTITY_BYTES` 18 and the `carried` offset; brood CARRIED bit and queen details; `DeathCause.BURIED`; save header and section framing codecs and the save/load messages of ADR-007 §8; fixtures `snapshot-v4/`, `soil-v1/` | `packages/protocol/**` | this ADR, ADR-007 | protocol tests green; app builds against a v4-tolerant stub |
+| **C2** Nest numbers | game-designer | `docs/design/m2-nest-numbers.md`: materials (dig times, spans dry/moist/wet, drainage, heat), garden soil profile, founding values for *L. niger* (reserves, nanitics, shaft and chamber, hazard), climate curves, brood optimum, hazards, crowding ratios, exit bands for `fm nest`; then the content rows in data after M2-D | `docs/design/**`; after M2-D: `packages/data/src/materials.json` values, `lasius_niger.json` founding rows, `soil` blocks of scenarios | this ADR | numbers with sources or *des*; data gates green |
+| **M2-D** Data schemas | developer | `materials.schema.json` and `materials.json` (structure, placeholder values); scenario `soil` block, `nest.mode`, section size, landing point, `maxNests`; species `founding` block and `ceilingSpanRatio`; `tuning.json` sections `soil`, `dig`, `collapse`, `water`, `climate`, `founding`, `tunnel`; event kinds `rain` and `vibration`; rules and generated types; `runtime/` conversion; scenarios `m2-founding`, `m2-nest`, `m2-rain-collapse`, `bench-20k-nest` | `packages/data/**` (schemas, rules, generated, scenarios), `packages/sim/src/runtime/**`, `packages/tools/src/{gen-data-types,data-report}.ts` | M1 exit merged | data gates green; legacy scenarios load unchanged |
+| **M2-K** Kernel: layout 3 and soil grid | developer (S1) | entity layout 3 (§11.1); `soil.ts` (planes, packing, preallocation, generator, chunk dirty bits, SOIL section); `NestTable` rework (§2) and the M1 query mapping (§4.2); legacy carve (§4.3); entrances table (§5) and crossings per entrance; swept cell movement (§6.1); section grids in the spatial hash; `StateSection` read/write interface in `sim.ts` (ADR-007 §2); SystemIds 22–25; the topology commit hook (empty consumers) | `packages/sim/src/{store,soil,nest,nest-walk,world,spatial-hash,scenario,rng,sim,layout-version}.ts` and tests; `ants.ts` wall and crossing branches only | M2-D; P2 types | M1 bands unchanged on `m1-colony` (hash changes by layout, reported); golden re-pinned once (reported); soil conservation and derived-equals-rebuild tests scaffolded |
+| **M2-N** Navigation and rooms | developer (S2) | `rooms.ts` (§10.1), `flowfield.ts` (§6.2: relaxation, recompute, fallbacks), `climate.ts` (§10.2, preferred rooms), tunnel congestion; steering call sites in nurse, undertaker, idle and forager LEAVE/UNLOAD; consumers of the topology commit | `packages/sim/src/{rooms,flowfield,climate}.ts`; steering call sites in `nurse.ts`, `undertaker.ts`, `idle.ts`; `ants.ts` nest steering branch | M2-K | fields equal a reference BFS on random sections; relaxation equals recompute; M1 bands hold on the legacy chamber; a nurse crosses a two-room nest by a tunnel |
+| **M2-G** Digging, collapse, flooding | developer (S1) | `dig.ts` (§7.1–7.4: states, stimulus, mound, fills, colony marking); `collapse.ts` (§9.1, BURIED); `water.ts` (§9.2); `events.ts` kinds `rain`, `vibration`; `blueprint` validate and apply; sim `input-log.ts` kind 7; DIG lane stimulus in `allocation.ts` | `packages/sim/src/{dig,collapse,water,events,validate-intent,intents,input-log}.ts`; `allocation.ts` DIG lane only; `ants.ts` DIG branch | M2-N | soil conservation; a marked chamber is dug and its grains form a mound; rain test of §9.1; flooded cells drown; blueprint replay |
+| **M2-H** Disease (M2.7) | developer + game-designer | `disease.ts`: `infection` column (ADR-003 column 30) from corpses and waste in rooms, contact spread through existing contacts, grooming, cause DISEASE (8); rules and numbers in C2's file | `packages/sim/src/disease.ts`; a physiology hook in `physiology.ts` | M2-K | spread and grooming unit tests; no effect when no source |
+| **M2-S** Save and load, sim side | developer | ADR-007 §2–§6 | ADR-007 §9 | M2-K | ADR-007 §7 tests |
+| **M2-F** Founding phase | developer + game-designer | §8: queen founding states, `nestSite` validate and apply, row activation, sealing by the queen, claustral feeding, nanitics, colony opening rule, founding hazard, run end | `packages/sim/src/founding.ts`; founding branches in `queen.ts` and `brood.ts`; `validate-intent.ts` `nestSite` case (after M2-G merged) | M2-G | `m2-founding` reaches OPEN with nanitics in ≥ 18 of 20 seeds (bands from C2); sealed queen conserves energy; run end shows |
+| **M2-C** Chambers: brood carrying and climate effects | developer (S2) | §10.3 NURSE states 4–5, carried type 5, follow pass for brood; CO₂ slowdown; PUPA as its own zone | `nurse.ts`, `brood.ts` follow and placement, `ants.ts` follow pass | M2-N, M2-F (`brood.ts`) | brood ends in the preferred room; eggs leave the queen room; brood leaves a flooding room |
+| **F-N** Nest view, blueprint tool, founding UI | frontend-dev + ui-designer | §11.5: soil chunk textures, rooms and climate overlay, tags, blueprint tool (dig rectangle, tag room, seal, cancel), split screen, founding site pick and phase banners, run-end screen, inspect cell; i18n EN/SK | `packages/render/**`, `packages/ui/src/{blueprint,founding}/**`, `packages/ui/src/{hud.tsx,view-toggle.tsx,hud-store.ts}`, `packages/ui/src/i18n/**` (shared with F-S: F-N first) | P2; stub soil | tester-ui pass on the stub; real data after M2-G and M2-F; e2e: blueprint intent logged and replayed |
+| **F-S** Saves UI and storage | frontend-dev | ADR-007 §8 | ADR-007 §9 | P2 | ADR-007 §7 browser tests |
+| **M2-E** Exit scenarios, bench, golden | developer | `fm nest` (founding year, rain collapse, save-continue gate of ADR-007), `bench-20k-nest` in the CI bench gate, a browser e2e that founds, digs and runs a game year at 10×, one `pnpm golden:update` | `packages/tools/src/{nest*,bench}.ts`, `packages/data/src/scenarios*.json` (after M2-D), `e2e/nest*.spec.ts` (with the client lane's review) | all M2 WPs | plan M2 exit gate green; bench gate green |
+
+**Conflict notes:**
+
+1. `ants.ts`: M2-K owns the wall and crossing branches, M2-N the nest steering branch, M2-G the DIG
+   branch, M2-C the follow pass. Merge order K → N → G → C; each rebases on the previous.
+2. `allocation.ts`: M1-COLONY-FIX first, then M2-G (DIG lane only). M2-S touches only the ALLOC
+   section's read function, after M2-G.
+3. `nurse.ts`: M1-COLONY-FIX (queen feeding) first, M2-N (steering call sites), then M2-C.
+4. `brood.ts`: M2-F (founding and nanitics) before M2-C.
+5. `validate-intent.ts`, `input-log.ts`, `intents.ts`: M2-G, then M2-F.
+6. `scenario.ts` installer: M2-K owns it; later WPs send a patch request or M2-K adds the call
+   when merging (ADR-008 §l note 2).
+7. Section read functions (ADR-007 §2) live next to each section's write function; the lane that
+   owns the file writes its own `read`. M2-S owns the container, the PENDING and LOG parts, and
+   the read functions for M1 sections not owned by an open lane.
+8. `packages/ui/src/i18n/**`: F-N first, F-S rebases.
+9. Protocol changes after P2 go through the architect, as an addendum to this ADR.
+
+---
+
+## 16. Risks and what to verify first
+
+| # | Risk | Check first | Response |
+| --- | --- | --- | --- |
+| 1 | Field steering or swept movement costs more than §13 | M2-N unit bench on `bench-20k-nest` before M2-G merges | fields every second tick; 2 cm fields for wide sections |
+| 2 | A full recompute after a large collapse spikes the tick | unit bench: 8 fields on 512 × 200 after a collapse ≤ 5 ms | split the recompute into the EXIT field first and the rest at the next commit **of the same tick** (still pure) |
+| 3 | Legacy carve changes M1 behaviour beyond layout | `fm colony m1-colony` 20 seeds on M2-K's branch, bands as the M1 exit | adjust the legacy carve (no data edits) |
+| 4 | Derived state lags the planes (save divergence) | derived-equals-rebuild test at random ticks; ADR-007 save-continue test | find the missing commit |
+| 5 | Colony marking digs into its own collapse or floods | `m2-nest` run for a game year with rain events: no BURIED deaths from colony marks | the span check in §7.3 at the wet value |
+| 6 | Founding is too lethal or too safe | C2 bands over 20 seeds | hazard *des* in data |
+| 7 | Soil grains leak | conservation test in every M2-G and M2-F test | — |
+| 8 | Climate without occupancy feels static | owner review after M2-C | add occupancy as hashed per-room state keyed by the room's first cell (ADR addendum, layout bump) |
+
+---
+
+## 17. Decisions for the owner
+
+| # | Question | Architect's recommendation |
+| --- | --- | --- |
+| N1 | Should the colony dig by itself when the player marks nothing (§7.3)? | Yes: AI colonies need it, and the founding tutorial can still teach marking. The player can switch it off later with a policy key (not in M2). |
+| N2 | Underground climate without an occupancy term (§10.2) | Accept for M2; revisit after playing (risk 8). |
+| N3 | Founding hazard as a stand-in for predators until M3/M4 (§8) | Accept; M3.5 replaces it. |
+| N4 | Section size default 256 × 200 cm, maximum 512 × 200 | Accept; the content lane may set the garden default. |

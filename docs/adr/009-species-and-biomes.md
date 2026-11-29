@@ -1,7 +1,7 @@
 # ADR-009: Playable species, biomes and the New Game flow
 
-- Status: Proposed (2026-11-28). The architect's working decisions; the points that need the owner
-  are listed in §10.
+- Status: Accepted with owner decisions (2026-11-29; see the addendum at the end). Scheduled
+  after M5: the species roster is post-MVP content. Proposed 2026-11-28.
 - Date: 2026-11-28
 - Numbering: 006 (layers and navigation) and 007 (save format) stay reserved for M2. ADR-010 is
   reserved for aggregate populations inside a player colony (§7.3), needed before release 1.2.
@@ -757,3 +757,93 @@ and `code-reviewer`.
 | O6 | *Linepithema* brood survival 16 % (R§5.2) played literally needs a higher laying rate to keep the growth bands. | Keep the real survival figure in data and let the content lane raise the laying rate with a `des` note, rather than softening the survival. |
 | O7 | *Messor* life history: Retz polygynous no-flight form (chosen here) vs the swarming *M. ibericus* form. | Retz form, budding off in MS (§7.2). |
 | O8 | A player "nest site" tool for budding (§6.4). | Include it: it gives the supercolony player one direct lever without unit control. |
+
+---
+
+## Addendum 2026-11-29: owner decisions, schedule and reconciliation with the numbers files
+
+The owner decided O1 and O3–O8 of §10 on 2026-11-29. O2 (updating the spec doc's roster text)
+is still open. Where this addendum and the text above disagree, the addendum wins. Sources for
+the reconciliation: `docs/design/species-linepithema-humile.md` (cited L§x) and
+`docs/design/species-messor-structor.md` (M§x).
+
+### Owner decisions
+
+| # | Decision | Effect |
+| --- | --- | --- |
+| O1 | The species roster (*Linepithema*, *Messor*, the New Game screen, the MS lanes) is scheduled **after M5**, not before M2 | The MVP stays the spec's one playable species, *Lasius niger*, in the garden. Species are post-MVP content (1.0+). Milestone MS follows the M5 exit gate. See "Schedule" below |
+| O3 | Three biomes approved: `garden` with its `garden_warm` variant; `arid_saltpan` for *Cataglyphis*; `rainforest` for *Atta* and *Eciton* | The chosen species decides the biome: its `biomes` list (first entry = default); the New Game screen offers only those. The MVP uses `garden` only; `garden_warm` comes with *Linepithema* in MS |
+| O4 | As recommended: *Linepithema* and *Messor* open from the start, with difficulty badges, no progress gating | §6.5 unchanged |
+| O5 | Budding species score by **surviving budded nests and their queens**; flying species keep the daughter-colony score (spec §10) | The exact formula is set with M5.6 (flight score) and extended in MS. *Messor* needs a call, below |
+| O6 | As recommended: keep the sourced 16 % *Linepithema* egg-to-adult survival and raise laying as a design value | Reconciled with L§3.2 below (loss on eggs, not equal thirds) |
+| O7 | As recommended: *Messor* Retz form (polygynous, unicolonial, no flight) | Budding: see the *Messor* call below |
+| O8 | The "nest site" tool for budding species is approved | F2 builds it in MS; only for species with `budding` |
+
+### Schedule (replaces §8.2 "Order")
+
+1. **Wave 0, done:** P0 protocol contract merged as `66c075e` (protocol) and `33832d0` (callers);
+   the two-nest spike done (`d05a44f`, `docs/design/spike-two-nest.md`: cost gate met, behaviour
+   gate not judgeable on unbalanced data); species numbers files (`ddcca5d`); Slovak i18n
+   (`d5aee21` and follow-ups); M1 balance pass (`c99ad5a` and the commits before it).
+2. **M2–M5** as in `docs/implementation-plan.md`. ADR-006 (M2) builds nests as `NestTable` rows with
+   a `nest` entity column and up to 16 rows, so nothing in M2–M5 blocks MS (ADR-006 §14).
+3. **MS, after the M5 exit gate:** waves 1–4 of §8.2 unchanged in content (D1; S-A, S-C1, F1, C1;
+   S-B, S-C2, F2; S-E, then the species balance pass). Before MS starts, the architect writes a
+   pre-MS addendum that rebases §8 on what M2–M5 built (the M3 temperature field, M4 rival nests,
+   M5 scoring), and the spike's behaviour gate is re-run on the balanced data before S-A merges.
+
+### What M2 takes over, and the version numbers that move
+
+- Protocol 4 stays on main as merged; it is inert until MS (the worker ignores `init.setup`, the
+  sim refuses `nestSite`; ADR-004 addendum 2026-11-29).
+- **M2 implements entity layout 3** with the `nest` column, `size` in 0.1 mm, carried types 5 BROOD
+  and 6 SOIL, and `contactTick` hashed (ADR-006 §11.1). The species semantics that §8.1 put in
+  layout 3 (carried types 7–9, `IdleState.RELOCATE`, PROCESS states, queen state EMIGRATING) move
+  to **entity layout 4**, bumped by S-A in MS.
+- M2 also takes from S-A: `MAX_NESTS` 16 in the sim, nest rows activated at run time (lowest
+  inactive row), crossings per entrance, the end of `nestOfColony` keyed by colony, spawn-queue
+  sizing over all founders (ADR-006 §2, §5, §8; spike notes 1, 4 and the pitfalls).
+- ADR-006 takes protocol 5, snapshot layout 4, input log 5 and world objects format 4. MS takes
+  the next free numbers (at least protocol 6) for whatever §8.1 content is not yet on the wire;
+  aggregate words 448–470 belong to ADR-006, so MS's new words go to 471–511 or a later layout.
+- `nestSite` (log kind 6) gets its first use in M2 as the founding site (ADR-006 §8); its payload
+  is unchanged, and MS extends its meaning to the next bud.
+- Soil: ADR-006 keeps the soil profile in scenario `soil` blocks and `materials.json`; D1 moves the
+  block into biome files (§5.1 `soil` becomes read).
+
+### Reconciliation with the species numbers files
+
+| Topic | Text above | Numbers file | Call |
+| --- | --- | --- | --- |
+| `garden_warm` temperature | about 28 °C, *des* (§5.1) | 26 °C, the best measured brood survival (`abril2010`, L§0, L§3.1) | **26 °C** (sourced) |
+| *Linepithema* founders | 3 queens (§7.1) | 4 queens, 40 workers, 24/16/8 brood (L§2, L§4.1) | **L§4.1** |
+| Budding threshold | 2,000 workers per nest (§7.1, R§5.2 *des*) | 150 (L§4.2), so the first bud comes at game day 6.8 instead of 21 | **150** (design value); EXPANSION scales it by 0.5–1.5 |
+| Nests per colony | up to 16 | `polydomy.maxNestsCount` 12, leaving 4 rows for rivals (L§4.2) | **12** |
+| Brood survival | `p_stage = survival^(1/3)` (§7.1) | per stage 0.21 / 0.8 / 0.95, the loss on eggs; equal thirds would kill 46 % of fed larvae and pupae and fail `fm budget` (L§0.1, L§3.2) | **Per-stage fractions.** D1 schema: `mechanics.broodSurvival { survivalEggToAdultFraction, eggSurvivalFraction, larvaSurvivalFraction, pupaSurvivalFraction }`, rule: the product is within 1 % of the sourced total |
+| Laying for 16 % survival (O6) | content lane raises laying | `eggsPerWorkerPerRealDay` 0.2 (*des*), so eclosions per worker-day equal *L. niger*'s 0.032 (L§2) | **L§2**; fallback "drop lost eggs at laying" of L§3.2 if brood entities cost too much |
+| `queenRearProb` | one tuning value (§3.2, D1 list) | 0.005 *Linepithema*, 0.001 *Messor* (L§2, M§8.1 O5) | **Per species**: `queens.rearProbPerLarva` in the species file, Q16 at runtime; removed from the D1 tuning list |
+| Queen execution after a year | deferred (§3.2) | a one-year queen lifespan stands in (L§2, L§8.1 O8) | **Accept** |
+| Small-ant rest cost | ADR-005 §5 asserts ≥ 16 ng per physiology visit | 13.9 ng for *Linepithema* (L§0.1, L§8.1 O6) | **Lower the bound to 8 ng** (stochastic rounding keeps the expectation exact). D1 changes the rule and adds an ADR-005 addendum. Visiting small species every 20 ticks is rejected: it would make the scheduler species-dependent |
+| Capacity sizing | 2.5 × adults (ADR-008 W7) | brood : worker about 4.5; about 22,000 entities at the plateau (L§0.1) | **Capacity 65,536 kept**; the start's capacity comes from its numbers file, not the 2.5 × rule |
+| Confidence value `sp` | not in the conf enum | used throughout (L§8.1 O7) | **Add `sp`** (species-level source) to the conf enum in D1 |
+| *Messor* major size gate | 500 colony workers (§7.2) | 300, so majors appear within a session (M§8.1 O2) | **300** |
+| *Messor* schema additions | — | PROCESS activity cost, per-caste larval duration ratio (majors 1.3 ×), seed-carry speed factor (M§8.1 O6) | **Accept** into the D1 schema v2 (names fixed by D1) |
+| *Messor* dry spell | — | a scenario event until M3 weather (M§8.1 O7) | **Accept**: generalise `cutNutrient` to a `cutFood { food }` event (D1, S-E) |
+| *Messor* budding and score | budding off in MS (§7.2) | off; asks what the score is (M§8.1 O1) | **Conflict with O5**: with budding off and no flight, *Messor* has no score. Recommended: switch budding on for *Messor* in MS with the M§5.3 "later" values (`fromWorkersPerNestCount` 4,000, *des*; polydomy on), so it scores by budded nests like *Linepithema* while its first hours stay a granary game (the first bud comes late). Needs the owner's confirmation; the alternative is a granary or colony-size milestone score |
+
+### Release table (replaces the plan's MVP row for species)
+
+| Release | Playable species | Biome |
+| --- | --- | --- |
+| MVP (M0–M5) | *Lasius niger* | `garden` |
+| MS (first species release after the MVP) | *Linepithema humile*, *Messor structor* | `garden_warm`, `garden` |
+| later, in this order | *Cataglyphis fortis*; *Atta*; *Eciton burchellii* | `arid_saltpan`; `rainforest`; `rainforest` |
+
+Release numbers (§6.5's "coming in 1.x" labels, the `release` field values) are for the owner to
+set once MS has a version; until then the cards say "coming later".
+
+### Still open for the owner
+
+- O2: update the spec doc (§7 roster, §14 release table) to this roster and order.
+- *Messor* budding on (recommended) or a non-budding score (above).
+- Version numbers of MS and the later species releases.

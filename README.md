@@ -77,7 +77,7 @@ the current run: the log lives in the worker's memory.
 ### Input logs
 
 A run is its seed, scenario, ant count, capacity and the intents (brush, speed, pause, focus),
-stamped with the tick they apply on. **Export log** downloads them as an FLG1 version 2 file
+stamped with the tick they apply on. **Export log** downloads them as an FLG1 version 4 file
 (ADR-004 section 8; the header carries capacity, ant count and scenario, so the file alone
 rebuilds the run), with a checkpoint hash every 100 ticks and the final hash at the end:
 
