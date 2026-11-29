@@ -333,6 +333,10 @@ export interface ColonyTuning {
   preyNeedHungryPerWorkerQ8: number;
   /** Larva portions of prey per hungry larva that the prey store must hold for the prey need to reach 0 (forage-need lane; M1.9 tunes it). Unit Count. */
   preyStorePortionsPerLarvaCount: number;
+  /** Prey store, in larval feeding portions, at which a famine ends (hysteresis; the start rule is cannibalismStartStoreUgPrey). Unit Count. */
+  famineClearPortionsCount: number;
+  /** A colony whose queen has been gone this long is an orphan colony (the queen-signal half-life of 5 minutes, numbers file Q4); a design value, not converted. Unit Sec, class design. */
+  orphanAfterSec: number;
   /** Sugar demand of one larva as a fraction of a worker's, Q8 (27.8 against 35 ug per game day = 0.79, N5); sizes the sugar store target of the forage need. Unit Q8. */
   larvaSugarDemandQ8: number;
   /** Least share of the workers (Q8) that the forage stimulus may send out: the pool of foragers is the workers past the forage bias start, but at least this share, so that a young colony still forages (forage-need lane; M1.9 tunes it). Unit Q8. */

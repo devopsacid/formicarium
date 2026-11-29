@@ -620,6 +620,23 @@
           "x-unit": "Count",
           "x-verify": true
         },
+        "famineClearPortionsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Prey store, in larval feeding portions, at which a famine ends (hysteresis; the start rule is cannibalismStartStoreUgPrey).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
+        "orphanAfterSec": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "A colony whose queen has been gone this long is an orphan colony (the queen-signal half-life of 5 minutes, numbers file Q4); a design value, not converted.",
+          "x-unit": "Sec",
+          "x-class": "design",
+          "x-verify": true
+        },
         "larvaSugarDemandQ8": {
           "type": "integer",
           "minimum": 0,

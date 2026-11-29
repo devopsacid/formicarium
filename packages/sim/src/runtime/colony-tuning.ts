@@ -64,6 +64,8 @@ export interface RuntimeColonyTuning {
   recruitPerDeliveryQ8: number;
   preyNeedHungryPerWorkerQ8: number;
   preyStorePortionsPerLarva: number;
+  famineClearPortions: number;
+  orphanAfterTicks: number;
   larvaSugarDemandQ8: number;
   forageShareFloorQ8: number;
   trailNeedFloorQ8: number;
@@ -103,6 +105,8 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     throw new Error(
       `${p('larvaFeedPortionUgPrey')}: ${stockNg(c.larvaFeedPortionUgPrey)} ng; at least 1,000 ng per feeding is needed`,
     );
+  if (!Number.isInteger(c.famineClearPortionsCount) || c.famineClearPortionsCount < 1)
+    throw new Error(`${p('famineClearPortionsCount')}: at least 1 portion is needed`);
   const radiusPu = Math.round(c.contactRadiusCm * PU_PER_CM);
   return {
     physiologyPeriodTicks: toTicks(p('physiologyPeriodTicks'), c.physiologyPeriodTicks),
@@ -162,6 +166,8 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     recruitPerDeliveryQ8: c.recruitPerDeliveryQ8,
     preyNeedHungryPerWorkerQ8: c.preyNeedHungryPerWorkerQ8,
     preyStorePortionsPerLarva: c.preyStorePortionsPerLarvaCount,
+    famineClearPortions: c.famineClearPortionsCount,
+    orphanAfterTicks: designSecTicks(c.orphanAfterSec, p('orphanAfterSec')),
     larvaSugarDemandQ8: c.larvaSugarDemandQ8,
     forageShareFloorQ8: c.forageShareFloorQ8,
     trailNeedFloorQ8: c.trailNeedFloorQ8,

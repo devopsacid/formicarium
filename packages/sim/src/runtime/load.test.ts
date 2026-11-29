@@ -147,6 +147,8 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(c.slowBelowReserveQ8).toBe(51);
     expect(c.taskQuitQ16).toBe(524);
     expect(c.forageQuitQ16).toBe(6554);
+    expect(c.orphanAfterTicks).toBe(3000);
+    expect(c.famineClearPortions).toBe(20);
     expect(c.contactRadiusPu).toBe(154);
     expect(c.middenMinDistancePu).toBe(7680);
     // working decision of the forage-need lane: 2 game days (ADR a.4 default 1 let a brood-heavy start run dry)
@@ -272,6 +274,16 @@ describe('loader assertions (ADR-005 section 5) fail loudly and name the field',
       tuning.colony.deathCueDelaySec = 0.01;
     });
     expect(() => loadRuntime(files, 'm1-colony')).toThrow(/deathCueDelaySec/);
+  });
+  it('an orphan delay under one tick, a famine clear level of 0 portions', () => {
+    const a = withFiles(({ tuning }) => {
+      tuning.colony.orphanAfterSec = 0.01;
+    });
+    expect(() => loadRuntime(a, 'm1-colony')).toThrow(/orphanAfterSec/);
+    const b = withFiles(({ tuning }) => {
+      tuning.colony.famineClearPortionsCount = 0;
+    });
+    expect(() => loadRuntime(b, 'm1-colony')).toThrow(/famineClearPortionsCount/);
   });
   it('a laying rate of one or more per tick', () => {
     const files = withFiles(({ species }) => {

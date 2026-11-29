@@ -44,11 +44,6 @@ export const WINDOW_TICKS = 10;
 export const TICKS_PER_GAME_DAY = 7200;
 /** Cause slots per colony in the death counters (ADR-008 f.1: ids 0-15). */
 export const DEATH_CAUSES = 16;
-/**
- * TODO(data): the queen-signal half-life of 5 minutes (spec 5, numbers file Q4) in ticks: a
- * colony whose queen has been gone this long is an orphan colony.
- */
-export const ORPHAN_AFTER_TICKS = 3000;
 const CORPSE_CUE = CorpseState.CUE;
 const CORPSE_MIDDEN = CorpseState.MIDDEN;
 const TASK_WORDS = 8;
@@ -210,7 +205,7 @@ export class ColonyBook {
   /** Eggs laid and eclosions of the last completed game day. */
   readonly prevLaid: Uint32Array;
   readonly prevEclosed: Uint32Array;
-  /** 1 once the queen has been gone for `ORPHAN_AFTER_TICKS` (Q4). */
+  /** 1 once the queen has been gone for `orphanAfterSec` (tuning, Q4). */
   readonly orphan: Uint8Array;
   /** The counters the aggregates read; replace with the `die()` counters when S2-C is wired. */
   deaths: DeathCountersView;
@@ -315,11 +310,12 @@ export class ColonySystem implements System<World> {
   }
 
   #queenAndOrphan(tick: number): void {
-    const { book, ledger } = this.#o;
+    const { book, ledger, rt } = this.#o;
+    const after = rt.tuning.colony.orphanAfterTicks;
     for (let c = 0; c < this.#rows; c++) {
       const lost =
         ledger.queenState[c] === QueenState.DEAD &&
-        (tick - (ledger.queenLostTick[c] as number)) >>> 0 >= ORPHAN_AFTER_TICKS;
+        (tick - (ledger.queenLostTick[c] as number)) >>> 0 >= after;
       book.orphan[c] = lost ? 1 : 0;
     }
   }

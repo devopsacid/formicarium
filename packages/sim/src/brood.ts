@@ -38,12 +38,6 @@ import { Flag, Kind, type AntColumns, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
 
 const Q16 = 65_536;
-/**
- * TODO(data): the prey store, in larval feeding portions, at which a famine ends (hysteresis).
- * The numbers file gives only the start rule (`cannibalismStartStoreUgPrey`); 20 portions is
- * 200 ug of prey, about two and a half workers' worth.
- */
-const FAMINE_CLEAR_PORTIONS = 20;
 const BROOD_KEY = systemKey(SystemId.BROOD, 0);
 export const BroodStage = { EGG: 0, LARVA: 1, PUPA: 2 } as const;
 
@@ -377,7 +371,7 @@ export class BroodSystem implements System<World> {
 
   /**
    * Famine flag of a colony: set when the cannibalism trigger holds (prey store at or below the
-   * start level with a stalled larva), cleared only once the store holds `FAMINE_CLEAR_PORTIONS`
+   * start level with a stalled larva), cleared only once the store holds `famineClearPortionsCount` (tuning)
    * larval portions, so the little protein that cannibalism returns does not end it.
    */
   updateFamine(colony: number): void {
@@ -388,7 +382,7 @@ export class BroodSystem implements System<World> {
     const L = this.#ledger;
     if (store <= ct.cannibalismStartStoreNg) {
       if (L.famine[colony] === 0 && this.#anyStalled(colony)) L.famine[colony] = 1;
-    } else if (store >= ct.larvaFeedPortionNg * FAMINE_CLEAR_PORTIONS) {
+    } else if (store >= ct.larvaFeedPortionNg * ct.famineClearPortions) {
       L.famine[colony] = 0;
     } else if (
       L.famine[colony] !== 0 &&
