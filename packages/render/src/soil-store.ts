@@ -53,7 +53,8 @@ export class SoilStore {
       // a new nest or a resized section: start over, a full message follows
       mirror = createSoilMirror(reader.nest, layer, reader.sectionW, reader.sectionD);
       this.mirrors.set(layer, mirror);
-      for (const k of [...this.buffers.keys()]) if (k.startsWith(`${layer}:`)) this.buffers.delete(k);
+      for (const k of [...this.buffers.keys()])
+        if (k.startsWith(`${layer}:`)) this.buffers.delete(k);
     }
     const updates: ChunkUpdate[] = [];
     const chunks = Math.min(reader.chunkCount, MAX_SOIL_CHUNKS);

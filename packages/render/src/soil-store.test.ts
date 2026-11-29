@@ -54,7 +54,7 @@ describe('soil store', () => {
     expect(after).toBe(buf); // rebuilt in place, the same buffer
     expect([after[i], after[i + 1], after[i + 2]]).not.toEqual(clay);
     // tinted by the brood tag, but dark like dug air
-    expect((after[i + 2] as number)).toBeLessThan(((air & 255) as number) + 120);
+    expect(after[i + 2] as number).toBeLessThan(((air & 255) as number) + 120);
   });
 
   it('keeps layers apart and restarts a nest whose section changed', () => {

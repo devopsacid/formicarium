@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureInspectWorker } from '@formicarium/protocol';
+import { fixtureCellInfo, fixtureInspectWorker } from '@formicarium/protocol';
 import {
   applyAnswer,
+  applyCellAnswer,
   clear,
   createInspectStore,
   initialInspectState,
@@ -69,5 +70,28 @@ describe('createInspectStore', () => {
     off();
     store.set({ target: null });
     expect(seen).toEqual([3]);
+  });
+});
+
+describe('cell target', () => {
+  const at = { nest: 0, x: 75, y: 26 };
+  it('selects a cell, takes its answer and drops a late one for another cell', () => {
+    let s = select(initialInspectState, { kind: 'cell', ...at });
+    expect(s.cell).toBeNull();
+    s = applyCellAnswer(s, at, fixtureCellInfo(75, 26));
+    expect(s.cell?.roomId).toBe(2);
+    expect(applyCellAnswer(s, { ...at, x: 76 }, fixtureCellInfo(76, 26))).toBe(s);
+    expect(applyCellAnswer(initialInspectState, at, fixtureCellInfo(75, 26))).toBe(
+      initialInspectState,
+    );
+  });
+  it('forgets the answer on select of another cell and on clear', () => {
+    let s = select(initialInspectState, { kind: 'cell', ...at });
+    s = applyCellAnswer(s, at, fixtureCellInfo(75, 26));
+    expect(select(s, { kind: 'cell', ...at })).toBe(s);
+    expect(select(s, { kind: 'cell', ...at, x: 1 }).cell).toBeNull();
+    expect(clear(s).cell).toBeNull();
+    expect(sameTarget({ kind: 'cell', ...at }, { kind: 'cell', ...at })).toBe(true);
+    expect(sameTarget({ kind: 'cell', ...at }, { kind: 'cell', ...at, y: 0 })).toBe(false);
   });
 });

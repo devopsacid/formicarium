@@ -2,11 +2,21 @@ import {
   PHASE_COUNT,
   PheromoneType,
   type BridgeMode,
+  type NestBuildPanel,
   type ReplayReport,
   type SpeedLevel,
 } from '@formicarium/protocol';
 
-export type ToolId = 'pan' | 'brush' | 'inspect';
+import {
+  initialFounding,
+  type FoundingInput,
+  type FoundingModel,
+} from './founding/founding-state.ts';
+
+export type ToolId = 'pan' | 'brush' | 'inspect' | 'blueprint';
+/** Climate overlay of the nest rooms (the renderer's `ClimateMode`). */
+export type ClimateChoice = 'none' | 'temperature' | 'humidity' | 'co2';
+export const CLIMATE_CHOICES: readonly ClimateChoice[] = ['none', 'temperature', 'humidity', 'co2'];
 /** What the visible error panel is about. `unknownScenario` means nothing runs; `noWebgl` only means nothing is drawn (the sim, HUD and time bar keep working). */
 export type ProblemKind = 'noWebgl' | 'unknownScenario' | 'worker' | 'render';
 export interface Problem {
@@ -70,6 +80,17 @@ export interface HudState {
   /** Layer of the colony's nest (null: no nest view, as in the toy scenarios) and the layer shown. */
   nestLayer: number | null;
   viewLayer: number;
+  /** Nest-building aggregates (words 448..470) of the player colony; null before the first update. */
+  nestBuild: NestBuildPanel | null;
+  /** Soil of the nest has arrived (protocol 5): the blueprint tool, the climate overlay and cell inspect need it. */
+  soilReady: boolean;
+  climate: ClimateChoice;
+  /** Founding story: the model and the facts it reads (aggregates, living model, nest in the world). */
+  founding: FoundingModel;
+  foundingInput: FoundingInput;
+  /** Surface and nest side by side (wide windows only); `splitAvailable` is the window being wide enough. */
+  split: boolean;
+  splitAvailable: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -115,6 +136,13 @@ export const initialHudState: HudState = {
   zoom: 1,
   nestLayer: null,
   viewLayer: 0,
+  nestBuild: null,
+  soilReady: false,
+  climate: 'none',
+  founding: initialFounding,
+  foundingInput: { panel: null, living: false, nestAvailable: false },
+  split: false,
+  splitAvailable: false,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',
@@ -147,7 +175,7 @@ export function createHudStore(initial: HudState = initialHudState): HudStore {
   };
 }
 
-/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, C colony panel, N nest or surface view, 0 or Home reset the view. Null if the key is not bound. */
+/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, P blueprint tool (nest view), C colony panel, N nest or surface view, 0 or Home reset the view. Null if the key is not bound. */
 export type ShortcutAction =
   | { kind: 'overlay'; type: number }
   | { kind: 'tool'; tool: ToolId }
@@ -162,6 +190,7 @@ export function shortcutFor(key: string): ShortcutAction | null {
   if (key === 'b' || key === 'B') return { kind: 'tool', tool: 'brush' };
   if (key === 'v' || key === 'V') return { kind: 'tool', tool: 'pan' };
   if (key === 'i' || key === 'I') return { kind: 'tool', tool: 'inspect' };
+  if (key === 'p' || key === 'P') return { kind: 'tool', tool: 'blueprint' };
   if (key === 'c' || key === 'C') return { kind: 'colony' };
   if (key === 'n' || key === 'N') return { kind: 'nest' };
   return null;

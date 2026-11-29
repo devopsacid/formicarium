@@ -59,8 +59,7 @@ export const MATERIAL_NAMES: readonly string[] = [
 
 const chan = (c: number, sh: number): number => (c >> sh) & 255;
 const mix = (a: number, b: number, t: number): number => {
-  const m = (sh: number): number =>
-    Math.round(chan(a, sh) * (1 - t) + chan(b, sh) * t) & 255;
+  const m = (sh: number): number => Math.round(chan(a, sh) * (1 - t) + chan(b, sh) * t) & 255;
   return (m(16) << 16) | (m(8) << 8) | m(0);
 };
 
@@ -91,7 +90,11 @@ function materialTexel(material: number, x: number, y: number): number {
     case Material.ROOT:
       return (x + y) % 4 < 2 ? base : mix(base, light, 0.28);
     case Material.STONE:
-      return n < 90 ? mix(base, dark, 0.28) : (x >> 1) % 3 === 0 && y % 4 === 0 ? mix(base, light, 0.25) : base;
+      return n < 90
+        ? mix(base, dark, 0.28)
+        : (x >> 1) % 3 === 0 && y % 4 === 0
+          ? mix(base, light, 0.25)
+          : base;
     case Material.WOOD:
       return x % 3 === 0 ? mix(base, dark, 0.3) : base;
     case Material.BEDROCK:
@@ -138,7 +141,11 @@ export function soilTexelColor(
     c = materialTexel(material, x, y);
     if (grains < GRAINS_PER_CELL) {
       // a partly dug cell fades toward the dug colour: fewer grains, darker
-      c = mix(c, SOIL_COLORS[Material.AIR]!, ((GRAINS_PER_CELL - grains) / (GRAINS_PER_CELL + 1)) * 0.85);
+      c = mix(
+        c,
+        SOIL_COLORS[Material.AIR]!,
+        ((GRAINS_PER_CELL - grains) / (GRAINS_PER_CELL + 1)) * 0.85,
+      );
     }
     if ((bits & MarkBit.DIG_MARK) !== 0) {
       const stripe = (tag !== 0 ? tagOf(tag) : undefined) ?? DIG_MARK_COLOR;

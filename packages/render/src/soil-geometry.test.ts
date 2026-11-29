@@ -37,7 +37,14 @@ describe('soil frame', () => {
   it('puts the ground line 32 cm below the top of the frame', () => {
     const nest = { portalX: 60 * PU_PER_CM, portalY: 0 } as Nest;
     const f = soilNestFrame(nest, 128, 96);
-    expect(f).toMatchObject({ offX: 0, offY: 32, worldW: 128, worldH: 128, surfaceY: 0, soil: true });
+    expect(f).toMatchObject({
+      offX: 0,
+      offY: 32,
+      worldW: 128,
+      worldH: 128,
+      surfaceY: 0,
+      soil: true,
+    });
     expect(f.portalX).toBe(60);
     expect(f.chamber).toEqual({ x0: 0, y0: 0, x1: 128, y1: 96 });
   });
@@ -118,7 +125,8 @@ describe('climate', () => {
   });
 
   it('maps values onto a lightness-monotone scale, clamped at the ends', () => {
-    const lum = (c: number): number => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
+    const lum = (c: number): number =>
+      0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255);
     for (const mode of ['humidity', 'co2'] as const) {
       const [lo, hi] = CLIMATE_RANGE[mode];
       const word = (v: number): number => (mode === 'humidity' ? (v / 100) * 256 : v * 256);

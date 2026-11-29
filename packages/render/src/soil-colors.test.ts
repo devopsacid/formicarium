@@ -38,17 +38,25 @@ describe('soil colours', () => {
       Material.BEDROCK,
     ];
     const ls = solids.map((m) => lum(SOIL_COLORS[m] as number)).sort((a, b) => a - b);
-    for (let i = 1; i < ls.length; i++) expect((ls[i] as number) - (ls[i - 1] as number)).toBeGreaterThan(8);
+    for (let i = 1; i < ls.length; i++)
+      expect((ls[i] as number) - (ls[i - 1] as number)).toBeGreaterThan(8);
   });
 
   it('draws each solid material with its own texture: no two materials share a texel row', () => {
-    const rows = [Material.TOPSOIL, Material.CLAY, Material.SAND, Material.LOOSE, Material.ROOT, Material.STONE].map(
-      (m) => Array.from({ length: 16 }, (_, x) => soilTexelColor(solid(m), 0, x, 5)).join(','),
-    );
+    const rows = [
+      Material.TOPSOIL,
+      Material.CLAY,
+      Material.SAND,
+      Material.LOOSE,
+      Material.ROOT,
+      Material.STONE,
+    ].map((m) => Array.from({ length: 16 }, (_, x) => soilTexelColor(solid(m), 0, x, 5)).join(','));
     expect(new Set(rows).size).toBe(rows.length);
     // a pattern, not a flat fill: ROOT, LOOSE, STONE show at least two tones in a row
     for (const m of [Material.ROOT, Material.LOOSE, Material.STONE]) {
-      const tones = new Set(Array.from({ length: 16 }, (_, x) => soilTexelColor(solid(m), 0, x, 5)));
+      const tones = new Set(
+        Array.from({ length: 16 }, (_, x) => soilTexelColor(solid(m), 0, x, 5)),
+      );
       expect(tones.size).toBeGreaterThan(1);
     }
   });
@@ -81,7 +89,12 @@ describe('soil colours', () => {
     expect(a).not.toBe(b); // stripe period 4
     const plain = soilTexelColor(solid(Material.CLAY), 0, 0, 0);
     expect(a).not.toBe(plain);
-    const tagged = soilTexelColor(solid(Material.CLAY), packMarkCell(ZoneKind.PUPA, MarkBit.DIG_MARK), 0, 0);
+    const tagged = soilTexelColor(
+      solid(Material.CLAY),
+      packMarkCell(ZoneKind.PUPA, MarkBit.DIG_MARK),
+      0,
+      0,
+    );
     expect(tagged).not.toBe(a);
     expect(DIG_MARK_COLOR).toBe(0xf0e442);
   });
@@ -113,7 +126,10 @@ describe('chunk texture', () => {
   it('makes the padding outside the section transparent', () => {
     const soil = new Uint8Array(SOIL_CHUNK_AREA).fill(solid(Material.CLAY));
     const out = new Uint8Array(SOIL_CHUNK_AREA * 4);
-    buildChunkRgba(soil, new Uint8Array(SOIL_CHUNK_AREA), 0, 0, out, { sectionW: 10, sectionD: 20 });
+    buildChunkRgba(soil, new Uint8Array(SOIL_CHUNK_AREA), 0, 0, out, {
+      sectionW: 10,
+      sectionD: 20,
+    });
     expect(out[3]).toBe(255); // x 0, y -32 (headroom, in the section)
     expect(out[10 * 4 + 3]).toBe(0); // x 10 is outside
     expect(out[(63 * 64 + 5) * 4 + 3]).toBe(0); // y 31 >= 20
@@ -121,7 +137,13 @@ describe('chunk texture', () => {
 
   it('rejects planes of the wrong size', () => {
     expect(() =>
-      buildChunkRgba(new Uint8Array(5), new Uint8Array(5), 0, 0, new Uint8Array(SOIL_CHUNK_AREA * 4)),
+      buildChunkRgba(
+        new Uint8Array(5),
+        new Uint8Array(5),
+        0,
+        0,
+        new Uint8Array(SOIL_CHUNK_AREA * 4),
+      ),
     ).toThrow();
   });
 });

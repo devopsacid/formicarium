@@ -1,11 +1,13 @@
-import type { InspectInfo, Nest } from '@formicarium/protocol';
+import type { CellInfo, InspectInfo, Nest } from '@formicarium/protocol';
 import type { PileCardInput } from './inspect-format.ts';
 
 /** What the card is about. Piles and zones are table rows, so they need no worker round-trip. */
 export type InspectTarget =
   | { kind: 'entity'; id: number }
   | { kind: 'pile'; index: number }
-  | { kind: 'zone'; nest: number; zone: number };
+  | { kind: 'zone'; nest: number; zone: number }
+  /** A soil cell of a nest row (protocol 5, `inspectCell`); `y` is negative above the ground line. */
+  | { kind: 'cell'; nest: number; x: number; y: number };
 
 /** One worker answer for an entity, plus what only the snapshot knows. */
 export interface InspectAnswer {
@@ -23,6 +25,8 @@ export interface InspectState {
   answer: InspectAnswer | null;
   /** The last answer that said the entity is alive: what "died" refers to. */
   lastAlive: InspectAnswer | null;
+  /** Newest `cellInfo` answer for the cell target (null until it arrives). */
+  cell: CellInfo | null;
   /** Tables the pile and zone cards read (refreshed at 4 Hz by the page). */
   piles: PileCardInput[];
   nests: Nest[];
@@ -38,6 +42,7 @@ export const initialInspectState: InspectState = {
   target: null,
   answer: null,
   lastAlive: null,
+  cell: null,
   piles: [],
   nests: [],
 };
@@ -62,18 +67,22 @@ export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): bo
   if (a === null || b === null) return a === b;
   if (a.kind === 'entity') return b.kind === 'entity' && a.id === b.id;
   if (a.kind === 'pile') return b.kind === 'pile' && a.index === b.index;
+  if (a.kind === 'cell')
+    return b.kind === 'cell' && a.nest === b.nest && a.x === b.x && a.y === b.y;
   return b.kind === 'zone' && a.nest === b.nest && a.zone === b.zone;
 };
 
 /** Start inspecting `target`: the previous answers are forgotten. */
 export function select(state: InspectState, target: InspectTarget): InspectState {
   if (sameTarget(state.target, target)) return state;
-  return { ...state, target, answer: null, lastAlive: null };
+  return { ...state, target, answer: null, lastAlive: null, cell: null };
 }
 
 /** Stop inspecting. */
 export function clear(state: InspectState): InspectState {
-  return state.target === null ? state : { ...state, target: null, answer: null, lastAlive: null };
+  return state.target === null
+    ? state
+    : { ...state, target: null, answer: null, lastAlive: null, cell: null };
 }
 
 /** Take a worker answer; one for another entity than the target (a late message) is dropped. */
@@ -81,4 +90,16 @@ export function applyAnswer(state: InspectState, answer: InspectAnswer): Inspect
   const t = state.target;
   if (t === null || t.kind !== 'entity' || t.id !== answer.id) return state;
   return { ...state, answer, lastAlive: answer.alive ? answer : state.lastAlive };
+}
+
+/** Take a `cellInfo` answer; one for another cell than the target (a late message) is dropped. */
+export function applyCellAnswer(
+  state: InspectState,
+  at: { nest: number; x: number; y: number },
+  info: CellInfo,
+): InspectState {
+  const t = state.target;
+  if (t === null || t.kind !== 'cell' || t.nest !== at.nest || t.x !== at.x || t.y !== at.y)
+    return state;
+  return { ...state, cell: info };
 }

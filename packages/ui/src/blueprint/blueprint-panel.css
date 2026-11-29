@@ -1,0 +1,115 @@
+/* Blueprint tool panel (M2-F-N): inside the tool panel, nest view only. */
+.tool-panel .blueprint .hint,
+.tool-panel .nest-view .hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.tool-panel .blueprint .mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tool-panel .blueprint .mode-row button {
+  min-width: 0;
+  padding: 0 6px;
+}
+.tool-panel .blueprint .field {
+  display: grid;
+  gap: 4px;
+}
+.tool-panel .blueprint select,
+.tool-panel .nest-view select {
+  min-height: var(--target);
+  width: 100%;
+  background: var(--btn);
+  border: 1px solid var(--btn-border);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.tool-panel .blueprint .draft[data-active='false'] {
+  display: none;
+}
+.tool-panel .blueprint .summary {
+  margin: 0;
+  font-weight: 600;
+}
+.tool-panel .blueprint .draft .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tool-panel .blueprint .draft .row button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+}
+.tool-panel .blueprint .status {
+  margin: 0;
+  min-height: 1.4em;
+  color: var(--dim);
+  font-size: 13px;
+}
+.tool-panel .blueprint .status[data-kind='sent'] {
+  color: var(--text);
+}
+.tool-panel .blueprint .status[data-kind='rejected'] {
+  color: #ff9d8a;
+}
+.nest-build {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.nest-build div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nest-build dt {
+  color: var(--dim);
+}
+.nest-build dd {
+  margin: 0;
+}
+.nest-view .climate-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.nest-view .climate-row button {
+  min-width: 0;
+  padding: 0 6px;
+}
+.nest-view .legend-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.nest-view .legend-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nest-view .legend-list .swatch {
+  flex: none;
+  width: 16px;
+  height: 12px;
+  border: 1px solid #000;
+  border-radius: 2px;
+}
+.nest-view .climate-scale {
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid #000;
+}
+.tool-panel #tool-blueprint {
+  min-width: 0;
+  padding: 0 5px;
+  gap: 4px;
+}

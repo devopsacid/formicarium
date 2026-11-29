@@ -1,0 +1,62 @@
+/* Founding banner (M2-F-N): first row of the dock, above the view bar. Compact: a phase title,
+   one hint line and a collapsed field-guide note. */
+.founding-banner {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 16px));
+  padding: 6px 12px 8px;
+  background: var(--panel);
+  border: 1px solid var(--ph-food, #f0e442);
+  border-radius: 10px;
+}
+.founding-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.founding-head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 15px;
+}
+.founding-count {
+  color: var(--dim);
+  font-size: 13px;
+}
+.founding-banner p {
+  margin: 2px 0 0;
+}
+.guide-note {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.guide-note summary {
+  cursor: pointer;
+  color: var(--dim);
+  min-height: 24px;
+}
+.guide-note .guide-tag {
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.guide-note p {
+  margin: 4px 0 0;
+  max-height: 9em;
+  overflow-y: auto;
+}
+.run-end .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+@media (max-width: 599px) {
+  .founding-banner {
+    padding: 4px 10px 6px;
+  }
+}

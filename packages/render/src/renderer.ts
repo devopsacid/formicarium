@@ -672,7 +672,10 @@ export class Renderer {
   }
 
   /** The room (by bounding box) holding a cell of the viewed nest. */
-  roomAtCell(x: number, y: number): { id: number; x0: number; y0: number; x1: number; y1: number; tag: number } | null {
+  roomAtCell(
+    x: number,
+    y: number,
+  ): { id: number; x0: number; y0: number; x1: number; y1: number; tag: number } | null {
     return roomAt(this.soilStore.rooms(this.viewLayer), x, y);
   }
 
@@ -1160,7 +1163,13 @@ export class Renderer {
     const p = this.bpPreview;
     if (p !== null) {
       const color =
-        p.kind === 'dig' ? 0xf0e442 : p.kind === 'unmark' ? 0xcc79a7 : p.kind === 'seal' ? 0xe69f00 : 0x56b4e9;
+        p.kind === 'dig'
+          ? 0xf0e442
+          : p.kind === 'unmark'
+            ? 0xcc79a7
+            : p.kind === 'seal'
+              ? 0xe69f00
+              : 0x56b4e9;
       const { x0, y0, x1, y1 } = p.rect;
       g.rect(x0, y0, x1 - x0, y1 - y0).fill({ color, alpha: 0.28 });
       g.rect(x0, y0, x1 - x0, y1 - y0).stroke({ width: 3.5 * px, color: 0x000000, alpha: 0.8 });

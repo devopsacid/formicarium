@@ -9,6 +9,10 @@ import { ColonyDrawer } from './panel/colony-panel.tsx';
 import type { ColonyStore } from './panel/colony-store.ts';
 import type { PolicyHandlers } from './policy/policy-panel.tsx';
 import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
+import { BlueprintPanel, type BlueprintHandlers } from './blueprint/blueprint-panel.tsx';
+import type { BlueprintStore } from './blueprint/blueprint-store.ts';
+import { NestViewPanel } from './blueprint/nest-view-panel.tsx';
+import { FoundingBanner, RunEndDialog } from './founding/founding-banner.tsx';
 import type { InspectStore } from './inspect/inspect-store.ts';
 import {
   FATAL_PROBLEMS,
@@ -40,6 +44,8 @@ export interface HudHandlers extends TimeHandlers {
   onResetView(): void;
   /** Switch between the surface and the nest view (the button is shown when a nest exists). */
   onToggleView?(): void;
+  /** Surface and nest side by side (the button is shown on wide windows when a nest exists). */
+  onToggleSplit?(): void;
   /** The intro card was dismissed (the page remembers it). */
   onDismissIntro(): void;
   onReload(): void;
@@ -184,6 +190,21 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
           handlers.onToggleView?.();
         }}
       />
+      {state.nestLayer !== null && state.soilReady && state.splitAvailable && (
+        <button
+          type="button"
+          id="btn-split"
+          aria-pressed={state.split}
+          title={t(state.split ? 'view.splitOn' : 'view.splitOff')}
+          aria-label={t(state.split ? 'view.splitOn' : 'view.splitOff')}
+          onClick={(e) => {
+            releaseFocus(e, handlers);
+            handlers.onToggleSplit?.();
+          }}
+        >
+          {t('view.split')}
+        </button>
+      )}
       <button
         type="button"
         id="btn-reset-view"
@@ -364,10 +385,17 @@ export function ConfirmNewWorld(props: {
   );
 }
 
-export function ToolPanel(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
+export function ToolPanel(props: {
+  state: HudState;
+  store: HudStore;
+  handlers: HudHandlers;
+  blueprint?: { store: BlueprintStore; handlers: BlueprintHandlers };
+}) {
   const { state, store, handlers } = props;
   const brush = state.tool === 'brush';
   const inspect = state.tool === 'inspect';
+  const plan = state.tool === 'blueprint';
+  const inSoilNest = state.viewLayer !== 0 && state.soilReady;
   return (
     <aside class="tool-panel" aria-label={t('tools.panel')} data-open={state.toolsOpen}>
       <button
@@ -389,7 +417,7 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
           <button
             type="button"
             id="tool-pan"
-            aria-pressed={!brush && !inspect}
+            aria-pressed={!brush && !inspect && !plan}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ tool: 'pan' });
@@ -423,7 +451,35 @@ export function ToolPanel(props: { state: HudState; store: HudStore; handlers: H
             {t('tools.inspect')}
             <kbd>I</kbd>
           </button>
+          {inSoilNest && props.blueprint && (
+            <button
+              type="button"
+              id="tool-blueprint"
+              aria-pressed={plan}
+              onClick={(e) => {
+                releaseFocus(e, handlers);
+                store.set({ tool: 'blueprint' });
+              }}
+            >
+              {t('tools.blueprint')}
+              <kbd>P</kbd>
+            </button>
+          )}
         </div>
+        {inSoilNest && plan && props.blueprint && (
+          <BlueprintPanel
+            state={state}
+            store={props.blueprint.store}
+            handlers={props.blueprint.handlers}
+          />
+        )}
+        {inSoilNest && (
+          <NestViewPanel
+            state={state}
+            store={store}
+            {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
+          />
+        )}
         <fieldset class="brush" hidden={!brush}>
           <legend>{t('brush.group')}</legend>
           <div class="row">
@@ -715,6 +771,8 @@ export interface HudExtras {
   /** Policy sliders in the colony drawer. */
   policy?: PolicyHandlers;
   inspect?: { store: InspectStore; handlers: InspectHandlers };
+  /** Blueprint tool of the nest view (protocol 5). */
+  blueprint?: { store: BlueprintStore; handlers: BlueprintHandlers };
 }
 
 export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtras) {
@@ -722,12 +780,24 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
   useLocale();
   const { store, handlers } = props;
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
+  const foundingHandlers = {
+    // the same scenario with the next seed: a founding run that ended starts again from the landing
+    onNewWorld: () =>
+      handlers.onNewWorld({ scenario: state.scenario, seed: (state.seed + 1) >>> 0 }),
+    onExportLog: () => handlers.onExportLog(),
+    ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
+  };
   const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
   // DOM order is the tab order: tools, colony, debug, messages, then the bottom dock.
   return (
     <div class="hud-layout">
       <div class="hud-top">
-        <ToolPanel state={state} store={store} handlers={handlers} />
+        <ToolPanel
+          state={state}
+          store={store}
+          handlers={handlers}
+          {...(props.blueprint ? { blueprint: props.blueprint } : {})}
+        />
         <div class="hud-right">
           {props.inspect && !fatal && (
             <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
@@ -746,11 +816,13 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
       </div>
       {!fatal && (
         <div class="dock">
+          <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
           <ViewBar state={state} store={store} handlers={handlers} />
           <TimeControls state={state} handlers={handlers} />
         </div>
       )}
       <ConfirmNewWorld state={state} store={store} handlers={handlers} />
+      {!fatal && <RunEndDialog state={state} store={store} handlers={foundingHandlers} />}
     </div>
   );
 }

@@ -15,9 +15,11 @@ export {
   initialHudState,
   shortcutFor,
   toggleOverlay,
+  CLIMATE_CHOICES,
 } from './hud-store.ts';
 export type {
   BrushType,
+  ClimateChoice,
   HudState,
   HudStore,
   KeyValueStore,
@@ -73,3 +75,45 @@ export type { Locale, LocaleStorage, MessageKey } from './i18n/index.ts';
 export { useLocale } from './i18n/use-locale.ts';
 export { LanguageSwitch } from './hud.tsx';
 export * from './saves/index.ts';
+export {
+  createBlueprintStore,
+  discarded,
+  initialBlueprintState,
+} from './blueprint/blueprint-store.ts';
+export type {
+  BlueprintState,
+  BlueprintStatus,
+  BlueprintStore,
+} from './blueprint/blueprint-store.ts';
+export type { BlueprintHandlers } from './blueprint/blueprint-panel.tsx';
+export {
+  BLUEPRINT_MODES,
+  blueprintIntents,
+  findEntranceCell,
+  normalizeDrag,
+  rectHeight,
+  rectWidth,
+  splitRect,
+} from './blueprint/blueprint-logic.ts';
+export type {
+  BlueprintDraft,
+  BlueprintDrag,
+  BlueprintMode,
+  Cell,
+  CellRect,
+  Section,
+} from './blueprint/blueprint-logic.ts';
+export { previewKind, previewLabel, summaryLines } from './blueprint/blueprint-summary.ts';
+export type { DraftStats, PreviewKind } from './blueprint/blueprint-summary.ts';
+export {
+  bannerOf,
+  canPickSite,
+  chooseSite,
+  foundingPhase,
+  initialFounding,
+  nextFounding,
+  runEndOf,
+} from './founding/founding-state.ts';
+export type { Banner, FoundingInput, FoundingModel, RunEnd } from './founding/founding-state.ts';
+export { applyCellAnswer } from './inspect/inspect-store.ts';
+export { climateTexts, tagName, materialName } from './inspect/cell-format.ts';

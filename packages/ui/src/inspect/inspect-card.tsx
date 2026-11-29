@@ -1,6 +1,7 @@
 import { PU_PER_CM } from '@formicarium/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
+import { cellView } from './cell-format.ts';
 import {
   inspectView,
   pileView,
@@ -55,6 +56,18 @@ function shownFor(state: InspectState): Shown | null {
     const zone = state.nests[target.nest]?.zones[target.zone];
     if (zone === undefined) return null;
     return { ...zoneView(zone), kind: 'zone', alive: true, starving: false, gone: false, at: null };
+  }
+  if (target.kind === 'cell') {
+    if (state.cell === null) return null;
+    const v = cellView(state.cell, target.x, target.y);
+    return {
+      ...v,
+      kind: 'cell',
+      alive: true,
+      starving: false,
+      gone: false,
+      at: { x: target.x + 0.5, y: target.y + 0.5 },
+    };
   }
   const a = state.answer;
   if (a === null) return null;

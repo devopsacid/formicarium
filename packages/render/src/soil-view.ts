@@ -4,11 +4,7 @@
  * The state lives in `SoilStore`; this class only owns textures and Graphics.
  */
 import { BufferImageSource, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import {
-  SOIL_CHUNK_CELLS,
-  SOIL_HEADROOM_CELLS,
-  type SoilReader,
-} from '@formicarium/protocol';
+import { SOIL_CHUNK_CELLS, SOIL_HEADROOM_CELLS, type SoilReader } from '@formicarium/protocol';
 import { ZONE_COLORS } from './nest-geometry.ts';
 import type { SoilStore } from './soil-store.ts';
 import {
@@ -42,7 +38,10 @@ const CLIMATE_ALPHA = 0.6;
 export class SoilView {
   readonly container = new Container();
   private readonly roomGfx = new Graphics();
-  private readonly sprites = new Map<string, { sprite: Sprite; source: BufferImageSource; layer: number }>();
+  private readonly sprites = new Map<
+    string,
+    { sprite: Sprite; source: BufferImageSource; layer: number }
+  >();
 
   constructor(private readonly store: SoilStore) {
     this.container.visible = false;
