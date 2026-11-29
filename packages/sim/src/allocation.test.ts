@@ -6,6 +6,7 @@ import {
   ageBiasQ8,
   engagementQ16,
   forageRoomQ8,
+  forageTripCapQ8,
   preyNeedQ8,
   trailWeightsQ8,
   type AgeBounds,
@@ -385,5 +386,46 @@ describe('room left for foragers (forage stimulus damping)', () => {
     // 5 old of 100, floor 51/255 = 20 workers
     expect(forageRoomQ8(10, 5, 100, 51)).toBe(128);
     expect(forageRoomQ8(0, 0, 0, 51)).toBe(256);
+  });
+});
+
+describe('forager give-up (empty trips)', () => {
+  const ctxOf = (c: ReturnType<typeof pool>, tick: number): TickContext => ({
+    tick,
+    seed: c.sim.world.seed,
+    reducedDetail: false,
+    focus: c.sim.world.focus,
+  });
+
+  it('a forager back empty rests more often than one back with a load', () => {
+    const c = pool(1);
+    c.allocation!.setStimulus(0, Lane.FORAGE, 255);
+    const cols = c.sim.world.ants.cols;
+    const [w] = workersOf(c);
+    cols.birthTick[w!] = -(AGES.forageStart + 5000);
+    const quit = c.sim.world.ants.cols; // alias for readability
+    let kept = 0;
+    const n = 2000;
+    for (let t = 0; t < n; t++) {
+      c.tasks!.setTask(w!, TaskId.FORAGE, ForageState.RETURN_EMPTY);
+      c.tasks!.afterTrip(w!, ctxOf(c, 1000 + t));
+      if (quit.task[w!] === TaskId.FORAGE) kept++;
+    }
+    // forageQuitPerTripProb 0.1 and forageEmptyQuitProb 0.5: 0.9 * 0.5 = 0.45 stay
+    expect(kept / n).toBeGreaterThan(0.4);
+    expect(kept / n).toBeLessThan(0.5);
+  });
+
+  it('the stimulus cap follows the share of trips that deliver', () => {
+    // no trips seen: no cap
+    expect(forageTripCapQ8(0, 0, 128, 24)).toBe(255);
+    // none delivers: only the floor (scouts)
+    expect(forageTripCapQ8(0, 1000, 128, 24)).toBe(24);
+    // half deliver, full at 128/256: no cap
+    expect(forageTripCapQ8(500, 500, 128, 24)).toBe(255);
+    // a quarter deliver: halfway between the floor and 255
+    expect(forageTripCapQ8(250, 750, 128, 24)).toBe(139);
+    // more than the full share never exceeds 255
+    expect(forageTripCapQ8(900, 100, 128, 24)).toBe(255);
   });
 });
