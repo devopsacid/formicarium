@@ -247,7 +247,7 @@ export class AntSystem {
       if (tk === Task.IDLE) {
         if (due(i, tick, dt, 10)) this.#idle(i, id, ctx);
       } else if (tk === Task.EXPLORE) this.#explore(i, dt, id, ctx);
-      else this.#goHome(i, dt, id, ctx);
+      else if (tk <= Task.RETURN_EMPTY) this.#goHome(i, dt, id, ctx);
     }
   }
 
@@ -618,7 +618,7 @@ export class AntSystem {
             }
           }
         }
-      } else if (tk !== Task.IDLE) {
+      } else if (tk !== Task.IDLE && tk <= Task.RETURN_EMPTY) {
         const hx = homeX[i] as number;
         const hy = homeY[i] as number;
         if (hx * hx + hy * hy <= rad2) {

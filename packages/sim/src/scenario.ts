@@ -3,8 +3,8 @@
  * sections, and queues the initial ants. The result bundles everything a host or the adapter
  * reads (world tables, statistics).
  */
-import { ALL_SCENARIOS, TUNING, DATA_BUNDLE_BYTES, getScenario } from '@formicarium/data';
-import type { ScenarioDef, Tuning } from '@formicarium/data';
+import { ALL_SCENARIOS, TUNING, WAR, DATA_BUNDLE_BYTES, getScenario } from '@formicarium/data';
+import type { ScenarioDef, Tuning, WarDef } from '@formicarium/data';
 import { cosQ14At, sinQ14At } from './detmath/angle.ts';
 import { isqrt } from './detmath/fixed.ts';
 import { murmur3Bytes } from './murmur.ts';
@@ -36,6 +36,7 @@ import { Kind } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
 import { LayeredSpatialHash } from './spatial-hash.ts';
+import { installWar, loadWarRuntime, type WarHandles } from './war/index.ts';
 import {
   ColonyStats,
   PILE_RENEW_PERIOD,
@@ -87,6 +88,8 @@ export interface ScenarioSimOptions {
    * of the scenario id; required when `scenario` is a definition object that is not shipped.
    */
   runtime?: Runtime;
+  /** Override the war data (tests); defaults to `war.json`. */
+  war?: WarDef;
 }
 
 /** A sim with a scenario loaded. */
@@ -116,6 +119,8 @@ export interface Colony {
   readonly runtime: Runtime | null;
   /** Shared state and systems of a living colony (stores, ledger, brood, queen), else null. */
   readonly living: LivingHandles | null;
+  /** The war of a two-colony war scenario (ADR-011), else null. */
+  readonly war: WarHandles | null;
 }
 
 /**
@@ -186,7 +191,7 @@ export function createScenarioSim(options: ScenarioSimOptions): Colony {
 export function loadScenario(
   sim: Sim,
   scenario: ScenarioDef,
-  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime'> = {},
+  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war'> = {},
 ): Colony {
   if (isLiving(scenario)) return loadLiving(sim, scenario, runtimeFor(scenario, options), options);
   const tuning = loadTuning(options.tuning ?? TUNING);
@@ -208,11 +213,16 @@ export function loadScenario(
   const stats = new ColonyStats(scenario.colonyCount);
   sim.registerHashSection(worldSection(tables));
   sim.registerHashSection(colonySection(stats));
+  const warRuntime =
+    scenario.war === undefined
+      ? null
+      : loadWarRuntime(options.war ?? WAR, scenario, options.antCount);
   const fields = new FieldSet({
     widthPu: tables.widthPu,
     heightPu: tables.heightPu,
     colonyCount: scenario.colonyCount,
     tuning,
+    ...(warRuntime === null ? {} : { extraTypes: [warRuntime.alarm.fieldType] }),
     ...(options.maxFieldChunks === undefined ? {} : { maxChunks: options.maxFieldChunks }),
     pendingCapacity: 5 * sim.world.ants.capacity + 1024,
   });
@@ -234,7 +244,25 @@ export function loadScenario(
     allocation: null,
     runtime: null,
     living: null,
+    war: null,
   };
+  if (warRuntime !== null) {
+    // a war scenario spawns its colonies itself, interleaved (ADR-011 section 3.2)
+    return {
+      ...colony,
+      war: installWar({
+        sim,
+        scenario,
+        tuning,
+        tables,
+        stats,
+        fields,
+        hash: ants.hash,
+        war: options.war ?? WAR,
+        rt: warRuntime,
+      }),
+    };
+  }
   spawnInitialAnts(colony, options.antCount ?? scenario.antCount);
   return colony;
 }
@@ -381,6 +409,7 @@ function loadLiving(
     allocation,
     runtime: rt,
     living,
+    war: null,
   };
   installLivingSystems(colony, fields);
   spawnFounders(colony);
