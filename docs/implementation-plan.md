@@ -99,6 +99,33 @@ and the lane split. The owner decided ADR-009 §10 O1 and O3–O8 on 2026-11-29 
 - Open for the owner: O2 (spec doc roster text), whether *Messor* buds (so O5 gives it a score),
   and the version numbers of MS and later releases.
 
+### War slice (M4 preview)
+
+The owner asked on 2026-11-30 for two colonies that attack each other. The design is
+`docs/adr/011-two-colony-war-slice.md`. ADR-010 stays reserved for aggregate populations, as
+ADR-009 says. Combat values come from `docs/design/war-numbers.md` (lane WAR-D).
+
+- **What it is.** Two M0 toy colonies on the surface, with these parts of M4.1 and M4.2:
+  - identity by colony id;
+  - engagements with up to 6 holders, local advantage and home ground;
+  - injury, death and corpses carried home as food;
+  - alarm recruitment, raids, and an outcome by elimination, raided-out nest or timeout.
+- **Control.** The player brushes for colony A (with an alarm brush). Colony B is a rule-based AI
+  that paints through the same brush path. In the `-watch` scenarios both colonies are AI.
+- **Independence.** It does not wait for the M1 exit gate. A `CombatAdapter` lets M1 colonies
+  plug in later (ADR-011 §9).
+- **Lanes, in this order:**
+  1. C1, the protocol contract: snapshot layout 5;
+  2. WAR-S (sim, data, `fm war`) and WAR-C2 (render, ui, app, e2e) in parallel;
+  3. C2 wires the real backend after WAR-S merges, and after M2-FN for the client hot files.
+- **Gates:**
+  - symmetric win rate in band;
+  - square law in a 2:1 arena;
+  - a war golden replay in Node and three browsers;
+  - `war-bench-10k` ≤ 10 ms on an idle machine;
+  - the trail-toy golden unchanged.
+- **Status:** designed (2026-11-30); not started.
+
 ## 2. Decisions needed before or during the build
 
 | # | Decision | Needed by | Recommendation |
