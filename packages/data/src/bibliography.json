@@ -690,6 +690,180 @@
       "reference": "Texas A&M AgriLife, Urban and Structural Entomology Program, \"Red harvester ant\" (undated web page). https://urbanentomology.tamu.edu/urban-pests/ants/red_harvester/ (accessed 2026-11-28)",
       "status": "verified",
       "usedFor": "Range, monomorphic workers, cleared disc and one deep nest (anecdotal)."
+    },
+    "hillel1998": {
+      "type": "article",
+      "reference": "Hillel, D. (1998). *Environmental Soil Physics*. Academic Press, San Diego.",
+      "status": "verified",
+      "usedFor": "Soil horizons; hydraulic conductivity classes of sand, loam and clay (ordering of drainage rates); capillary cohesion of moist sand; soil-air humidity near saturation; CO₂ in soil air; soil heat flow and damping depth."
+    },
+    "campbell1998": {
+      "type": "article",
+      "reference": "Campbell, G. S. & Norman, J. M. (1998). *An Introduction to Environmental Biophysics*, 2nd ed. Springer, New York.",
+      "status": "verified",
+      "usedFor": "Thermal conductivity and heat capacity of soils, rock, wood and air; diffusion of daily and annual temperature waves into soil (damping depth, phase lag); water potential and relative humidity."
+    },
+    "cremer2007": {
+      "type": "article",
+      "reference": "Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702.",
+      "status": "to-verify",
+      "usedFor": "Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). No figure taken."
+    },
+    "stroeymeyt2018": {
+      "type": "article",
+      "reference": "Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945.",
+      "status": "to-verify",
+      "usedFor": "*Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). No figure taken."
+    },
+    "toffin2009": {
+      "type": "article",
+      "reference": "Toffin, E., Di Paolo, D., Campo, A., Detrain, C. & Deneubourg, J.-L. (2009). Shape transition during nest digging in ants. *PNAS* 106, 18616–18620. doi:10.1073/pnas.0902685106 (full text via PMC2773997, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*L. niger* quasi-2D digging (2 mm wet sand, 90 h): final area 20.18 cm² (50 workers) and 75.18 cm² (300 workers), 0.40 and 0.25 cm² per worker, half-digging time 12.2 and 8.8 h; round chamber turns into branched tunnels."
+    },
+    "toffin2010": {
+      "type": "article",
+      "reference": "Toffin, E., Kindekens, J. & Deneubourg, J.-L. (2010). Excavated substrate modulates growth instability during nest building in ants. *Proc. R. Soc. B* 277, 2617–2625. doi:10.1098/rspb.2010.0176 (full text via PMC2982035, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*L. niger*, 50 workers, sand vs 25 % clay mix: final area 16.6 vs 15.5 cm², half-digging time 11.1 vs 14.5 h, group digging rate about 0.5 cm²/h at the first transition, digging stops near 15 cm²."
+    },
+    "gautrais2014": {
+      "type": "article",
+      "reference": "Gautrais, J., Buhl, J., Valverde, S., Kuntz, P. & Theraulaz, G. (2014). The role of colony size on tunnel branching morphogenesis in ant nests. *PLoS ONE* 9, e109436. doi:10.1371/journal.pone.0109436 (full text via PMC4198125, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*Messor sancta* 2D tunnelling: tunnel width 10.4 mm, digging rate 4.97 × 10⁻³ mm per ant per minute, 8.1 mm of tunnel per ant in 3 days; activity decays to a stop."
+    },
+    "tschinkel2003": {
+      "type": "article",
+      "reference": "Tschinkel, W. R. (2003). Subterranean ant nests: trace fossils past and future? *Palaeogeography, Palaeoclimatology, Palaeoecology* 192, 321–333. doi:10.1016/S0031-0182(02)00690-9 (Zenodo record 995717, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Flattened horizontal chambers on descending tunnels; nest depths 20–30 cm to almost 4 m; founding *P. badius* nest a chamber at the end of a 20 cm tunnel; more than half the chamber area in the top quarter; CO₂ about 5× at the nest bottom."
+    },
+    "tschinkel2004": {
+      "type": "article",
+      "reference": "Tschinkel, W. R. (2004). The nest architecture of the Florida harvester ant, *Pogonomyrmex badius*. *Journal of Insect Science* 4, 21. doi:10.1093/jis/4.1.21 (full text via PMC528881, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Total chamber area ∝ workers^0.873; depth ∝ workers^0.37; incipient nests 29–37 cm; area −75 % per 10-fold depth, top decile about 40 %; dig rate 0.45 cm² chamber and 0.13 cm shaft per worker-day; diggers dig consistently; chamber CO₂ from ambient to about 0.18 % at 1.2 m (figure)."
+    },
+    "mikheyev2004": {
+      "type": "article",
+      "reference": "Mikheyev, A. S. & Tschinkel, W. R. (2004). Nest architecture of the ant *Formica pallidefulva*: structure, costs and rules of excavation. *Insectes Sociaux* 51, 30–36. doi:10.1007/s00040-003-0703-3 (author PDF, bio.fsu.edu/~tschink/publications/2004-1.pdf, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Nests 30–45 cm deep for 92–2,946 workers; volume ∝ workers (slope 0.96), about 1 cm³ per worker (figure); most volume in the top 15 cm; chamber height 15 mm, tunnel 13 mm; load 2.26 mg (30 % of body mass), loading 15 s, climb 3.1 cm/s; digging rises with temperature and moisture, not with 0.4 % CO₂; ≥ 6 % of worker time digging."
+    },
+    "tschinkel2015": {
+      "type": "article",
+      "reference": "Tschinkel, W. R. (2015). The architecture of subterranean ant nests: beauty and mystery underfoot. *Journal of Bioeconomics* 17, 271–291. doi:10.1007/s10818-015-9203-6 (author PDF, bio.fsu.edu/~tschink/publications/2015-beauty.pdf, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Review: nest size follows colony size; ants denser deep in the nest; brood low, foragers in the top 10–15 cm (harvester ants); daily brood moves to near-surface chambers or under stones (qualitative)."
+    },
+    "pielstrom2014": {
+      "type": "article",
+      "reference": "Pielström, S. & Roces, F. (2014). Soil moisture and excavation behaviour in the Chaco leaf-cutting ant (*Atta vollenweideri*): digging performance and prevention of water inflow into the nest. *PLoS ONE* 9, e95658. doi:10.1371/journal.pone.0095658 (full text via PMC3991694, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Clay at 14–26 % water: digging-site preference rises with moisture (except 26 %); individual rate 0.07 mg/s (14 %), 0.03 (18 %), 0.20 (≥ 22 %); pellets 2–5 mg; group output maximal at 20.7 %, minimal at 26 %."
+    },
+    "dussutour2004": {
+      "type": "article",
+      "reference": "Dussutour, A., Fourcassié, V., Helbing, D. & Deneubourg, J.-L. (2004). Optimal traffic organization in ants under crowded conditions. *Nature* 428, 70–73. doi:10.1038/nature02345 (preprint arXiv:cond-mat/0403142, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*L. niger* (colonies of 500) on bridges 10, 6, 3 and 1.5 mm wide: same colony flow at all widths (peak about 30–35 ants/min, figure); both branches used at ≤ 6 mm, driven by head-on pushing; no lane separation."
+    },
+    "kleineidam2000": {
+      "type": "article",
+      "reference": "Kleineidam, C. & Roces, F. (2000). Carbon dioxide concentrations and nest ventilation in nests of the leaf-cutting ant *Atta vollenweideri*. *Insectes Sociaux* 47, 241–248. doi:10.1007/PL00001710 (author copy, KOPS Konstanz, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Nest CO₂ < 2.8 % to 2 m depth (fungus zone < 1 %, dump zone 2 %); closed small nest 1.09 → 5.69 %; 0.05–15 % in social-insect nests (literature); nest RH always > 90 %; no noticeable ant activity change at high CO₂ in the lab."
+    },
+    "kleineidam2001": {
+      "type": "article",
+      "reference": "Kleineidam, C., Ernst, R. & Roces, F. (2001). Wind-induced ventilation of the giant nests of the leaf-cutting ant *Atta vollenweideri*. *Naturwissenschaften* 88, 301–305. doi:10.1007/s001140100235 (author copy, KOPS Konstanz, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Wind-driven nest ventilation; about 90 % of entrances closed in autumn (citing Jonkman 1980). Qualitative only."
+    },
+    "halboth2018": {
+      "type": "article",
+      "reference": "Halboth, F. (2018). *Building behavior and nest climate control in leaf-cutting ants: how environmental cues affect the building responses of workers of Atta vollenweideri*. Doctoral dissertation, University of Würzburg (OPUS Würzburg, file 16170; abstract via OpenAlex W3136352835, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Abstract only: elevated CO₂ hardly affects digging rate, but workers prefer to dig where CO₂ is lower."
+    },
+    "roces1996": {
+      "type": "article",
+      "reference": "Roces, F. & Núñez, J. A. (1996). A circadian rhythm of thermal preference in the ant *Camponotus mus*: masking and entrainment by temperature cycles. *Physiological Entomology* 21, 138–142. doi:10.1111/j.1365-3032.1996.tb00846.x (abstract via OpenAlex, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Abstract only: nurses place brood at 30.8 °C mid-light and 27.5 °C 8 h later (endogenous daily rhythm)."
+    },
+    "porter1993": {
+      "type": "article",
+      "reference": "Porter, S. D. & Tschinkel, W. R. (1993). Fire ant thermal preferences: behavioral control of growth and metabolism. *Behavioral Ecology and Sociobiology* 32, 321–329. (author PDF of the JSTOR copy, bio.fsu.edu/~tschink/publications/1993-5.pdf, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*S. invicta* colony growth maximal near 32 °C; brood placed at 31 °C (well fed) or 30 °C (food-limited); about 30 % of workers stay cooler; respiration roughly doubles per 10 °C."
+    },
+    "anderson2003": {
+      "type": "article",
+      "reference": "Anderson, K. E. & Munger, J. C. (2003). Effect of temperature on brood relocation in *Pogonomyrmex salinus*. *Western North American Naturalist* 63(1), 17 ff. (abstract via OpenAlex; BYU ScholarsArchive copy, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Abstract only: nurses move brood from 21–22 °C to soil at 29–36 °C; shading the mound at dawn reduces brood near the surface."
+    },
+    "tschinkel1993": {
+      "type": "article",
+      "reference": "Tschinkel, W. R. (1993). Resource allocation, brood production and cannibalism during colony founding in the fire ant, *Solenopsis invicta*. *Behavioral Ecology and Sociobiology* 33, 209–223. doi:10.1007/BF02027118 (author PDF of the JSTOR copy, bio.fsu.edu/~tschink/publications/1993-4.pdf, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "Claustral queens (15.4 mg live) lose 54 % of live mass, 64 % dry, 73 % fat, 67 % energy; 0.6 mg dry progeny per mg dry lost (0.34 J/J) after a fixed cost; maintenance 0.029 J per lean mg per h at 30 °C; more minims → smaller and faster."
+    },
+    "szabo2023": {
+      "type": "article",
+      "reference": "Szabó, N., Nagy, J. & Tartally, A. (2023). Claustral colony founding is limited by body condition: experimental feeding increases brood size of *Lasius niger* queens. *Biological Journal of the Linnean Society* 142(4), 397–401. doi:10.1093/biolinnean/blad149 (publisher page, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*L. niger* founding queens at 24.5 °C: first workers about 42 days after the flight (run ended at 49 days, a week after the first workers); fed queens raise more pupae and workers."
+    },
+    "konrad2012": {
+      "type": "article",
+      "reference": "Konrad, M., Vyleta, M. L., Theis, F. J., Stock, M., Tragust, S., Klatt, M., Drescher, V., Marr, C., Ugelvig, L. V. & Cremer, S. (2012). Social transfer of pathogenic fungus promotes active immunisation in ant colonies. *PLoS Biology* 10, e1001300. doi:10.1371/journal.pbio.1001300 (full text via PMC3317912, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*L. neglectus* and *Metarhizium*: LD50-exposed ants 80 % alive at day 3, 40 % at day 5; conidia on 37 % of nestmates after 2 days; 64 % of nestmates with low-level infections, 2 % died; transferability lost within 48 h; no infection if washed off at 3 h."
+    },
+    "pull2018": {
+      "type": "article",
+      "reference": "Pull, C. D., Ugelvig, L. V., Wiesenhofer, F., Grasse, A. V., Tragust, S., Schmitt, T., Brown, M. J. F. & Cremer, S. (2018). Destructive disinfection of infected brood prevents systemic disease spread in ant colonies. *eLife* 7, e32073. doi:10.7554/eLife.32073 (full text via PMC5760203, accessed 2026-11-29)",
+      "status": "verified",
+      "usedFor": "*Metarhizium* timeline: cuticle penetration within 24–48 h, incubation 1–2 days, sporulation 1–3 days after death, up to 12 million conidia per cadaver; 42 % of ants kept with a sporulating pupa died; ants destroy infected pupae."
+    },
+    "rasse2001": {
+      "type": "article",
+      "reference": "Rasse, P. & Deneubourg, J.-L. (2001). Dynamics of nest excavation and nest size regulation of *Lasius niger* (Hymenoptera: Formicidae). *Journal of Insect Behavior* 14, 433–449. doi:10.1023/A:1011163804217",
+      "status": "to-verify",
+      "usedFor": "Not opened (publisher bot check, abstract withheld). Cited by `toffin2009`/`toffin2010` for nest volume ∝ colony size. No figure taken."
+    },
+    "buhl2004": {
+      "type": "article",
+      "reference": "Buhl, J., Gautrais, J., Deneubourg, J.-L. & Theraulaz, G. (2004). Nest excavation in ants: group size effects on the size and structure of tunneling networks. *Naturwissenschaften* 91, 602–606. doi:10.1007/s00114-004-0577-x",
+      "status": "to-verify",
+      "usedFor": "Not opened. Its experiments are re-analysed in `gautrais2014`. No figure taken."
+    },
+    "kipyatkov2004": {
+      "type": "article",
+      "reference": "Kipyatkov, V. E., Lopatina, E. B., Imamgaliev, A. A. & Shirokova, L. A. (2004). Effect of temperature on rearing of the first brood by the founder females of the ant *Lasius niger* (Hymenoptera, Formicidae): latitude-dependent variability of the response norm. *Journal of Evolutionary Biochemistry and Physiology* 40, 165–175. doi:10.1023/B:JOEY.0000033808.45455.75",
+      "status": "to-verify",
+      "usedFor": "Not opened. The source for *L. niger* founding brood durations vs temperature (M1 brood rows, M3.1). No figure taken."
+    },
+    "roces1989": {
+      "type": "article",
+      "reference": "Roces, F. & Núñez, J. A. (1989). Brood translocation and circadian variation of temperature preference in the ant *Camponotus mus*. *Oecologia* 81, 33–37. doi:10.1007/BF00377006",
+      "status": "to-verify",
+      "usedFor": "Not opened. `roces1996` gives the day/night brood temperatures. No figure taken."
+    },
+    "keller1989": {
+      "type": "article",
+      "reference": "Keller, L. & Passera, L. (1989). Size and fat content of gynes in relation to the mode of colony founding in ants (Hymenoptera; Formicidae). *Oecologia* 80, 236–240. doi:10.1007/BF00380157",
+      "status": "to-verify",
+      "usedFor": "Not opened. Lead for queen fat share by founding mode. No figure taken."
+    },
+    "ugelvig2007": {
+      "type": "article",
+      "reference": "Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029",
+      "status": "to-verify",
+      "usedFor": "Not opened (403). No figure taken."
     }
   }
 }
