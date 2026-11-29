@@ -131,6 +131,29 @@ describe('a nurse feeds the queen', () => {
   });
 });
 
+describe('several nurses feed the queen at once', () => {
+  it('two nurses walk to the hungry queen in the same tick', () => {
+    const c = nest({ workers: 2, queens: 1, eggs: 0, larvae: 0, pupae: 0 });
+    nurseStim(c);
+    const ws = workersOf(c);
+    const [q] = slotsOf(c, Kind.QUEEN);
+    const cols = c.sim.world.ants.cols;
+    run(c, 20);
+    cols.broodFed[q!] = 0;
+    for (const w of ws) startNurse(c, w);
+    const qid = c.sim.world.ants.idOf(q!);
+    let both = false;
+    for (let t = 0; t < 4000 && !both; t++) {
+      c.sim.step();
+      both = ws.every(
+        (w) => cols.taskState[w] === NurseState.GO && (cols.taskTarget[w] as number) === qid,
+      );
+    }
+    expect(both).toBe(true);
+    expect(cols.taskTarget[q!]).toBe(0);
+  });
+});
+
 describe('what a nurse does when it cannot feed', () => {
   it('quits to rest when the prey store is empty', () => {
     const c = nest({ workers: 1, queens: 0, eggs: 0, larvae: 1, pupae: 0 });
