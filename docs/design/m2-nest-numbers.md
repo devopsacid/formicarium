@@ -1,0 +1,817 @@
+# M2 nest numbers: soil, founding, nest architecture, climate, crowding and disease
+
+- Status: Draft for lane C2 (ADR-006 §15). Owner: game-designer.
+- Date: 2026-11-29
+- Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
+  every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
+  `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
+  `docs/design/m1-colony-numbers.md` (format, *L. niger* values after the 2026-11-28 revision);
+  `docs/design/bibliography.md` (source keys).
+- Consumers: M2-D (schemas and placeholder rows), then this lane's data pass after M2-D merges
+  (`materials.json` values, `lasius_niger.json` founding rows, scenario `soil` blocks, tuning
+  sections `soil`, `dig`, `collapse`, `water`, `climate`, `founding`, `tunnel`), M2-G, M2-N, M2-H,
+  M2-F, M2-C, M2-E (`fm nest` bands), F-N (field-guide texts).
+- **No data JSON is changed by this file.** §12 maps every row to its future data key.
+
+## 0. How to read this file
+
+**No web access was available for this lane.** Every value is either (a) a figure I am
+confident is standard textbook knowledge or appears in a cited, `verified` bibliography entry
+(given without page numbers), or (b) a design estimate with its reasoning. Most of the
+underground is (b): there are almost no published numbers for *Lasius niger* nest
+architecture that I can cite from memory, and the game's 1 cm grid forces geometry that real
+nests do not have. §11.3 lists the papers a research pass should open.
+
+**Columns** (as `m1-colony-numbers.md` §0, so tables transcribe mechanically):
+
+| Column | Meaning |
+| --- | --- |
+| `id` | camelCase identifier with unit suffix (list below) |
+| `value` | recommended default |
+| `range` | plausible range (biology) or allowed tuning range (design values) |
+| `unit` | physical unit in words |
+| `source` | bibliography key(s), `spec §n`, `ADR-006 §n`, `derived` (formula in the note) or `—` |
+| `conf` | confidence code, below |
+| `verify` | `yes` = goes to the myrmecologist (or soil-physics) review list, §11.2 |
+| `note` | reasoning, derivation, caveat |
+
+**Suffixes.** As the M1 file (`RealDays`, `PerRealDay`, `S`, `Sec`, `Ticks`, `GameDays`,
+`PerGameDay`, `Mm`, `Mg`, `UgSugar`, `UgPrey`, `CmS`, `Cm`, `C`, `Fraction`, `Ratio`, `Count`,
+`Q8`, `Flag`) plus: `Cm2` (square centimetres of section), `PerGameHour` (one game hour = 1/24
+game day = 300 ticks = 30 sim s), `CmPerGameDay`, `CmPerGameHour`, `Q16` (0–65,536 scale),
+`Pu` (1/256 cm).
+
+**Confidence codes** (ADR-009 adds `sp` to the enum; `sp` replaces the M1 file's `Ln`):
+
+| Code | Meaning |
+| --- | --- |
+| `sp` | measured for *L. niger* |
+| `rel` | measured for a related *Lasius*, *Formica* or other ant species |
+| `gen` | general ant, insect or soil-physics literature, not species-specific |
+| `des` | design estimate: no published value known to me, reasoning given |
+
+### 0.1 Time classes used here (ADR-001 and its addendum)
+
+| Class | Applies to in this file | Conversion |
+| --- | --- | --- |
+| Behaviour (`…S`) | dig time per grain, queen walking, pick timeout | `ticks = round(s × 10)` |
+| Life history (`…RealDays`) | founding brood timeline, first egg delay, nanitic lifespan, infection course | `ticks = round(d × 28 × 7200 / 365)`; game days = d × 0.076712 |
+| Life-history total | protein and larval sugar per nanitic, founding protein buffer | game amount = real × 28/365 |
+| Life-history rate (`…PerRealDay` counts and hazards) | founding egg laying, disease exposure hazards | per game day = per real day × 13.0357 |
+| Daily rate (energy) | sealed-queen metabolism | per game day = per real day |
+| Stock | founding sugar reserve, protein buffer | game units, not converted |
+| **Diel / environment** (new use, `…PerGameHour`, `…PerGameDay`) | groundwater rise and drainage, perched water, drowning hazard, founding surface hazard, rain checks | a real hour of weather is a game hour; not converted |
+
+**Why hydrology and drowning are diel class.** Rain events, the day curve and (M3) weather
+are diel class, so water must rise and fall on the same clock or a shower would flood the nest
+for weeks. Read as behaviour class, an ant that survives 12 h under water would survive 60 game
+days, and drowning would never happen; read as life history it would die in 2 minutes of game
+time. The diel reading (12 real hours = 12 game hours = 6 minutes at 1×) keeps flooding a
+threat the player can react to. The real reference values (hydraulic conductivity, survival
+under water) are therefore orderings and orders of magnitude, not converted inputs.
+
+### 0.2 Scale of the grid (why game geometry is not real geometry)
+
+| Quantity | Real *L. niger* | Game | Consequence |
+| --- | --- | --- | --- |
+| Worker length | 3–5 mm (`seifert2007`, M1 4 mm) | half a 1 cm cell | Tunnels are one cell (1 cm) wide, about 2–3× the width of real *Lasius* tunnels (an ant-width or two, a few mm; `des`). |
+| Chamber height | low, flat chambers (`des`, see §4) | rooms need a 3 × 3 block of air cells (ADR-006 §10.1) | Game rooms are at least 3 cm high: vertical exaggeration about 3×. |
+| One grain | a soil pellet of a fraction of a milligram (`des`) | 1/8 cm³, about 160 mg at a bulk density of 1.3 g/cm³ (`gen`, hillel1998) | One game grain stands for a few hundred real pellets. Dig time per grain is a game rate (§1.2), not a measured per-pellet time. |
+| Nest | 3D | one side-view section that holds the whole colony | Area per ant in the section is a game unit (§6), not a real density. |
+
+The founding chamber and the shaft (§3.2) are bigger than a real queen's burrow for the same
+reasons; each such row says so.
+
+### 0.3 Engine limits checked (ADR-006)
+
+Values in this file stay inside: 1 cm cells; 8 grains per cell; section ≤ 512 × 200 cm plus 32
+headroom rows; rooms need a 3 × 3 air block and ≥ 16 cells; ≤ 64 rooms and ≤ 4 entrances per
+nest; ≤ 8 distance fields; blueprint rectangles ≤ 64 × 64; spans are whole cells; climate
+values are Q8; the depth curve is a Q16 lookup table (no `exp` at run time, ADR-002 §4); the
+collapse rule is deterministic at a trigger (no probability per run, §1.5).
+
+### 0.4 Spec and ADR numbers this file corrects or questions
+
+| # | Where | Says | This file recommends | Why |
+| --- | --- | --- | --- | --- |
+| N1 | spec §3 "Brood needs 60–90 % humidity" | upper limit 90 % | brood rooms: minimum 60 % (Q8 153), **no upper limit** except flooded (WET) rooms; pupae prefer the driest acceptable room | Air in moist soil is close to 100 % relative humidity at any depth below a few cm (the Kelvin relation: even at the wilting point, −1.5 MPa, soil air is about 99 % RH; `hillel1998`, `campbell1998`). A 90 % cap would forbid every deep room and break "brood deeper at night and in the cold". |
+| N2 | M1 file `foundingToFirstWorkerRealDays` 55 | 55 real days from founding | **50 real days from sealing** (first egg after 2 days + 48 days egg to adult) | Uses the M1 brood table directly, so the founding timeline and the colony timeline cannot drift apart. 50 is inside the 40–70 day range of the M1 row. |
+| N3 | ADR-006 §8 founding hazard as one rate | `foundingHazardPerGameHour` | one rate, 0.002 per game hour; an optional split surface/shaft (§3.6) | One rate meets the ≥ 18 of 20 seed band (§9) and keeps the schema small. |
+| N4 | ADR-006 §7.3 auto-marking "skipping cells … at the moist value" | moist span | **wet span** for rooms whose ceiling lies within `rainWetDepthCm` of the ground or of an open entrance, moist below | Risk 5 of ADR-006: with the moist value the colony digs shallow rooms that the next rain brings down. |
+| N5 | ADR-006 §7.3 crowding with `nestAreaPerEntityCm2` 0.05 | `expandAboveRatio` *tuning*, no value | keep 0.05, set `expandAboveRatio` **0.10** (= expand when a room has less than 0.5 cm² of section per entity) | Changing the existing key would change the M1 sizing rule; the ratio carries the new meaning (§6.1). |
+| N6 | spec §5 "1 in 1,000 survives" and plan "threats end the run" | very lethal founding | about 3 % founding deaths per run in default difficulty | The exit band asks for ≥ 18 of 20 seeds reaching OPEN. Higher hazards belong to harder difficulty levels (§3.6). |
+| N7 | ADR-006 §9.1 collapse rule | deterministic | keep deterministic (probability 1 at a trigger) | Asked for "collapse probability on triggers": a probability would need a draw per ceiling run and an ADR addendum, and makes the rain test noisy. §1.5 gives the rule and an optional vibration factor. |
+| N8 | ADR-006 §8 nanitics scaled in "crop and lifespan" | cost not mentioned | larval protein and sugar per nanitic also × `naniticMassRatio` (0.343) | Otherwise the queen must carry 2.7× the protein (§3.4). M2-F decides; both values are given. |
+
+---
+
+## 1. Materials (`materials.json`, ids fixed by ADR-006 §3.1)
+
+### 1.1 Summary table (all moist, 25 °C, 4 mm worker)
+
+| Material | Id | `grainDigS` | `spanDryCm` | `spanMoistCm` | `spanWetCm` | `drainageCmPerGameDay` | `heatStoreRatio` | diggable | passable when dug |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AIR | 0 | — | — | — | — | — | 0 | — | yes |
+| TOPSOIL | 1 | 2.0 | 5 | 8 | 4 | 20 | 1.0 | yes | yes |
+| CLAY | 2 | 6.0 | 10 | 12 | 8 | 4 | 1.2 | yes | yes |
+| SAND | 3 | 1.5 | 2 | 5 | 3 | 80 | 0.9 | yes | yes |
+| LOOSE | 4 | 1.0 | 1 | 3 | 1 | 40 | 0.6 | yes | yes |
+| ROOT | 5 | — | anchor | anchor | anchor | 20 | 0.8 | no | no |
+| STONE | 6 | — | anchor | anchor | anchor | 0 | 2.0 | no | no |
+| WOOD | 7 | 8.0 (species mechanic only) | 20 | 20 | 15 | 5 | 0.5 | species only | yes |
+| BEDROCK | 8 | — | anchor | anchor | anchor | 0 | 2.0 | no | no |
+
+The rows below give the reasoning per column. All `grainDigS` and span values are `des`: they
+are game rates and game cells (§0.2), chosen for the ordering the spec asks for and for the
+gameplay checks in §1.6.
+
+### 1.2 Dig time per grain
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grainsPerCellCount` | 8 | — | grains | spec §5, ADR-006 §3.2 | des | no | Format constant. |
+| `grainDigS` (TOPSOIL) | 2.0 | 1–4 | sim s per grain, one worker | — | des | no | Reference material. 20 ticks. Sets the pace in §1.6: the walk to the mound, not the loosening, dominates a digger's cycle. |
+| `grainDigS` (CLAY) | 6.0 | 4–10 | sim s | — | des | yes | 3× topsoil: "clay (slow, stable, floods)" (spec §5). Cohesive clay is harder to cut than loam (`gen`, hillel1998, ordering only). 60 ticks. |
+| `grainDigS` (SAND) | 1.5 | 1–3 | sim s | — | des | no | "Sand (fast, unstable)" (spec §5). 15 ticks. |
+| `grainDigS` (LOOSE) | 1.0 | 0.5–2 | sim s | — | des | no | Mound, backfill, seals, collapse debris: the fastest (ADR-006 §3.1). 10 ticks. |
+| `grainDigS` (WOOD) | 8.0 | 5–15 | sim s | — | des | no | Only with a carpenter mechanic (none in the MVP). 80 ticks. |
+| `digSizeExponentRatio` | 1.0 | 0.5–2 | exponent | — | des | yes | Dig time × (`refSizeMm` / size)^exponent: bigger heads cut faster. Mandible force scales roughly with head cross-section (length²), but a bigger ant also handles a bigger share of a fixed grain; 1.0 is the middle. |
+| `refSizeMm` | 4.0 | — | mm | M1 `workerBodyLengthMm` | sp | no | Size at which `grainDigS` applies. |
+| `digSizeFactorMinRatio` / `digSizeFactorMaxRatio` | 0.5 / 1.5 | — | × worker rate | — | des | no | Clamp on the size factor. A nanitic at 0.7 × size digs at 0.7× (time × 1.43). The queen hits the 1.5 cap. |
+| `queenDigRatio` | 1.5 | 0.75–2 | × worker dig rate | — | des | yes | ADR-006 §8. Equals the size cap: a 9 mm queen (M1 `queenBodyLengthMm`) is strong but not built for digging. Founding queens of claustral species do dig their own burrow (`holldobler1990`, general). |
+| `moistureDigFactorQ8` (dry, moist, wet) TOPSOIL | 384, 256, 320 | dry 300–512, wet 256–400 | Q8 (256 = ×1) | — | gen | yes | ADR-006 §7.1 factor. Ants dig moist soil most readily; dry soil is hard, soaked soil sticky (qualitative, general; leaf-cutter digging studies are the research lead, §11.3). If the schema has one factor per class, use this row. |
+| `moistureDigFactorQ8` CLAY | 768, 256, 512 | — | Q8 | — | des | yes | Dry clay is very hard (×3); wet clay is sticky (×2). |
+| `moistureDigFactorQ8` SAND | 256, 256, 256 | — | Q8 | — | des | no | Sand cuts the same at any moisture; its moisture effect is on spans. |
+| `moistureDigFactorQ8` LOOSE | 256, 256, 320 | — | Q8 | — | des | no | |
+
+Temperature: `grainDigS` is at 25 °C. M2 has a constant temperature; M3.1 applies the speed
+Q10 table to digging as to walking.
+
+### 1.3 Stable ceiling spans
+
+Rule (ADR-006 §9.1): a ceiling run longer than `S = span(material, moisture) × ceilingSpanRatio`
+cells loses its middle cells at a trigger. Spans are whole cells.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `spanMoistCm` TOPSOIL | 8 | 6–12 | cm (cells) | — | des | yes | Moist loam holds a low arch of several cm (mole and vole burrows in garden soil are a few cm wide and stand for seasons; `des`). Chosen so the 4 × 4 founding chamber and 6–8 cm brood rooms stand, and the 12 cm wide room of the rain test (§9) falls. |
+| `spanDryCm` TOPSOIL | 5 | 3–6 | cells | spec §5 | des | yes | "Collapses when dry". Dry loam loses the cohesion of water films and crumbles (`gen`, hillel1998, qualitative). |
+| `spanWetCm` TOPSOIL | 4 | 3–5 | cells | spec §5 | des | yes | Soaked soil is weak and heavy. Must be ≥ 4 so that the founding chamber (4 wide) survives rain when the shaft is open (§3.2). |
+| `spanMoistCm` CLAY | 12 | 10–16 | cells | spec §5 | des | yes | "Stable". |
+| `spanDryCm` CLAY | 10 | 8–14 | cells | — | des | yes | Dry clay is hard and strong but cracks; slightly below moist. |
+| `spanWetCm` CLAY | 8 | 6–10 | cells | — | des | yes | Wet clay is plastic and sags; still the strongest when wet. |
+| `spanMoistCm` SAND | 5 | 3–6 | cells | — | gen | yes | Moist sand holds by capillary cohesion (the sandcastle effect, `gen`, hillel1998), dry sand runs. |
+| `spanDryCm` SAND | 2 | 1–3 | cells | spec §5 | gen | yes | Dry sand has no cohesion: a 3-wide room in dry sand collapses at the first trigger. |
+| `spanWetCm` SAND | 3 | 2–4 | cells | — | des | yes | Rain-wet but draining sand keeps some cohesion; saturated sand flows. The game's "wet" is the rain-soaked state. |
+| `spanMoistCm` LOOSE | 3 | 2–4 | cells | — | des | no | Backfill and debris: a 3-wide room just stands when moist. |
+| `spanDryCm` / `spanWetCm` LOOSE | 1 / 1 | — | cells | — | des | no | Rooms dug in loose fill fall at the next trigger. |
+| `spanDryCm`/`Moist`/`Wet` WOOD | 20 / 20 / 15 | — | cells | — | des | no | Only matters for a carpenter species. |
+| ROOT, STONE, BEDROCK | anchor | — | — | ADR-006 §9.1 | — | no | Split ceiling runs. Stones and roots support the soil around them. |
+| `ceilingSpanRatio` (*L. niger*) | 1.0 | 0.8–1.2 | × material span | — | des | yes | Reference species. Other species in their C1 files (for example a larger digger with deeper chambers could get 1.2). |
+
+### 1.4 Drainage and water
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `drainageCmPerGameDay` SAND | 80 | 40–150 | cm per game day | hillel1998 (ordering) | des | yes | Groundwater recession rate after rain (ADR-006 §9.2), diel class (§0.1). Saturated hydraulic conductivity of sand is about 10⁻⁵–10⁻⁴ m/s, roughly 1–9 m per day (`gen`, hillel1998); the game uses only the ordering and keeps rates in a playable band. |
+| `drainageCmPerGameDay` LOOSE | 40 | 20–80 | cm/gd | — | des | no | Loose, air-rich fill drains fast. |
+| `drainageCmPerGameDay` TOPSOIL | 20 | 10–40 | cm/gd | hillel1998 (ordering) | des | yes | Loam conductivity about 10⁻⁶–10⁻⁵ m/s (`gen`). |
+| `drainageCmPerGameDay` ROOT | 20 | — | cm/gd | — | des | no | As topsoil (root channels drain). |
+| `drainageCmPerGameDay` CLAY | 4 | 1–8 | cm/gd | hillel1998 (ordering) | des | yes | Clay conductivity is orders of magnitude lower (10⁻⁹–10⁻⁷ m/s, `gen`); a real clay pond can stand for days. 4 keeps a 3-row perched pond to about 0.75 game days (9 min at 1×). Real-proportional values (< 0.1) would make clay floors permanent ponds. |
+| `drainageCmPerGameDay` WOOD | 5 | — | cm/gd | — | des | no | |
+| `drainageCmPerGameDay` STONE, BEDROCK | 0 | — | cm/gd | — | des | no | Impermeable. Excluded from the section mean (they hold no water table), else a stony column would never drain. **Ask M2-G**: mean over permeable cells only. |
+
+### 1.5 Heat and collapse triggers
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `heatStoreRatio` TOPSOIL | 1.0 | — | × topsoil | campbell1998, hillel1998 | gen | yes | Reference. Moist mineral soil: volumetric heat capacity about 2–3 MJ m⁻³ K⁻¹, thermal conductivity about 1–2 W m⁻¹ K⁻¹ (`gen`, textbook ranges). |
+| `heatStoreRatio` CLAY | 1.2 | 1.0–1.4 | × topsoil | campbell1998 | gen | yes | Wetter, denser: more heat capacity. |
+| `heatStoreRatio` SAND | 0.9 | 0.6–1.1 | × topsoil | campbell1998 | gen | yes | Dry sand has low capacity and conductivity (about 0.3 W m⁻¹ K⁻¹); moist sand conducts well. 0.9 is the moist-to-dry middle. |
+| `heatStoreRatio` LOOSE | 0.6 | 0.4–0.8 | × topsoil | campbell1998 | gen | yes | Air-filled fill insulates. Also used for the mound. |
+| `heatStoreRatio` ROOT | 0.8 | — | × topsoil | — | des | no | |
+| `heatStoreRatio` WOOD | 0.5 | — | × topsoil | campbell1998 | gen | no | Wood conducts heat poorly (about 0.1–0.2 W m⁻¹ K⁻¹). |
+| `heatStoreRatio` STONE | 2.0 | 1.5–3 | × topsoil | campbell1998, spec §5 | gen | yes | Rock conducts 2–3× better than moist soil (granite about 2.5–3.5 W m⁻¹ K⁻¹) with a similar or higher heat capacity, so a sunlit stone heats through quickly and stays warm into the evening. Spec: "stones are heat stores". Feeds `stoneBonusC` (§5.1). |
+| `heatStoreRatio` BEDROCK | 2.0 | — | × topsoil | — | des | no | |
+| `collapseOnTriggerFraction` | 1.0 | — | probability | ADR-006 §9.1 | des | no | Every over-span ceiling falls at a trigger (deterministic, N7). |
+| `rainCollapseCheckTicks` | 720 | 300–1,800 | ticks (diel) | — | des | no | 0.1 game days (2.4 game hours, 72 s at 1×) between collapse checks while rain lasts. One check at rain start plus one per 0.1 gd: a 0.2 gd shower gives 3 checks; cascades show at the next check. |
+| `vibrationSpanRatio` | 1.0 | 0.6–1.0 | × span | — | des | no | Optional: a vibration event (M5 humans, mower) could shorten every span to 0.75×. Needs an ADR-006 addendum; 1.0 keeps the ADR rule. |
+| `rainWetDepthCm` | 10 | 5–30 | cm | — | des | yes | Cells within this depth of the ground or of an open entrance are wet while rain lasts. A heavy shower wets the top decimetre of a loam (`des`; infiltration depth depends on rain amount). |
+| `moistThresholdFraction` | 0.4 | 0.2–0.5 | fraction | — | des | no | `moistureBaseFraction` ≥ this = moist by default. |
+
+### 1.6 Gameplay checks of the dig rates
+
+1. **Founding dig (§3.2)**: 26 cells (208 grains) of topsoil at 2.0 / 1.5 = 1.33 s each ≈ 270 s,
+   9 game hours, 4.5 minutes at 1×, 27 s at 10×. In clay: 4 s per grain, 830 s, 28 game
+   hours, 14 minutes at 1×. Topsoil is quick but collapses; clay is safe but slow, and the
+   queen is exposed for three times as long (§3.6). That is the founding site choice.
+2. **A digger's cycle**: loosen 2 s, walk up 20–40 cm loaded (about 10–15 s at the M1 speed,
+   slower loaded), drop at the mound (about 5 s), walk back (10–15 s): about 30–40 s per grain,
+   so a full-time digger opens about 2.3–3 cells per game day.
+3. **Colony need**: §6.1 gives about 1,700 cm² of air after one game year for about 1,200
+   workers. Growing that over about 23 open game days needs about 75 cells per game day,
+   25–30 full-time diggers, about 2–3 % of the workforce. Digging is cheap enough not to starve
+   foraging, and expensive enough that a blueprint of 500 cells takes a small colony a game day
+   or more.
+4. **ADR-006 §13 budget**: 200 diggers in a 512 × 200 section with mound walks of about 100 cm
+   (70 s per grain) open about 0.36 cells per second at 1×, close to the 0.3 the budget
+   assumes.
+
+---
+
+## 2. Garden soil profile and scenario soil blocks
+
+### 2.1 Central European garden profile (default `garden`)
+
+A lawn or bed on a brown earth: a dark, worked topsoil of about 20–30 cm over a loamy,
+clay-enriched subsoil (`gen`, the usual Ap horizon over a B horizon in Cambisols and Luvisols;
+hillel1998 for horizons in general). Groundwater in a garden lies usually well below 1 m; a
+pond-edge variant has it shallow.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sectionWidthCm` | 256 | 128–512 | cm | ADR-006 §17 N4 | des | no | Default section. |
+| `sectionDepthCm` | 200 | 100–200 | cm | spec §3 | des | no | |
+| band 1 `toDepthCm` | 25 | 20–35 | cm | — | gen | yes | Worked topsoil. |
+| band 1 `materialWeights` | TOPSOIL 0.92, SAND 0.05, CLAY 0.03 | — | weights | — | des | no | Mostly loam with sand pockets. |
+| band 2 `toDepthCm` | 60 | 45–80 | cm | — | gen | yes | Transition to subsoil. |
+| band 2 `materialWeights` | TOPSOIL 0.55, CLAY 0.35, SAND 0.10 | — | weights | — | des | no | |
+| band 3 `toDepthCm` | 200 | — | cm | — | des | no | Subsoil. |
+| band 3 `materialWeights` | CLAY 0.65, TOPSOIL 0.20, SAND 0.15 | — | weights | — | des | no | Clay-rich, with sand lenses. Floods and drains slowly. |
+| `stones.perSquareMetreCount` | 6 | 0–20 | stones per m² of section | — | des | no | About 30 in a 256 × 200 section; enough that most players find one near the founding site. |
+| `stones.radiusMinCm` / `radiusMaxCm` | 1 / 6 | — | cm | — | des | no | Pebbles to fist-sized stones. A surface slab (paving) is a biome feature for M3, not generated here. |
+| `roots.perMetreCount` | 2 | 0–6 | roots per metre of width | — | des | no | Only woody roots of shrubs and hedges: ROOT cells are impassable, and fine grass roots are not modelled. |
+| `roots.lengthMinCm` / `lengthMaxCm` | 10 / 40 | — | cm | — | des | no | |
+| `roots.maxDepthCm` | 50 | 30–100 | cm | — | des | no | |
+| `groundwaterDepthCm` | 150 | 100–300 | cm | — | des | yes | Below the nest depths of §4 in dry weather; a heavy rain brings it to 110 cm (§2.2), so a nest dug deeper than about a metre risks flooding. Pond-edge variant: 60. |
+| `moistureBaseFraction` | 0.6 | 0.3–0.8 | fraction | — | des | no | Moist by default (≥ 0.4). A `dryPatch` variant (ADR-009 C1) uses 0.3 = dry. |
+
+### 2.2 Groundwater and rain
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `rainGroundwaterRiseCm` | 40 | 10–80 | cm at intensity 1 | — | des | yes | Perched water over the clay subsoil after heavy rain. Scaled by the event's intensity (0–1). |
+| `groundwaterRiseCmPerGameHour` | 5 | 2–10 | cm per game hour | — | des | no | Full rise after 8 game hours (4 min at 1×) of heavy rain. 1,280 pu per 300 ticks = 4.27 pu per tick = 213 pu per 50-tick environment update. |
+| fall after rain | mean `drainageCmPerGameDay` of the permeable cells between the level and the base | — | cm/gd | ADR-006 §9.2 | des | no | Garden subsoil mean ≈ 0.65 × 4 + 0.20 × 20 + 0.15 × 80 = 18.6 cm/gd: a 40 cm rise is gone in about 2.2 game days. |
+| `clayPondRowsPerGameHour` | 1 | 0.5–2 | rows per game hour | — | des | no | Perched water on clay-floored rooms an open entrance reaches (ADR-006 §9.2). A 3-high room fills in 3 game hours of rain. |
+| pond clearing | clay `drainageCmPerGameDay` (4 rows per game day) | — | rows/gd | ADR-006 §9.2 | des | no | |
+| `drownHazardPerGameHour` | 0.05 | 0.02–0.2 | probability per game hour, adults | — | des | yes | Mean survival under water 20 game hours (10 min at 1×). Many ants survive submersion for hours (`gen`, qualitative; no *L. niger* figure known). Per 10-tick physiology visit: 0.001667. |
+| `broodDrownHazardPerGameHour` | 0.10 | 0.05–0.3 | probability per game hour | — | des | yes | Brood cannot walk out and its cocoons and cuticle are thinner; twice the adult rate makes rescuing brood the urgent job. Per visit: 0.003333. |
+| scheduled rain for M2 tests | 6 events per game year, 0.15–0.3 gd each, one heavy (intensity 1.0) | — | — | — | des | no | Central Europe has rain on about every second day; at one event per day a 28-day year would be all rain. M3.2 weather replaces this. |
+
+### 2.3 Scenario soil blocks (for M2-D and the data pass)
+
+| Scenario | Section | Soil | Purpose |
+| --- | --- | --- | --- |
+| `m2-founding` | 256 × 200 | §2.1 garden, seeded; landing point at x = 128 on the surface; no player intent in headless runs (pick timeout, digs where she lands) | Founding bands F1–F6 |
+| `m2-nest` | 256 × 200 | §2.1 garden; founding start; rain as in §2.2; M1 rich supply | One-year bands F7–F10 |
+| `m2-rain-collapse` | 128 × 64 | pure TOPSOIL, no stones, no roots, moisture 0.6, groundwater 200; prebuilt: room A 12 × 4 cm at depth 4 cm (ceiling at 3), room B 4 × 4 cm at depth 4 cm, room C 8 × 4 cm at depth 30 cm, one shaft each to the surface; one rain event at tick 100 | F11: A falls, B and C stand |
+| `bench-20k-nest` | 512 × 200 | pure TOPSOIL (rain off) | ADR-006 §13; 12 rooms of 40 × 48 cm suit the §6.1 comfort density for 46,000 entities |
+| legacy `m1-*`, benches | ADR-006 §4.3 | TOPSOIL default | unchanged bands |
+
+Rain-collapse check: room A is 12 wide > moist span 8 (and > wet 4); room B is 4 ≤ wet span 4;
+room C is deeper than `rainWetDepthCm` and 8 ≤ moist span 8. The result is deterministic.
+
+---
+
+## 3. *Lasius niger* founding
+
+### 3.1 Timeline in game time (default data)
+
+| Phase (ADR-006 §8 state) | Real | Game | At 1× | At 10× |
+| --- | --- | --- | --- | --- |
+| LANDED: waits for `nestSite` | minutes to hours (`des`) | ≤ `foundingPickTimeoutS` 120 s | ≤ 2 min | ≤ 12 s |
+| WALKING to the site | — | distance / 1.5 cm/s (50 cm: 33 s) | 0.5 min | 3 s |
+| DIGGING shaft and chamber (topsoil) | a few hours (`des`) | 208 grains ≈ 270 s = 0.38 gd | 4.5 min | 27 s |
+| SEALED: sealing | — | 16 LOOSE grains ≈ 11 s | — | — |
+| SEALED: first egg | about 2 days | 0.153 gd | 1.8 min | 11 s |
+| SEALED → first nanitic ecloses | about 50 days (2 + 48) | 3.84 gd for the first egg's mean (first eclosion of the batch about 3.7) | 46 min | 4.6 min |
+| NANITICS → OPEN (3 nanitics, seal dug out) | days (`des`) | about +0.2 gd | +2.4 min | +14 s |
+| Whole founding, landing → OPEN | about 7–8 weeks | about 4.5 gd | about 54 min | about 5.4 min |
+
+### 3.2 Shaft and founding chamber
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `foundingShaftDepthCm` | 10 | 8–14 | cm | — | des | yes | Real *L. niger* founding burrows are short, a few body lengths of the queen (a few cm), often under a stone (`des`; research lead §11.3). Game 10 cm puts the chamber ceiling at the edge of `rainWetDepthCm` and gives the player a visible shaft. |
+| `foundingShaftWidthCm` | 1 | — | cells | — | des | no | One cell (the queen is about 9 mm long, 2–3 mm wide). |
+| `foundingChamberWidthCm` | 4 | 4–5 | cm | — | des | no | Real founding chambers are about a queen's length or two across (1–2 cm, `des`). Game minimum: a room needs ≥ 16 cells (ADR-006 §10.1), so 4 × 4. Must not exceed `spanWetCm` TOPSOIL (4): the chamber stands in rain while the shaft is open. |
+| `foundingChamberHeightCm` | 4 | 4 | cm | — | des | no | 16 cells, the smallest room. Comfortable for queen + 15 brood + 10 nanitics at the §6.1 density (32 entities). |
+| founding cells to dig | 26 (208 grains) | — | cells | derived | — | no | 10 shaft + 16 chamber. |
+| `foundingSealCellsCount` | 2 | — | cells | ADR-006 §8 | des | no | Top two shaft cells, filled with 16 LOOSE grains from the shaft-top `moundGrains`. |
+| `queenWalkSpeedCmS` | 1.5 | 1–3 | cm/s | — | des | yes | Half the worker speed: heavy, wings just shed. 0.15 cm/tick. |
+| `foundingPickTimeoutS` | 120 | 60–300 | sim s | — | des | no | 1,200 ticks. Then she digs where she is (headless runs). |
+
+### 3.3 Brood and nanitics
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `foundingFirstEggRealDays` | 2 | 1–5 | real days after sealing | — | des | yes | Life history: 0.153 gd, 1,105 ticks. Claustral queens begin laying within days of sealing (`gen`, keeping reports; no figure cited). |
+| `foundingEggBatchCount` | 15 | 10–25 | eggs | — | des | yes | First batch; laying then pauses until the first nanitic ecloses. At `eggBaseRatePerRealDay` 1 (13.04 per game day) the batch takes 1.15 gd. Without the pause the queen would lay about 50 eggs before the first worker, which her reserves cannot raise. With M1 survival (0.9 × 0.9 × 0.98) 15 eggs give about 12 adults. |
+| `naniticCountCount` | 10 | 5–15 | workers | spec §5, M1 2.1 | gen | yes | Unchanged from the M1 file. The first `naniticCount` eclosions are nanitics (ADR-006 §8). |
+| `naniticSizeRatio` | 0.70 | 0.6–0.85 | × worker length | — | des | yes | Nanitics are noticeably smaller than later workers (`holldobler1990`, general). 0.7 × 4 mm = 2.8 mm, near the small end of the worker range (3–5 mm, `seifert2007`). `size` column 28 (0.1 mm). |
+| `naniticMassRatio` | 0.343 | 0.22–0.61 | × worker mass | derived | des | yes | Size ratio cubed. 0.53 mg fresh. |
+| nanitic crop, reserve | 51 µg, 5 µg | — | µg sugar | derived | des | no | × mass ratio (ADR-006 §8 "crop … scaled by the same ratio"; the ADR says size ratio: **use the mass ratio for stocks**, they scale with volume). |
+| nanitic rest metabolism | 12.5 µg/gd | — | µg sugar per game day | derived | des | no | 28 × 0.343^0.75 (the M1 mass rule). Daily rate. |
+| `naniticLifespanRatio` | 0.70 | 0.5–1.0 | × worker lifespan | ADR-006 §8 | des | yes | 434 × 0.7 = 304 real days = 23.3 gd (167,797 ticks). Nanitics are often said to be short-lived; I know no measured value. |
+| `naniticsToOpenCount` | 3 | 1–5 | nanitics | — | des | no | The colony marks the seal with DIG_MARK when this many exist (ADR-006 §8). About 0.2 gd after the first eclosion. |
+| egg → adult (founding) | 48 | 36–60 | real days | M1 3.1 | gen | yes | Same stage durations as the colony (12 / 18 / 18 at 25 °C). 3.68 gd. M2 has no temperature effect. |
+
+### 3.4 Queen reserves (game units)
+
+**What nature does.** A claustral queen does not feed while sealed. She breaks down her flight
+muscles and draws on her fat body, and feeds the first larvae with salivary secretions and
+trophic eggs; she loses a large share of her mass by the time the first workers appear
+(`holldobler1990`, general; M1 `foundingQueenMassLossFraction` 0.4, `gen`).
+
+**Real-mass check (why the game uses prey-equivalent units).** Ten nanitics of 0.53 mg fresh
+are about 1.6 mg of dry ant. In the M1 unit (dry prey eaten at 30 % conversion) that is
+5.3 mg of dry prey, more than a 12 mg queen's whole dry mass. The queen converts her own tissue
+far more efficiently than larvae convert prey, and claustral queens are fat when they fly. So
+the protein buffer below is in **prey-equivalent** game units, not queen tissue. Whether the
+mass budget closes for a real *L. niger* queen (fresh and dry mass at the flight, fat share,
+metabolic depression while sealed) is checklist item 3.
+
+**Game budget** (sealed → food arrives: first nanitic 3.84 gd + opening and first sugar ≈ 0.5
+gd; budget 5.0 gd to cover slow seeds):
+
+| Item | Formula | µg sugar | µg prey |
+| --- | --- | --- | --- |
+| queen upkeep while sealed | 130 µg/gd × `foundingQueenMetabolismRatio` 0.3 × 5.0 gd | 195 | — |
+| larval sugar | 13.5 larvae × 59.07 × 0.343 | 274 | — |
+| nanitic upkeep until food | 10 × 22 µg/gd (rest × 1.75) × about 0.7 gd | 150 | — |
+| larval protein | 13.5 larvae × 118.14 × 0.343 | — | 547 |
+| eggs | 15 × 3.07 | — | 46 |
+| **sum** | | 619 | 593 |
+| **with margin** | × 1.3 sugar, × 1.25 prey | **800** | **750** |
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `foundingReserveUgSugar` | 800 | 600–1,200 | µg sugar (stock) | derived | des | yes | Put in `reserve`, above the normal queen cap (130) while founding (ADR-006 §8). **1,400** if the sim has no `foundingQueenMetabolismRatio` (full 130 µg/gd for 5 gd). Counted as initial stock in the energy ledger. |
+| `foundingProteinUgPrey` | 750 | 600–1,000 | µg dry prey equivalent (stock) | derived | des | yes | Protein buffer (`broodFed`). **2,050** if nanitic larvae cost a full worker's protein (N8). |
+| `foundingQueenMetabolismRatio` | 0.3 | 0.2–0.6 | × queen rest metabolism | — | des | yes | A sealed queen sits still in a cool chamber. Lowered metabolism in founding queens is plausible and studied (research lead §11.3), no figure cited. Without it, the queen's own upkeep (650 µg) would exceed her whole brood budget. Ends at OPEN. |
+| `foundingQueenMassLossFraction` | 0.4 | 0.3–0.5 | fraction of fresh mass | holldobler1990 | gen | yes | M1 row, unchanged. Field-guide fact only. |
+| `queenFreshMassMg` | 12 | 8–20 | mg | — | des | yes | M1 row, unchanged. |
+| reserve left at OPEN (target) | 20–40 % | ≥ 10 % | of the start values | derived | des | no | Exit band F6. |
+
+### 3.5 Opening rule
+
+1. When `naniticsToOpenCount` (3) workers exist, the colony puts DIG_MARK on the two seal cells
+   (ADR-006 §8 state 4).
+2. Nanitics dig the seal out from below. **Edge case for M2-G**: with every entrance sealed,
+   CARRY_OUT has no exit. Proposal: a grain from a seal cell is carried *up* into the cell above
+   once that cell is air, and out of the top cell directly to the mound, so the seal opens
+   without a grain being held forever. Conservation holds.
+3. When the top cell opens, the entrance is open again (flag bit1 clears), nest `state` 3, the
+   founding hazard ends, the queen's reserve cap returns to normal (excess stays until used) and
+   `foundingQueenMetabolismRatio` stops applying.
+
+### 3.6 Founding hazard
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `foundingHazardPerGameHour` | 0.002 | 0.0005–0.01 | probability per game hour | — | des | yes | Until SEALED (ADR-006 §8). Exposure in topsoil: about 4–6 game hours on the surface (pick, walk) + 9.4 digging and sealing = 13.4–15.4 h → 2.7–3.0 % deaths per run. Over 20 seeds P(≥ 3 deaths) ≈ 2 %, so F1 (≥ 18 of 20) holds. In clay (34 h) about 6.6 %. Per 10-tick physiology visit: 6.67 × 10⁻⁵. Diel class. Real survival of founding queens is very low (spec §5 "1 in 1,000", checklist item 19), mostly from predation at and after the flight. |
+| optional split: `foundingSurfaceHazardPerGameHour` / `foundingShaftHazardPerGameHour` | 0.004 / 0.001 | — | per game hour | — | des | no | Same total for the default site (0.024 + 0.009). Rewards a quick site pick. Needs one extra key. |
+| difficulty scaling | easy 0.5×, medium 1×, hard 3× | — | × hazard | — | des | no | Hard at 3× gives about 9 % per run in topsoil; the "feel dangerous" target of spec §5. Belongs in `tuning.difficulty` (ADR-009 D1). |
+| `pleometrosisAllowed` | false in M2 | — | flag | sommer1995 | sp | yes | *L. niger* queens may found together (M1 row). Not in M2; keep for later. |
+
+---
+
+## 4. Nest architecture
+
+### 4.1 Real reference values (for the field guide and plausibility only)
+
+There is little I can cite for *L. niger* nest geometry. The rows below are qualitative or `des`
+and serve to judge whether game nests look right.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `nestMicrohabitat` | soil, often under sun-warmed stones, paving or other cover | — | — | bwars2026a, seifert2017 | sp | no | `seifert2017` Table 8 and `bwars2026a`. Hence the game's stone heat bonus (§5). |
+| `nestDepthTypicalCm` | 40 | 20–100 | cm | — | des | yes | Mature garden nests reach several decimetres; winter chambers below frost (spec §5: 50+ cm). No *L. niger* figure known to me. |
+| `chamberShape` | low, flat-floored chambers joined by narrow tunnels and shafts | — | — | — | gen | yes | General pattern of subterranean ant nests from nest casts (Tschinkel's work, research lead); *Lasius* nests are often described as irregular and spongy near the surface. |
+| `tunnelWidthRealMm` | 3–5 | 2–6 | mm | — | des | yes | About one to two worker widths, so two ants can pass. |
+| `entrancesMature` | several | 1–10+ | count | — | des | yes | Mature nests often have several openings, sometimes in a small crater of soil. |
+| `moundHeightCm` | 0–10 (lawn), more in rough grassland | 0–20 | cm | — | des | yes | *L. niger* builds small soil mounds and craters, smaller and less lasting than the mounds of *L. flavus* (`bwars2026b` describes *L. flavus* mounds; comparison `des`). Mowing and rain flatten them. |
+
+### 4.2 Game targets (what colony digging and player blueprints should produce)
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `autoRoomBlockWidthCm` / `HeightCm` | 6 / 4 | 4–8 / 3–5 | cells | ADR-006 §7.3 | des | no | The block the colony digs for a missing room kind. 24 cells (above the 16-cell room minimum); 6 ≤ moist span 8; stands in rain only below `rainWetDepthCm` (N4). |
+| `autoTunnelCm` | 6 | 3–12 | cells | ADR-006 §7.3 | des | no | Tunnel length from the QUEEN room to a new room. |
+| `autoMarkCellsPerWindow` | 4 | 1–8 | cells per colony window | ADR-006 §7.3 | des | no | Per 10-tick window: fast enough that marks are never the bottleneck (diggers are). |
+| `autoMarkCellsMax` | 24 | 8–64 | cells | ADR-006 §7.3 | des | no | One room block at a time. |
+| `cellsPerDiggerCount` | 2 | 1–4 | marked face cells per engaged digger | ADR-006 §7.1 | des | no | DIG stimulus saturates when there are 2 face cells per digger: about 12 diggers on a 24-cell block. |
+| `digForagerBiasFraction` | 0.5 | 0–1 | of the forager age bias | ADR-006 §7.1 | des | no | Digging is a middle-age job (spec §4 age table). |
+| `entranceMinSpacingCm` | 8 | 5–20 | cm | ADR-006 §5 | des | no | Unchanged. |
+| `moundRadiusCm` | 3 | 2–6 | cm | ADR-006 §7.1 | des | no | Dump point within this of the entrance. |
+| `moundHalfWidthCm` | 40 | 20–60 | cm | ADR-006 §7.2 | des | no | With the 1:1 slope of the placement rule and 32 headroom rows one entrance's mound holds about 1,500 cells (two sides of 8 columns at 32 plus a 31 → 1 slope): the dug volume of about 1,000 workers (§6.1). Beyond that grains stay in `moundGrains`. |
+| entrances by colony size (target) | 1 (< 150 workers), 2 (< 1,000), 3 (< 3,000), 4 | — | entrances | — | des | no | Not a rule in ADR-006 (colonies open entrances only by player marks or by chance): a colony rule for a new shaft when the CO₂ index passes onset is an open question (§11.1 Q3). The CO₂ model (§5.3) is tuned so that these counts keep the index below onset. |
+| `foundingChamberTag` | QUEEN | — | tag | ADR-006 §8 | — | no | |
+
+### 4.3 Seasonal brood placement (spec §5, chamber table)
+
+| Situation | Eggs and larvae (BROOD) | Pupae (PUPA) | Why |
+| --- | --- | --- | --- |
+| Warm day (M3) | shallow rooms, under the mound or a sunlit stone, nearest 24–28 °C | warmest, driest room: just under the mound or a stone | Spec §5; brood develops faster when warm; pupae prefer warmth (`kadochova2014`: *F. polyctena* pupae prefer 29 °C, `rel`). |
+| Night or cool day (M3) | deeper rooms, which keep the daily mean temperature (§5.1) | same rule: warmest acceptable | At night the surface cools below the deeper soil. |
+| Heat (surface > 32 °C, M3) | deeper | deeper | Avoid the hot top layer. |
+| Rain, flooding | out of flooded rooms (ADR-006 §9.2) | same | Flooded rooms are excluded. |
+| Winter (M3.8) | WINTER room ≥ 50 cm | — (no brood in winter) | Spec §5. |
+| **M2** (constant 25 °C) | the BROOD room closest to 26 °C: the shallowest BROOD room, or one under the mound or a stone | the warmest PUPA room | The depth curve already makes depth matter (§5.1). |
+
+---
+
+## 5. Climate per room (ADR-006 §10.2)
+
+### 5.1 Temperature
+
+Model: `T = Tsurf + (Tdeep − Tsurf) × depthCurveQ16[depthCm] / 65536 + moundBonus +
+stoneBonus`. The depth curve follows heat diffusion: temperature swings at the surface shrink
+with depth as `exp(−z / d)`, with damping depth `d = sqrt(2κ / ω)` (`gen`, campbell1998,
+hillel1998). For moist soil with thermal diffusivity κ ≈ 0.5 mm²/s:
+
+- daily cycle: d ≈ 12 cm; the swing at 12 cm is 37 % of the surface swing, at 24 cm 14 %, at
+  50 cm 1.5 %; the peak arrives about 20 minutes later per cm (about 4 hours later at 12 cm);
+- annual cycle: d ≈ 2.2 m; the peak arrives about a quarter of a day later per cm (about 26
+  days later at 1 m).
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `soilThermalDiffusivityMm2PerS` | 0.5 | 0.2–1.0 | mm²/s | campbell1998, hillel1998 | gen | yes | Moist mineral soil. Input to the curve, not a sim value. |
+| `dailyDampingDepthCm` | 12 | 8–16 | cm | derived | gen | yes | sqrt(2 × 0.5 mm²/s / 7.27 × 10⁻⁵ s⁻¹) = 117 mm. |
+| `annualDampingDepthCm` | 220 | 150–300 | cm | derived | gen | yes | For M3.1 seasons. |
+| `depthCurveQ16` | 65536 × (1 − exp(−z / 12)) | — | Q16 by whole cm, 0..200 | derived | gen | no | Built offline into a table (no `exp` in the sim). Values: z 0 → 0; 1 → 5,240; 2 → 10,061; 3 → 14,497; 5 → 22,332; 8 → 31,889; 10 → 37,054; 12 → 41,427; 15 → 46,760; 20 → 53,158; 25 → 57,376; 30 → 60,156; 40 → 63,198; 50 → 64,520; 60 → 65,094; 80 → 65,453; ≥ 100 → 65,520–65,536. |
+| `deepCoolingC` | 8 | 4–12 | °C | — | des | yes | M2: `Tdeep = Tsurf − 8` with `Tsurf` = 25 gives 17 °C deep. Summer soil at 50 cm and below in Central Europe is cooler than a warm afternoon by several degrees (`gen`, qualitative). M3.1 replaces it with the annual mean and the damped annual and daily waves. |
+| `moundBonusC` | 2 | 0–5 | °C at `moundRefCm` | — | des | yes | A sunlit soil mound warms the rooms under it (spec §5; mound heating is well known for *L. flavus* and wood ants, `kadochova2014` for *Formica*, `rel`). M2: constant; M3: by day only. |
+| `moundRefCm` | 8 | 4–16 | mound cells above the room | — | des | no | Bonus scales linearly, capped at 1×. |
+| `stoneBonusC` | 3 | 0–6 | °C | spec §5 | des | yes | Room whose ceiling is within 2 cells of a STONE cell that reaches within 5 cm of the surface. × the stone's `heatStoreRatio` / 2 = ×1 for STONE. M3: by day, with a smaller night effect (the stone keeps heat into the evening). |
+| `broodOptimumC` | 26 | 24–28 | °C | spec §5 | gen | yes | Middle of the spec band. ADR-006 §10.3 picks the BROOD room closest to it. |
+| `pupaPreferredC` | 28 | 26–30 | °C | kadochova2014 | rel | yes | *F. polyctena* pupae prefer 29 °C. Used to rank PUPA rooms in M3; in M2 "warmest" suffices. |
+| `broodDevelopmentMinC` | 10 | 8–14 | °C | — | des | yes | Below this brood does not develop (M3.1 table). Kipyatkov and Lopatina's data are the source to look up. |
+| `broodLethalHighC` | 38 | 35–42 | °C | — | des | yes | M3.1. |
+| `workerActivityMinC` | 6 | — | °C | spec §3 | des | yes | "Nothing moves below 6 °C". |
+| `workerLethalHighC` | 45 | — | °C | spec §3 | des | yes | "Lethal above 45 °C on bare paving". |
+| `winterChamberMinDepthCm` | 50 | 40–80 | cm | spec §5 | des | yes | "Below frost depth". Frost depth in Central European gardens varies by winter and cover; tens of cm in a typical winter (`des`). |
+
+### 5.2 Humidity
+
+Q8 scale: 255 = 100 % relative humidity of the room air.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `humidityBaseQ8` (dry, moist, wet) | 160, 230, 250 | — | Q8 at the surface row | — | des | no | 63 %, 90 %, 98 %. |
+| `humidityDepthGainQ8PerCm` | 2 | 1–4 | Q8 per cm | hillel1998 | gen | yes | Soil air approaches saturation within a few to ten cm in moist soil (N1). Clamped at 255. |
+| `humidityGroundwaterGainQ8` | 20 | 0–40 | Q8 within 10 cm of groundwater | — | des | no | Linear to 0 at 10 cm. |
+| `humidityEntranceDryingQ8` | 20 | 0–40 | Q8 for a room within 5 cm of path to an open entrance | — | des | no | Outside air dries the top rooms. Uses the EXIT field. |
+| `broodHumidityMinQ8` | 153 | 128–180 | Q8 | spec §3 | gen | yes | 60 %. |
+| `broodHumidityMaxQ8` | 255 | 230–255 | Q8 | — | des | yes | No upper limit (N1). Flooded rooms are excluded separately. |
+
+### 5.3 CO₂ (ventilation index)
+
+The CO₂ value is a structural ventilation index (ADR-006 §10.2: no occupancy). Soil air already
+holds several times the atmospheric CO₂ from roots and soil life (`gen`, hillel1998), and ant
+nests accumulate more; ants tolerate high CO₂ but very high levels slow insects down (`gen`;
+nest-ventilation studies in leaf-cutter ants are the research lead). The index is not a
+percentage.
+
+```
+ventLoad = airCellsOfNest / (openEntrances × airCellsPerEntranceCm2)
+co2Q8    = clamp(round(64 × ventLoad + co2ExitGainQ8PerCm × exitPathCm), 0, 255)
+speed    = co2SpeedQ8[co2Q8]: 256 up to 128, then linear to 128 (×0.5) at 255
+```
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `airCellsPerEntranceCm2` | 2,000 | 1,000–4,000 | cm² of section air per open entrance | — | des | no | One entrance serves 2,000 cm² at index 64. Onset (128) at 4,000 cm² per entrance: one entrance until about 2,500 workers with brood, four until about 10,000. A 20,000-adult nest (`bench-20k-nest`, about 30,000 cm²) sits at index about 120 with four entrances, just below onset. |
+| `co2LoadGainQ8` | 64 | 32–96 | Q8 per unit of ventLoad | — | des | no | |
+| `co2ExitGainQ8PerCm` | 0.25 | 0–0.5 | Q8 per cm of path to the nearest open entrance | — | des | no | A room 100 cm of tunnel from the exit gets +25. The EXIT field counts 2 per orthogonal cm: per field unit 0.125. Deep, winding nests air badly. |
+| `co2OnsetQ8` | 128 | 96–192 | Q8 | — | des | no | No effect below. |
+| `co2MinSpeedQ8` | 128 | 64–200 | Q8 (256 = ×1) | — | des | no | ×0.5 at index 255 ("too few shafts in a big nest slows everything inside", spec §5). Nest layer only. |
+
+---
+
+## 6. Crowding and tunnel capacity
+
+### 6.1 Room density (expansion trigger)
+
+The section holds the whole colony (§0.2), so density per cm² of section is a game unit. M1's
+`m1-colony` chamber (1,200 cm²) holds a colony of about 1,000 workers and 1,300 brood; that
+is 2 entities per cm², which reads as busy but not jammed at the M1 zoom. M2 keeps that as the
+comfort density.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `comfortAreaPerEntityCm2` (implied) | 0.5 | 0.3–1.0 | cm² of room air per adult or brood item | — | des | no | = `nestAreaPerEntityCm2` (0.05) / `expandAboveRatio` (0.10). |
+| `expandAboveRatio` | 0.10 | 0.06–0.2 | crowding ratio | ADR-006 §7.3 | des | no | N5. Expansion starts when a room drops below 0.5 cm² per entity. |
+| `nestAreaPerEntityCm2` | 0.05 | — | cm² | ADR-008 §b.1 | des | no | Unchanged (M1 sizing rule). |
+| `nestCrowdSlowdown` (rooms) | false | — | flag | ADR-006 §6.1 | des | no | Rooms do not slow ants; crowding only drives digging. |
+| nest air after one game year (target) | about 1,700 cm² | 1,000–3,500 | cm² | derived | des | no | About 1,200 workers + 1,560 brood × 0.5 = 1,380 cm² of rooms, plus about 25 % tunnels. Band F8. |
+| mound per worker (target) | about 1.4 cells | 0.8–3.0 | mound cells (incl. `moundGrains` / 8) per worker | derived | des | no | Equals air dug per worker; band F10. |
+
+**Legacy scenarios (ask M2-K and M2-G).** With `expandAboveRatio` 0.10 the M1 chamber is
+crowded from about 2,400 entities, and `bench-20k-living` (46,000 entities in 4,000 cm²) is
+crowded at once. If legacy prebuilt nests auto-mark, they will start digging and their M1
+bands may move. Recommendation: auto-marking runs only in nests of mode `founding` (and later
+`nest` scenarios that opt in), not in `prebuilt` legacy carves.
+
+### 6.2 Tunnels
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tunnelAntsPerCmWidth` | 5 | 3–8 | ants per cm of tunnel width per 4 cm bucket | — | des | yes | ADR-006 §6.1. A one-cell tunnel holds 5 ants in a 4 cm stretch (one ant per 0.8 cm, about two body lengths, two lanes) before slowing; two cells hold 10. Traffic on narrow *L. niger* bridges was studied experimentally (research lead §11.3), no figure taken. |
+| tunnel slowdown | `crowdSpeedFraction` 0.5 (M1 key) | — | × speed | tuning | des | no | Unchanged. |
+| capacity check | a one-cell tunnel carries about 5 ants per 4 cm at 3 cm/s, about 3.7 ants/s each way before slowing | — | ants/s | derived | des | no | Enough for about 1,000 workers' foraging traffic (M1: about 220 foragers, round trips of a few minutes); a 5,000-worker nest with one narrow neck jams. |
+
+---
+
+## 7. Disease (M2.7)
+
+**All numbers are design estimates.** The structure follows well-known social-immunity
+findings, used qualitatively: fungal pathogens such as *Metarhizium* infect ants through spores
+on the cuticle; spores can be removed by self-grooming and by nestmates' allogrooming before
+they penetrate; spores also pass between ants by contact; cadavers that are not removed become
+a source of new spores; colonies limit spread by removing corpses and keeping them away from
+brood (`cremer2007`, `stroeymeyt2018` for *L. niger* contact networks, `holldobler1990` for
+necrophoresis; all qualitative, no figure taken).
+
+### 7.1 Model (for M2-H)
+
+| State | Enters | Leaves |
+| --- | --- | --- |
+| healthy | — | exposed: room source or contact |
+| exposed (spores on the cuticle, contagious) | from healthy | cleared (grooming, self-grooming) → healthy; after `exposedCarryRealDays` → infected |
+| infected (not contagious) | from exposed | dies (cause DISEASE 8) after `infectionLethalRealDays` with `infectionKillFraction`, else recovers |
+| corpse | any death | infectious after `corpseInfectiousAfterRealDays` if not removed |
+
+Sources in M2 are corpses only. Waste (frass, prey remains) has no entities yet; the spec's
+"waste" source waits for a waste mechanic.
+
+### 7.2 Values
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `corpseInfectiousAfterRealDays` | 3 | 2–7 | real days after death | — | des | yes | Life history: 0.230 gd, 1,657 ticks (166 s at 1×). With the 60 s death cue and normal undertaking, corpses leave long before; only a backlog makes them infectious. Fungus-killed cadavers sporulate after some days (`gen`, qualitative). |
+| `roomExposurePerCorpsePerRealDay` | 0.02 | 0.005–0.1 | probability per real day per infectious corpse in the room | — | des | no | Life-history rate: 0.261 per game day; per 10-tick visit 3.62 × 10⁻⁴. See the check below. |
+| `contactTransmissionFraction` | 0.05 | 0.01–0.2 | probability per contact with an exposed ant | — | des | no | Uses the existing contact pass (`contactTick`). |
+| `groomingClearFraction` | 0.20 | 0–0.5 | probability per contact of an exposed ant with a healthy nestmate | — | des | yes | Allogrooming removes spores (`cremer2007`, qualitative). Set 0 for the no-grooming control test. |
+| `selfGroomClearPerRealDay` | 0.5 | 0.1–2 | rate per real day | — | des | no | Life-history rate: 6.52 per game day. Over the 0.077 gd carry phase about 40 % clear themselves. |
+| `nurseBroodGroomClearFraction` | 0.30 | 0–0.5 | per nurse visit to an exposed brood item | — | des | no | Nurses clean brood. |
+| `exposedCarryRealDays` | 1 | 0.5–2 | real days | — | des | yes | Spores penetrate the cuticle within about a day or two (`gen`, qualitative). 0.077 gd, 552 ticks (55 s at 1×). |
+| `infectionLethalRealDays` | 5 | 3–10 | real days | — | des | yes | Entomopathogenic fungi kill ants within days in laboratory infections (`gen`, qualitative). 0.384 gd, 2,762 ticks. |
+| `infectionKillFraction` | 0.6 | 0.3–1.0 | fraction of infected that die | — | des | no | Small doses often do not kill. Survivors return to healthy (no immunity in M2). |
+| queen | as workers, groomed by attendants (`queenCareWeightCount`) | — | — | — | des | no | Her death ends laying; keeps the "neglected nest can collapse" stake. |
+
+**Check.** Ten infectious corpses in a room: 10 × 0.261 = 2.6 exposures per occupant per game
+day, about 0.11 per game hour. Of the exposed, about 40 % clear themselves, and a busy room
+grooms most of the rest; perhaps 20–30 % become infected and 60 % of those die. A room of
+100 ants with an untended pile loses a few ants per game day, rising as cadavers add to the
+source: an epidemic over several game days, which undertakers stop. In a well-run nest
+corpses are gone in about 1–2 minutes of sim time and disease deaths are near zero.
+
+### 7.3 Disease bands (for M2-H tests)
+
+| # | Test | Band |
+| --- | --- | --- |
+| D1 | no corpses inside, 1 gd | 0 exposures |
+| D2 | 200-worker nest, undertakers disabled, 10 corpses in the brood room, 2 gd | ≥ 10 % of room occupants exposed; ≥ 1 disease death in 18 of 20 seeds |
+| D3 | D2 with `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 | disease deaths ≥ 2× those of D2 (seed median) |
+| D4 | `m2-nest` one game year | disease deaths ≤ 1 % of all deaths in 18 of 20 seeds |
+
+---
+
+## 8. Game-time conversion (ADR-001, default 28-day year)
+
+### 8.1 Durations
+
+| Parameter | Real | Class | Game days | Ticks | At 1× |
+| --- | --- | --- | --- | --- | --- |
+| `grainDigS` TOPSOIL / CLAY / SAND / LOOSE / WOOD | 2 / 6 / 1.5 / 1 / 8 s | behaviour | — | 20 / 60 / 15 / 10 / 80 | — |
+| queen grain, topsoil (÷ 1.5) | 1.33 s | behaviour | — | 13 | — |
+| nanitic grain, topsoil (÷ 0.7) | 2.86 s | behaviour | — | 29 | — |
+| founding dig, topsoil (208 grains) | a few hours | behaviour (game rate) | 0.38 | about 2,700 | 4.5 min |
+| founding dig, clay | — | behaviour | 1.16 | about 8,300 | 14 min |
+| seal (16 LOOSE grains) | — | behaviour | 0.016 | 112 | 11 s |
+| `foundingPickTimeoutS` | 120 s | design, sim s | 0.167 | 1,200 | 2 min |
+| `foundingFirstEggRealDays` | 2 d | life history | 0.153 | 1,105 | 1.8 min |
+| egg → adult | 48 d | life history | 3.682 | 26,512 | 44 min |
+| sealing → first nanitic | 50 d | life history | 3.836 | 27,616 | 46 min |
+| founding batch laid (15 eggs at 13.04 per gd) | 15 d | life-history rate | 1.15 | 8,283 | 14 min |
+| nanitic lifespan (434 × 0.7) | 304 d | life history | 23.3 | 167,797 | 4.7 h |
+| `corpseInfectiousAfterRealDays` | 3 d | life history | 0.230 | 1,657 | 2.8 min |
+| `exposedCarryRealDays` | 1 d | life history | 0.077 | 552 | 55 s |
+| `infectionLethalRealDays` | 5 d | life history | 0.384 | 2,762 | 4.6 min |
+| `rainCollapseCheckTicks` | — | diel | 0.1 | 720 | 72 s |
+| groundwater full rise (40 cm at 5 cm/h) | hours | diel | 0.33 | 2,400 | 4 min |
+| groundwater recession (40 cm at 18.6 cm/gd) | days | diel | 2.2 | about 15,500 | 26 min |
+| clay pond, 3 rows, clears at 4 rows/gd | days | diel | 0.75 | 5,400 | 9 min |
+| mean survival flooded, adult / brood | hours | diel | 0.83 / 0.42 | 6,000 / 3,000 | 10 / 5 min |
+
+### 8.2 Rates and amounts
+
+| Parameter | Real | Class | Per game day | Per tick or per visit |
+| --- | --- | --- | --- | --- |
+| `queenWalkSpeedCmS` | 1.5 cm/s | behaviour | — | 0.15 cm/tick (614 speed units of 1/4096 cm) |
+| `groundwaterRiseCmPerGameHour` | 5 cm/h | diel | 120 cm (capped by the rise) | 4.27 pu/tick = 213 pu per 50-tick update = 1,280 pu per 300 ticks |
+| `drainageCmPerGameDay` TOPSOIL / CLAY / SAND / LOOSE | 20 / 4 / 80 / 40 | diel | as given | per 50-tick update: 35.6 / 7.1 / 142.2 / 71.1 pu |
+| `clayPondRowsPerGameHour` | 1 | diel | 24 rows | 1 row per 300 ticks |
+| `drownHazardPerGameHour` | 0.05 | diel | 1.2 | 0.001667 per 10-tick visit |
+| `broodDrownHazardPerGameHour` | 0.10 | diel | 2.4 | 0.003333 per visit |
+| `foundingHazardPerGameHour` | 0.002 | diel | 0.048 | 6.67 × 10⁻⁵ per visit |
+| `eggBaseRatePerRealDay` (founding) | 1 egg/d | life-history rate | 13.04 eggs | 0.001811 per tick |
+| queen upkeep sealed | 130 × 0.3 = 39 µg/d | daily rate | 39 µg | 0.00542 µg per tick (54.2 ng per visit) |
+| nanitic rest metabolism | 12.5 µg/d | daily rate | 12.5 µg | 17.4 ng per visit |
+| protein per nanitic | 1,540 × 0.343 = 528 µg | life-history total | 40.5 µg | — |
+| larval sugar per nanitic | 770 × 0.343 = 264 µg | life-history total | 20.3 µg | — |
+| `foundingReserveUgSugar` / `foundingProteinUgPrey` | — | stock | 800 / 750 µg | — |
+| `roomExposurePerCorpsePerRealDay` | 0.02 | life-history rate | 0.261 | 3.62 × 10⁻⁴ per visit |
+| `selfGroomClearPerRealDay` | 0.5 | life-history rate | 6.52 | 0.00905 per visit |
+
+---
+
+## 9. `fm nest` exit bands (M2-E)
+
+Setup as M1 §10: at least 20 seeds; a band passes when the seed median is inside the band and at
+least 18 of 20 seeds are inside the wide band. Founding runs use `m2-founding` (no player
+intent: the queen digs where she lands after the pick timeout); year runs use `m2-nest`
+(founding start, scheduled rain of §2.2, M1 rich supply, constant 25 °C).
+
+| # | Target | Value | Band (median) | Wide band (18/20 seeds) |
+| --- | --- | --- | --- | --- |
+| F1 | Founding success: queen reaches OPEN | — | — | ≥ 18 of 20 seeds (expected deaths about 0.6 per 20) |
+| F2 | Landing → SEALED (headless: 120 s pick timeout, no walk) | 0.56 gd | 0.50–0.65 | 0.45–0.75 |
+| F3 | SEALED → first nanitic ecloses | 3.7 gd | 3.45–3.95 | 3.3–4.2 |
+| F4 | Nanitics eclosed (first 10 eclosions are nanitics; adults at OPEN + 1 gd) | 10 | 8–12 adults | 5–15 |
+| F5 | SEALED → OPEN | 3.9 gd | 3.6–4.3 | 3.4–4.8 |
+| F6 | Queen alive at OPEN; reserve left (sugar and prey) | 20–40 % of start | ≥ 10 % | ≥ 5 %, no queen starvation in any seed |
+| F7 | Workers one game year after landing | 1,200 | 800–1,700 | 500–2,100 |
+| F8 | Nest air cells (cm²) after one game year | 1,700 | 1,100–2,800 | 800–3,500 |
+| F9 | Deepest cell after one game year | 45 cm | 25–70 | 15–100 |
+| F10 | Mound cells + `moundGrains` / 8, per worker, after one game year | 1.4 | 0.9–2.2 | 0.7–3.0; and exactly (grains dug − grains filled) / 8 in every seed (conservation) |
+| F11 | `m2-rain-collapse`: fallen cells after the first rain check | A ≥ 4, B 0, C 0 | — | in 20 of 20 seeds (deterministic) |
+| F12 | BURIED deaths caused by colony-marked rooms in the `m2-nest` year | 0 | 0 | 0 in 18 of 20, ≤ 5 in every seed (ADR-006 risk 5) |
+| F13 | Brood in flooded cells 0.25 gd after flooding starts | 0 | ≤ 5 % of brood | ≤ 15 % |
+| F14 | Rooms after one game year | 6 | 4–10 | 3–15 |
+| F15 | Max CO₂ index at one game year (colony rule or player entrances aside: one entrance) | below onset | ≤ 128 | ≤ 160 |
+| F16 | Disease deaths in the year (D4) | ≈ 0 | ≤ 1 % of deaths | ≤ 2 % |
+
+Notes:
+
+- F3 uses the earliest egg of the batch; stage jitter ±10 % per stage.
+- F7 follows the M1 cohort model shifted by the founding: open at about day 4.5 with about 10
+  nanitics and few brood, so a game year (28 gd) reaches roughly M1's day 21–22, about 1,000
+  to 1,300 workers, under the B10 plateau.
+- F8–F10 follow from §6.1. If F7 is in band but F8 is not, the expansion ratio is off; if F10
+  breaks the conservation identity, it is a bug, not a balance issue.
+- F15 can only be judged once a rule for new entrances exists (§11.1 Q3); without it, at 1,200
+  workers and about 1,700 cm² one entrance gives index about 54 + exit term: in band.
+
+---
+
+## 10. Field-guide entries (EN and SK)
+
+Message keys follow the M1 convention `guide.behaviour.<id>.title` and `.body`. Slovak follows
+the glossary at the top of `packages/ui/src/i18n/sk.ts` (mravenisko, kráľovná, robotnica,
+plod, vajíčka, larvy, kukly, komora, kopáčka, vchod). New terms used here, all
+`TODO(sk-review)`: nanitka (nanitic), svadobný let (nuptial flight), letové svaly (flight
+muscles), tukové teleso (fat body), kopček (mound), šachta (shaft), chodba (tunnel), zával
+(collapse), hryzadlá (mandibles).
+
+| id | EN title | EN body | Sources | Unlock event | verify |
+| --- | --- | --- | --- | --- | --- |
+| `foundingQueen` | A queen alone | After her mating flight a young queen breaks off her wings, digs a narrow shaft with a small chamber at the bottom and closes the entrance behind her. Until her first workers hatch she is completely alone. On the surface birds, spiders and other ants hunt her, and very few queens survive their first summer. | holldobler1990, spec §5 | founding starts | yes |
+| `claustralReserves` | Living on her own body | A sealed-in queen eats nothing for weeks. She lives on fat stored in her body and on her flight muscles, which she no longer needs and breaks down. From the same reserves she feeds her first larvae, and by the time the first workers appear she has lost a large part of her weight. | holldobler1990 | queen sealed | yes |
+| `nanitics` | The first small workers | The first workers a queen raises are noticeably smaller than later ones; they are called nanitics. They are small because the queen raised them on her own limited reserves. They open the sealed nest, bring in the first food and take over the care of the queen and the brood. | holldobler1990 | first nanitic ecloses | yes |
+| `diggingSoil` | Grain by grain | Ants dig with their mandibles. A worker loosens a small pellet of soil, carries it up the tunnel and drops it outside, so a heap or crater of loose earth grows around the entrance. Moist soil is the easiest to work: dry soil is hard and crumbles, and soaked soil sticks and slumps. | holldobler1990, hillel1998 | first grain on the mound | yes |
+| `collapseRain` | When the ceiling falls | A chamber's ceiling holds only up to a certain width. Moist soil holds best; dry, crumbly soil and soil soaked by rain hold much less, so a heavy rain can bring down wide chambers near the surface. Stones and roots hold up the soil around them. | hillel1998 | first collapse | yes |
+| `chambersTunnels` | Rooms and corridors | An ant nest is a network of narrow tunnels and wider, flat chambers. Workers keep different things in different chambers: the queen, eggs and larvae, pupae, food. Narrow tunnels are easy to defend but jam when traffic is heavy; wide ones carry more ants but let enemies in just as easily. | holldobler1990 | first room tagged | yes |
+| `broodMoving` | Moving the brood | Workers carry eggs, larvae and pupae from chamber to chamber to keep them where conditions suit them best. On a sunny day they bring brood up to warm chambers under the mound or a sun-heated stone; at night or in cold weather they carry it deeper, where the soil stays warmer. Pupae are usually kept in the warmest, driest places. | holldobler1990, kadochova2014 | first brood item carried | yes |
+| `nestClimate` | Climate underground | Soil evens out the weather. Near the surface the temperature swings between a hot afternoon and a cold night, but the daily swing shrinks quickly with depth, and half a metre down it has almost vanished. The air in moist soil is nearly saturated with water vapour. Carbon dioxide from the ants and from soil life builds up in the nest air, and openings to the surface let it out. | campbell1998, hillel1998 | open the climate overlay | no |
+
+| id | SK title | SK body |
+| --- | --- | --- |
+| `foundingQueen` | Kráľovná sama | Po svadobnom lete si mladá kráľovná odlomí krídla, vyhrabe úzku šachtu s malou komorou na dne a vchod za sebou zahrabe. Kým sa nevyliahnu prvé robotnice, je úplne sama. Na povrchu ju lovia vtáky, pavúky aj iné mravce a len veľmi málo kráľovien prežije svoje prvé leto. |
+| `claustralReserves` | Zo zásob vlastného tela | Uzavretá kráľovná celé týždne nič neje. Žije z tuku uloženého v tele a zo svojich letových svalov, ktoré už nepotrebuje a rozloží ich. Z tých istých zásob kŕmi aj svoje prvé larvy, a kým sa objavia prvé robotnice, stratí veľkú časť svojej hmotnosti. |
+| `nanitics` | Prvé drobné robotnice | Prvé robotnice, ktoré kráľovná vychová, sú citeľne menšie ako neskoršie; nazývajú sa nanitky. Sú malé, lebo ich kráľovná vychovala len z obmedzených zásob vlastného tela. Otvoria uzavreté mravenisko, prinesú prvú potravu a prevezmú starostlivosť o kráľovnú aj o plod. |
+| `diggingSoil` | Zrnko po zrnku | Mravce kopú hryzadlami. Robotnica uvoľní malú hrudku zeminy, vynesie ju chodbou hore a odhodí vonku, takže okolo vchodu rastie kôpka alebo kráter z kyprej zeminy. Najľahšie sa pracuje s vlhkou pôdou: suchá je tvrdá a drobí sa, premočená sa lepí a zosúva. |
+| `collapseRain` | Keď sa strop zrúti | Strop komory vydrží len do určitej šírky. Najlepšie drží vlhká pôda; suchá, drobivá alebo dažďom premočená zemina drží oveľa menej, takže silný dážď môže zrútiť široké komory blízko povrchu. Kamene a korene podopierajú zeminu okolo seba. |
+| `chambersTunnels` | Komory a chodby | Mravenisko je sieť úzkych chodieb a širších, plochých komôr. Robotnice majú v rôznych komorách rôzne veci: kráľovnú, vajíčka a larvy, kukly, potravu. Úzke chodby sa ľahko bránia, ale pri hustej premávke sa upchajú; široké prepravia viac mravcov, no rovnako ľahko pustia dnu aj nepriateľa. |
+| `broodMoving` | Sťahovanie plodu | Robotnice prenášajú vajíčka, larvy a kukly z komory do komory, aby boli tam, kde im je najlepšie. Za slnečného dňa ich vynášajú do teplých komôr pod kopčekom alebo pod kameňom vyhriatym slnkom; v noci alebo v chlade ich znášajú hlbšie, kde pôda zostáva teplejšia. Kukly zvyčajne držia na najteplejších a najsuchších miestach. |
+| `nestClimate` | Podnebie pod zemou | Pôda vyrovnáva počasie. Pri povrchu teplota kolíše medzi horúcim popoludním a studenou nocou, no denné výkyvy s hĺbkou rýchlo slabnú a pol metra pod zemou takmer zmiznú. Vzduch vo vlhkej pôde je takmer nasýtený vodnou parou. Oxid uhličitý z dýchania mravcov a pôdnych organizmov sa v mravenisku hromadí a otvory na povrch ho vetrajú. |
+
+What each `verify = yes` entry needs: `foundingQueen` the survival claim (checklist 19);
+`claustralReserves` flight-muscle histolysis and mass loss in *L. niger*; `nanitics` the size
+difference in *L. niger*; `diggingSoil` the moisture preference; `collapseRain` is soil
+mechanics simplified for the game rule; `chambersTunnels` "flat chambers" for *Lasius*;
+`broodMoving` daily brood translocation in *Lasius* (shown in *Camponotus* and others).
+
+---
+
+## 11. Open questions, review checklist and research leads
+
+### 11.1 For the owner and the architect
+
+1. **Hydrology clock (§0.1).** Accept groundwater, ponds and drowning on the diel clock?
+2. **Legacy auto-digging (§6.1).** Auto-marking only in `founding` nests (and opted-in `nest`
+   scenarios), never in `prebuilt` legacy carves, so the M1 bands cannot move?
+3. **New entrances by rule.** ADR-006 has no colony rule for opening entrances, so a colony
+   that the player ignores keeps one entrance and passes CO₂ onset at about 2,500 workers.
+   Proposal for an ADR-006 addendum: when the main nest's CO₂ index exceeds onset and it has
+   fewer than 4 entrances, the colony marks a one-cell shaft from its shallowest room to the
+   surface at least `entranceMinSpacingCm` from the others.
+4. **Nanitic costs (N8).** Scale larval protein and sugar by `naniticMassRatio` (recommended),
+   or keep full costs and the bigger reserve (2,050 µg prey)?
+5. **Sealed-queen metabolism.** Add `foundingQueenMetabolismRatio` (one tuning key), or carry
+   1,400 µg sugar?
+6. **Founding difficulty.** 3 % deaths per run by default (≥ 18 of 20 band) and 9 % on hard,
+   against the spec's "1 in 1,000 in nature … must feel dangerous". The surface/shaft hazard
+   split (one more key) makes a slow site pick visibly costly.
+7. **Mound erosion.** Rain and mowing flatten real *L. niger* mounds. ADR-006 keeps every grain;
+   an erosion rule would need an `erodedGrains` counter in the conservation identity. Not M2.
+8. **Seal dig-out from inside (§3.5 step 2).** Grains of a seal cell have no exit while the
+   nest is sealed; the proposal moves them up and out with the opening.
+9. **Collapse probability (N7).** Keep the deterministic rule; a vibration span factor is the
+   only proposed variation, and needs an addendum.
+10. **Drainage mean over permeable cells (§1.4).** STONE and BEDROCK excluded from the mean.
+
+### 11.2 Myrmecologist and soil-physics review checklist
+
+Every `verify = yes` row, and in particular:
+
+1. *L. niger* founding burrow: shaft depth and chamber size; how often under stones.
+2. Time from sealing to the first egg; size of the first egg batch; whether laying pauses.
+3. Founding queen mass budget: fresh and dry mass at the flight, fat share, mass at the first
+   workers; metabolic depression while sealed; does the 0.4 mass loss hold?
+4. Number and size of nanitics (length relative to later workers); nanitic lifespan.
+5. Time from founding to first workers at 20–25 °C (spec 6–8 weeks; M1 55 days; here 50 from
+   sealing).
+6. How soon nanitics open the nest and start foraging.
+7. *L. niger* nest depth (summer and winter), chamber dimensions, tunnel width, number of
+   entrances by colony size, mound size in lawns.
+8. Daily and seasonal brood translocation in *Lasius*; preferred brood and pupa temperatures.
+9. Brood humidity needs (N1: is a 60 % floor with no upper cap acceptable?).
+10. Nest CO₂ levels and ventilation in small soil-nesting ants; at what CO₂ level activity drops.
+11. Soil moisture preference for digging; digging rate per worker (for the field guide only).
+12. Ant survival time under water (*Lasius* if known).
+13. Social immunity in *Lasius*: allogrooming efficacy, spore transfer by contact, cadaver
+    sporulation time, kill time of *Metarhizium* in *Lasius*.
+14. Soil physics (non-ant reviewer): damping depths 12 cm / 2.2 m, heat ratios, the ordering of
+    drainage rates, spans as a game abstraction of soil cohesion.
+15. Founding queen survival in nature (spec "1 in 1,000"; M1 checklist item 19).
+
+### 11.3 Research leads (to open in a later pass; none is cited for a value here)
+
+These are works I believe exist; authors, years and journals must be checked, and none is in
+the bibliography's entry table.
+
+- **Nest excavation, *L. niger*:** Rasse, P. & Deneubourg, J.-L. (2001), on the dynamics of
+  nest excavation and nest size regulation in *Lasius niger* (*Journal of Insect Behavior*).
+  Best lead for dig rates and nest volume per worker (§1.6, §6.1).
+- **Digging self-organisation:** Buhl, J. et al. (2004/2005) and Toffin, E. et al. (2009) on
+  collective digging in *Messor sancta* (tunnel networks, volume per ant, shape transitions).
+- **Nest architecture from casts:** Tschinkel, W. R. (2003) "Subterranean ant nests: trace
+  fossils past and future?"; Tschinkel (2004) on the nest of *Pogonomyrmex badius*; Mikheyev,
+  A. S. & Tschinkel (2004) on *Formica pallidefulva* nest structure and excavation costs;
+  Tschinkel (2015) review of subterranean nest architecture. Chamber area by depth, worker
+  density per chamber area, shaft and chamber geometry.
+- **Digging and soil moisture:** Pielström, S. & Roces, F. (2013, 2014) on soil moisture and
+  excavation in *Atta vollenweideri*.
+- **Traffic in narrow passages, *L. niger*:** Dussutour, A., Fourcassié, V., Helbing, D. &
+  Deneubourg, J.-L. (2004) *Nature*, traffic on bridges of different widths (tunnel capacity,
+  §6.2).
+- **Nest ventilation and CO₂:** Kleineidam, C. & Roces, F. (2000) on CO₂ and ventilation in
+  *Atta vollenweideri* nests.
+- **Brood translocation by temperature:** Roces, F. & Núñez, J. A. (1989) on *Camponotus mus*;
+  *Lasius* equivalents to search for.
+- **Founding queen reserves:** Keller, L. & Passera, L. (1989) on gyne size and fat content by
+  founding mode; Tschinkel (1993) on resource allocation in founding fire-ant queens.
+- **Social immunity specifics:** Ugelvig, L. V. & Cremer, S. (2007) and Konrad, M. et al. (2012)
+  on *Lasius neglectus* and *Metarhizium*: grooming, spore transfer, low-dose effects.
+- **Brood temperature and development, *L. niger*:** Kipyatkov, V. E. & Lopatina, E. B.
+  (series; already a lead in the bibliography).
+- **Natural history:** Seifert (2018) *The Ants of Central and North Europe* (nest sites, depth,
+  mounds); Brian, M. V. (1977) *Ants* (New Naturalist) for British *Lasius* nests and mounds.
+
+---
+
+## 12. Transcription map (for the data pass after M2-D)
+
+Key names follow ADR-006; M2-D may adjust paths. Rows marked *new* are not named in ADR-006 and
+need a schema field or a decision (§11.1).
+
+| This file | Data target |
+| --- | --- |
+| §1.1 per-material columns | `materials.json`: `grainDigS`, `spanDryCm`, `spanMoistCm`, `spanWetCm`, `drainageCmPerGameDay`, `heatStoreRatio`, `diggableFlag`, `passableWhenDugFlag` |
+| `moistureDigFactorQ8` | `tuning.dig` (per class; per material is *new*) |
+| `digSizeExponentRatio`, `refSizeMm`, `digSize…Ratio` | `tuning.dig` (*new*) |
+| `cellsPerDiggerCount`, `digForagerBiasFraction`, `autoMark…`, `autoTunnelCm`, `autoRoomBlock…`, `expandAboveRatio` | `tuning.dig` |
+| `moundRadiusCm`, `moundHalfWidthCm`, `entranceMinSpacingCm` | `tuning.dig` / `tuning.soil` |
+| `rainWetDepthCm`, `moistThresholdFraction`, `rainCollapseCheckTicks`, `collapseOnTriggerFraction`, `vibrationSpanRatio` | `tuning.collapse` |
+| §2.2 water rows | `tuning.water` |
+| §2.1 profile | scenario `soil` blocks (later `garden` biome, ADR-009 D1) |
+| §3 founding rows | `lasius_niger.json` `founding` block: `foundingShaftDepthCm`, `foundingChamberWidthCm`, `foundingChamberHeightCm`, `foundingReserveUgSugar`, `foundingProteinUgPrey`, `naniticCountCount`, `naniticSizeRatio`, `naniticsToOpenCount`, `queenWalkSpeedCmS`, `queenDigRatio`, `ceilingSpanRatio`; `foundingEggBatchCount`, `foundingFirstEggRealDays`, `foundingQueenMetabolismRatio`, `naniticLifespanRatio` (*new*) |
+| `foundingPickTimeoutS`, `foundingHazardPerGameHour` | `tuning.founding` |
+| §5 climate rows | `tuning.climate` (`depthCurveQ16` table generated by a tool from `dailyDampingDepthCm`) |
+| `tunnelAntsPerCmWidth` | `tuning.tunnel` |
+| §7 disease rows | `tuning.disease` (*new* section, M2-H) |
+| sources | `cremer2007`, `stroeymeyt2018`, `hillel1998`, `campbell1998` into `bibliography.json` when first cited by a data row |

@@ -3,7 +3,7 @@
 - Status: Draft, started for M1. Owner: game-designer.
 - Date: 2026-11-28
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
-  `species-messor-structor.md`, `species-player-content.md`; later every `sources` field in `packages/data`
+  `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
 
 ## Rules
@@ -151,6 +151,22 @@ stated in the abstract. "Author list abbreviated" marks entries where the opened
 | `jaimesnino2025` | Jaimes-Nino, L. M., Oettler, J., Abrams, … (2025). The pace and shape of ant ageing. *Biological Reviews* 100 (full text via Europe PMC PMC12407051, accessed 2026-11-28) | verified | *P. barbatus* queen lifespan mean 11, max 37 years (reporting Sundaram et al. 2022); founding distance. Author list and pages to complete. |
 | `tamu2026` | Texas A&M AgriLife, Urban and Structural Entomology Program, "Red harvester ant" (undated web page). https://urbanentomology.tamu.edu/urban-pests/ants/red_harvester/ (accessed 2026-11-28) | verified | Range, monomorphic workers, cleared disc and one deep nest (anecdotal). |
 
+## Entries added by the M2 nest-numbers lane (2026-11-29)
+
+Written without web access (`docs/design/m2-nest-numbers.md`). The two textbooks are standard
+references whose authors, titles and coverage I am certain of; the figures attributed to them
+are textbook ranges (thermal properties of soils, damping depths, hydraulic conductivity
+classes, soil-air humidity) and should still be checked against their tables before release.
+The two social-immunity papers are cited only qualitatively, with no figure, and stay
+`to verify`.
+
+| key | reference | status | used for |
+| --- | --- | --- | --- |
+| `hillel1998` | Hillel, D. (1998). *Environmental Soil Physics*. Academic Press, San Diego. | verified | Soil horizons; hydraulic conductivity classes of sand, loam and clay (ordering of drainage rates); capillary cohesion of moist sand; soil-air humidity near saturation; CO₂ in soil air; soil heat flow and damping depth. |
+| `campbell1998` | Campbell, G. S. & Norman, J. M. (1998). *An Introduction to Environmental Biophysics*, 2nd ed. Springer, New York. | verified | Thermal conductivity and heat capacity of soils, rock, wood and air; diffusion of daily and annual temperature waves into soil (damping depth, phase lag); water potential and relative humidity. |
+| `cremer2007` | Cremer, S., Armitage, S. A. O. & Schmid-Hempel, P. (2007). Social immunity. *Current Biology* 17, R693–R702. | to verify | Qualitative structure of the M2.7 disease model: collective defences against pathogens (grooming, removal of corpses, spatial separation). No figure taken. |
+| `stroeymeyt2018` | Stroeymeyt, N., Grasse, A. V., Crespi, A., Mersch, D. P., Cremer, S. & Keller, L. (2018). Social network plasticity decreases disease transmission in a eusocial insect. *Science* 362, 941–945. | to verify | *Lasius niger* colonies exposed to a fungal pathogen change their contact network so that spread to the queen and nurses is limited; contact-based transmission (qualitative). No figure taken. |
+
 ## Leads (not cited for any value; for the reviewer)
 
 - **Kipyatkov, V. E. & Lopatina, E. B.** Series of papers (1990s–2010s) on temperature and
@@ -164,3 +180,10 @@ stated in the abstract. "Author list abbreviated" marks entries where the opened
   those listed above not recalled.
 - **Tschinkel, W. R.** Sociometry papers on fire-ant colony growth (brood : worker ratios over a
   year); a template for the measurements the balance pass needs, not a *Lasius* source.
+- **M2 nest leads** (2026-11-29): the nest-excavation, nest-architecture, traffic, ventilation,
+  brood-translocation, founding-reserve and social-immunity works listed in
+  `docs/design/m2-nest-numbers.md` §11.3 (Rasse & Deneubourg 2001; Buhl et al.; Toffin et al.
+  2009; Tschinkel 2003, 2004, 2015; Mikheyev & Tschinkel 2004; Pielström & Roces; Dussutour et
+  al. 2004; Kleineidam & Roces 2000; Roces & Núñez 1989; Keller & Passera 1989; Tschinkel 1993;
+  Ugelvig & Cremer 2007; Konrad et al. 2012; Brian 1977). Details recalled from memory; none
+  is cited for a value.
