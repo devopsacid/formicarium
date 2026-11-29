@@ -14,7 +14,14 @@ import type { JsonSchema, SchemaDoc } from '@formicarium/data';
 const dataDir = new URL('../../data/', import.meta.url);
 const bibliographyMd = new URL('../../../docs/design/bibliography.md', import.meta.url);
 
-export const SCHEMA_NAMES = ['species', 'foods', 'tuning', 'scenario', 'bibliography'] as const;
+export const SCHEMA_NAMES = [
+  'species',
+  'foods',
+  'tuning',
+  'scenario',
+  'war',
+  'bibliography',
+] as const;
 
 export function readSchemas(): [string, SchemaDoc][] {
   return SCHEMA_NAMES.map((name) => [

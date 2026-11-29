@@ -8,11 +8,15 @@ import type {
   ScenarioDef,
   SpeciesDef,
   Tuning,
+  WarDef,
 } from './generated/types.ts';
 import {
   SCENARIO_RULES,
   SPECIES_RULES,
   TUNING_RULES,
+  WAR_RULES,
+  ruleWarProfilesMatchSpecies,
+  ruleWarScenario,
   ruleFoodComposition,
   ruleMiddenDistance,
   ruleNestSizing,
@@ -26,6 +30,7 @@ import {
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
   TUNING_SCHEMA,
+  WAR_SCHEMA,
 } from './schemas.ts';
 import { checkSchema } from './schema-check.ts';
 
@@ -54,7 +59,34 @@ export function validateScenario(raw: unknown, ctx: ScenarioContext = {}): Scena
     ruleMiddenDistance(s, ctx.tuning);
   }
   ruleScenarioReferences(s, ctx);
+  ruleWarScenario(s, ctx);
   return s;
+}
+
+/** Validate `war.json`; with `species`, a profile that names a species file must equal it. */
+export function validateWar(
+  raw: unknown,
+  bibliography: BibliographyDef,
+  species: readonly SpeciesDef[] = [],
+): WarDef {
+  checkSchema(WAR_SCHEMA, raw, 'war');
+  const w = raw as WarDef;
+  for (const rule of WAR_RULES) rule(w);
+  ruleWarProfilesMatchSpecies(w, species);
+  ruleSourcesOf(w, bibliography);
+  return w;
+}
+
+function ruleSourcesOf(w: WarDef, bibliography: BibliographyDef): void {
+  w.profiles.forEach((p, i) => {
+    for (const [ptr, rec] of Object.entries(p.sources)) {
+      if (!ptr.startsWith(`/profiles/${i}/`))
+        throw new Error(`war.profiles[${i}].sources: ${ptr} is not inside this profile`);
+      for (const key of rec.keys)
+        if (bibliography.entries[key] === undefined)
+          throw new Error(`war.profiles[${i}].sources: unknown bibliography key ${key}`);
+    }
+  });
 }
 
 export function validateBibliography(raw: unknown): BibliographyDef {

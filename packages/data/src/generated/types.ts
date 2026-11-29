@@ -442,6 +442,7 @@ export interface ScenarioDef {
   events?: EventDef[];
   /** Marks a scenario as one layout of an emergence test group. */
   emergence?: { group: string; nearPile: number; role?: 'gate' | 'reported' | 'equal' };
+  war?: WarBlockDef;
 }
 
 export interface EntranceDef {
@@ -533,6 +534,16 @@ export interface EventDef {
   pile?: PileDef;
 }
 
+/** Marks a two-colony war scenario (ADR-011 section 2.2). */
+export interface WarBlockDef {
+  /** Per colony: player (at most once) or ai. */
+  control: ('player' | 'ai')[];
+  /** Per colony: its fighter profile and its ants. */
+  colonies: WarColonyDef[];
+  /** True: spawn scattered as EXPLORE, for the Lanchester test. */
+  arena: boolean;
+}
+
 export interface ZoneDef {
   /** Zone kind (ADR-008 b.1); pupa is treated as brood and guard as entry in M1. */
   kind: 'queen' | 'brood' | 'store' | 'entry' | 'pupa' | 'guard';
@@ -544,6 +555,201 @@ export interface ZoneDef {
   widthCm: number;
   /** Height. Unit Cm. */
   heightCm: number;
+}
+
+export interface WarColonyDef {
+  /** Profile id of war.json. */
+  profile: string;
+  /** Workers at tick 0. Unit -. */
+  ants: number;
+}
+
+/** Combat, alarm, raid, AI and the fighter profiles of the two-colony war slice (ADR-011 section 2.1). */
+export interface WarDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** Contact, engagement, damage and flight. */
+  combat: WarCombat;
+  /** Corpses. */
+  corpses: WarCorpses;
+  /** Alarm pheromone and recruitment. */
+  alarm: WarAlarm;
+  /** Raid pressure, breach and loot. */
+  raid: WarRaid;
+  /** Optional reinforcement from the food store. */
+  economy: WarEconomy;
+  /** Battle end. */
+  outcome: WarOutcome;
+  /** The rule-based colony controller. */
+  ai: WarAi;
+  /** Fighter profiles. */
+  profiles: WarProfile[];
+}
+
+/** Contact, engagement, damage and flight. */
+export interface WarCombat {
+  /** An enemy worker within this distance can be engaged. Unit Cm. */
+  contactRadiusCm: number;
+  /** Ticks between contact checks of one ant (staggered). Unit Ticks. */
+  contactCheckPeriodTicks: number;
+  /** Most ants that can hold one victim (spec 8). Unit Count. */
+  holdersMaxCount: number;
+  /** A victim with this many holders cannot flee. Unit Count. */
+  heldNoFleeCount: number;
+  /** Damage output of an attacker that is itself held by two or more ants. Unit Fraction. */
+  heldOutputFraction: number;
+  /** Radius in which nestmates and enemies are counted for the local advantage. Unit Cm. */
+  localAdvantageRadiusCm: number;
+  /** Cap of the local advantage factor (spec 8: 3). Unit Ratio. */
+  localAdvantageMaxRatio: number;
+  /** Floor of the local advantage factor. Unit Ratio. */
+  localAdvantageMinRatio: number;
+  /** Most spatial hash entries scanned per query. Unit Count. */
+  localAdvantageScanMaxCount: number;
+  /** Damage (hit points) per second per millinewton of bite force (design value). Unit Units. */
+  damagePerMnPerSecondUnits: number;
+  /** An ant below this fraction of its hit points is injured. Unit Fraction. */
+  injuredBelowFraction: number;
+  /** Speed multiplier of an injured ant. Unit Fraction. */
+  injuredSpeedFraction: number;
+  /** Chance per flee check that an injured fighter leaves the fight. Unit Prob. */
+  fleeProb: number;
+  /** Ticks between flee checks of a fighter (staggered). Unit Ticks. */
+  fleeCheckPeriodTicks: number;
+  /** Multiplier of the engage chance of an ant carrying a load. Unit Fraction. */
+  carrierEngageFraction: number;
+  /** Own Home-field value at or above which an ant is on home ground. Unit Units. */
+  homeGroundMinUnits: number;
+}
+
+/** Corpses. */
+export interface WarCorpses {
+  /** Food units an enemy corpse is worth in the nest. Unit Units. */
+  corpseFoodUnits: number;
+  /** An enemy corpse within this distance can be picked up. Unit Cm. */
+  corpsePickupRadiusCm: number;
+  /** A free corpse disappears after this long. Unit S, class behaviour. */
+  corpseDecayS: number;
+}
+
+/** Alarm pheromone and recruitment. */
+export interface WarAlarm {
+  field: AlarmField;
+  /** Alarm deposited per second by a fighting ant. Unit Units. */
+  depositUnits: number;
+  /** One-off alarm deposited when an ant is first hit. Unit Units. */
+  burstUnits: number;
+  /** Own alarm at or above this is sensed. Unit Units. */
+  detectUnits: number;
+  /** Chance per check that a sensing ant switches to RESPOND. Unit Prob. */
+  recruitProb: number;
+  /** Ticks between alarm checks. Unit Ticks. */
+  checkPeriodTicks: number;
+  /** RESPOND ends after this long below the detection level. Unit S, class behaviour. */
+  giveUpS: number;
+  /** Engage chance of a RESPOND or RAID ant. Unit Fraction. */
+  respondAggressionFraction: number;
+  /** Idle ants released per check while the nest entrance smells alarm. Unit Count. */
+  nestSortieCount: number;
+}
+
+/** Raid pressure, breach and loot. */
+export interface WarRaid {
+  /** Zone around a nest entrance where raid pressure is measured. Unit Cm. */
+  radiusCm: number;
+  /** Fewest enemy workers in the zone for pressure to rise. Unit Count. */
+  minAttackersCount: number;
+  /** Attackers must be at least this times the defenders outside. Unit Ratio. */
+  dominanceRatio: number;
+  /** Pressure at which the nest is breached. Unit Units. */
+  breachUnits: number;
+  /** Share of the pressure lost per second when the conditions do not hold. Unit Fraction. */
+  pressureDecayFraction: number;
+  /** A breached nest with no defenders for this long is raided out. Unit S, class behaviour. */
+  holdS: number;
+  /** Food a raider takes from a breached nest. Unit Units. */
+  lootUnits: number;
+}
+
+/** Optional reinforcement from the food store. */
+export interface WarEconomy {
+  /** Store food that buys one new ant; 0 turns reinforcement off. Unit Units. */
+  reinforceFoodPerAntUnits: number;
+  /** Most reinforcement ants per colony. Unit Count. */
+  reinforceMaxCount: number;
+}
+
+/** Battle end. */
+export interface WarOutcome {
+  /** The battle ends at this time (timeout). Unit S, class behaviour. */
+  maxDurationS: number;
+  /** At the timeout the leader wins with at least this times the second count. Unit Ratio. */
+  timeoutWinRatio: number;
+}
+
+/** The rule-based colony controller. */
+export interface WarAi {
+  /** Seconds between AI decisions of one colony. Unit S, class behaviour. */
+  periodS: number;
+  /** Length of the AI statistics window. Unit S, class behaviour. */
+  windowS: number;
+  /** Brush strokes per decision period. Unit Count. */
+  maxStrokesPerPeriodCount: number;
+  /** Brush strength of an AI stroke (1..255). Unit Q8. */
+  strokeStrengthQ8: number;
+  /** Brush radius of an AI stroke, in field cells. Unit Count. */
+  strokeRadiusCount: number;
+  /** A fight site this near the own entrance triggers the defend rule. Unit Cm. */
+  defendRadiusCm: number;
+  /** Kills over deaths in the window that start a raid. Unit Ratio. */
+  raidKillRatio: number;
+  /** Fewest living ants for a raid. Unit Count. */
+  raidMinAntsCount: number;
+  /** Deaths over kills in the window that start a retreat. Unit Ratio. */
+  retreatLossRatio: number;
+}
+
+/** A fighter profile. */
+export interface WarProfile {
+  /** Profile id. */
+  id: string;
+  /** Fixed number mirrored in the protocol WarProfileId. Unit Id. */
+  profileId: number;
+  /** Species id; when a species file exists its values must match. */
+  species: string;
+  /** Bite force. Unit Mn. */
+  biteForceMn: number;
+  /** Share of incoming damage the cuticle stops. Unit Fraction. */
+  armourFraction: number;
+  /** Hit points of a worker. Unit Units. */
+  hpUnits: number;
+  /** Walking speed. Unit CmS. */
+  speedCmS: number;
+  /** Engage chance on neutral ground. Unit Fraction. */
+  neutralGroundFraction: number;
+  /** Engage chance on home ground. Unit Fraction. */
+  homeGroundFraction: number;
+  /** Size ratio at which the AI raids. Unit Ratio. */
+  raidSizeRatio: number;
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+export interface AlarmField {
+  /** Pheromone type id: PheromoneType.Alarm. Unit Id. */
+  typeId: number;
+  /** Half-life of the field in seconds (toy colony model; living colonies read the species file). Unit S, class behaviour. */
+  halfLifeS: number;
+  /** 5-point diffusion weight per pass; at most 0.2 for stability (ADR-002). Unit D. */
+  diffusionD: number;
+  /** Values below this become exactly 0 after evaporation and diffusion. Unit Units. */
+  floorUnits: number;
+  /** A chunk whose cell sum falls below this is freed. Unit Units. */
+  chunkFreeSumUnits: number;
+  /** Largest value a cell can hold. Unit Units. */
+  maxUnits: number;
+  /** A brush stroke of strength 255 deposits this much per cell. Unit Units. */
+  brushMaxDepositUnits: number;
 }
 
 /** Bibliography (ADR-005 section 4). Not hashed. */

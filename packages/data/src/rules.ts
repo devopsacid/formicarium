@@ -11,6 +11,7 @@ import type {
   SourceRecord,
   SpeciesDef,
   Tuning,
+  WarDef,
 } from './generated/types.ts';
 import type { JsonSchema, SchemaDoc } from './schema-check.ts';
 
@@ -54,6 +55,7 @@ export const TUNING_RULES: readonly ((t: Tuning) => void)[] = [
 // -------------------------------------------------------------- scenario
 
 export interface ScenarioContext {
+  war?: WarDef;
   tuning?: Tuning;
   foods?: FoodsDef;
   species?: readonly SpeciesDef[];
@@ -200,6 +202,38 @@ export function ruleScenarioReferences(s: ScenarioDef, ctx: ScenarioContext): vo
   // Food names are an enum of the schema; the foods file has all of them by its own schema.
 }
 
+/**
+ * A war scenario (ADR-011 section 2.2): toy model, two to four colonies, `control` and `colonies`
+ * per colony, at most one player, an entrance per colony, ants that add up, and a capacity that
+ * covers the reinforcements. Profile ids are checked against `war.json` when it is known.
+ */
+export function ruleWarScenario(s: ScenarioDef, ctx: ScenarioContext = {}): void {
+  const w = s.war;
+  if (w === undefined) return;
+  if ((s.colonyModel ?? 'toy') !== 'toy') fail(at(s, 'colonyModel'), 'a war scenario is toy');
+  if (s.colonyCount < 2 || s.colonyCount > 4)
+    fail(at(s, 'colonyCount'), 'a war has 2 to 4 colonies');
+  if (w.control.length !== s.colonyCount) fail(at(s, 'war.control'), 'needs one entry per colony');
+  if (w.colonies.length !== s.colonyCount)
+    fail(at(s, 'war.colonies'), 'needs one entry per colony');
+  if (w.control.filter((c) => c === 'player').length > 1)
+    fail(at(s, 'war.control'), 'player may appear at most once');
+  for (let c = 0; c < s.colonyCount; c++)
+    if (!s.entrances.some((e) => e.colony === c)) fail(at(s, 'entrances'), `colony ${c} has none`);
+  const sum = w.colonies.reduce((a, c) => a + c.ants, 0);
+  if (sum !== s.antCount)
+    fail(at(s, 'antCount'), `must equal the sum of war.colonies ants (${sum})`);
+  if (ctx.war !== undefined) {
+    const reinforce = ctx.war.economy.reinforceMaxCount * s.colonyCount;
+    if (s.capacityAnts < s.antCount + reinforce)
+      fail(at(s, 'capacityAnts'), `must cover antCount plus ${reinforce} reinforcements`);
+    w.colonies.forEach((col, i) => {
+      if (!ctx.war?.profiles.some((p) => p.id === col.profile))
+        fail(at(s, `war.colonies[${i}].profile`), `unknown profile ${col.profile}`);
+    });
+  }
+}
+
 export const SCENARIO_RULES: readonly ((s: ScenarioDef) => void)[] = [
   ruleAntCountWithinCapacity,
   rulePlacementsInsideWorld,
@@ -211,6 +245,44 @@ export const SCENARIO_RULES: readonly ((s: ScenarioDef) => void)[] = [
   rulePilesCoherent,
   ruleEvents,
 ];
+
+// ------------------------------------------------------------------- war
+
+/** Profile ids and `profileId`s are distinct; the alarm field id is Alarm (2). */
+export function ruleWarProfilesDistinct(w: WarDef): void {
+  const ids = w.profiles.map((p) => p.id);
+  if (new Set(ids).size !== ids.length) fail('war.profiles', 'ids must be distinct');
+  const nums = w.profiles.map((p) => p.profileId);
+  if (new Set(nums).size !== nums.length) fail('war.profiles', 'profileIds must be distinct');
+}
+
+export function ruleWarBrush(w: WarDef): void {
+  if (w.ai.strokeStrengthQ8 > 255) fail('war.ai.strokeStrengthQ8', 'exceeds the brush maximum');
+  if (w.combat.localAdvantageMinRatio > w.combat.localAdvantageMaxRatio)
+    fail('war.combat.localAdvantageMinRatio', 'must not exceed localAdvantageMaxRatio');
+  if (w.combat.heldNoFleeCount > w.combat.holdersMaxCount)
+    fail('war.combat.heldNoFleeCount', 'must not exceed holdersMaxCount');
+}
+
+/** A profile that names a species file must equal it (ADR-011 section 2.1). */
+export function ruleWarProfilesMatchSpecies(w: WarDef, species: readonly SpeciesDef[]): void {
+  w.profiles.forEach((p, i) => {
+    const sp = species.find((x) => x.id === p.species);
+    if (sp === undefined) return;
+    const pairs: [string, number, number][] = [
+      ['biteForceMn', p.biteForceMn, sp.castes.worker.biteForceMn],
+      ['armourFraction', p.armourFraction, sp.castes.worker.armourFraction],
+      ['speedCmS', p.speedCmS, sp.castes.worker.speedCmS],
+      ['neutralGroundFraction', p.neutralGroundFraction, sp.aggression.neutralGroundFraction],
+      ['homeGroundFraction', p.homeGroundFraction, sp.aggression.homeGroundFraction],
+      ['raidSizeRatio', p.raidSizeRatio, sp.aggression.raidSizeRatio],
+    ];
+    for (const [k, a, b] of pairs)
+      if (a !== b) fail(`war.profiles[${i}].${k}`, `is ${a} but species ${sp.id} has ${b}`);
+  });
+}
+
+export const WAR_RULES: readonly ((w: WarDef) => void)[] = [ruleWarProfilesDistinct, ruleWarBrush];
 
 // --------------------------------------------------------------- species
 

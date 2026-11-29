@@ -27,7 +27,8 @@ describe('scenario table (main thread copy of data facts)', () => {
       expect(capacityFor(s.id, undefined)).toBe(s.capacityAnts);
     }
     expect([...SCENARIO_TABLE, ...LIVING_SCENARIO_TABLE].map((s) => s.id)).toEqual(
-      ALL_SCENARIOS.map((s) => s.id),
+      // war scenarios get their own table (ADR-011 section 6, lane WAR-C2)
+      ALL_SCENARIOS.filter((s) => s.war === undefined).map((s) => s.id),
     );
   });
 

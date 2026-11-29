@@ -4,7 +4,16 @@
   "additionalProperties": false,
   "title": "ScenarioDef",
   "description": "A scenario (ADR-005, ADR-008 b.7, j, k). Toy scenarios use foodPiles and none of the living blocks; living scenarios use piles, species, nest and founders.",
-  "x-optional": ["colonyModel", "species", "piles", "nest", "founders", "events", "emergence"],
+  "x-optional": [
+    "colonyModel",
+    "species",
+    "piles",
+    "nest",
+    "founders",
+    "events",
+    "emergence",
+    "war"
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -138,6 +147,9 @@
           "description": "gate (default): the nearer pile must win. reported: measured and printed, not gated. equal: equal distances, a control for lock-in."
         }
       }
+    },
+    "war": {
+      "$ref": "#/$defs/WarBlockDef"
     }
   },
   "$defs": {
@@ -467,6 +479,56 @@
         },
         "pile": {
           "$ref": "#/$defs/PileDef"
+        }
+      }
+    },
+    "WarBlockDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarBlockDef",
+      "description": "Marks a two-colony war scenario (ADR-011 section 2.2).",
+      "properties": {
+        "control": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "enum": ["player", "ai"]
+          },
+          "description": "Per colony: player (at most once) or ai."
+        },
+        "colonies": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/WarColonyDef"
+          },
+          "description": "Per colony: its fighter profile and its ants."
+        },
+        "arena": {
+          "type": "boolean",
+          "description": "True: spawn scattered as EXPLORE, for the Lanchester test."
+        }
+      }
+    },
+    "WarColonyDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarColonyDef",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Profile id of war.json."
+        },
+        "ants": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Workers at tick 0.",
+          "x-unit": "-"
         }
       }
     }

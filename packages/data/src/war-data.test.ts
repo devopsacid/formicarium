@@ -33,7 +33,7 @@ const WAR_IDS = [
 describe('war data (ADR-011 section 2)', () => {
   it('the war schema is inside the subset and titled', () => {
     expect(() => lintSchema(SCHEMAS.war)).not.toThrow();
-    expect(SCHEMAS.war.title).toBe('War');
+    expect(SCHEMAS.war.title).toBe('WarDef');
   });
 
   it('validates and has the three fixed profile ids', () => {
@@ -99,8 +99,7 @@ describe('war scenarios', () => {
     expect(w.control.filter((c) => c === 'player').length).toBeLessThanOrEqual(1);
     for (let c = 0; c < s.colonyCount; c++)
       expect(s.entrances.some((e) => e.colony === c)).toBe(true);
-    for (const col of w.colonies)
-      expect(WAR.profiles.some((p) => p.id === col.profile)).toBe(true);
+    for (const col of w.colonies) expect(WAR.profiles.some((p) => p.id === col.profile)).toBe(true);
   });
 
   it('every -watch scenario equals its base except control, which is all AI', () => {

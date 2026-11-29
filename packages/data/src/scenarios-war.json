@@ -1,0 +1,605 @@
+[
+  {
+    "id": "war-symmetric",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 600,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["player", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-symmetric-watch",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 600,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-outnumbered",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 600,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["player", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 200
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 400
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-outnumbered-watch",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 600,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 200
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 400
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-pavement",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 750,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["player", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        },
+        {
+          "profile": "tetramorium_caespitum",
+          "ants": 450
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-pavement-watch",
+    "worldWidthCm": 1000,
+    "worldHeightCm": 600,
+    "colonyCount": 2,
+    "antCount": 750,
+    "capacityAnts": 1024,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "entrances": [
+      {
+        "xCm": 180,
+        "yCm": 300,
+        "colony": 0
+      },
+      {
+        "xCm": 820,
+        "yCm": 300,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 500,
+        "yCm": 300,
+        "radiusCm": 14,
+        "amountUnits": 6000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 500,
+        "yCm": 110,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 500,
+        "yCm": 490,
+        "radiusCm": 10,
+        "amountUnits": 2500,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 260,
+        "yCm": 170,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 740,
+        "yCm": 430,
+        "radiusCm": 10,
+        "amountUnits": 1500,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 300
+        },
+        {
+          "profile": "tetramorium_caespitum",
+          "ants": 450
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-duel",
+    "worldWidthCm": 200,
+    "worldHeightCm": 120,
+    "colonyCount": 2,
+    "antCount": 40,
+    "capacityAnts": 128,
+    "spawn": {
+      "mode": "scatter",
+      "scatterRadiusCm": 12
+    },
+    "entrances": [
+      {
+        "xCm": 70,
+        "yCm": 60,
+        "colony": 0
+      },
+      {
+        "xCm": 130,
+        "yCm": 60,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 20
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 20
+        }
+      ],
+      "arena": false
+    }
+  },
+  {
+    "id": "war-arena-2to1",
+    "worldWidthCm": 200,
+    "worldHeightCm": 120,
+    "colonyCount": 2,
+    "antCount": 60,
+    "capacityAnts": 128,
+    "spawn": {
+      "mode": "scatter",
+      "scatterRadiusCm": 16
+    },
+    "entrances": [
+      {
+        "xCm": 70,
+        "yCm": 60,
+        "colony": 0
+      },
+      {
+        "xCm": 130,
+        "yCm": 60,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 40
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 20
+        }
+      ],
+      "arena": true
+    }
+  },
+  {
+    "id": "war-bench-10k",
+    "worldWidthCm": 2000,
+    "worldHeightCm": 1200,
+    "colonyCount": 2,
+    "antCount": 10000,
+    "capacityAnts": 16384,
+    "spawn": {
+      "mode": "scatter",
+      "scatterRadiusCm": 450
+    },
+    "entrances": [
+      {
+        "xCm": 500,
+        "yCm": 600,
+        "colony": 0
+      },
+      {
+        "xCm": 1500,
+        "yCm": 600,
+        "colony": 1
+      }
+    ],
+    "foodPiles": [
+      {
+        "xCm": 1000,
+        "yCm": 600,
+        "radiusCm": 15,
+        "amountUnits": 2000000,
+        "qualityQ8": 255
+      },
+      {
+        "xCm": 1000,
+        "yCm": 250,
+        "radiusCm": 15,
+        "amountUnits": 1000000,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 1000,
+        "yCm": 950,
+        "radiusCm": 15,
+        "amountUnits": 1000000,
+        "qualityQ8": 220
+      },
+      {
+        "xCm": 650,
+        "yCm": 350,
+        "radiusCm": 15,
+        "amountUnits": 1000000,
+        "qualityQ8": 200
+      },
+      {
+        "xCm": 1350,
+        "yCm": 850,
+        "radiusCm": 15,
+        "amountUnits": 1000000,
+        "qualityQ8": 200
+      }
+    ],
+    "war": {
+      "control": ["ai", "ai"],
+      "colonies": [
+        {
+          "profile": "lasius_niger",
+          "ants": 5000
+        },
+        {
+          "profile": "lasius_niger",
+          "ants": 5000
+        }
+      ],
+      "arena": false
+    }
+  }
+]

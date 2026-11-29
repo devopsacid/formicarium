@@ -13,14 +13,24 @@ import lasiusNigerJson from './species/lasius_niger.json';
 import scenariosJson from './scenarios.json';
 import livingScenariosJson from './scenarios-living.json';
 import tuningJson from './tuning.json';
+import warJson from './war.json';
+import warScenariosJson from './scenarios-war.json';
 import { asciiBytes, canonicalDataFor, type DataFiles } from './canonical.ts';
-import type { BibliographyDef, FoodsDef, ScenarioDef, SpeciesDef, Tuning } from './types.ts';
+import type {
+  BibliographyDef,
+  FoodsDef,
+  ScenarioDef,
+  SpeciesDef,
+  Tuning,
+  WarDef,
+} from './types.ts';
 import {
   validateBibliography,
   validateFoods,
   validateScenario,
   validateSpecies,
   validateTuning,
+  validateWar,
 } from './validate.ts';
 
 /** Validated bibliography (not hashed). */
@@ -41,7 +51,10 @@ export const SPECIES: readonly SpeciesDef[] = SPECIES_FILES.map(([fileId, raw]) 
   return sp;
 });
 
-const context = { tuning: TUNING, foods: FOODS, species: SPECIES };
+/** Validated war data (`war.json`, ADR-011 section 2.1). */
+export const WAR: WarDef = validateWar(warJson, BIBLIOGRAPHY, SPECIES);
+
+const context = { tuning: TUNING, foods: FOODS, species: SPECIES, war: WAR };
 
 /**
  * Validated toy scenarios (`scenarios.json`): the ones the app lists. Living scenarios are in
@@ -56,7 +69,16 @@ export const LIVING_SCENARIOS: readonly ScenarioDef[] = (livingScenariosJson as 
   (s) => validateScenario(s, context),
 );
 
-export const ALL_SCENARIOS: readonly ScenarioDef[] = [...SCENARIOS, ...LIVING_SCENARIOS];
+/** Validated two-colony war scenarios (`scenarios-war.json`, ADR-011 section 2.2). */
+export const WAR_SCENARIOS: readonly ScenarioDef[] = (warScenariosJson as unknown[]).map((s) =>
+  validateScenario(s, context),
+);
+
+export const ALL_SCENARIOS: readonly ScenarioDef[] = [
+  ...SCENARIOS,
+  ...LIVING_SCENARIOS,
+  ...WAR_SCENARIOS,
+];
 
 (() => {
   const ids = new Set<string>();
@@ -84,6 +106,7 @@ export const DATA_FILES: DataFiles = {
   foods: FOODS,
   species: SPECIES,
   scenarios: ALL_SCENARIOS,
+  war: WAR,
 };
 
 /** Canonical data bytes of a run of `scenarioId` (ADR-005 section 8); the sim hashes them. */

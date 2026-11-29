@@ -1,0 +1,587 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "WarDef",
+  "description": "Combat, alarm, raid, AI and the fighter profiles of the two-colony war slice (ADR-011 section 2.1).",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "combat": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarCombat",
+      "description": "Contact, engagement, damage and flight.",
+      "properties": {
+        "contactRadiusCm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 8,
+          "description": "An enemy worker within this distance can be engaged.",
+          "x-unit": "Cm"
+        },
+        "contactCheckPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ticks between contact checks of one ant (staggered).",
+          "x-unit": "Ticks"
+        },
+        "holdersMaxCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "Most ants that can hold one victim (spec 8).",
+          "x-unit": "Count"
+        },
+        "heldNoFleeCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "A victim with this many holders cannot flee.",
+          "x-unit": "Count"
+        },
+        "heldOutputFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Damage output of an attacker that is itself held by two or more ants.",
+          "x-unit": "Fraction"
+        },
+        "localAdvantageRadiusCm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 8,
+          "description": "Radius in which nestmates and enemies are counted for the local advantage.",
+          "x-unit": "Cm"
+        },
+        "localAdvantageMaxRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "Cap of the local advantage factor (spec 8: 3).",
+          "x-unit": "Ratio"
+        },
+        "localAdvantageMinRatio": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Floor of the local advantage factor.",
+          "x-unit": "Ratio"
+        },
+        "localAdvantageScanMaxCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Most spatial hash entries scanned per query.",
+          "x-unit": "Count"
+        },
+        "damagePerMnPerSecondUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Damage (hit points) per second per millinewton of bite force (design value).",
+          "x-unit": "Units"
+        },
+        "injuredBelowFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "An ant below this fraction of its hit points is injured.",
+          "x-unit": "Fraction"
+        },
+        "injuredSpeedFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Speed multiplier of an injured ant.",
+          "x-unit": "Fraction"
+        },
+        "fleeProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Chance per flee check that an injured fighter leaves the fight.",
+          "x-unit": "Prob"
+        },
+        "fleeCheckPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Ticks between flee checks of a fighter (staggered).",
+          "x-unit": "Ticks"
+        },
+        "carrierEngageFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Multiplier of the engage chance of an ant carrying a load.",
+          "x-unit": "Fraction"
+        },
+        "homeGroundMinUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Own Home-field value at or above which an ant is on home ground.",
+          "x-unit": "Units"
+        }
+      }
+    },
+    "corpses": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarCorpses",
+      "description": "Corpses.",
+      "properties": {
+        "corpseFoodUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Food units an enemy corpse is worth in the nest.",
+          "x-unit": "Units"
+        },
+        "corpsePickupRadiusCm": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 8,
+          "description": "An enemy corpse within this distance can be picked up.",
+          "x-unit": "Cm"
+        },
+        "corpseDecayS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "A free corpse disappears after this long.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        }
+      }
+    },
+    "alarm": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarAlarm",
+      "description": "Alarm pheromone and recruitment.",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/AlarmField"
+        },
+        "depositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Alarm deposited per second by a fighting ant.",
+          "x-unit": "Units"
+        },
+        "burstUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "One-off alarm deposited when an ant is first hit.",
+          "x-unit": "Units"
+        },
+        "detectUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Own alarm at or above this is sensed.",
+          "x-unit": "Units"
+        },
+        "recruitProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Chance per check that a sensing ant switches to RESPOND.",
+          "x-unit": "Prob"
+        },
+        "checkPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Ticks between alarm checks.",
+          "x-unit": "Ticks"
+        },
+        "giveUpS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "RESPOND ends after this long below the detection level.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "respondAggressionFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Engage chance of a RESPOND or RAID ant.",
+          "x-unit": "Fraction"
+        },
+        "nestSortieCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Idle ants released per check while the nest entrance smells alarm.",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "raid": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarRaid",
+      "description": "Raid pressure, breach and loot.",
+      "properties": {
+        "radiusCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Zone around a nest entrance where raid pressure is measured.",
+          "x-unit": "Cm"
+        },
+        "minAttackersCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Fewest enemy workers in the zone for pressure to rise.",
+          "x-unit": "Count"
+        },
+        "dominanceRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Attackers must be at least this times the defenders outside.",
+          "x-unit": "Ratio"
+        },
+        "breachUnits": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "Pressure at which the nest is breached.",
+          "x-unit": "Units"
+        },
+        "pressureDecayFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the pressure lost per second when the conditions do not hold.",
+          "x-unit": "Fraction"
+        },
+        "holdS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "A breached nest with no defenders for this long is raided out.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "lootUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Food a raider takes from a breached nest.",
+          "x-unit": "Units"
+        }
+      }
+    },
+    "economy": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarEconomy",
+      "description": "Optional reinforcement from the food store.",
+      "properties": {
+        "reinforceFoodPerAntUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Store food that buys one new ant; 0 turns reinforcement off.",
+          "x-unit": "Units"
+        },
+        "reinforceMaxCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096,
+          "description": "Most reinforcement ants per colony.",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarOutcome",
+      "description": "Battle end.",
+      "properties": {
+        "maxDurationS": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 86400,
+          "description": "The battle ends at this time (timeout).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "timeoutWinRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "At the timeout the leader wins with at least this times the second count.",
+          "x-unit": "Ratio"
+        }
+      }
+    },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarAi",
+      "description": "The rule-based colony controller.",
+      "properties": {
+        "periodS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "Seconds between AI decisions of one colony.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "windowS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "Length of the AI statistics window.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "maxStrokesPerPeriodCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Brush strokes per decision period.",
+          "x-unit": "Count"
+        },
+        "strokeStrengthQ8": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255,
+          "description": "Brush strength of an AI stroke (1..255).",
+          "x-unit": "Q8"
+        },
+        "strokeRadiusCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Brush radius of an AI stroke, in field cells.",
+          "x-unit": "Count"
+        },
+        "defendRadiusCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "A fight site this near the own entrance triggers the defend rule.",
+          "x-unit": "Cm"
+        },
+        "raidKillRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Kills over deaths in the window that start a raid.",
+          "x-unit": "Ratio"
+        },
+        "raidMinAntsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Fewest living ants for a raid.",
+          "x-unit": "Count"
+        },
+        "retreatLossRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Deaths over kills in the window that start a retreat.",
+          "x-unit": "Ratio"
+        }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/WarProfile"
+      },
+      "description": "Fighter profiles."
+    }
+  },
+  "$defs": {
+    "AlarmField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "typeId": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2,
+          "description": "Pheromone type id: PheromoneType.Alarm.",
+          "x-unit": "Id"
+        },
+        "halfLifeS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Half-life of the field in seconds (toy colony model; living colonies read the species file).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "diffusionD": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "description": "5-point diffusion weight per pass; at most 0.2 for stability (ADR-002).",
+          "x-unit": "D"
+        },
+        "floorUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Values below this become exactly 0 after evaporation and diffusion.",
+          "x-unit": "Units"
+        },
+        "chunkFreeSumUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "A chunk whose cell sum falls below this is freed.",
+          "x-unit": "Units"
+        },
+        "maxUnits": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000,
+          "description": "Largest value a cell can hold.",
+          "x-unit": "Units"
+        },
+        "brushMaxDepositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "A brush stroke of strength 255 deposits this much per cell.",
+          "x-unit": "Units"
+        }
+      },
+      "title": "AlarmField"
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    },
+    "WarProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "WarProfile",
+      "description": "A fighter profile.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Profile id."
+        },
+        "profileId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Fixed number mirrored in the protocol WarProfileId.",
+          "x-unit": "Id"
+        },
+        "species": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Species id; when a species file exists its values must match."
+        },
+        "biteForceMn": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Bite force.",
+          "x-unit": "Mn"
+        },
+        "armourFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of incoming damage the cuticle stops.",
+          "x-unit": "Fraction"
+        },
+        "hpUnits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Hit points of a worker.",
+          "x-unit": "Units"
+        },
+        "speedCmS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 16,
+          "description": "Walking speed.",
+          "x-unit": "CmS"
+        },
+        "neutralGroundFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Engage chance on neutral ground.",
+          "x-unit": "Fraction"
+        },
+        "homeGroundFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Engage chance on home ground.",
+          "x-unit": "Fraction"
+        },
+        "raidSizeRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Size ratio at which the AI raids.",
+          "x-unit": "Ratio"
+        },
+        "sources": {
+          "type": "object",
+          "x-values": {
+            "$ref": "#/$defs/SourceRecord"
+          },
+          "description": "JSON Pointer of a number to its source record (ADR-005 section 4).",
+          "x-nohash": true
+        }
+      }
+    }
+  }
+}
