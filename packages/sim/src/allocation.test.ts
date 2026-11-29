@@ -14,7 +14,7 @@ import {
 import { DeathCause } from '@formicarium/protocol';
 import type { TickContext } from './scheduler.ts';
 import { Kind } from './store.ts';
-import { ForageState, IdleState, TaskId } from './tasks.ts';
+import { Carried, ForageState, IdleState, TaskId } from './tasks.ts';
 import { DAY, colonyOf, hashOf, run, slotsOf, variant, workersOf } from './nest-test-util.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -120,6 +120,25 @@ describe('engagement of idle workers', () => {
     run(c, 10);
     for (const i of ws.slice(0, 20)) expect(cols.task[i]).toBe(TaskId.IDLE);
     for (const i of ws.slice(0, 20)) expect(cols.taskState[i]).toBe(IdleState.REST);
+  });
+
+  it('a nurse that seeks with a portion and no target is evaluable too: it quits and the portion goes back', () => {
+    const c = pool(20);
+    const cols = c.sim.world.ants.cols;
+    const ws = workersOf(c);
+    c.allocation!.setStimulus(0, Lane.NURSE, 0);
+    const store0 = c.nests.storePrey[0] as number;
+    for (const i of ws) {
+      c.tasks!.setTask(i, TaskId.NURSE, 1); // SEEK
+      cols.carriedType[i] = Carried.PREY_PORTION;
+      cols.carriedAmount[i] = 15_000;
+    }
+    run(c, 10);
+    for (const i of ws) {
+      expect(cols.task[i]).toBe(TaskId.IDLE);
+      expect(cols.carriedType[i]).toBe(Carried.NONE);
+    }
+    expect((c.nests.storePrey[0] as number) - store0).toBe(15_000 * ws.length);
   });
 
   it('keeps an engaged worker while the stimulus stays above its threshold, bar the quit draw', () => {
