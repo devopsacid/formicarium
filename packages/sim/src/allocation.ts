@@ -272,11 +272,11 @@ export class AllocationState {
    */
   readonly needQ8: Uint8Array;
   /**
-   * Averaged trips per window, Q8, per `colony * 3 + k` (0 delivered sugar, 1 delivered prey, 2 came
+   * Averaged trips per window, Q16, per `colony * 3 + k` (0 delivered sugar, 1 delivered prey, 2 came
    * back empty):
    * what the FORAGE stimulus cap reads (`forageTripCapQ8`).
    */
-  readonly tripEmaQ8: Int32Array;
+  readonly tripEmaQ16: Int32Array;
   /** Window sums per `colony * ACC_N + k`. */
   readonly acc: Float64Array;
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
@@ -290,7 +290,7 @@ export class AllocationState {
     this.acc = new Float64Array(colonyCount * ACC_N);
     this.trailWeightQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.needQ8 = new Uint8Array(colonyCount * 2).fill(255);
-    this.tripEmaQ8 = new Int32Array(colonyCount * 3);
+    this.tripEmaQ16 = new Int32Array(colonyCount * 3);
     this.bufferNg = new Float64Array(colonyCount);
   }
 
@@ -302,7 +302,7 @@ export class AllocationState {
       this.policy.length +
       this.trailWeightQ8.length +
       this.needQ8.length +
-      this.tripEmaQ8.length +
+      this.tripEmaQ16.length +
       2 * this.acc.length
     );
   }
@@ -314,7 +314,7 @@ export class AllocationState {
     for (let k = 0; k < this.policy.length; k++) h.word(this.policy[k] as number);
     for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
     for (let k = 0; k < this.needQ8.length; k++) h.word(this.needQ8[k] as number);
-    for (let k = 0; k < this.tripEmaQ8.length; k++) h.word(this.tripEmaQ8[k] as number);
+    for (let k = 0; k < this.tripEmaQ16.length; k++) h.word(this.tripEmaQ16[k] as number);
     for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.acc[k] as number);
   }
 }
@@ -624,9 +624,9 @@ export class AllocationSystem implements System<World> {
         const prey = s.acc[base + A_DELIVERIES_PREY] as number;
         const sums = [delivered - prey, prey, s.acc[base + A_EMPTY] as number];
         for (let k = 0; k < 3; k++)
-          s.tripEmaQ8[col * 3 + k] = emaStep(
-            s.tripEmaQ8[col * 3 + k] as number,
-            (sums[k] as number) * 256,
+          s.tripEmaQ16[col * 3 + k] = emaStep(
+            s.tripEmaQ16[col * 3 + k] as number,
+            (sums[k] as number) * 65_536,
             period,
             win,
           );
@@ -691,15 +691,15 @@ export class AllocationSystem implements System<World> {
       ct.forageShareFloorQ8,
     );
     // each nutrient's call is capped by the share of recent trips that delivered it
-    const emptyEma = s.tripEmaQ8[col * 3 + 2] as number;
+    const emptyEma = s.tripEmaQ16[col * 3 + 2] as number;
     const capS = forageTripCapQ8(
-      s.tripEmaQ8[col * 3] as number,
+      s.tripEmaQ16[col * 3] as number,
       emptyEma,
       ct.forageTripProductiveQ8,
       ct.forageGiveUpFloorQ8,
     );
     const capP = forageTripCapQ8(
-      s.tripEmaQ8[col * 3 + 1] as number,
+      s.tripEmaQ16[col * 3 + 1] as number,
       emptyEma,
       ct.forageTripProductiveQ8,
       ct.forageGiveUpFloorQ8,
