@@ -401,6 +401,13 @@ describe('room left for foragers (forage stimulus damping)', () => {
     expect(forageRoomQ8(40, 40, 100, 51)).toBe(0);
     expect(forageRoomQ8(60, 40, 100, 51)).toBe(0);
   });
+  it('the pool is at most the cap share of the colony (capQ8 / 255)', () => {
+    // 80 old of 100, cap 51/255 = 20 workers: 10 out leave half the room
+    expect(forageRoomQ8(10, 80, 100, 51, 51)).toBe(128);
+    expect(forageRoomQ8(20, 80, 100, 51, 51)).toBe(0);
+    // no cap at 255
+    expect(forageRoomQ8(20, 80, 100, 51, 255)).toBe(192);
+  });
   it('the pool is at least the floor share of the colony', () => {
     // 5 old of 100, floor 51/255 = 20 workers
     expect(forageRoomQ8(10, 5, 100, 51)).toBe(128);
