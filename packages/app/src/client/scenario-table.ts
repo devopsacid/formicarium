@@ -23,6 +23,10 @@ export const SCENARIO_TABLE = [
 export const LIVING_SCENARIO_TABLE = [
   { id: 'm1-colony', capacity: 8192 },
   { id: 'm1-colony-lean', capacity: 8192 },
+  { id: 'm1-sugar-cut', capacity: 8192 },
+  { id: 'm1-protein-cut', capacity: 8192 },
+  { id: 'm1-queen-removed', capacity: 8192 },
+  { id: 'bench-20k-living', capacity: 65_536 },
 ] as const;
 
 /** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
