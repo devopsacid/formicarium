@@ -88,9 +88,6 @@ export interface HudState {
   /** Founding story: the model and the facts it reads (aggregates, living model, nest in the world). */
   founding: FoundingModel;
   foundingInput: FoundingInput;
-  /** Surface and nest side by side (wide windows only); `splitAvailable` is the window being wide enough. */
-  split: boolean;
-  splitAvailable: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -141,8 +138,6 @@ export const initialHudState: HudState = {
   climate: 'none',
   founding: initialFounding,
   foundingInput: { panel: null, living: false, nestAvailable: false },
-  split: false,
-  splitAvailable: false,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',

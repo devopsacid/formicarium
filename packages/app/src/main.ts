@@ -466,7 +466,17 @@ async function boot(): Promise<void> {
   };
   // Blueprint tool (protocol 5): a drag or click becomes a draft, Confirm sends the intents.
   const bp = createBlueprintStore();
-  const bpCounts = { pending: 0, pieces: 0, intents: 0, acks: 0, siteIntents: 0 };
+  const bpCounts = { pending: 0, pieces: 0 };
+  /** Counters the e2e tests read (`__formicarium.stats`). */
+  const stats = {
+    brushIntents: 0,
+    brushAcks: 0,
+    focusIntents: 0,
+    policyAcks: 0,
+    blueprintIntents: 0,
+    blueprintAcks: 0,
+    siteIntents: 0,
+  };
   const isAirCell = (x: number, y: number): boolean => {
     const c = renderer?.soilCellAt(x, y);
     return c !== null && c !== undefined && (c.soil & 15) === 0;
@@ -510,7 +520,7 @@ async function boot(): Promise<void> {
     for (const i of intents) c.send(i);
     bpCounts.pending += intents.length;
     bpCounts.pieces = intents.length;
-    bpCounts.intents += intents.length;
+    stats.blueprintIntents += intents.length;
     bp.set({ ...discarded(), status: { kind: 'idle' } });
   };
   /** The rectangle the canvas shows for the blueprint state: a drag, a keyboard anchor or the draft. */
@@ -709,21 +719,13 @@ async function boot(): Promise<void> {
         hasNest &&
         e.key === 'Escape' &&
         inspect.get().target === null &&
-        store.get().tool !== 'inspect'
+        store.get().tool !== 'inspect' &&
+        store.get().tool !== 'blueprint'
       ) {
-        // (with an inspect card open or the inspect tool on, Escape is the inspect tool's first)
+        // (with an inspect card open, or the inspect or blueprint tool on, Escape is the tool's first)
         document.getElementById('btn-tools-toggle')?.focus();
       }
     });
-    const stats = {
-      brushIntents: 0,
-      brushAcks: 0,
-      focusIntents: 0,
-      policyAcks: 0,
-      blueprintIntents: 0,
-      blueprintAcks: 0,
-      siteIntents: 0,
-    };
     Object.assign(globalThis, {
       __formicarium: { client: c, renderer: r, stats, store, colony, inspect, blueprint: bp },
     });

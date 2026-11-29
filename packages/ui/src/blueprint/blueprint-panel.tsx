@@ -52,9 +52,9 @@ const MODE_KEY: Record<BlueprintMode, { label: MessageKey; hint: MessageKey }> =
 };
 
 /**
- * The blueprint tool's panel (nest view): what a drag does, the chamber type, the preview
- * summary of the draft with Confirm and Discard, and what happened to the last plan. The
- * rectangle itself is drawn on the canvas by the renderer.
+ * The blueprint tool's panel (nest view): what a drag does, the chamber type, the nest
+ * figures and field-guide notes. The draft's summary and its Confirm and Discard buttons are in the
+ * `BlueprintBar`; the rectangle itself is drawn on the canvas by the renderer.
  */
 export function BlueprintPanel(props: {
   state: Pick<HudState, 'nestBuild' | 'soilReady'>;
@@ -64,18 +64,6 @@ export function BlueprintPanel(props: {
   const bp = useBlueprintState(props.store);
   const { handlers } = props;
   const nb = props.state.nestBuild;
-  const draft = bp.draft;
-  const lines = draft === null ? [] : summaryLines(previewKind(draft.mode), bp.stats);
-  const pieces =
-    draft === null || (draft.mode !== 'dig' && draft.mode !== 'cancel')
-      ? 1
-      : splitRect(draft.rect).length;
-  const actionable =
-    draft !== null &&
-    (draft.mode === 'room' ||
-      draft.mode === 'seal' ||
-      (draft.mode === 'dig' ? (bp.stats?.toDig ?? 0) > 0 : (bp.stats?.marked ?? 0) > 0));
-  const status = bp.status;
   return (
     <fieldset class="blueprint" id="blueprint-panel">
       <legend>{t('blueprint.group')}</legend>
@@ -112,44 +100,8 @@ export function BlueprintPanel(props: {
           </select>
         </label>
       )}
-      <div class="draft" id="blueprint-draft" data-active={draft !== null} aria-live="polite">
-        {draft !== null && (
-          <>
-            <p class="summary" id="blueprint-summary">
-              {lines.join(' · ')}
-            </p>
-            {(draft.mode === 'dig' || draft.mode === 'cancel') && (
-              <p class="hint" id="blueprint-size">
-                {rectWidth(draft.rect)} × {rectHeight(draft.rect)}
-                {pieces > 1 ? ` · ${plural('blueprint.pieces', pieces)}` : ''}
-              </p>
-            )}
-            <div class="row">
-              <button
-                type="button"
-                id="blueprint-confirm"
-                disabled={!actionable}
-                onClick={() => handlers.onConfirm()}
-              >
-                {t('blueprint.confirm')}
-                <kbd>Enter</kbd>
-              </button>
-              <button type="button" id="blueprint-discard" onClick={() => handlers.onDiscard()}>
-                {t('blueprint.discard')}
-                <kbd>Esc</kbd>
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-      <p class="status" id="blueprint-status" role="status" data-kind={status.kind}>
-        {status.kind === 'sent'
-          ? t('blueprint.sent')
-          : status.kind === 'rejected'
-            ? t('blueprint.rejected', { detail: status.detail })
-            : draft === null
-              ? t('blueprint.keys')
-              : ''}
+      <p class="hint" id="blueprint-keys">
+        {t('blueprint.keys')}
       </p>
       {nb !== null && (
         <dl class="nest-build" id="nest-build">
@@ -185,5 +137,75 @@ export function BlueprintPanel(props: {
       {nb !== null && nb.collapsesCum > 0 && <GuideNote id="collapseRain" />}
       {nb !== null && nb.broodCarried > 0 && <GuideNote id="broodMoving" />}
     </fieldset>
+  );
+}
+
+/**
+ * The blueprint action bar, in the dock: the summary of the draft with Confirm and Discard, and
+ * what happened to the last plan. It lives outside the tool panel so that a phone can fold the
+ * panel and still see (and reach) the buttons while it draws.
+ */
+export function BlueprintBar(props: {
+  state: Pick<HudState, 'tool'>;
+  store: BlueprintStore;
+  handlers: BlueprintHandlers;
+}) {
+  const bp = useBlueprintState(props.store);
+  const { handlers } = props;
+  if (props.state.tool !== 'blueprint') return null;
+  const draft = bp.draft;
+  const status = bp.status;
+  if (draft === null && status.kind === 'idle') return null;
+  const lines = draft === null ? [] : summaryLines(previewKind(draft.mode), bp.stats);
+  const pieces =
+    draft === null || (draft.mode !== 'dig' && draft.mode !== 'cancel')
+      ? 1
+      : splitRect(draft.rect).length;
+  const actionable =
+    draft !== null &&
+    (draft.mode === 'room' ||
+      draft.mode === 'seal' ||
+      (draft.mode === 'dig' ? (bp.stats?.toDig ?? 0) > 0 : (bp.stats?.marked ?? 0) > 0));
+  return (
+    <section class="blueprint-bar" id="blueprint-bar" aria-label={t('blueprint.group')}>
+      <div class="draft" id="blueprint-draft" data-active={draft !== null} aria-live="polite">
+        {draft !== null && (
+          <>
+            <p class="summary" id="blueprint-summary">
+              {lines.join(' \u00b7 ')}
+            </p>
+            {(draft.mode === 'dig' || draft.mode === 'cancel') && (
+              <p class="hint" id="blueprint-size">
+                {`${rectWidth(draft.rect)} \u00d7 ${rectHeight(draft.rect)}${
+                  pieces > 1 ? ` \u00b7 ${plural('blueprint.pieces', pieces)}` : ''
+                }`}
+              </p>
+            )}
+            <div class="row">
+              <button
+                type="button"
+                id="blueprint-confirm"
+                disabled={!actionable}
+                onClick={() => handlers.onConfirm()}
+              >
+                {t('blueprint.confirm')}
+                <kbd>Enter</kbd>
+              </button>
+              <button type="button" id="blueprint-discard" onClick={() => handlers.onDiscard()}>
+                {t('blueprint.discard')}
+                <kbd>Esc</kbd>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      <p class="status" id="blueprint-status" role="status" data-kind={status.kind}>
+        {status.kind === 'sent'
+          ? t('blueprint.sent')
+          : status.kind === 'rejected'
+            ? t('blueprint.rejected', { detail: status.detail })
+            : ''}
+      </p>
+    </section>
   );
 }

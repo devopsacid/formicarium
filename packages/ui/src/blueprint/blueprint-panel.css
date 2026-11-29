@@ -27,33 +27,33 @@
   border-radius: 6px;
   padding: 0 6px;
 }
-.tool-panel .blueprint .draft[data-active='false'] {
+.blueprint-bar .draft[data-active='false'] {
   display: none;
 }
-.tool-panel .blueprint .summary {
+.blueprint-bar .summary {
   margin: 0;
   font-weight: 600;
 }
-.tool-panel .blueprint .draft .row {
+.blueprint-bar .draft .row {
   display: flex;
   gap: 6px;
   margin-top: 4px;
 }
-.tool-panel .blueprint .draft .row button {
+.blueprint-bar .draft .row button {
   flex: 1 1 0;
   min-width: 0;
   padding: 0 6px;
 }
-.tool-panel .blueprint .status {
+.blueprint-bar .status {
   margin: 0;
   min-height: 1.4em;
   color: var(--dim);
   font-size: 13px;
 }
-.tool-panel .blueprint .status[data-kind='sent'] {
+.blueprint-bar .status[data-kind='sent'] {
   color: var(--text);
 }
-.tool-panel .blueprint .status[data-kind='rejected'] {
+.blueprint-bar .status[data-kind='rejected'] {
   color: #ff9d8a;
 }
 .nest-build {
@@ -112,4 +112,42 @@
   min-width: 0;
   padding: 0 5px;
   gap: 4px;
+}
+
+/* the action bar sits in the dock, above the view bar */
+.blueprint-bar {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 16px));
+  padding: 6px 12px 8px;
+  background: var(--panel);
+  border: 1px solid var(--ph-noentry, #cc79a7);
+  border-radius: 10px;
+}
+.blueprint-bar .hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.blueprint-bar .draft p {
+  margin: 0 0 2px;
+}
+.blueprint-bar .draft .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.blueprint-bar .draft .row button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+}
+.blueprint-bar .status {
+  margin: 0;
+  font-size: 13px;
+}
+.blueprint-bar .status:empty {
+  display: none;
+}
+.blueprint-bar .summary {
+  font-weight: 600;
 }

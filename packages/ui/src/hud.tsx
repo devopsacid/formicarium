@@ -9,7 +9,11 @@ import { ColonyDrawer } from './panel/colony-panel.tsx';
 import type { ColonyStore } from './panel/colony-store.ts';
 import type { PolicyHandlers } from './policy/policy-panel.tsx';
 import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
-import { BlueprintPanel, type BlueprintHandlers } from './blueprint/blueprint-panel.tsx';
+import {
+  BlueprintBar,
+  BlueprintPanel,
+  type BlueprintHandlers,
+} from './blueprint/blueprint-panel.tsx';
 import type { BlueprintStore } from './blueprint/blueprint-store.ts';
 import { NestViewPanel } from './blueprint/nest-view-panel.tsx';
 import { FoundingBanner, RunEndDialog } from './founding/founding-banner.tsx';
@@ -44,8 +48,6 @@ export interface HudHandlers extends TimeHandlers {
   onResetView(): void;
   /** Switch between the surface and the nest view (the button is shown when a nest exists). */
   onToggleView?(): void;
-  /** Surface and nest side by side (the button is shown on wide windows when a nest exists). */
-  onToggleSplit?(): void;
   /** The intro card was dismissed (the page remembers it). */
   onDismissIntro(): void;
   onReload(): void;
@@ -190,21 +192,6 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
           handlers.onToggleView?.();
         }}
       />
-      {state.nestLayer !== null && state.soilReady && state.splitAvailable && (
-        <button
-          type="button"
-          id="btn-split"
-          aria-pressed={state.split}
-          title={t(state.split ? 'view.splitOn' : 'view.splitOff')}
-          aria-label={t(state.split ? 'view.splitOn' : 'view.splitOff')}
-          onClick={(e) => {
-            releaseFocus(e, handlers);
-            handlers.onToggleSplit?.();
-          }}
-        >
-          {t('view.split')}
-        </button>
-      )}
       <button
         type="button"
         id="btn-reset-view"
@@ -458,7 +445,13 @@ export function ToolPanel(props: {
               aria-pressed={plan}
               onClick={(e) => {
                 releaseFocus(e, handlers);
-                store.set({ tool: 'blueprint' });
+                // a phone folds the panel: it would cover the soil the player is about to draw on
+                store.set({
+                  tool: 'blueprint',
+                  ...(globalThis.matchMedia?.('(max-width: 599px)').matches
+                    ? { toolsOpen: false }
+                    : {}),
+                });
               }}
             >
               {t('tools.blueprint')}
@@ -817,6 +810,13 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
       {!fatal && (
         <div class="dock">
           <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
+          {props.blueprint && (
+            <BlueprintBar
+              state={state}
+              store={props.blueprint.store}
+              handlers={props.blueprint.handlers}
+            />
+          )}
           <ViewBar state={state} store={store} handlers={handlers} />
           <TimeControls state={state} handlers={handlers} />
         </div>

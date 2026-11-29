@@ -252,6 +252,7 @@ export class Renderer {
   private cellMarker: { x: number; y: number } | null = null;
   private siteMarker: { x: number; y: number } | null = null;
   private roomsKey = '';
+  private markDrawn = false;
   private readonly nestTexts = new Map<string, Text>();
   private nestLabelsShown: string[] = [];
   private labels: NonNullable<RendererOptions['labels']> = { nest: '' };
@@ -1156,8 +1157,11 @@ export class Renderer {
    */
   private drawSoilOverlays(): void {
     const g = this.markGfx;
-    g.clear();
     const f = this.frame;
+    // nothing to draw on a legacy nest or on the surface without a site marker: leave it empty
+    if ((f === null ? this.siteMarker === null : f.soil !== true) && !this.markDrawn) return;
+    g.clear();
+    this.markDrawn = f?.soil === true || (f === null && this.siteMarker !== null);
     const px = 1 / this.cam.zoom;
     if (f === null) {
       const s = this.siteMarker;
