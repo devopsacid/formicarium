@@ -74,7 +74,7 @@ export interface RuntimeTuning {
 
 const q16 = (p: number): number => Math.round(p * 65536);
 
-function fieldType(t: Tuning['fields']['types']['foodTrail']): RuntimeFieldType {
+export function fieldType(t: Tuning['fields']['types']['foodTrail']): RuntimeFieldType {
   const diffusionD = Math.fround(t.diffusionD);
   const floor = Math.fround(t.floorUnits);
   const halfLifeTicks = behaviourTicks(t.halfLifeS);

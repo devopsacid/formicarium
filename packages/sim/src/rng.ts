@@ -20,6 +20,11 @@ export const SystemId = {
   QUEEN: 15,
   BROOD: 16,
   DEATH: 17,
+  // war slice (ADR-011 section 3.2); 18-25 stay free for M2 and MS
+  COMBAT: 26,
+  WAR_AI: 27,
+  WAR: 28,
+  WAR_SPAWN: 29,
 } as const;
 export type SystemId = (typeof SystemId)[keyof typeof SystemId];
 

@@ -68,6 +68,8 @@ export interface FieldSetOptions {
   maxChunks?: number;
   /** Capacity of the queued-deposit buffer (agent deposits of one tick). Default 65,536. */
   pendingCapacity?: number;
+  /** Extra field types per colony (the war's Alarm, ADR-011); empty for every other scenario. */
+  extraTypes?: readonly RuntimeFieldType[];
 }
 
 export class FieldSet {
@@ -134,14 +136,13 @@ export class FieldSet {
     this.widthPu = o.widthPu;
     this.heightPu = o.heightPu;
     this.maxChunks = o.maxChunks ?? o.tuning.chunkCap;
-    const ids = o.tuning.fieldTypeIds;
+    const t = o.tuning.fields;
+    const known: readonly RuntimeFieldType[] = [t.foodTrail, t.home, t.noEntry, ...(o.extraTypes ?? [])];
+    const ids = known.map((k) => k.typeId).sort((a, b) => a - b);
     this.#typeCount = ids.length;
     ids.forEach((id, idx) => {
       this.#typeIndexOfId[id] = idx;
-      const t = o.tuning.fields;
-      this.#typeOfIndex.push(
-        id === t.foodTrail.typeId ? t.foodTrail : id === t.home.typeId ? t.home : t.noEntry,
-      );
+      this.#typeOfIndex.push(known.find((k) => k.typeId === id) as RuntimeFieldType);
     });
     this.#fieldCount = o.colonyCount * this.#typeCount;
     this.#fieldChunks = new Int32Array(this.#fieldCount);
@@ -602,6 +603,14 @@ export class FieldSet {
   }
 
   // ---- brush -------------------------------------------------------------------------------
+
+  /**
+   * Allocate the brush stamp scratch now (it is otherwise allocated by the first stroke), so that
+   * a stroke inside the tick path, such as the war AI's, allocates nothing.
+   */
+  reserveBrushScratch(): void {
+    if (this.#stamps === null) this.#stamps = new Uint16Array(this.maxChunks * CHUNK_AREA);
+  }
 
   /** Apply a brush intent (ADR-004 section 7): DDA over cells, once per covered cell. */
   applyBrush(b: BrushIntent, tick: number): void {
