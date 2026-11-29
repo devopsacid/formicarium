@@ -620,6 +620,8 @@ export interface WarCombat {
   carrierEngageFraction: number;
   /** Own Home-field value at or above which an ant is on home ground. Unit Units. */
   homeGroundMinUnits: number;
+  /** Local advantage is (F/E)^(1/root): 0 off, 1 plain ratio, 2 square root, 4 fourth root. Built as a table at load. Unit -. */
+  localAdvantageRoot: number;
 }
 
 /** Corpses. */

@@ -304,7 +304,7 @@
     "worldWidthCm": 1000,
     "worldHeightCm": 600,
     "colonyCount": 2,
-    "antCount": 750,
+    "antCount": 700,
     "capacityAnts": 1024,
     "spawn": {
       "mode": "nest",
@@ -368,7 +368,7 @@
         },
         {
           "profile": "tetramorium_caespitum",
-          "ants": 450
+          "ants": 400
         }
       ],
       "arena": false
@@ -379,7 +379,7 @@
     "worldWidthCm": 1000,
     "worldHeightCm": 600,
     "colonyCount": 2,
-    "antCount": 750,
+    "antCount": 700,
     "capacityAnts": 1024,
     "spawn": {
       "mode": "nest",
@@ -443,7 +443,7 @@
         },
         {
           "profile": "tetramorium_caespitum",
-          "ants": 450
+          "ants": 400
         }
       ],
       "arena": false
@@ -458,21 +458,29 @@
     "capacityAnts": 128,
     "spawn": {
       "mode": "scatter",
-      "scatterRadiusCm": 12
+      "scatterRadiusCm": 14
     },
     "entrances": [
       {
-        "xCm": 70,
+        "xCm": 80,
         "yCm": 60,
         "colony": 0
       },
       {
-        "xCm": 130,
+        "xCm": 120,
         "yCm": 60,
         "colony": 1
       }
     ],
-    "foodPiles": [],
+    "foodPiles": [
+      {
+        "xCm": 100,
+        "yCm": 60,
+        "radiusCm": 6,
+        "amountUnits": 300,
+        "qualityQ8": 255
+      }
+    ],
     "war": {
       "control": ["ai", "ai"],
       "colonies": [
@@ -485,29 +493,29 @@
           "ants": 20
         }
       ],
-      "arena": false
+      "arena": true
     }
   },
   {
     "id": "war-arena-2to1",
-    "worldWidthCm": 200,
-    "worldHeightCm": 120,
+    "worldWidthCm": 400,
+    "worldHeightCm": 400,
     "colonyCount": 2,
-    "antCount": 60,
-    "capacityAnts": 128,
+    "antCount": 300,
+    "capacityAnts": 512,
     "spawn": {
       "mode": "scatter",
-      "scatterRadiusCm": 16
+      "scatterRadiusCm": 40
     },
     "entrances": [
       {
-        "xCm": 70,
-        "yCm": 60,
+        "xCm": 180,
+        "yCm": 200,
         "colony": 0
       },
       {
-        "xCm": 130,
-        "yCm": 60,
+        "xCm": 220,
+        "yCm": 200,
         "colony": 1
       }
     ],
@@ -517,11 +525,11 @@
       "colonies": [
         {
           "profile": "lasius_niger",
-          "ants": 40
+          "ants": 200
         },
         {
           "profile": "lasius_niger",
-          "ants": 20
+          "ants": 100
         }
       ],
       "arena": true
@@ -599,7 +607,7 @@
           "ants": 5000
         }
       ],
-      "arena": false
+      "arena": true
     }
   }
 ]

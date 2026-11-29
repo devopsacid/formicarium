@@ -1,55 +1,56 @@
 {
   "schemaVersion": 1,
   "combat": {
-    "contactRadiusCm": 1.5,
-    "contactCheckPeriodTicks": 5,
+    "contactRadiusCm": 0.6,
+    "contactCheckPeriodTicks": 10,
     "holdersMaxCount": 6,
     "heldNoFleeCount": 2,
     "heldOutputFraction": 0.5,
     "localAdvantageRadiusCm": 4,
     "localAdvantageMaxRatio": 3,
     "localAdvantageMinRatio": 0.5,
-    "localAdvantageScanMaxCount": 24,
-    "damagePerMnPerSecondUnits": 44,
+    "localAdvantageScanMaxCount": 16,
+    "damagePerMnPerSecondUnits": 22,
     "injuredBelowFraction": 0.5,
     "injuredSpeedFraction": 0.6,
-    "fleeProb": 0.03,
+    "fleeProb": 0.01,
     "fleeCheckPeriodTicks": 10,
     "carrierEngageFraction": 0.5,
-    "homeGroundMinUnits": 0.5
+    "homeGroundMinUnits": 0.5,
+    "localAdvantageRoot": 4
   },
   "corpses": {
     "corpseFoodUnits": 3,
-    "corpsePickupRadiusCm": 1.5,
+    "corpsePickupRadiusCm": 1,
     "corpseDecayS": 1200
   },
   "alarm": {
     "field": {
       "typeId": 2,
       "halfLifeS": 8,
-      "diffusionD": 0.15,
+      "diffusionD": 0.2,
       "floorUnits": 0.005,
       "chunkFreeSumUnits": 0.05,
       "maxUnits": 100,
       "brushMaxDepositUnits": 10
     },
     "depositUnits": 4,
-    "burstUnits": 20,
+    "burstUnits": 10,
     "detectUnits": 0.1,
-    "recruitProb": 0.3,
+    "recruitProb": 0.5,
     "checkPeriodTicks": 10,
-    "giveUpS": 20,
-    "respondAggressionFraction": 0.7,
-    "nestSortieCount": 3
+    "giveUpS": 15,
+    "respondAggressionFraction": 0.6,
+    "nestSortieCount": 5
   },
   "raid": {
-    "radiusCm": 60,
-    "minAttackersCount": 15,
-    "dominanceRatio": 2,
-    "breachUnits": 300,
+    "radiusCm": 15,
+    "minAttackersCount": 10,
+    "dominanceRatio": 3,
+    "breachUnits": 400,
     "pressureDecayFraction": 0.1,
-    "holdS": 45,
-    "lootUnits": 3
+    "holdS": 20,
+    "lootUnits": 1
   },
   "economy": {
     "reinforceFoodPerAntUnits": 0,
@@ -61,12 +62,12 @@
   },
   "ai": {
     "periodS": 10,
-    "windowS": 60,
-    "maxStrokesPerPeriodCount": 1,
-    "strokeStrengthQ8": 200,
+    "windowS": 30,
+    "maxStrokesPerPeriodCount": 2,
+    "strokeStrengthQ8": 150,
     "strokeRadiusCount": 3,
-    "defendRadiusCm": 100,
-    "raidKillRatio": 2,
+    "defendRadiusCm": 60,
+    "raidKillRatio": 1.5,
     "raidMinAntsCount": 40,
     "retreatLossRatio": 2
   },
@@ -75,15 +76,49 @@
       "id": "generic",
       "profileId": 0,
       "species": "generic",
-      "biteForceMn": 1.5,
+      "biteForceMn": 2,
       "armourFraction": 0.1,
-      "hpUnits": 1500,
+      "hpUnits": 1000,
       "speedCmS": 3,
       "neutralGroundFraction": 0.3,
-      "homeGroundFraction": 0.6,
-      "raidSizeRatio": 3,
+      "homeGroundFraction": 0.8,
+      "raidSizeRatio": 0.8,
       "sources": {
-        "/profiles/0/biteForceMn": { "keys": ["spec"], "conf": "des", "verify": true }
+        "/profiles/0/biteForceMn": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/hpUnits": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/armourFraction": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/speedCmS": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/neutralGroundFraction": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/homeGroundFraction": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/0/raidSizeRatio": {
+          "keys": ["spec"],
+          "conf": "des",
+          "verify": true
+        }
       }
     },
     {
@@ -92,30 +127,96 @@
       "species": "lasius_niger",
       "biteForceMn": 2,
       "armourFraction": 0.1,
-      "hpUnits": 2000,
+      "hpUnits": 1000,
       "speedCmS": 3,
       "neutralGroundFraction": 0.3,
       "homeGroundFraction": 0.8,
-      "raidSizeRatio": 3,
+      "raidSizeRatio": 0.8,
       "sources": {
-        "/profiles/1/hpUnits": { "keys": ["spec"], "conf": "des", "verify": true },
-        "/profiles/1/biteForceMn": { "keys": ["spec"], "conf": "des", "verify": true }
+        "/profiles/1/biteForceMn": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/hpUnits": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/armourFraction": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/speedCmS": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/neutralGroundFraction": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/homeGroundFraction": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/1/raidSizeRatio": {
+          "keys": ["sakata2001", "seifert2017", "knaden2004"],
+          "conf": "des",
+          "verify": true
+        }
       }
     },
     {
       "id": "tetramorium_caespitum",
       "profileId": 2,
       "species": "tetramorium_caespitum",
-      "biteForceMn": 1.26,
-      "armourFraction": 0.1,
-      "hpUnits": 1240,
+      "biteForceMn": 1.7,
+      "armourFraction": 0.15,
+      "hpUnits": 620,
       "speedCmS": 2.5,
       "neutralGroundFraction": 0.4,
-      "homeGroundFraction": 0.9,
-      "raidSizeRatio": 2.5,
+      "homeGroundFraction": 0.85,
+      "raidSizeRatio": 0.7,
       "sources": {
-        "/profiles/2/hpUnits": { "keys": ["spec"], "conf": "des", "verify": true },
-        "/profiles/2/biteForceMn": { "keys": ["spec"], "conf": "des", "verify": true }
+        "/profiles/2/biteForceMn": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/hpUnits": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/armourFraction": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/speedCmS": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/neutralGroundFraction": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/homeGroundFraction": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        },
+        "/profiles/2/raidSizeRatio": {
+          "keys": ["seifert2017", "bwars2026h", "moss2022", "plowes2008"],
+          "conf": "des",
+          "verify": true
+        }
       }
     }
   ]

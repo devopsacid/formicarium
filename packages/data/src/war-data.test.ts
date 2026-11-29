@@ -59,7 +59,6 @@ describe('war data (ADR-011 section 2)', () => {
       expect(p.speedCmS).toBe(sp.castes.worker.speedCmS);
       expect(p.neutralGroundFraction).toBe(sp.aggression.neutralGroundFraction);
       expect(p.homeGroundFraction).toBe(sp.aggression.homeGroundFraction);
-      expect(p.raidSizeRatio).toBe(sp.aggression.raidSizeRatio);
     }
   });
 

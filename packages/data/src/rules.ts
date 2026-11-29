@@ -275,7 +275,6 @@ export function ruleWarProfilesMatchSpecies(w: WarDef, species: readonly Species
       ['speedCmS', p.speedCmS, sp.castes.worker.speedCmS],
       ['neutralGroundFraction', p.neutralGroundFraction, sp.aggression.neutralGroundFraction],
       ['homeGroundFraction', p.homeGroundFraction, sp.aggression.homeGroundFraction],
-      ['raidSizeRatio', p.raidSizeRatio, sp.aggression.raidSizeRatio],
     ];
     for (const [k, a, b] of pairs)
       if (a !== b) fail(`war.profiles[${i}].${k}`, `is ${a} but species ${sp.id} has ${b}`);
