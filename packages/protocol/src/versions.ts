@@ -17,12 +17,22 @@
  * sim lane S-A lands, the sim still implements layout 2 and pins that itself (see
  * `packages/sim/src/layout-version.ts`).
  *
+ * Protocol 5 (ADR-006 section 11, ADR-007 section 8, lane M2-P2) adds the `soil` and
+ * `soilSubscribe` messages, the `blueprint` intent, `inspectCell` and `cellInfo`, the `save`,
+ * `saved`, `loaded` messages and `init.load`, and world objects format 4 (entrances of 7 words,
+ * up to 64). Snapshot layout 4: the entity columns gain the u8 `carried` (`ENTITY_BYTES` 18),
+ * aggregate words 448..470, the brood CARRIED visual bit and queen details 2 and 3. Input log 5:
+ * record kind 7 `blueprint`. The save container is versioned separately (`SAVE_FORMAT_VERSION`
+ * in `save-format.ts`). The entity layout stays 3.
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
-export const PROTOCOL_VERSION = 4 as const;
-export const SNAPSHOT_LAYOUT_VERSION = 3 as const;
-export const INPUT_LOG_VERSION = 4 as const;
+export const PROTOCOL_VERSION = 5 as const;
+export const SNAPSHOT_LAYOUT_VERSION = 4 as const;
+export const INPUT_LOG_VERSION = 5 as const;
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */
 export const ENTITY_LAYOUT_VERSION = 3 as const;
+/** Save container (header and body framing, ADR-007 section 3 and 6); sections version themselves. */
+export const SAVE_FORMAT_VERSION = 1 as const;

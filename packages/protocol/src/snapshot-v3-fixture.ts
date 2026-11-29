@@ -28,9 +28,9 @@ import {
   Agg,
   EntityFlag,
   Hdr,
-  createSlotViews,
-  slotByteLength,
-  type SlotViews,
+  createSlotViewsV3,
+  slotByteLengthV3,
+  type SlotViewsV3,
 } from './snapshot-layout.ts';
 import {
   FIXTURE_CAPACITY,
@@ -44,7 +44,12 @@ import {
   type Ent,
 } from './snapshot-v2-fixture.ts';
 import { KindCode, QueenVisual, WorkerVisual, packVisual } from './visual.ts';
-import { NestWorldFlag, ZoneKind, encodeWorldObjects, type WorldObjects } from './world-objects.ts';
+import {
+  NestWorldFlag,
+  ZoneKind,
+  encodeWorldObjectsV3,
+  type WorldObjects,
+} from './world-objects.ts';
 
 const PU = 256;
 const CM = PU;
@@ -166,7 +171,7 @@ export function fixtureNestRows(): NestRow[] {
   ];
 }
 
-function fillSlot(v: SlotViews, step: 0 | 1): void {
+function fillSlot(v: SlotViewsV3, step: 0 | 1): void {
   const ents = fixtureEntitiesV3(step);
   const tick = step === 0 ? FIXTURE_TICK_A : FIXTURE_TICK_B;
   v.header[Hdr.TICK] = tick;
@@ -203,8 +208,8 @@ function fillSlot(v: SlotViews, step: 0 | 1): void {
 
 /** One slot (header, aggregates, columns) as bytes, for `step` 0 (tick A) or 1 (tick B). */
 export function buildSnapshotV3Slot(step: 0 | 1): ArrayBuffer {
-  const buf = new ArrayBuffer(slotByteLength(FIXTURE_CAPACITY));
-  fillSlot(createSlotViews(buf, 0, FIXTURE_CAPACITY), step);
+  const buf = new ArrayBuffer(slotByteLengthV3(FIXTURE_CAPACITY));
+  fillSlot(createSlotViewsV3(buf, 0, FIXTURE_CAPACITY), step);
   return buf;
 }
 
@@ -259,7 +264,7 @@ export function fixtureWorldV3(): WorldObjects {
 }
 
 export function buildSnapshotV3World(): ArrayBuffer {
-  return encodeWorldObjects(fixtureWorldV3());
+  return encodeWorldObjectsV3(fixtureWorldV3());
 }
 
 export function fixtureInspectWorkerV3(): InspectInfo {

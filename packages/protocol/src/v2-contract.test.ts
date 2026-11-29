@@ -33,6 +33,7 @@ import {
   decodeWorldObjects,
   encodeInspectWords,
   encodeWorldObjects,
+  encodeWorldObjectsV3,
   fixtureColonyPanel,
   fixtureInspectWorker,
   fixtureWorld,
@@ -44,6 +45,7 @@ import {
   readPolicyPayload,
   slotByteLength,
   slotByteLengthV2,
+  slotByteLengthV3,
   createSlotViewsV2,
   writeColonyPanel,
   writePolicyPayload,
@@ -53,7 +55,7 @@ import {
 
 describe('versions', () => {
   it('are the ADR-009 section 8.1 values (protocol 4, layout 3, log 4)', () => {
-    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([4, 3, 4]);
+    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([5, 4, 5]);
   });
 });
 
@@ -184,8 +186,9 @@ describe('entity flags and visual codes', () => {
     expect(isCarryingVisual(packVisual(KindCode.WORKER, WorkerVisual.NURSE))).toBe(false);
     expect(isCarryingVisual(packVisual(KindCode.LARVA, 2))).toBe(false);
   });
-  it('slot size is 64 + 2048 + 17 per entity, rounded to 64 (layout 3)', () => {
-    expect(slotByteLength(64)).toBe(3200);
+  it('slot size is 64 + 2048 + 18 per entity, rounded to 64 (layout 4; 17 in layout 3)', () => {
+    expect(slotByteLength(64)).toBe(3264);
+    expect(slotByteLengthV3(64)).toBe(3200);
     expect(slotByteLengthV2(64)).toBe(2112);
   });
 });
@@ -209,17 +212,20 @@ describe('inspect words', () => {
   });
 });
 
-describe('world objects (fixture world through format 3)', () => {
+describe('world objects (fixture world through format 3 and 4)', () => {
   it('round-trips piles with nutrient and cap, and nests', () => {
     const w = fixtureWorld();
-    const d = decodeWorldObjects(encodeWorldObjects(w));
+    const d = decodeWorldObjects(encodeWorldObjectsV3(w));
     expect(d.piles).toEqual(w.piles.map((p) => ({ ...p, storeKind: p.nutrient, food: 0 })));
     expect(d.nests).toEqual((w.nests ?? []).map((n) => ({ ...n, flags: 1 })));
-    expect(d.entrances).toEqual(w.entrances);
+    expect(d.entrances).toEqual(
+      w.entrances.map((e, i) => ({ ...e, nest: i, flags: 5, moundCells: 0 })),
+    );
+    expect(decodeWorldObjects(encodeWorldObjects(w))).toEqual(d);
   });
   it('has the ADR sizes', () => {
     expect(NEST_WORDS).toBe(51);
-    const buf = encodeWorldObjects(fixtureWorld());
+    const buf = encodeWorldObjectsV3(fixtureWorld());
     const i = new Int32Array(buf);
     expect(i[0]).toBe(3);
     expect(i[5]).toBe(1);
@@ -244,13 +250,13 @@ describe('world objects (fixture world through format 3)', () => {
     ]);
   });
   it('rejects bad zone counts, sizes and formats', () => {
-    const good = new Int32Array(encodeWorldObjects(fixtureWorld()));
+    const good = new Int32Array(encodeWorldObjectsV3(fixtureWorld()));
     const badZones = good.slice();
     badZones[8 + 4 + 16 + 9] = 9;
     expect(() => decodeWorldObjects(badZones.buffer)).toThrow();
     expect(() => decodeWorldObjects(good.slice(0, good.length - 1).buffer)).toThrow();
     const badFormat = good.slice();
-    badFormat[0] = 4;
+    badFormat[0] = 5;
     expect(() => decodeWorldObjects(badFormat.buffer)).toThrow();
   });
 });

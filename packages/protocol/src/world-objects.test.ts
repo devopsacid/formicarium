@@ -31,6 +31,7 @@ describe('world objects message', () => {
     const buf = encodeWorldObjects(sample);
     expect(decodeWorldObjects(buf)).toEqual({
       ...sample,
+      entrances: [{ x: 1000, y: 2000, layer: 0, colony: 1, nest: 255, flags: 1, moundCells: 0 }],
       piles: sample.piles.map((p) => ({
         ...p,
         nutrient: 0,
@@ -44,7 +45,7 @@ describe('world objects message', () => {
   it('clamps to the table maxima', () => {
     const many: WorldObjects = {
       ...sample,
-      entrances: Array.from({ length: 40 }, (_, i) => ({ x: i, y: i, layer: 0, colony: 0 })),
+      entrances: Array.from({ length: 100 }, (_, i) => ({ x: i, y: i, layer: 0, colony: 0 })),
       piles: Array.from({ length: 100 }, (_, i) => ({
         x: i,
         y: i,

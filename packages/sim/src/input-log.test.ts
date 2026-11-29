@@ -31,15 +31,15 @@ describe('InputLogWriter and readInputLog', () => {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     expect(dv.getUint32(0, true)).toBe(LOG_MAGIC);
     expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x46, 0x4c, 0x47, 0x31]); // "FLG1"
-    expect(dv.getUint16(4, true)).toBe(4); // log version
-    expect(dv.getUint16(6, true)).toBe(4); // protocol version
+    expect(dv.getUint16(4, true)).toBe(5); // log version
+    expect(dv.getUint16(6, true)).toBe(5); // protocol version
     expect(dv.getUint32(8, true)).toBe(0xdeadbeef);
     expect(dv.getUint32(12, true)).toBe(0x12345678);
     expect(dv.getUint32(16, true)).toBe(0);
     expect(dv.getUint32(20, true)).toBe(0);
     expect(dv.getUint32(24, true)).toBe(0);
     expect(dv.getUint16(28, true)).toBe(2); // entity layout
-    expect(dv.getUint16(30, true)).toBe(3); // snapshot layout
+    expect(dv.getUint16(30, true)).toBe(4); // snapshot layout
     expect(dv.getUint8(42)).toBe(0); // setup kind: named scenario
     expect(dv.getUint8(43)).toBe(0); // difficulty
     expect(dv.getUint32(32, true)).toBe(1024); // capacity
@@ -66,8 +66,8 @@ describe('InputLogWriter and readInputLog', () => {
     w.appendEnd(150, 1, 0xffffffff);
     const log = readInputLog(w.finish());
     expect(log.header).toMatchObject({
-      logVersion: 4, protocolVersion: 4, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
-      startHashA: 0, startHashB: 0, entityLayoutVersion: 2, snapshotLayoutVersion: 3, setup: null,
+      logVersion: 5, protocolVersion: 5, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
+      startHashA: 0, startHashB: 0, entityLayoutVersion: 2, snapshotLayoutVersion: 4, setup: null,
     }); // prettier-ignore
     expect(log.records).toHaveLength(6);
     const [r0, r1, r2, r3, r4, r5] = log.records;

@@ -1,3 +1,4 @@
+import type { BlueprintIntent } from './blueprint.ts';
 import type { NestSiteIntent } from './nest-site.ts';
 import type { PolicyIntent } from './policy.ts';
 import type { SpeedLevel } from './time.ts';
@@ -55,7 +56,13 @@ export interface FocusIntent {
 
 /** Unstamped intent as sent by the UI. */
 export type IntentPayload =
-  BrushIntent | SpeedIntent | PauseIntent | FocusIntent | PolicyIntent | NestSiteIntent;
+  | BrushIntent
+  | SpeedIntent
+  | PauseIntent
+  | FocusIntent
+  | PolicyIntent
+  | NestSiteIntent
+  | BlueprintIntent;
 export type IntentKind = IntentPayload['kind'];
 
 /** Stamped intent: `tick` is the tick it applies on, `seq` a run-wide uint32 counter. */

@@ -1,5 +1,6 @@
 import type { IntentKind, IntentPayload, PheromoneType } from './intents.ts';
 import type { GameSetup } from './setup.ts';
+import type { LoadRefusal } from './save-format.ts';
 import type { SpeedLevel } from './time.ts';
 import type {
   ENTITY_LAYOUT_VERSION,
@@ -40,6 +41,12 @@ interface InitBase {
   setup?: GameSetup;
   /** Initial ant count (real sim only; undefined = the scenario's own count). */
   antCount?: number;
+  /**
+   * A save file (`.fmsave`, ADR-007 section 8.1), transferred; protocol 5. Exactly one of
+   * `scenario`, `setup` and `load` selects the world: with `load` the `scenario` is "" and
+   * `capacity` equals the file header's.
+   */
+  load?: ArrayBuffer;
   /** Data bundle bytes (transferred). */
   data: ArrayBuffer;
   capacity: number;
@@ -63,6 +70,18 @@ export type ToWorker =
   | { type: 'exportLog' }
   /** Read-only entity inspection, not logged, not an intent; `id` 0 stops it (ADR-008 i.5). */
   | { type: 'inspect'; id: number }
+  /**
+   * Stream the soil chunks and rooms of a nest row, in full once and then as deltas (protocol 5);
+   * sent when the nest view opens. `nest` `SOIL_NO_NEST` (255) stops the stream.
+   */
+  | { type: 'soilSubscribe'; nest: number }
+  /**
+   * Read-only cell inspection (protocol 5), answered with `cellInfo` (`cell-info.ts`); `nest`
+   * `SOIL_NO_NEST` stops it. Not logged, not an intent.
+   */
+  | { type: 'inspectCell'; nest: number; x: number; y: number }
+  /** Take a save at the next tick boundary (protocol 5); answered with `saved` or an error. */
+  | { type: 'save'; requestId: number }
   /** Headless replay of an FLG1 log; needs no `init`. Answered with `replayResult`. */
   | { type: 'replay'; log: ArrayBuffer };
 
@@ -81,6 +100,14 @@ export type FromWorker =
   | { type: 'world'; tick: number; buffer: ArrayBuffer } // world-objects.ts
   /** Inspect words (`inspect.ts`), 4 Hz while an inspect id is set. */
   | { type: 'inspect'; tick: number; id: number; alive: boolean; words: Int32Array }
+  /** Soil chunks and rooms of one nest (`soil.ts`, protocol 5). */
+  | { type: 'soil'; tick: number; buffer: ArrayBuffer }
+  /** Cell words (`cell-info.ts`), 4 Hz while an `inspectCell` is set (protocol 5). */
+  | { type: 'cellInfo'; tick: number; nest: number; x: number; y: number; words: Int32Array }
+  /** A save file, transferred (ADR-007 section 8.1). */
+  | { type: 'saved'; requestId: number; tick: number; file: ArrayBuffer }
+  /** After `ready`, when `init.load` was used; the run starts paused. */
+  | { type: 'loaded'; tick: number; hashA: number; hashB: number; rebased: boolean }
   | { type: 'intentAck'; seq: number; tick: number; kind: IntentKind }
   | {
       type: 'status';
@@ -92,7 +119,11 @@ export type FromWorker =
     }
   | { type: 'log'; buffer: ArrayBuffer }
   | { type: 'replayResult'; result: ReplayReport }
-  | { type: 'error'; code: string; message: string };
+  /**
+   * `code` stays a string for older callers; `save_failed` and `load_refused` (`SaveErrorCode`)
+   * are the protocol 5 codes, and `reason` accompanies `load_refused`.
+   */
+  | { type: 'error'; code: string; message: string; reason?: LoadRefusal };
 
 export type ToWorkerType = ToWorker['type'];
 export type FromWorkerType = FromWorker['type'];

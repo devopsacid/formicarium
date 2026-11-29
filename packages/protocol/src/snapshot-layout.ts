@@ -1,5 +1,5 @@
 /**
- * Snapshot buffer layout, version 3 (layout 2 helpers are kept as `*V2`; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
+ * Snapshot buffer layout, version 4 (layout 2 and 3 helpers are kept as `*V2` and `*V3` for the frozen fixtures; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
  * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
  */
 
@@ -165,6 +165,39 @@ export const Agg = {
   /** Smoothed microseconds per tick phase, `PHASE_COUNT` words (ADR-004 section 6 addendum). */
   PHASE_US_FIRST: 205,
   PHASE_US_LAST: 216,
+  // Layout 4 (ADR-006 section 11.4): nest-building words 448..470, player colony, summed over
+  // its nests. 471..511 are reserved.
+  CELLS_DUG_CUM: 448,
+  GRAINS_DUG_CUM: 449,
+  /** Accumulators plus 8 grains per mound cell. */
+  GRAINS_ON_MOUND: 450,
+  DIG_MARKED_CELLS: 451,
+  /** Nest area in cm2. */
+  AIR_CELLS: 452,
+  ROOM_COUNT: 453,
+  ENTRANCES_OPEN: 454,
+  ENTRANCES_SEALED: 455,
+  DEEPEST_CM: 456,
+  COLLAPSES_CUM: 457,
+  CELLS_COLLAPSED_CUM: 458,
+  BURIED_CUM: 459,
+  FLOODED_CELLS: 460,
+  /** Main nest. */
+  GROUNDWATER_DEPTH_CM: 461,
+  RAIN_ACTIVE: 462,
+  /** `FoundingState`; 6 = run ended. */
+  FOUNDING_STATE: 463,
+  /** `DeathCause` of the last death; 0 while running. */
+  RUN_END_CAUSE: 464,
+  NANITICS_ECLOSED: 465,
+  /** Over listed rooms. */
+  CO2_MAX_Q8: 466,
+  /** Preferred brood room, degrees C x 256. */
+  BROOD_ROOM_TEMPERATURE_CQ8: 467,
+  SOIL_CARRIERS: 468,
+  BROOD_CARRIED: 469,
+  /** M2.7. */
+  INFECTED_COUNT: 470,
 } as const;
 
 /** Names of the 12 tick phases in sim order (`TICK_PHASES` in sim; a test keeps them equal). */
@@ -188,8 +221,12 @@ export const PHASE_COUNT = PHASE_NAMES.length;
 /** Entity flags column bits (snapshot copy). */
 export const EntityFlag = { ALIVE: 1, CARRYING: 2, FAR: 4, STARVING: 8 } as const;
 
-/** Bytes per entity in the snapshot (layout 3 adds the u8 `size`; layout 2 had 16). */
-export const ENTITY_BYTES = 17;
+/**
+ * Bytes per entity in the snapshot (layout 4 adds the u8 `carried`, the sim's `carriedType`;
+ * layout 3 had 17 with the u8 `size`, layout 2 had 16).
+ */
+export const ENTITY_BYTES = 18;
+export const ENTITY_BYTES_V3 = 17;
 export const ENTITY_BYTES_V2 = 16;
 /** Slot bytes before the entity columns: header + aggregates. */
 export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 2112
@@ -214,6 +251,11 @@ export function snapshotByteLength(capacity: number): number {
   return CONTROL_BYTES + SLOT_COUNT * slotByteLength(capacity);
 }
 
+/** Bytes per slot for layout 3 (kept for the frozen snapshot-v3 fixtures). */
+export function slotByteLengthV3(capacity: number): number {
+  return ceil64(ENTITY_COLUMNS_OFFSET + ENTITY_BYTES_V3 * capacity);
+}
+
 /** Bytes per slot for layout 2 (kept for the frozen snapshot-v2 fixtures). */
 export function slotByteLengthV2(capacity: number): number {
   return ceil64(ENTITY_COLUMNS_OFFSET_V2 + ENTITY_BYTES_V2 * capacity);
@@ -230,6 +272,8 @@ export interface SlotColumnOffsets {
   visual: number;
   /** Body length in 0.1 mm (layout 3). */
   size: number;
+  /** Carried type, the sim's `carriedType` (layout 4): 0 none, 5 brood, 6 soil, and so on. */
+  carried: number;
 }
 
 /** Column byte offsets relative to the slot start. */
@@ -246,6 +290,7 @@ export function slotColumnOffsets(capacity: number): SlotColumnOffsets {
     colony: b + 14 * c,
     visual: b + 15 * c,
     size: b + 16 * c,
+    carried: b + 17 * c,
   };
 }
 
@@ -264,10 +309,14 @@ export interface SlotViews {
   readonly visual: Uint8Array;
   /** Body length in 0.1 mm; 0 = unknown (a sim that does not publish sizes yet). */
   readonly size: Uint8Array;
+  /** `carriedType` of the entity (layout 4); 0 = nothing. */
+  readonly carried: Uint8Array;
 }
 
-/** Layout 2 slot views (no `size` column, 256 aggregate words); for the frozen v2 fixtures. */
-export type SlotViewsV2 = Omit<SlotViews, 'size'>;
+/** Layout 3 slot views (no `carried` column); for the frozen v3 fixtures. */
+export type SlotViewsV3 = Omit<SlotViews, 'carried'>;
+/** Layout 2 slot views (no `size` or `carried` column, 256 aggregate words); for the frozen v2 fixtures. */
+export type SlotViewsV2 = Omit<SlotViewsV3, 'size'>;
 
 /** Create views over the slot that starts at `byteOffset` (a multiple of 4, in practice 64). */
 export function createSlotViews(
@@ -275,6 +324,31 @@ export function createSlotViews(
   byteOffset: number,
   capacity: number,
 ): SlotViews {
+  const o = slotColumnOffsets(capacity);
+  const at = (rel: number): number => byteOffset + rel;
+  return {
+    capacity,
+    header: new Uint32Array(buffer, at(0), HEADER_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS),
+    posX: new Int32Array(buffer, at(o.posX), capacity),
+    posY: new Int32Array(buffer, at(o.posY), capacity),
+    heading: new Uint16Array(buffer, at(o.heading), capacity),
+    gen: new Uint16Array(buffer, at(o.gen), capacity),
+    layer: new Uint8Array(buffer, at(o.layer), capacity),
+    flags: new Uint8Array(buffer, at(o.flags), capacity),
+    colony: new Uint8Array(buffer, at(o.colony), capacity),
+    visual: new Uint8Array(buffer, at(o.visual), capacity),
+    size: new Uint8Array(buffer, at(o.size), capacity),
+    carried: new Uint8Array(buffer, at(o.carried), capacity),
+  };
+}
+
+/** Views over a layout 3 slot (read-only helper for the frozen v3 fixtures). */
+export function createSlotViewsV3(
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  capacity: number,
+): SlotViewsV3 {
   const o = slotColumnOffsets(capacity);
   const at = (rel: number): number => byteOffset + rel;
   return {

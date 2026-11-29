@@ -37,13 +37,15 @@ import {
   buildSnapshotV3Slot,
   buildSnapshotV3World,
   clearNestRow,
-  createSlotViews,
+  createSlotViewsV3,
+  slotByteLengthV3,
+  ENTITY_BYTES_V3,
   decodeInspectWords,
   decodeLogHeader,
   decodeVisual,
   decodeWorldObjects,
   encodeLogHeader,
-  encodeWorldObjects,
+  encodeWorldObjectsV3,
   fixtureColonyPanelV3,
   fixtureNestRows,
   fixtureWorldV3,
@@ -77,22 +79,25 @@ describe('versions and sizes (ADR-009 section 8.1)', () => {
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([4, 3, 3, 4]);
-    expect(WORLD_OBJECTS_FORMAT).toBe(3);
+    ]).toEqual([5, 4, 3, 5]);
+    expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(MAX_NESTS).toBe(16);
   });
-  it('has 512 aggregate words and 17 entity bytes', () => {
+  it('has 512 aggregate words and 18 entity bytes (17 in layout 3)', () => {
     expect(AGGREGATE_WORDS).toBe(512);
     expect(AGGREGATE_BYTES).toBe(2048);
-    expect(ENTITY_BYTES).toBe(17);
+    expect(ENTITY_BYTES).toBe(18);
+    expect(ENTITY_BYTES_V3).toBe(17);
     expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 2048);
-    expect(slotByteLength(1000)).toBe(Math.ceil((2112 + 17_000) / 64) * 64);
+    expect(slotByteLength(1000)).toBe(Math.ceil((2112 + 18_000) / 64) * 64);
+    expect(slotByteLengthV3(1000)).toBe(Math.ceil((2112 + 17_000) / 64) * 64);
     expect(snapshotByteLength(64)).toBe(64 + 5 * slotByteLength(64));
   });
-  it('puts the size column last, after visual', () => {
+  it('puts the size column after visual and the carried column last', () => {
     const o = slotColumnOffsets(100);
     expect(o.size).toBe(o.visual + 100);
-    expect(o.size + 100).toBe(ENTITY_COLUMNS_OFFSET + ENTITY_BYTES * 100);
+    expect(o.carried).toBe(o.size + 100);
+    expect(o.carried + 100).toBe(ENTITY_COLUMNS_OFFSET + ENTITY_BYTES * 100);
   });
 });
 
@@ -299,7 +304,7 @@ describe('FLG1 v4 header', () => {
     expect(length).toBe(bytes.length);
     expect(header.scenario).toBe('trail-toy');
     expect(header.setup).toBeNull();
-    expect(header.logVersion).toBe(4);
+    expect(header.logVersion).toBe(5);
   });
   it('writes a composed setup with setupKind 1, the difficulty byte and biome/start', () => {
     const setup = {
@@ -359,7 +364,7 @@ describe('FLG1 v4 header', () => {
 describe('world objects format 3', () => {
   it('round-trips piles with storeKind and food, and nests with flags and the new zones', () => {
     const w = fixtureWorldV3();
-    const d = decodeWorldObjects(encodeWorldObjects(w));
+    const d = decodeWorldObjects(encodeWorldObjectsV3(w));
     expect(d.piles.map((p) => [p.storeKind, p.food, p.nutrient])).toEqual([
       [0, 0, 0],
       [1, 1, 1],
@@ -370,12 +375,12 @@ describe('world objects format 3', () => {
     expect(d.nests[0]?.zones.some((z) => z.kind === ZoneKind.GRANARY)).toBe(true);
     expect(d.nests[1]?.flags).toBe(NestWorldFlag.ACTIVE);
     expect(d.entrances).toHaveLength(2);
-    expect(decodeWorldObjects(encodeWorldObjects(d))).toEqual(d);
+    expect(decodeWorldObjects(encodeWorldObjectsV3(d))).toEqual(d);
   });
   it('has the new zone kinds and the 8 word pile', () => {
     expect([ZoneKind.GRANARY, ZoneKind.GARDEN, ZoneKind.WASTE]).toEqual([8, 9, 10]);
     const one = new Int32Array(
-      encodeWorldObjects({
+      encodeWorldObjectsV3({
         widthPu: 10,
         heightPu: 10,
         entrances: [],
@@ -389,7 +394,7 @@ describe('world objects format 3', () => {
     const nest = { ...(w.nests?.[0] as NonNullable<typeof w.nests>[number]) };
     delete nest.flags;
     const d = decodeWorldObjects(
-      encodeWorldObjects({ ...w, nests: [nest, { ...nest, flags: 3 }] }),
+      encodeWorldObjectsV3({ ...w, nests: [nest, { ...nest, flags: 3 }] }),
     );
     expect(d.nests.map((n) => n.flags)).toEqual([1, 3]);
   });
@@ -397,7 +402,7 @@ describe('world objects format 3', () => {
     const w = fixtureWorldV3();
     const n = (w.nests as NonNullable<typeof w.nests>)[0] as NonNullable<typeof w.nests>[number];
     const many = decodeWorldObjects(
-      encodeWorldObjects({ ...w, nests: Array.from({ length: 20 }, () => n) }),
+      encodeWorldObjectsV3({ ...w, nests: Array.from({ length: 20 }, () => n) }),
     );
     expect(many.nests).toHaveLength(16);
   });
@@ -430,7 +435,7 @@ describe('world objects format 3', () => {
     const w = new Int32Array(8 + 17 * 51);
     w.set([3, 1, 1, 0, 0, 17], 0);
     expect(() => decodeWorldObjects(w.buffer)).toThrow();
-    const good = new Int32Array(encodeWorldObjects(fixtureWorldV3()));
+    const good = new Int32Array(encodeWorldObjectsV3(fixtureWorldV3()));
     expect(() => decodeWorldObjects(good.slice(0, good.length - 1).buffer)).toThrow();
   });
 });
@@ -471,11 +476,11 @@ describe('snapshot-v3 fixtures', () => {
     'manifest.json':
       JSON.stringify(
         {
-          layout: SNAPSHOT_LAYOUT_VERSION,
-          protocol: PROTOCOL_VERSION,
-          worldFormat: WORLD_OBJECTS_FORMAT,
+          layout: 3, // frozen: the snapshot-v3 slots keep layout 3; world.bin is format 3
+          protocol: 4,
+          worldFormat: 3,
           capacity: FIXTURE_CAPACITY,
-          slotBytes: slotByteLength(FIXTURE_CAPACITY),
+          slotBytes: slotByteLengthV3(FIXTURE_CAPACITY),
           tickA: FIXTURE_TICK_A,
           tickB: FIXTURE_TICK_B,
           files: ['slot-a.bin', 'slot-b.bin', 'world.bin', 'inspect.json'],
@@ -503,10 +508,10 @@ describe('snapshot-v3 fixtures', () => {
       false,
     );
   });
-  const view = (): ReturnType<typeof createSlotViews> => {
+  const view = (): ReturnType<typeof createSlotViewsV3> => {
     const bytes = readFileSync(dir + 'slot-a.bin');
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    return createSlotViews(buf, 0, FIXTURE_CAPACITY);
+    return createSlotViewsV3(buf, 0, FIXTURE_CAPACITY);
   };
   it('decode as a consistent layout 3 slot', () => {
     const v = view();

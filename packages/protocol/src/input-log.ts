@@ -29,6 +29,8 @@ export const LogKind = {
   Policy: 5,
   /** ADR-009 section 6.3; log version 4. */
   NestSite: 6,
+  /** ADR-006 section 7.5; log version 5. */
+  Blueprint: 7,
   Checkpoint: 0x70,
   End: 0x7f,
 } as const;
@@ -59,6 +61,7 @@ export const LogPayloadBytes = {
   Focus: 12, // u8 layer, 3 zero, i16 cx0, cy0, cx1, cy1
   Policy: 4, // u8 colony, u8 key, i8 value, u8 0 (see policy.ts)
   NestSite: 12, // u8 colony, u8 0, u16 0, i32 x, i32 y (see nest-site.ts)
+  Blueprint: 12, // u8 nest, op, tag, u8 0, i16 x0, y0, x1, y1 (see blueprint.ts)
   Hash: 8,
 } as const;
 
@@ -106,7 +109,8 @@ export type IntentLogKind =
   | typeof LogKind.Pause
   | typeof LogKind.Focus
   | typeof LogKind.Policy
-  | typeof LogKind.NestSite;
+  | typeof LogKind.NestSite
+  | typeof LogKind.Blueprint;
 
 /** Round up to the 4-byte record alignment. */
 export function alignRecord(bytes: number): number {

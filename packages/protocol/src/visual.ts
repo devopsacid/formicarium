@@ -35,11 +35,36 @@ export const WorkerVisual = {
   RELOCATING: 15,
 } as const;
 
-/** Queen detail nibble: 0 = in the chamber, 1 = walking (layout 3, emigrating). */
-export const QueenVisual = { STILL: 0, WALKING: 1 } as const;
+/**
+ * Queen detail nibble: 0 = in the chamber, 1 = walking (layout 3, emigrating). Layout 4 (ADR-006
+ * section 11.2): 2 = digging, 3 = sealed in (founding states 2 to 4 of ADR-006 section 8).
+ */
+export const QueenVisual = { STILL: 0, WALKING: 1, DIGGING: 2, SEALED_IN: 3 } as const;
 
 /** Larva detail bits. */
 export const LarvaVisual = { HUNGRY: 1, STALLED: 2 } as const;
+
+/**
+ * Brood detail bit 3 (layout 4): the egg, larva or pupa is carried by a nurse. Larva bits 1 and 2
+ * keep their meaning; the bit is independent of them.
+ */
+export const BroodVisual = { CARRIED: 8 } as const;
+
+/**
+ * `carried` column values, the sim's `carriedType` (`Carried` in `packages/sim/src/tasks.ts`,
+ * ADR-008 section a.1); 5 and 6 are used from M2 (ADR-006 sections 7.1 and 10.3).
+ */
+export const CarriedType = {
+  NONE: 0,
+  SUGAR_LOAD: 1,
+  PREY_LOAD: 2,
+  PREY_PORTION: 3,
+  CORPSE: 4,
+  BROOD: 5,
+  SOIL: 6,
+  /** Seed load (ADR-009 section 4.1 reserves types 7 to 9 for seeds). */
+  SEED: 7,
+} as const;
 
 /** Corpse detail nibble. */
 export const CorpseVisual = { FRESH: 0, CUE: 1, CARRIED: 2, AT_MIDDEN: 3 } as const;
@@ -68,5 +93,14 @@ export function isCarryingVisual(visual: number): boolean {
     d === WorkerVisual.CARRYING_SUGAR ||
     d === WorkerVisual.CARRYING_PREY ||
     d === WorkerVisual.CARRYING_SEED
+  );
+}
+
+/** True for an egg, larva or pupa that is being carried (layout 4, detail bit 3). */
+export function isBroodCarriedVisual(visual: number): boolean {
+  const k = visualKind(visual);
+  return (
+    (k === KindCode.EGG || k === KindCode.LARVA || k === KindCode.PUPA) &&
+    (visualDetail(visual) & BroodVisual.CARRIED) !== 0
   );
 }

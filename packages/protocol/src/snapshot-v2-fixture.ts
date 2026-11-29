@@ -27,7 +27,7 @@ import {
   type SlotViewsV2,
 } from './snapshot-layout.ts';
 import { KindCode, CorpseVisual, LarvaVisual, WorkerVisual, packVisual } from './visual.ts';
-import { ZoneKind, encodeWorldObjects, type WorldObjects } from './world-objects.ts';
+import { ZoneKind, encodeWorldObjectsV3, type WorldObjects } from './world-objects.ts';
 
 export const FIXTURE_CAPACITY = 64;
 export const FIXTURE_TICK_A = 3 * 7200 + 1200; // game day 3, 2 min in
@@ -272,7 +272,7 @@ export function fixtureWorld(): WorldObjects {
 }
 
 export function buildSnapshotV2World(): ArrayBuffer {
-  return encodeWorldObjects(fixtureWorld());
+  return encodeWorldObjectsV3(fixtureWorld());
 }
 
 export function fixtureInspectWorker(): InspectInfo {

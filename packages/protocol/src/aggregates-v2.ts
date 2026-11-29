@@ -55,6 +55,8 @@ export const DeathCause = {
   TOXIN: 10,
   REMOVED: 11,
   OUTSIDE: 12,
+  /** Layout 4 (ADR-006 section 9.1): buried by a collapse. */
+  BURIED: 13,
 } as const;
 export type DeathCause = (typeof DeathCause)[keyof typeof DeathCause];
 export const DEATH_CAUSE_COUNT = 16;
