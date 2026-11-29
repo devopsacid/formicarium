@@ -10,7 +10,7 @@ import type { Colony } from './scenario.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
-const PORTION = 10_000; // larvaFeedPortionUgPrey 10 ug
+const PORTION = 15_000; // larvaFeedPortionUgPrey 15 ug
 
 /** A nest with `v` founders; stimuli frozen so that the tasks of the test stay as set. */
 function nest(v: Variant): Colony {

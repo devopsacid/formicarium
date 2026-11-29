@@ -38,19 +38,19 @@ describe('species lasius_niger: values of docs/design/m1-colony-numbers.md', () 
   it.each([
     ['worker bodyLengthMm (N1.1)', sp.castes.worker.bodyLengthMm, 4],
     ['worker speedCmS (N1.1)', sp.castes.worker.speedCmS, 3],
-    ['worker lifespan (N1.2)', sp.castes.worker.lifespanPotentialRealDays, 500],
+    ['worker lifespan (N1.2)', sp.castes.worker.lifespanPotentialRealDays, 434],
     [
       'forager hazard (N1.2; 0.005 since the M1.9 balance pass, the range floor)',
       sp.castes.worker.foragerHazardPerRealDay,
       0.005,
     ],
-    ['rest metabolism (N1.3)', sp.castes.worker.metabolismRestUgSugarPerRealDay, 20],
-    ['crop capacity (N1.3)', sp.castes.worker.cropCapacityUgSugar, 100],
-    ['reserve capacity (N1.3)', sp.castes.worker.reserveCapacityUgSugar, 10],
+    ['rest metabolism (N1.3)', sp.castes.worker.metabolismRestUgSugarPerRealDay, 28],
+    ['crop capacity (N1.3)', sp.castes.worker.cropCapacityUgSugar, 150],
+    ['reserve capacity (N1.3)', sp.castes.worker.reserveCapacityUgSugar, 15],
     ['walk ratio (N1.3)', sp.activityFactor.walkRatio, 3],
     ['carry ratio (N1.3)', sp.activityFactor.carryRatio, 5],
-    ['sugar load (N1.4)', sp.castes.worker.sugarLoadUgSugar, 100],
-    ['prey load (N1.4)', sp.castes.worker.preyLoadUgPrey, 100],
+    ['sugar load (N1.4)', sp.castes.worker.sugarLoadUgSugar, 150],
+    ['prey load (N1.4)', sp.castes.worker.preyLoadUgPrey, 150],
     ['queen metabolism (N2)', sp.castes.queen.metabolismRestUgSugarPerRealDay, 130],
     ['egg base (N2)', sp.castes.queen.eggBaseRatePerRealDay, 1],
     ['eggs per worker (N2)', sp.castes.queen.eggsPerWorkerPerRealDay, 0.04],
@@ -60,8 +60,8 @@ describe('species lasius_niger: values of docs/design/m1-colony-numbers.md', () 
     ['egg days (N3.1)', sp.brood.eggDurationRealDays, 12],
     ['larva days (N3.1)', sp.brood.larvaDurationRealDays, 18],
     ['pupa days (N3.1)', sp.brood.pupaDurationRealDays, 18],
-    ['protein per worker (N3.2)', sp.brood.proteinPerWorkerRaisedRealUgPrey, 1000],
-    ['larva sugar (N3.2)', sp.brood.larvaSugarPerWorkerRaisedRealUgSugar, 500],
+    ['protein per worker (N3.2)', sp.brood.proteinPerWorkerRaisedRealUgPrey, 1540],
+    ['larva sugar (N3.2)', sp.brood.larvaSugarPerWorkerRaisedRealUgSugar, 770],
     ['stall limit (N3.2)', sp.brood.larvaStallLimitRealDays, 3],
     ['recovery (N3.3)', sp.brood.cannibalismRecoveryFraction, 0.5],
     ['callow (N4.2)', sp.castes.worker.callowRealDays, 5],
@@ -80,7 +80,7 @@ describe('species lasius_niger: values of docs/design/m1-colony-numbers.md', () 
       verify: true,
     });
     expect(sp.sources['/castes/worker/reserveCapacityUgSugar']?.verify).toBe(false);
-    expect(sp.sources['/castes/worker/freshMassMg']).toMatchObject({ conf: 'des', verify: true });
+    expect(sp.sources['/castes/worker/freshMassMg']).toMatchObject({ conf: 'Ln', verify: true });
   });
   it('tuning.colony holds the design values of the numbers file', () => {
     const c = TUNING.colony;

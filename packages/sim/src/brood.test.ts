@@ -86,19 +86,19 @@ describe('stage durations', () => {
   });
 });
 
-describe('protein per worker raised (numbers file 3.2: 76.7 ug)', () => {
-  it('ten eggs raised from a counted store draw 10 x 76,712 ng within rounding', () => {
+describe('protein per worker raised (numbers file 3.2: 118.1 ug)', () => {
+  it('ten eggs raised from a counted store draw 10 x 118,137 ng within rounding', () => {
     const c = colonyOf(variant({ eggs: 10, larvae: 0, pupae: 0, events: [removeQueen(1)] }));
     const store = handles(c).stores;
     const L = handles(c).ledger;
-    expect(sp.brood.proteinPerWorkerNg).toBe(76_712);
+    expect(sp.brood.proteinPerWorkerNg).toBe(118_137);
     store.depositNutrient(0, Nutrient.PREY, 500_000_000);
     run(c, 4.3 * DAY, { prey: () => false });
     expect(L.eclosed[0]).toBe(10);
     const drawn = 500_000_000 - store.amount(0, Nutrient.PREY);
-    expect(Math.abs(drawn / 10 - 76_712)).toBeLessThan(77);
-    // larval sugar is drawn too, in the numbers-file amount per worker (38.4 ug), and never gates
-    expect(sp.brood.larvaSugarPerWorkerNg).toBe(38_356);
+    expect(Math.abs(drawn / 10 - 118_137)).toBeLessThan(118);
+    // larval sugar is drawn too, in the numbers-file amount per worker (59.1 ug), and never gates
+    expect(sp.brood.larvaSugarPerWorkerNg).toBe(59_068);
   });
 
   it('without protein larvae stall, progress stops and nobody pupates', () => {

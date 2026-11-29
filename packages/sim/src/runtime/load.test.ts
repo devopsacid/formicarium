@@ -64,35 +64,35 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sp.id).toBe('lasius_niger');
     expect(rt.scenario.speciesIndex).toBe(0);
   });
-  it('daily rates: rest 20 ug/day = 711, queen 130 = 4,622 (Q8 ng per tick, not time-scaled)', () => {
-    expect(sp.worker.restNgPerTickQ8).toBe(711);
+  it('daily rates: rest 28 ug/day = 996, queen 130 = 4,622 (Q8 ng per tick, not time-scaled)', () => {
+    expect(sp.worker.restNgPerTickQ8).toBe(996);
     expect(sp.queen.restNgPerTickQ8).toBe(4622);
   });
   it('cost over one physiology period, Q12 ng, ratios 1/3/5/8 (ADR-008 a.2)', () => {
     expect(Array.from(sp.activityFactorQ4)).toEqual([16, 48, 80, 128]);
-    expect(sp.workerCostQ12[Activity.REST]).toBe(711 * 16 * 10);
-    expect(sp.workerCostQ12[Activity.WALK]).toBe(711 * 48 * 10);
-    expect(sp.workerCostQ12[Activity.CARRY]).toBe(711 * 80 * 10);
-    expect(sp.workerCostQ12[Activity.FIGHT]).toBe(711 * 128 * 10);
-    // 27.8 ng per rest visit
-    expect(sp.workerCostQ12[Activity.REST]! / 4096).toBeCloseTo(27.77, 1);
+    expect(sp.workerCostQ12[Activity.REST]).toBe(996 * 16 * 10);
+    expect(sp.workerCostQ12[Activity.WALK]).toBe(996 * 48 * 10);
+    expect(sp.workerCostQ12[Activity.CARRY]).toBe(996 * 80 * 10);
+    expect(sp.workerCostQ12[Activity.FIGHT]).toBe(996 * 128 * 10);
+    // 38.9 ng per rest visit
+    expect(sp.workerCostQ12[Activity.REST]! / 4096).toBeCloseTo(38.9, 1);
     expect(sp.queenRestCostQ12).toBe(4622 * 16 * 10);
   });
-  it('stocks: crop 100 ug and reserve 10 ug in ng, no scaling', () => {
-    expect(sp.worker.cropCapNg).toBe(100_000);
-    expect(sp.worker.reserveCapNg).toBe(10_000);
+  it('stocks: crop 150 ug and reserve 15 ug in ng, no scaling', () => {
+    expect(sp.worker.cropCapNg).toBe(150_000);
+    expect(sp.worker.reserveCapNg).toBe(15_000);
   });
-  it('loads at the balance-pass defaults: sugar k = 2 (200 ug), prey k = 3 (300 ug), others k = 1', () => {
-    expect(sp.worker.loadNg[SUGAR]).toBe(200_000);
-    expect(sp.worker.loadNg[PREY]).toBe(300_000);
-    expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(100_000);
+  it('loads at the balance-pass defaults: sugar k = 2 (300 ug), prey k = 3 (450 ug), others k = 1', () => {
+    expect(sp.worker.loadNg[SUGAR]).toBe(300_000);
+    expect(sp.worker.loadNg[PREY]).toBe(450_000);
+    expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(150_000);
     expect(sp.worker.loadNg.length).toBe(FOOD_IDS.length);
   });
-  it('life-history ticks: egg 6,628, larva 9,942, pupa 9,942, lifespan 276,164', () => {
+  it('life-history ticks: egg 6,628, larva 9,942, pupa 9,942, lifespan 239,711', () => {
     expect(sp.brood.eggTicks).toBe(6628);
     expect(sp.brood.larvaTicks).toBe(9942);
     expect(sp.brood.pupaTicks).toBe(9942);
-    expect(sp.worker.lifespanPotentialTicks).toBe(276_164);
+    expect(sp.worker.lifespanPotentialTicks).toBe(239_711);
     expect(sp.queen.lifespanTicks).toBe(4_032_000);
   });
   it('age bands: callow 2,762, nurse end 16,570, forage start 33,140; stall limit 1,657', () => {
@@ -101,9 +101,9 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sp.worker.forageBiasStartTicks).toBe(33_140);
     expect(sp.brood.larvaStallLimitTicks).toBe(1657);
   });
-  it('life-history totals: 76.7 ug of prey per worker, 38.4 ug larval sugar, 3.07 ug per egg', () => {
-    expect(sp.brood.proteinPerWorkerNg).toBe(76_712);
-    expect(sp.brood.larvaSugarPerWorkerNg).toBe(38_356);
+  it('life-history totals: 118.1 ug of prey per worker, 59.1 ug larval sugar, 3.07 ug per egg', () => {
+    expect(sp.brood.proteinPerWorkerNg).toBe(118_137);
+    expect(sp.brood.larvaSugarPerWorkerNg).toBe(59_068);
     expect(sp.queen.proteinPerEggNg).toBe(3068);
   });
   it('life-history rates: eggs and hazard as Q32 per tick (N9.3)', () => {
@@ -118,7 +118,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sp.worker.size005Mm).toBe(80);
     expect(sp.queen.size005Mm).toBe(180);
     expect(sp.brood.stageJitterQ8).toBe(26);
-    expect(sp.worker.lifespanJitterQ8).toBe(51);
+    expect(sp.worker.lifespanJitterQ8).toBe(77);
   });
   it('cannibalism order is egg, young larva, old larva', () => {
     expect(Array.from(sp.brood.cannibalismOrder)).toEqual([
@@ -140,7 +140,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(c.larvaFeedBoutTicks).toBe(100);
     expect(c.trophallaxisBoutTicks).toBe(100);
     expect(c.undertakerPickupTicks).toBe(30);
-    expect(c.larvaFeedPortionNg).toBe(10_000);
+    expect(c.larvaFeedPortionNg).toBe(15_000);
     expect(c.trophallaxisMinTransferNg).toBe(2000);
     expect(c.trophallaxisTransferQ8).toBe(128);
     expect(c.reserveRefillThresholdQ8).toBe(128);
@@ -174,14 +174,14 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sugar).toMatchObject({
       food: SUGAR,
       nutrient: Nutrient.SUGAR,
-      stockNg: 50_000_000,
-      capNg: 50_000_000,
-      renewNgPerTickQ8: 888_889,
+      stockNg: 75_000_000,
+      capNg: 75_000_000,
+      renewNgPerTickQ8: 1_333_333,
     });
     expect(s.piles[3]).toMatchObject({
       food: PREY,
       nutrient: Nutrient.PREY,
-      renewNgPerTickQ8: 533_333,
+      renewNgPerTickQ8: 800_000,
     });
     expect(s.events).toEqual([]);
   });
@@ -202,7 +202,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(ev[0]).toMatchObject({ atTick: 14_400, nutrient: Nutrient.SUGAR });
     expect(ev[1]).toMatchObject({ atTick: -1, whenWorkersAtLeast: 1000 });
     expect(ev[2]?.atTick).toBe(3600);
-    expect(ev[2]?.pile?.stockNg).toBe(50_000_000);
+    expect(ev[2]?.pile?.stockNg).toBe(75_000_000);
   });
 });
 
@@ -211,7 +211,7 @@ describe('conversion classes follow the time basis, not the other way round', ()
     const a = loadRuntime(DATA_FILES, 'm1-colony').species[0]!;
     const b = loadRuntime(DATA_FILES, 'm1-colony', { daysPerSeason: 14 }).species[0]!;
     expect(b.brood.eggTicks).toBe(13_256);
-    expect(b.brood.proteinPerWorkerNg).toBe(153_425);
+    expect(b.brood.proteinPerWorkerNg).toBe(236_274);
     expect(b.queen.eggBasePerTickQ32).toBe(Math.round(a.queen.eggBasePerTickQ32 / 2));
     expect(b.worker.cropCapNg).toBe(a.worker.cropCapNg);
     expect(b.worker.restNgPerTickQ8).toBe(a.worker.restNgPerTickQ8);
@@ -221,20 +221,20 @@ describe('conversion classes follow the time basis, not the other way round', ()
 });
 
 describe('load multiplier k (ADR-005 6.3)', () => {
-  it('k = 120 on sugar gives 12 mg per trip (N5.2); other foods keep their own k', () => {
+  it('k = 120 on sugar gives 18 mg per trip (N5.2, 150 ug base); other foods keep their own k', () => {
     const files = withFiles(({ tuning }) => {
       tuning.colony.loadMultiplier.sugarRatio = 120;
     });
     const sp = loadRuntime(files, 'm1-colony').species[0]!;
-    expect(sp.worker.loadNg[SUGAR]).toBe(12_000_000);
-    expect(sp.worker.loadNg[PREY]).toBe(300_000);
-    expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(100_000);
+    expect(sp.worker.loadNg[SUGAR]).toBe(18_000_000);
+    expect(sp.worker.loadNg[PREY]).toBe(450_000);
+    expect(sp.worker.loadNg[foodIndex('honeydew')]).toBe(150_000);
   });
   it('a fractional k such as 2.5 rounds to whole ng', () => {
     const files = withFiles(({ tuning }) => {
       tuning.colony.loadMultiplier.preyRatio = 2.5;
     });
-    expect(loadRuntime(files, 'm1-colony').species[0]!.worker.loadNg[PREY]).toBe(250_000);
+    expect(loadRuntime(files, 'm1-colony').species[0]!.worker.loadNg[PREY]).toBe(375_000);
   });
   it('k outside 1..120 fails naming the key', () => {
     for (const k of [0.5, 121]) {

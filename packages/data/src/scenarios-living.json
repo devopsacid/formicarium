@@ -26,60 +26,60 @@
         "yCm": 300,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 300,
         "yCm": 345,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 262,
         "yCm": 272,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 255,
         "yCm": 340,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 350,
         "yCm": 262,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 300,
         "yCm": 240,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       }
     ],
     "nest": {
@@ -156,60 +156,60 @@
         "yCm": 300,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 16667,
+        "stockUg": 25000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 8333,
-        "capUg": 16667
+        "renewUgPerGameDay": 12500,
+        "capUg": 25000
       },
       {
         "xCm": 300,
         "yCm": 345,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 16667,
+        "stockUg": 25000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 8333,
-        "capUg": 16667
+        "renewUgPerGameDay": 12500,
+        "capUg": 25000
       },
       {
         "xCm": 262,
         "yCm": 272,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 16667,
+        "stockUg": 25000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 8333,
-        "capUg": 16667
+        "renewUgPerGameDay": 12500,
+        "capUg": 25000
       },
       {
         "xCm": 255,
         "yCm": 340,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 10000,
+        "stockUg": 15000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 5000,
-        "capUg": 10000
+        "renewUgPerGameDay": 7500,
+        "capUg": 15000
       },
       {
         "xCm": 350,
         "yCm": 262,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 10000,
+        "stockUg": 15000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 5000,
-        "capUg": 10000
+        "renewUgPerGameDay": 7500,
+        "capUg": 15000
       },
       {
         "xCm": 300,
         "yCm": 240,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 10000,
+        "stockUg": 15000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 5000,
-        "capUg": 10000
+        "renewUgPerGameDay": 7500,
+        "capUg": 15000
       }
     ],
     "nest": {
@@ -286,60 +286,60 @@
         "yCm": 300,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 300,
         "yCm": 345,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 262,
         "yCm": 272,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 255,
         "yCm": 340,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 350,
         "yCm": 262,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 300,
         "yCm": 240,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       }
     ],
     "nest": {
@@ -423,60 +423,60 @@
         "yCm": 300,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 300,
         "yCm": 345,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 262,
         "yCm": 272,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 255,
         "yCm": 340,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 350,
         "yCm": 262,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 300,
         "yCm": 240,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       }
     ],
     "nest": {
@@ -560,60 +560,60 @@
         "yCm": 300,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 300,
         "yCm": 345,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 262,
         "yCm": 272,
         "radiusCm": 15,
         "food": "sugar",
-        "stockUg": 50000,
+        "stockUg": 75000,
         "qualityQ8": 255,
-        "renewUgPerGameDay": 25000,
-        "capUg": 50000
+        "renewUgPerGameDay": 37500,
+        "capUg": 75000
       },
       {
         "xCm": 255,
         "yCm": 340,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 350,
         "yCm": 262,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       },
       {
         "xCm": 300,
         "yCm": 240,
         "radiusCm": 40,
         "food": "prey",
-        "stockUg": 30000,
+        "stockUg": 45000,
         "qualityQ8": 220,
-        "renewUgPerGameDay": 15000,
-        "capUg": 30000
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
       }
     ],
     "nest": {

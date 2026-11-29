@@ -21,15 +21,15 @@
   "castes": {
     "worker": {
       "bodyLengthMm": 4,
-      "freshMassMg": 1,
+      "freshMassMg": 1.54,
       "speedCmS": 3,
-      "lifespanPotentialRealDays": 500,
-      "lifespanJitterFraction": 0.2,
-      "metabolismRestUgSugarPerRealDay": 20,
-      "cropCapacityUgSugar": 100,
-      "reserveCapacityUgSugar": 10,
-      "sugarLoadUgSugar": 100,
-      "preyLoadUgPrey": 100,
+      "lifespanPotentialRealDays": 434,
+      "lifespanJitterFraction": 0.3,
+      "metabolismRestUgSugarPerRealDay": 28,
+      "cropCapacityUgSugar": 150,
+      "reserveCapacityUgSugar": 15,
+      "sugarLoadUgSugar": 150,
+      "preyLoadUgPrey": 150,
       "soloCarryMaxFreshMassRatio": 5,
       "foragerHazardPerRealDay": 0.005,
       "insideHazardPerRealDay": 0,
@@ -57,8 +57,8 @@
     "larvaDurationRealDays": 18,
     "pupaDurationRealDays": 18,
     "stageJitterFraction": 0.1,
-    "proteinPerWorkerRaisedRealUgPrey": 1000,
-    "larvaSugarPerWorkerRaisedRealUgSugar": 500,
+    "proteinPerWorkerRaisedRealUgPrey": 1540,
+    "larvaSugarPerWorkerRaisedRealUgSugar": 770,
     "larvaStallLimitRealDays": 3,
     "cannibalismRecoveryFraction": 0.5,
     "cannibalismOrder": ["egg", "larvaYoung", "larvaOld"]
@@ -91,7 +91,7 @@
   "traits": ["aphid_farmer", "mass_recruiter", "hibernates"],
   "sources": {
     "/maxColonySizeCount": {
-      "keys": ["seifert2007", "boomsma1982"],
+      "keys": ["seifert2007", "boomsma1982", "seifert2017", "bwars2026a"],
       "conf": "gen",
       "verify": true
     },
@@ -141,8 +141,8 @@
       "verify": true
     },
     "/castes/worker/freshMassMg": {
-      "keys": ["design-m1-numbers"],
-      "conf": "des",
+      "keys": ["seifert2017"],
+      "conf": "Ln",
       "verify": true
     },
     "/castes/worker/speedCmS": {
@@ -151,8 +151,8 @@
       "verify": true
     },
     "/castes/worker/lifespanPotentialRealDays": {
-      "keys": ["holldobler1990", "kramer2015"],
-      "conf": "gen",
+      "keys": ["kramer2016"],
+      "conf": "Ln",
       "verify": true
     },
     "/castes/worker/lifespanJitterFraction": {
@@ -236,7 +236,7 @@
       "verify": true
     },
     "/castes/queen/lifespanRealYears": {
-      "keys": ["kutter1969", "holldobler1990"],
+      "keys": ["kutter1969", "holldobler1990", "kramer2016", "anage2017"],
       "conf": "Ln",
       "verify": true
     },

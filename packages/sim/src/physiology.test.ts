@@ -42,11 +42,11 @@ const run = (c: Colony, ticks: number): void => {
   for (let t = 0; t < ticks; t++) c.sim.step();
 };
 
-describe('metabolism by activity (numbers file: rest 20 ug per game day)', () => {
+describe('metabolism by activity (numbers file: rest 28 ug per game day)', () => {
   for (const [name, act, perDayNg] of [
-    ['rest', Activity.REST, 20_000],
-    ['walk', Activity.WALK, 60_000],
-    ['carry', Activity.CARRY, 100_000],
+    ['rest', Activity.REST, 28_000],
+    ['walk', Activity.WALK, 84_000],
+    ['carry', Activity.CARRY, 140_000],
   ] as const) {
     it(`${name} costs ${perDayNg} ng per game day within rounding`, () => {
       const c = colony();
@@ -54,7 +54,7 @@ describe('metabolism by activity (numbers file: rest 20 ug per game day)', () =>
       const k = c.sim.world.ants.cols;
       // walking with a crop above 60 % of the cap counts as carrying (ADR-008 a.2): keep it below
       const walk = act === Activity.WALK;
-      k.crop[i] = walk ? 58_000 : 2_000_000_000;
+      k.crop[i] = walk ? 87_000 : 2_000_000_000;
       setActivity(c, i, act);
       const before = (k.crop[i] as number) + (k.reserve[i] as number);
       run(c, walk ? DAY / 2 : DAY);
@@ -110,8 +110,8 @@ describe('starvation', () => {
       if (slowAt < 0 && ((k.flags[i] as number) & STARVING_FLAG) !== 0) slowAt = t;
       if (k.kind[i] === Kind.CORPSE) died = t;
     }
-    expect(died / DAY).toBeGreaterThan(0.48);
-    expect(died / DAY).toBeLessThan(0.52);
+    expect(died / DAY).toBeGreaterThan(0.51);
+    expect(died / DAY).toBeLessThan(0.56);
     // slows when the reserve falls below 20 %: after 80 % of the lifetime
     expect(slowAt / died).toBeGreaterThan(0.78);
     expect(slowAt / died).toBeLessThan(0.83);
@@ -125,7 +125,7 @@ describe('starvation', () => {
     const i = firstOf(c, Kind.WORKER);
     const k = c.sim.world.ants.cols;
     k.crop[i] = 0;
-    k.reserve[i] = 1500; // below 20 % of 10 ug
+    k.reserve[i] = 2250; // below 20 % of 15 ug
     setActivity(c, i, Activity.WALK);
     run(c, 20);
     expect((k.flags[i] as number) & STARVING_FLAG).toBe(STARVING_FLAG);
@@ -229,9 +229,9 @@ describe('colony starvation timeline (stores cut)', () => {
       if (half < 0 && n <= n0 / 2) half = t / DAY;
       if (n === 0) none = t / DAY;
     }
-    // founders hold 60 ug crop + 10 ug reserve: (60 + 10) / 20 = 3.5 game days at rest
-    expect(none).toBeGreaterThan(3.4);
-    expect(none).toBeLessThan(3.6);
+    // founders hold 90 ug crop + 15 ug reserve: (90 + 15) / 28 = 3.75 game days at rest
+    expect(none).toBeGreaterThan(3.65);
+    expect(none).toBeLessThan(3.85);
     expect(firstDeath).toBeGreaterThanOrEqual(2);
     expect(half).toBeLessThanOrEqual(8);
     expect(none).toBeLessThanOrEqual(8);

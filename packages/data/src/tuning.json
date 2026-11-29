@@ -76,8 +76,8 @@
     "slowBelowReserveFraction": 0.2,
     "queenCropCapacityUgSugar": 130,
     "queenReserveCapacityUgSugar": 130,
-    "larvaFeedPortionUgPrey": 10,
-    "larvaSugarPortionUgSugar": 5,
+    "larvaFeedPortionUgPrey": 15,
+    "larvaSugarPortionUgSugar": 8,
     "larvaFeedBoutS": 10,
     "sourceFeedS": 30,
     "cannibalismStartStoreUgPrey": 0,
@@ -146,7 +146,7 @@
       "tortuosityRatio": 1.4,
       "unloadS": 60,
       "searchLossS": 20,
-      "avgMetabolismUgSugarPerRealDay": 35
+      "avgMetabolismUgSugarPerRealDay": 49
     }
   }
 }

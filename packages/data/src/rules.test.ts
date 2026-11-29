@@ -232,7 +232,7 @@ describe('species rules', () => {
   it('the real load fits the crop; the reserve is not larger than the crop', () => {
     ruleLoadFitsCrop(species());
     const s = species();
-    s.castes.worker.sugarLoadUgSugar = 150;
+    s.castes.worker.sugarLoadUgSugar = 250;
     expect(() => ruleLoadFitsCrop(s)).toThrow(/sugarLoad/);
   });
   it('the egg base rate does not exceed the maximum', () => {

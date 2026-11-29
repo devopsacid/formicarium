@@ -47,7 +47,7 @@ describe('a forager works across the portal', () => {
     const c = colonyOf(rt);
     const cols = c.sim.world.ants.cols;
     const loadNg = rt.species[0]!.worker.loadNg[rt.scenario.piles[0]!.food] as number;
-    expect(loadNg).toBe(200_000); // sugar k = 2 (M1.9)
+    expect(loadNg).toBe(300_000); // sugar k = 2 (M1.9), base load 150 ug
     const stock0 = c.tables.pileStock[0] as number;
     c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
     let sawFeed = false;
