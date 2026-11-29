@@ -171,6 +171,29 @@ describe('a forager drinks from the store on its way out', () => {
   });
 });
 
+describe('a forager drinks from the store when it comes back', () => {
+  it('re-enters the nest with a full crop when it ran dry outside', () => {
+    const rt = tiny(1, 25, 12);
+    const c = colonyOf(rt);
+    const cols = c.sim.world.ants.cols;
+    const cap = rt.species[0]!.worker.cropCapNg;
+    c.nests.storeSugar[0] = 10 * cap;
+    cols.reserve[0] = rt.species[0]!.worker.reserveCapNg;
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let t = 0;
+    while (cols.layer[0] !== 0 && t++ < 5000) c.sim.step();
+    expect(cols.layer[0]).toBe(0);
+    cols.crop[0] = 0; // ran dry outside
+    cols.taskState[0] = ForageState.RETURN_EMPTY;
+    const before = c.nests.storeSugar[0] as number;
+    t = 0;
+    while (cols.layer[0] === 0 && t++ < 8000) c.sim.step();
+    expect(cols.layer[0]).not.toBe(0);
+    expect(cols.crop[0]).toBeGreaterThan(cap / 2);
+    expect(c.nests.storeSugar[0]).toBeLessThan(before);
+  });
+});
+
 describe('scouts: a share of the foragers ignore an existing trail for a while', () => {
   /** Foragers seen searching with the scout mark (taskTarget 1), over 3 game-day quarters. */
   function scoutSamples(scoutQ16: number, ignoreTicks: number): { scouts: number; trail: boolean } {

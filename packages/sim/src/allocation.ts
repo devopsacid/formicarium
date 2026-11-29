@@ -48,6 +48,7 @@ import type { NestStores } from './stores.ts';
 import { BroodStage } from './brood.ts';
 import { CorpseState } from './death.ts';
 import { Carried, ForageState, IdleState, TaskId, type TaskRegistry } from './tasks.ts';
+import { emaStep } from './queen.ts';
 import { amount64Words } from './world.ts';
 
 /** Lanes (task id = lane + 1, ADR-008 e.1). */
@@ -200,6 +201,27 @@ export function trailWeightsQ8(sugarNeed: number, preyNeed: number, floorQ8: num
   return [trailWeightQ8(sugarNeed, top, floorQ8), trailWeightQ8(preyNeed, top, floorQ8)];
 }
 
+/**
+ * Cap of the FORAGE stimulus from the share of recent trips that delivered, Q8 (forager give-up at
+ * colony level). `delivered` and `empty` are the averaged counts of trips that unloaded a load and
+ * of trips that came back without one. With no trips seen there is no cap (255); when at least
+ * `fullQ8 / 256` of the trips deliver there is none either; below that the cap falls linearly to
+ * `floorQ8` (a few scouts) at no delivery. A shortage that the colony cannot meet (an empty prey
+ * patch) so stops calling foragers out instead of keeping half the colony outside.
+ */
+export function forageTripCapQ8(
+  delivered: number,
+  empty: number,
+  fullQ8: number,
+  floorQ8: number,
+): number {
+  const trips = delivered + empty;
+  if (trips <= 0) return 255;
+  const shareQ8 = Math.floor((256 * delivered) / trips);
+  if (shareQ8 >= fullQ8) return 255;
+  return floorQ8 + Math.floor(((255 - floorQ8) * shareQ8) / fullQ8);
+}
+
 // window sums, per colony (Float64, exact integers)
 const A_HUNGRY = 0;
 const A_QUEEN_HUNGRY = 1;
@@ -214,7 +236,9 @@ const A_LARVAE = 9;
 const A_QUEENS = 10;
 const A_OLD = 11;
 const A_FORAGERS = 12;
-const ACC_N = 13;
+const A_EMPTY = 13;
+const A_DELIVERIES_PREY = 14;
+const ACC_N = 15;
 
 /** The policy key that drives a lane, or -1. */
 const KEY_OF_LANE = [
@@ -247,6 +271,12 @@ export class AllocationState {
    * forager at a pile looks at (ants.ts `#pickup`). 255 until the first window closes.
    */
   readonly needQ8: Uint8Array;
+  /**
+   * Averaged trips per window, Q8, per `colony * 3 + k` (0 delivered sugar, 1 delivered prey, 2 came
+   * back empty):
+   * what the FORAGE stimulus cap reads (`forageTripCapQ8`).
+   */
+  readonly tripEmaQ8: Int32Array;
   /** Window sums per `colony * ACC_N + k`. */
   readonly acc: Float64Array;
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
@@ -260,6 +290,7 @@ export class AllocationState {
     this.acc = new Float64Array(colonyCount * ACC_N);
     this.trailWeightQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.needQ8 = new Uint8Array(colonyCount * 2).fill(255);
+    this.tripEmaQ8 = new Int32Array(colonyCount * 3);
     this.bufferNg = new Float64Array(colonyCount);
   }
 
@@ -271,6 +302,7 @@ export class AllocationState {
       this.policy.length +
       this.trailWeightQ8.length +
       this.needQ8.length +
+      this.tripEmaQ8.length +
       2 * this.acc.length
     );
   }
@@ -282,6 +314,7 @@ export class AllocationState {
     for (let k = 0; k < this.policy.length; k++) h.word(this.policy[k] as number);
     for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
     for (let k = 0; k < this.needQ8.length; k++) h.word(this.needQ8[k] as number);
+    for (let k = 0; k < this.tripEmaQ8.length; k++) h.word(this.tripEmaQ8[k] as number);
     for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.acc[k] as number);
   }
 }
@@ -534,13 +567,21 @@ export class AllocationSystem implements System<World> {
   #afterTrip(i: number, ctx: TickContext | null): void {
     const c = this.#ants.cols;
     const col = c.colony[i] as number;
-    if (c.taskState[i] === ForageState.UNLOAD) this.state.acc[col * ACC_N + A_DELIVERIES]!++;
+    const empty = c.taskState[i] !== ForageState.UNLOAD;
+    if (empty) this.state.acc[col * ACC_N + A_EMPTY]!++;
+    else {
+      this.state.acc[col * ACC_N + A_DELIVERIES]!++;
+      if (this.#reg.tripNutrient === 1) this.state.acc[col * ACC_N + A_DELIVERIES_PREY]!++;
+    }
     let quit = true;
     if (ctx !== null && this.#reg.allocationEnabled) {
       const id = this.#ants.idOf(i);
       const u = rand(ctx.seed, this.#key, ctx.tick, id, 10);
+      // a forager back without a load gives up with `forageEmptyQuitProb` on top (forager give-up)
       quit =
         u >>> 16 < this.#ct.forageQuitQ16 ||
+        (empty &&
+          rand(ctx.seed, this.#key, ctx.tick, id, 11) >>> 16 < this.#ct.forageEmptyQuitQ16) ||
         this.stimulusOf(col, Lane.FORAGE) + this.#ct.hysteresisQ8 <
           this.theta(i, Lane.FORAGE, ctx.tick);
     }
@@ -578,6 +619,17 @@ export class AllocationSystem implements System<World> {
               256,
           ) +
           (s.acc[base + A_QUEENS] as number) * this.#queenBufferNg;
+        const win = this.#ct.forageTripWindowTicks;
+        const delivered = s.acc[base + A_DELIVERIES] as number;
+        const prey = s.acc[base + A_DELIVERIES_PREY] as number;
+        const sums = [delivered - prey, prey, s.acc[base + A_EMPTY] as number];
+        for (let k = 0; k < 3; k++)
+          s.tripEmaQ8[col * 3 + k] = emaStep(
+            s.tripEmaQ8[col * 3 + k] as number,
+            (sums[k] as number) * 256,
+            period,
+            win,
+          );
         if (!this.freezeStimuli) this.#stimuli(col, nest);
       }
       s.acc.fill(0, base, base + ACC_N);
@@ -638,7 +690,23 @@ export class AllocationSystem implements System<World> {
       a[base + A_WORKERS] as number,
       ct.forageShareFloorQ8,
     );
-    const total = need + recruit;
+    // each nutrient's call is capped by the share of recent trips that delivered it
+    const emptyEma = s.tripEmaQ8[col * 3 + 2] as number;
+    const capS = forageTripCapQ8(
+      s.tripEmaQ8[col * 3] as number,
+      emptyEma,
+      ct.forageTripProductiveQ8,
+      ct.forageGiveUpFloorQ8,
+    );
+    const capP = forageTripCapQ8(
+      s.tripEmaQ8[col * 3 + 1] as number,
+      emptyEma,
+      ct.forageTripProductiveQ8,
+      ct.forageGiveUpFloorQ8,
+    );
+    const callS = sugarNeed > capS ? capS : sugarNeed;
+    const callP = preyNeed > capP ? capP : preyNeed;
+    const total = (callS > callP ? callS : callP) + recruit;
     out[at + Lane.FORAGE] = clamp255(Math.floor((total * room) / 256));
 
     // NURSE

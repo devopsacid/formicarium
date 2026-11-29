@@ -123,6 +123,12 @@ export class TaskRegistry {
     this.setTask(i, TaskId.IDLE, IdleState.REST, ctx);
 
   /**
+   * Nutrient of the load that `afterTrip` is told about (0 sugar, 1 prey); set by the forage
+   * handler just before it calls `afterTrip` for a delivery.
+   */
+  tripNutrient = 0;
+
+  /**
    * Food-trail deposit weight per `colony * 2 + nutrient`, Q8 (ADR-008 a.5), owned by the
    * allocation state; null (full trails) when there is no allocation.
    */

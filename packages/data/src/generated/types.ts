@@ -303,6 +303,14 @@ export interface ColonyTuning {
   taskQuitPerEvaluationProb: number;
   /** Probability that a forager quits after a trip (N8). Unit Prob. */
   forageQuitPerTripProb: number;
+  /** Extra probability that a forager back from a trip without a load rests instead of leaving again (forager give-up; two empty trips in a row rest about three foragers in four at 0.5). Unit Prob. */
+  forageEmptyQuitProb: number;
+  /** Share of recent trips that must deliver a load (Q8) for the forage stimulus to be uncapped; below it the stimulus cap falls in proportion (forager give-up at colony level, so a shortage that cannot be met does not keep the colony outside). Unit Q8. */
+  forageTripProductiveFractionQ8: number;
+  /** Forage stimulus cap when no recent trip delivered (Q8): a few scouts keep looking. Unit Q8. */
+  forageGiveUpFloorQ8: number;
+  /** Averaging window of the delivered and empty trip counts behind the forage stimulus cap; a design value, not converted. Unit GameDays, class design. */
+  forageTripWindowGameDays: number;
   /** Largest threshold shift of a policy slider at full deflection (N8). Unit Q8. */
   policyTaskBiasMaxShiftQ8: number;
   /** Time constant of the approach of the effective policy bias to its target (N8). Unit GameDays, class design. */

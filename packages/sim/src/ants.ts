@@ -796,6 +796,7 @@ export class AntSystem {
             ? PREY_FOOD
             : SUGAR_FOOD;
       store.deposit(nest, food, amount);
+      registry.tripNutrient = c.carriedType[i] === Carried.PREY_LOAD ? 1 : 0;
       c.carriedType[i] = Carried.NONE;
       c.carriedAmount[i] = 0;
       registry.afterTrip(i, ctx);
@@ -810,6 +811,14 @@ export class AntSystem {
     if (nest < 0) return;
     nests.crossToNest(nest, c, i, this.#a.entranceRadiusPu);
     c.lastTrail[i] = 0;
+    // drink at the entrance on return (the store is in the same chamber): a forager that ran dry
+    // outside, or rests at the entrance after the trip, would otherwise starve beyond the store reach
+    const cap = this.#cropCap[c.species[i] as number] as number;
+    const room = cap - (c.crop[i] as number);
+    if (room > 0)
+      c.crop[i] =
+        (c.crop[i] as number) +
+        (this.#living as LivingOptions).store.withdraw(nest, Nutrient.SUGAR, room);
     if (c.carriedType[i] !== Carried.NONE) {
       c.taskState[i] = ForageState.UNLOAD;
       c.taskTimer[i] = 0;

@@ -49,6 +49,10 @@ export interface RuntimeColonyTuning {
   taskEvaluationPeriodTicks: number;
   taskQuitQ16: number;
   forageQuitQ16: number;
+  forageEmptyQuitQ16: number;
+  forageTripProductiveQ8: number;
+  forageGiveUpFloorQ8: number;
+  forageTripWindowTicks: number;
   policyMaxShiftQ8: number;
   policyRampTicks: number;
   scoutQ16: number;
@@ -151,6 +155,13 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     taskEvaluationPeriodTicks: toTicks(p('taskEvaluationPeriodTicks'), c.taskEvaluationPeriodTicks),
     taskQuitQ16: q16(c.taskQuitPerEvaluationProb),
     forageQuitQ16: q16(c.forageQuitPerTripProb),
+    forageEmptyQuitQ16: q16(c.forageEmptyQuitProb),
+    forageTripProductiveQ8: c.forageTripProductiveFractionQ8,
+    forageGiveUpFloorQ8: c.forageGiveUpFloorQ8,
+    forageTripWindowTicks: designGameDaysTicks(
+      c.forageTripWindowGameDays,
+      p('forageTripWindowGameDays'),
+    ),
     policyMaxShiftQ8: c.policyTaskBiasMaxShiftQ8,
     policyRampTicks: designGameDaysTicks(c.policyRampGameDays, p('policyRampGameDays')),
     scoutQ16: q16(c.scoutExitProb),

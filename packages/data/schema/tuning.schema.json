@@ -500,6 +500,39 @@
           "description": "Probability that a forager quits after a trip (N8).",
           "x-unit": "Prob"
         },
+        "forageEmptyQuitProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Extra probability that a forager back from a trip without a load rests instead of leaving again (forager give-up; two empty trips in a row rest about three foragers in four at 0.5).",
+          "x-unit": "Prob",
+          "x-verify": true
+        },
+        "forageTripProductiveFractionQ8": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "description": "Share of recent trips that must deliver a load (Q8) for the forage stimulus to be uncapped; below it the stimulus cap falls in proportion (forager give-up at colony level, so a shortage that cannot be met does not keep the colony outside).",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "forageGiveUpFloorQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Forage stimulus cap when no recent trip delivered (Q8): a few scouts keep looking.",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "forageTripWindowGameDays": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 10,
+          "description": "Averaging window of the delivered and empty trip counts behind the forage stimulus cap; a design value, not converted.",
+          "x-unit": "GameDays",
+          "x-class": "design",
+          "x-verify": true
+        },
         "policyTaskBiasMaxShiftQ8": {
           "type": "integer",
           "minimum": 0,
