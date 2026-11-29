@@ -88,7 +88,7 @@ export function RunEndDialog(props: {
   }, [open]);
   if (end === null) return null;
   const cause = KNOWN_CAUSES.has(end.cause) ? end.cause : DeathCause.NONE;
-  const days = worldClock(state.tick).day;
+  const days = Math.max(0, worldClock(state.tick).day - 1);
   const close = (): void => {
     store.set({ founding: { ...state.founding, endedDismissed: true } });
     props.handlers.onReleaseFocus?.();
