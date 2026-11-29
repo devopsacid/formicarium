@@ -50,6 +50,7 @@ The README has the URL parameters, the input-log format and what each gate prove
   pin the final hash. A change to sim behaviour or data changes the hash, and that change must
   be deliberate, made with `pnpm golden:update` and reported. A refactor or a log-format change
   must keep the hash. The browser golden e2e must read the expected hash from the sidecar.
+- **Bibliography.** `packages/data/src/bibliography.json` is generated from `docs/design/bibliography.md`, and CI fails when they differ. Any lane that edits the `.md` runs `pnpm gen:data` and commits the regenerated JSON in the same commit.
 - **The main thread never imports `sim` or `data`.** Only the worker path does, and a lint rule enforces this.
 - **Protocol changes** bump `PROTOCOL_VERSION` / `SNAPSHOT_LAYOUT_VERSION` / `INPUT_LOG_VERSION` as ADR-004 says, and get an ADR addendum.
 - **UI text goes through i18n.** Every new user-visible string is a message key in `packages/ui/src/i18n/en.ts` with a matching entry in `sk.ts`, written with the glossary at the top of `sk.ts` (a unit test fails when the key sets or placeholders differ). No hard-coded text, no concatenated translated fragments (use `{placeholders}`, `plural()` for counts and `formatNumber()` for numbers). Canvas text goes through `Renderer.setLabels`.
