@@ -27,6 +27,7 @@ import {
 } from '@formicarium/render';
 import {
   createHudStore,
+  createSavesStore,
   formatHash,
   initialHudState,
   introDismissed,
@@ -38,6 +39,9 @@ import {
   isViewToggleKey,
   createInspectStore,
   mountHud,
+  mountSaves,
+  savesKeyFor,
+  savesToast,
   onLocaleChange,
   rememberIntroDismissed,
   selectInspect,
@@ -56,9 +60,23 @@ import { createFrameLoop } from './client/frame-loop.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import { capacityFor } from './client/scenario-table.ts';
 import type { ColonyPanelData } from './client/colony-panel.ts';
-import { SimClient, type WorkerLike } from './client/sim-client.ts';
+import { LoadRefusedError, SimClient, type WorkerLike } from './client/sim-client.ts';
+import {
+  AutosaveClock,
+  IdbStore,
+  SaveManager,
+  SavesService,
+  inspectSave,
+  loadParamRejected,
+  parseLoadParam,
+  refusalKey,
+  withoutLoad,
+  type SaveInspection,
+} from './storage/index.ts';
+import { STUBS_ENABLED } from './stubs-enabled.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
+import '@formicarium/ui/saves.css';
 import './style.css';
 
 const FPS_WINDOW_MS = 250;
@@ -73,6 +91,7 @@ const MIN_FREE_PX = 240;
 const PICK_RADIUS_PX = { mouse: 12, touch: 24, key: 48 } as const;
 /** A press that moves farther than this (px) is a pan, not a click. */
 const CLICK_SLOP_PX = 6;
+const AUTOSAVE_KEY = 'formicarium.autosave.v1';
 
 /** `localStorage` can be missing or throw (private mode, blocked storage): never rely on it. */
 function storage(): KeyValueStore | null {
@@ -211,6 +230,87 @@ async function boot(): Promise<void> {
 
   let client: SimClient | null = null;
   let renderer: Renderer | null = null;
+  // Saves (ADR-007): storage, panel and the service that joins them to the worker.
+  const savesStore = createSavesStore();
+  const manager = new SaveManager(new IdbStore(), {
+    persist: async () => navigator.storage?.persist?.() ?? false,
+  });
+  const autosaveMs = STUBS_ENABLED
+    ? Number(new URLSearchParams(location.search).get('autosaveMs')) || undefined
+    : undefined;
+  const clock = new AutosaveClock(autosaveMs);
+  let playMs = 0;
+  const saves = new SavesService({
+    manager,
+    store: savesStore,
+    clock,
+    getClient: () => client,
+    playTimeMs: () => playMs,
+    download: downloadBytes,
+    navigate: (search) => {
+      location.search = search;
+    },
+    currentSearch: () => location.search,
+    rememberAutosave: (on) => {
+      try {
+        storage()?.setItem(AUTOSAVE_KEY, on ? '1' : '0');
+      } catch {
+        // the choice lasts for this visit only
+      }
+    },
+  });
+  savesStore.set({ autosaveOn: storage()?.getItem(AUTOSAVE_KEY) !== '0' });
+  const savesRoot = document.createElement('div');
+  savesRoot.id = 'saves-root';
+  document.body.appendChild(savesRoot);
+  const inReplay = params.replay !== null || params.replayRejected;
+  if (!inReplay) {
+    mountSaves(savesRoot, savesStore, {
+      onOpen: saves.onOpen,
+      onSave: saves.onSave,
+      onLoad: saves.onLoad,
+      onRename: saves.onRename,
+      onDelete: saves.onDelete,
+      onExport: saves.onExport,
+      onImportFile: saves.onImportFile,
+      onImportLoad: saves.onImportLoad,
+      onImportStore: saves.onImportStore,
+      onImportCancel: saves.onImportCancel,
+      onAutosaveToggle: saves.onAutosaveToggle,
+      onSaveToFile: saves.onSaveToFile,
+      onReleaseFocus: () => focusCanvas(),
+    });
+    void saves.refresh();
+    // Quicksave and quickload (F5, F9). preventDefault keeps F5 from reloading the page.
+    window.addEventListener('keydown', (e) => {
+      const quick = savesKeyFor(e);
+      if (quick === null) return;
+      e.preventDefault();
+      if (store.get().confirmNew !== null) return;
+      if (quick === 'quicksave') saves.quicksave();
+      else saves.quickload();
+    });
+  }
+  // A saved run to start from (`?load=`): checked here, refused by the worker if still unfit.
+  let loadFile: ArrayBuffer | null = null;
+  let loadInfo: Extract<SaveInspection, { ok: true }> | null = null;
+  let loadId: string | null = null;
+  let loadNote: Parameters<typeof savesToast>[2] | null = null;
+  if (!inReplay) {
+    loadId = parseLoadParam(location.search);
+    if (loadId !== null) {
+      try {
+        const bytes = await manager.read(loadId);
+        const info = inspectSave(new Uint8Array(bytes));
+        if (info.ok) {
+          loadFile = bytes;
+          loadInfo = info;
+        } else loadNote = { key: refusalKey(info.reason) };
+      } catch {
+        loadNote = { key: 'saves.toast.empty' };
+      }
+    } else if (loadParamRejected(location.search)) loadNote = { key: 'saves.toast.empty' };
+  }
   /** Called with each frame's slot views while a pick is pending (set once the client is up). */
   let pickSink: ((views: SlotViews) => void) | null = null;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
@@ -257,17 +357,24 @@ async function boot(): Promise<void> {
     const help = document.getElementById(CANVAS_HELP_ID);
     if (help !== null) help.textContent = canvasHelpText(nest !== null);
   };
-  store.set({
-    scenario: params.scenario,
-    seed: params.seed,
-    draftScenario: params.scenario,
-    draftSeed: String(params.seed),
-    draftAnts: params.antCount === undefined ? '' : String(params.antCount),
-  });
+  const showWorld = (scenario: string, seed: number, ants: number | undefined): void =>
+    store.set({
+      scenario,
+      seed,
+      draftScenario: scenario,
+      draftSeed: String(seed),
+      draftAnts: ants === undefined ? '' : String(ants),
+    });
+  if (loadInfo !== null) showWorld(loadInfo.header.id, loadInfo.header.seed, undefined);
+  else showWorld(params.scenario, params.seed, params.antCount);
+  const goNewWorld = (choice: Parameters<typeof worldSearch>[1]): void => {
+    location.search = withoutLoad(worldSearch(location.search, choice)) || '?';
+  };
   const exportLog = (): void => {
     void client?.exportLog().then((buffer) => {
       const tick = store.get().tick;
-      downloadBytes(buffer, `formicarium-${params.scenario}-seed${params.seed}-t${tick}.flg`);
+      const { scenario, seed } = store.get();
+      downloadBytes(buffer, `formicarium-${scenario}-seed${seed}-t${tick}.flg`);
     });
   };
   const colony = createColonyStore();
@@ -296,9 +403,7 @@ async function boot(): Promise<void> {
       onSpeed: (level) => client?.setSpeed(level),
       onReleaseFocus: focusCanvas,
       onExportLog: exportLog,
-      onNewWorld: (choice) => {
-        location.search = worldSearch(location.search, choice);
-      },
+      onNewWorld: goNewWorld,
       onResetView: () => renderer?.resetView(),
       onToggleView: () => toggleView(),
       onDismissIntro: () => {
@@ -326,15 +431,93 @@ async function boot(): Promise<void> {
     return;
   }
   try {
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    const c = await SimClient.create({
-      worker: worker as unknown as WorkerLike,
-      scenario: params.scenario,
-      seed: params.seed,
-      capacity: capacityFor(params.scenario, params.antCount),
-      ...(params.antCount === undefined ? {} : { antCount: params.antCount }),
-    });
+    const start = async (
+      load: Extract<SaveInspection, { ok: true }> | null,
+    ): Promise<SimClient> => {
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      try {
+        return await SimClient.create(
+          load !== null && loadFile !== null
+            ? {
+                worker: worker as unknown as WorkerLike,
+                seed: load.header.seed,
+                capacity: load.header.capacity,
+                load: loadFile,
+              }
+            : {
+                worker: worker as unknown as WorkerLike,
+                scenario: params.scenario,
+                seed: params.seed,
+                capacity: capacityFor(params.scenario, params.antCount),
+                ...(params.antCount === undefined ? {} : { antCount: params.antCount }),
+              },
+        );
+      } catch (error) {
+        worker.terminate();
+        throw error;
+      }
+    };
+    let c: SimClient;
+    try {
+      c = await start(loadInfo);
+    } catch (error) {
+      if (loadInfo === null || !(error instanceof LoadRefusedError)) throw error;
+      // the worker refused the file: say why and start the default world instead
+      loadNote = {
+        key: error.reason === undefined ? 'saves.refusal.corrupt' : refusalKey(error.reason),
+      };
+      loadInfo = null;
+      loadFile = null;
+      showWorld(params.scenario, params.seed, params.antCount);
+      c = await start(null);
+    }
     client = c;
+    savesStore.set({ canSave: true });
+    if (loadId !== null) {
+      if (loadNote === null && loadInfo !== null) {
+        savesToast(savesStore, 'info', { key: 'saves.toast.loaded' });
+        const meta = (await manager.list().catch(() => [])).find((m) => m.id === loadId);
+        playMs = meta?.playTimeMs ?? 0;
+      }
+      // a picked file was a one-shot hand-over; a slot stays in the URL so a reload reopens it
+      const keep = loadId !== 'pending-load' && loadInfo !== null;
+      if (loadId === 'pending-load') void manager.dropStash().catch(() => undefined);
+      if (!keep) history.replaceState(null, '', location.pathname + withoutLoad(location.search));
+    }
+    if (loadNote !== null) savesToast(savesStore, 'error', loadNote);
+    // Unpaused play time and the 5-minute autosave (ADR-007 section 5.3).
+    let lastBeat = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      const dt = now - lastBeat;
+      lastBeat = now;
+      const running = !store.get().paused;
+      if (running) playMs += dt;
+      if (savesStore.get().autosaveOn && clock.advance(dt, running)) void saves.autosave('timer');
+    }, 1000);
+    // "New world" over a run worth keeping: autosave first and go on; if nothing could be saved
+    // the existing confirm dialog (with the log export) stays.
+    let newWorldBusy = false;
+    let dialogAfterFailure = false;
+    store.subscribe((s) => {
+      if (s.confirmNew === null) {
+        dialogAfterFailure = false;
+        return;
+      }
+      if (newWorldBusy || dialogAfterFailure) return;
+      const choice = s.confirmNew;
+      newWorldBusy = true;
+      store.set({ confirmNew: null });
+      void saves.autosave('newWorld').then((ok) => {
+        newWorldBusy = false;
+        if (ok)
+          setTimeout(() => goNewWorld(choice), 700); // long enough to read "autosaved"
+        else {
+          dialogAfterFailure = true;
+          store.set({ confirmNew: choice });
+        }
+      });
+    });
     const world = await c.whenWorld();
     // A renderer that cannot start (no WebGL) must not take the HUD, the worker or the clock
     // with it: the sim keeps running and the message is shown over the canvas area only.

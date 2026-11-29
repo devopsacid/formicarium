@@ -62,17 +62,37 @@ English and Slovak (`EN` / `SK` in the Tools panel). The first visit follows the
 
 ### URL parameters
 
-| Parameter          | Meaning                                                                       |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `scenario=ID`      | `trail-toy` (default), `two-sources`, `bench-20k`; `stub:N` is the N-dot stub |
-| `seed=N`           | Run seed, uint32 (default 1)                                                  |
-| `ants=N`           | Initial ants, 1 to 20,000 (default: the scenario's own count)                 |
-| `bridge=copy`      | Force the transferable-copy bridge instead of `SharedArrayBuffer`             |
-| `dots=N`           | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                 |
-| `replay=/path.flg` | Replay a same-origin FLG1 log headless in the worker and show the result      |
+| Parameter          | Meaning                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| `scenario=ID`      | `trail-toy` (default), `two-sources`, `bench-20k`; `stub:N` is the N-dot stub      |
+| `seed=N`           | Run seed, uint32 (default 1)                                                       |
+| `ants=N`           | Initial ants, 1 to 20,000 (default: the scenario's own count)                      |
+| `bridge=copy`      | Force the transferable-copy bridge instead of `SharedArrayBuffer`                  |
+| `dots=N`           | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                      |
+| `replay=/path.flg` | Replay a same-origin FLG1 log headless in the worker and show the result           |
+| `load=SLOT`        | Start from a saved run (`auto-1..3`, `quick`, `slot-1..8`); set by the Saves panel |
 
 "New world" sets these parameters and reloads the page. Export the log first if you want to keep
 the current run: the log lives in the worker's memory.
+
+### Saves
+
+The **Saves** button opens the saved-games panel (ADR-007): 3 rotating autosaves, 1 quicksave and 8
+named slots in IndexedDB (database `formicarium-saves`, stores `slots` and `files`, written in one
+transaction). Per slot: save, load, rename, delete, export (a `.fmsave` download) and import (file
+picker or drop; the header is checked on the main thread, the worker checks the rest).
+
+- **Keys:** `F5` quicksave, `F9` quickload. The page cancels the browser's F5 reload (a held key,
+  Ctrl+F5 and Shift+F5 still reload). Ctrl+S and Ctrl+L stay with the browser.
+- **Autosave** every 5 real minutes of unpaused play, and before "New world" replaces a run (the
+  confirm dialog is then skipped; it comes back with the log export when nothing could be saved).
+  The switch is in the panel and is remembered. No save on `pagehide`.
+- **Load** hands the file to a fresh worker, so the page reloads with `?load=<slot>`; the run starts
+  paused. A refused file shows the reason (`LoadRefusal`) and a new default world starts.
+- **Limits:** 64 MiB stored, 256 MiB uncompressed. Quota full or IndexedDB missing (private mode)
+  show a message with a "Save to a file" button; nothing is lost silently.
+- Dev and e2e builds only: `?autosaveMs=N` shortens the autosave interval; the stub backend writes
+  a fake save (`stub:N` scenarios) so the UI is testable before the real sim save (lane M2-S).
 
 ### Input logs
 
