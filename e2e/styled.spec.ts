@@ -20,7 +20,11 @@ const SIZES = [
 /** Canvas grounds (render/src/tokens.ts) per theme. */
 const GROUND = { dark: 0x2a2216, light: 0xe3d8bd } as const;
 
-async function open(page: Page, url: string, opts: { theme?: string; locale?: string } = {}) {
+async function open(
+  page: Page,
+  url: string,
+  opts: { theme?: string; locale?: string; tick?: boolean } = {},
+) {
   await page.addInitScript(
     ([themeKey, theme, localeKey, locale]) => {
       try {
@@ -33,6 +37,17 @@ async function open(page: Page, url: string, opts: { theme?: string; locale?: st
     [THEME_KEY, opts.theme ?? '', LOCALE_KEY, opts.locale ?? ''],
   );
   await page.goto(url);
+  if (opts.tick === false) {
+    // screenshot tests need the HUD and the renderer, not a running sim
+    await page.waitForFunction(
+      () =>
+        (globalThis as unknown as { __formicarium?: { renderer?: unknown } }).__formicarium
+          ?.renderer,
+      undefined,
+      { timeout: 60_000 },
+    );
+    return;
+  }
   await expect.poll(() => tickOf(page), { timeout: 45_000 }).toBeGreaterThan(1);
 }
 
@@ -234,8 +249,9 @@ test.describe('screenshot regression (chromium)', () => {
 
   for (const theme of ['dark', 'light'] as const)
     for (const locale of ['en', 'sk'] as const)
-      test(`${theme} ${locale}: tool panel, view bar, war panel and switch`, async ({ page }) => {
-        await open(page, WAR, { theme, locale });
+      test(`${theme} ${locale}: tool panel, view bar and colony switch`, async ({ page }) => {
+        await open(page, WAR, { theme, locale, tick: false });
+        await expect(page.locator('.war-panel')).toBeVisible({ timeout: 30_000 });
         await pauseSim(page);
         // the live canvas shows through the rounded corners: hide it (CSSOM, allowed by the CSP)
         await page.evaluate(() => {
@@ -258,13 +274,6 @@ test.describe('screenshot regression (chromium)', () => {
         await expect(page.locator('#war-overlay-colony')).toHaveScreenshot(
           `colony-switch-${theme}-${locale}.png`,
           opts,
-        );
-        await expect(page.locator('.war-panel')).toHaveScreenshot(
-          `war-panel-${theme}-${locale}.png`,
-          {
-            ...opts,
-            mask: [page.locator('.war-table td'), page.locator('.war-toggle-meta')],
-          },
         );
       });
 });

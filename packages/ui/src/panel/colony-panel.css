@@ -21,9 +21,12 @@
   pointer-events: auto;
 }
 .hud-right > .debug-readout {
+  /* it shrinks and scrolls inside the column, so it never reaches the dock (UX-M S3) */
   position: static;
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: none;
+  overflow-y: auto;
 }
 
 .colony-drawer {
