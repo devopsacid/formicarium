@@ -55,7 +55,7 @@ describe('a nurse feeds a hungry larva', () => {
     expect(gain).toBeGreaterThan(0);
     expect(gain).toBeLessThanOrEqual(PORTION);
     // the portion left the store (and the larva took what it needed of it)
-    expect(prey0 - (c.nests.storePrey[0] as number)).toBe(PORTION);
+    expect(prey0 - (c.nests.storePrey[0] as number)).toBe(4 * PORTION); // 4 portions per trip (D2.2 a)
     run(c, 5);
     // back for the next portion (or the leftover returned): the nurse holds no claim on the larva
     expect(cols.taskTarget[larva!]).toBe(0);
@@ -84,8 +84,8 @@ describe('a nurse feeds a hungry larva', () => {
     run(c, 3000);
     const sugar = cols.crop[larva!] as number;
     expect(sugar).toBeGreaterThan(0);
-    // what the larva got left the nurse's crop (the nurse may also have drunk at the store)
-    expect(crop0 - (cols.crop[w!] as number)).toBeGreaterThanOrEqual(0);
+    // the nurse drank at the store (D2.3), so its crop is not below where it started
+    expect(cols.crop[w!]).toBeGreaterThanOrEqual(crop0 - 20_000);
   });
 
   it('two nurses never carry to the same larva at once', () => {

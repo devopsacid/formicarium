@@ -84,15 +84,6 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
   };
 }
 
-/** TODO(data): a nurse with a portion gives up looking for a hungry larva after 60 s. */
-const SEEK_TIMEOUT_TICKS = 600;
-/** TODO(data): a searching nurse picks a new waypoint in the brood zone every 10 s. */
-const WAYPOINT_TICKS = 100;
-/** TODO(data): a seeking nurse looks for a target every 5th tick. */
-const FIND_PERIOD_TICKS = 5;
-/** TODO(data): a nurse feeds from this far, in contact radii. */
-const FEED_RADIUS_FACTOR = 2;
-
 export interface NurseOptions {
   ants: AntStore;
   nests: NestTable;
@@ -115,6 +106,10 @@ export class NurseTask {
   readonly #boutTicks: number;
   readonly #sugarAboveQ8: number;
   readonly #feedRadiusSq: number;
+  readonly #seekTimeoutTicks: number;
+  readonly #waypointTicks: number;
+  readonly #findPeriodTicks: number;
+  readonly #portionsPerTrip: number;
   readonly #scanMax: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
   readonly #lookMax: number;
@@ -126,7 +121,11 @@ export class NurseTask {
     this.#sugarPortionNg = ct.larvaSugarPortionNg;
     this.#boutTicks = ct.larvaFeedBoutTicks;
     this.#sugarAboveQ8 = ct.nurseLarvaSugarAboveQ8;
-    const r = ct.contactRadiusPu * FEED_RADIUS_FACTOR;
+    this.#seekTimeoutTicks = ct.nurseSeekTimeoutTicks;
+    this.#waypointTicks = ct.nurseWaypointTicks;
+    this.#findPeriodTicks = ct.nurseFindPeriodTicks;
+    this.#portionsPerTrip = ct.nursePortionsPerTrip;
+    const r = ct.contactRadiusPu * ct.nurseFeedRadiusContacts;
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
     this.#lookMax = ct.queryScanMax * 8;
@@ -219,19 +218,19 @@ export class NurseTask {
       let timer = (c.taskTimer[i] as number) + dt;
       if (timer > 65_535) timer = 65_535;
       c.taskTimer[i] = timer;
-      if (timer >= SEEK_TIMEOUT_TICKS) {
+      if (timer >= this.#seekTimeoutTicks) {
         c.taskState[i] = NurseState.RETURN_PORTION;
         c.taskTimer[i] = 0;
         return;
       }
-      // the search is the dearest step of a nurse: every FIND_PERIOD_TICKS, staggered by slot
-      if (due(i, ctx.tick, dt, FIND_PERIOD_TICKS) && this.#findTarget(i, id)) {
+      // the search is the dearest step of a nurse: every `nurseFindPeriodTicks`, staggered by slot
+      if (due(i, ctx.tick, dt, this.#findPeriodTicks) && this.#findTarget(i, id, ctx)) {
         c.taskState[i] = NurseState.GO;
         c.taskTimer[i] = 0;
         return;
       }
-      // wander over the brood zone: a waypoint that changes every WAYPOINT_TICKS
-      const word = rand(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 20);
+      // wander over the brood zone: a waypoint that changes every `nurseWaypointTicks`
+      const word = rand(ctx.seed, this.#key, Math.floor(ctx.tick / this.#waypointTicks), id, 20);
       if (!nests.pointInZone(nest, ZoneKind.BROOD, word, pt)) nests.pointInChamber(nest, word, pt);
       walker.steer(
         i,
@@ -278,7 +277,7 @@ export class NurseTask {
   }
 
   /** Claim the hungry queen, else a hungry larva within the 3 x 3 buckets. */
-  #findTarget(i: number, me: number): boolean {
+  #findTarget(i: number, me: number, ctx: TickContext): boolean {
     const { ants, hooks, hash, queenSlot } = this.#o;
     const c = ants.cols;
     let j = -1;
@@ -298,18 +297,37 @@ export class NurseTask {
     }
     if (j < 0 && hooks.brood !== null) {
       const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
-      let seen = 0;
-      let looked = 0; // every entry counts: a crowded chamber is mostly workers, not larvae
-      for (let r = 0; r < runs && j < 0 && seen < this.#scanMax && looked < this.#lookMax; r++) {
-        for (let k = hash.rangeStart[r] as number, e = hash.rangeEnd[r] as number; k < e; k++) {
-          if (++looked > this.#lookMax) break;
-          const l = hash.entries[k] as number;
-          if (c.kind[l] !== Kind.BROOD || c.broodStage[l] !== 1) continue;
-          if (++seen > this.#scanMax) break;
-          if (hooks.brood.hungry(l) && !this.#claimedByOther(l, me)) {
-            j = l;
-            break;
+      let total = 0;
+      for (let r = 0; r < runs; r++)
+        total += (hash.rangeEnd[r] as number) - (hash.rangeStart[r] as number);
+      if (total > 0) {
+        // D2.2 a: start at a random entry of the concatenated runs and wrap once, so that
+        // neighbouring nurses do not all look at the same first larvae
+        let off = rand(ctx.seed, this.#key, ctx.tick, me, 21) % total;
+        let r = 0;
+        for (; r < runs; r++) {
+          const len = (hash.rangeEnd[r] as number) - (hash.rangeStart[r] as number);
+          if (off < len) break;
+          off -= len;
+        }
+        let k = (hash.rangeStart[r] as number) + off;
+        let seen = 0;
+        let looked = 0; // every entry counts: a crowded chamber is mostly workers, not larvae
+        for (
+          let left = total;
+          left > 0 && j < 0 && seen < this.#scanMax && looked < this.#lookMax;
+        ) {
+          if (k >= (hash.rangeEnd[r] as number)) {
+            r = r + 1 < runs ? r + 1 : 0;
+            k = hash.rangeStart[r] as number;
+            continue;
           }
+          left--;
+          looked++;
+          const l = hash.entries[k++] as number;
+          if (c.kind[l] !== Kind.BROOD || c.broodStage[l] !== 1) continue;
+          seen++;
+          if (hooks.brood.hungry(l) && !this.#claimedByOther(l, me)) j = l;
         }
       }
     }
@@ -342,7 +360,7 @@ export class NurseTask {
         if (room > 0)
           c.crop[i] = (c.crop[i] as number) + stores.withdraw(nest, Nutrient.SUGAR, room);
       }
-      const got = stores.withdraw(nest, Nutrient.PREY, this.#portionNg);
+      const got = stores.withdraw(nest, Nutrient.PREY, this.#portionNg * this.#portionsPerTrip);
       if (got <= 0) {
         // nothing to carry: back to rest (the stimulus is 0 while the store is short anyway)
         this.#o.registry.setTask(i, TaskId.IDLE, IdleState.REST, ctx);
@@ -370,7 +388,8 @@ export class NurseTask {
       this.#drop(i, tid, me);
       return;
     }
-    const amount = c.carriedAmount[i] as number;
+    const carried = c.carriedAmount[i] as number;
+    const amount = carried < this.#portionNg ? carried : this.#portionNg; // one portion per feeding
     let accepted: number;
     if (c.kind[j] === Kind.QUEEN) accepted = (hooks.queen as QueenHooks).feed(j, amount);
     else {
@@ -387,7 +406,7 @@ export class NurseTask {
     if (c.kind[j] !== Kind.QUEEN) c.taskTarget[j] = 0;
     c.taskTarget[i] = 0;
     c.taskTimer[i] = 0;
-    const left = amount - accepted;
+    const left = carried - accepted;
     if (left > 0) {
       c.carriedAmount[i] = left;
       c.taskState[i] = NurseState.SEEK;

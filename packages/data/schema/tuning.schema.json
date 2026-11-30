@@ -588,6 +588,46 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "nurseSeekTimeoutS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "A nurse with a portion gives up looking for a hungry larva after this long and returns the portion to the store (ADR-008 e.1).",
+          "x-unit": "S",
+          "x-class": "behaviour",
+          "x-verify": true
+        },
+        "nurseWaypointS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "A searching nurse picks a new waypoint in the brood zone this often.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "nurseFindPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "A seeking nurse looks for a target every this many ticks (staggered by slot).",
+          "x-unit": "Ticks",
+          "x-class": "design"
+        },
+        "nurseFeedRadiusContactCount": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 10,
+          "description": "A nurse feeds from this far, in contact radii.",
+          "x-unit": "Count"
+        },
+        "nursePortionsPerTripCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "Portions a nurse takes from the prey store per trip, one portion per larva (D2.2 a; a full crop holds up to about 12).",
+          "x-unit": "Count",
+          "x-verify": true
+        },
         "nurseLarvaSugarAboveFillFraction": {
           "type": "number",
           "minimum": 0,

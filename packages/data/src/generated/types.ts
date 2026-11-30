@@ -327,6 +327,16 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** A nurse with a portion gives up looking for a hungry larva after this long and returns the portion to the store (ADR-008 e.1). Unit S, class behaviour. */
+  nurseSeekTimeoutS: number;
+  /** A searching nurse picks a new waypoint in the brood zone this often. Unit S, class behaviour. */
+  nurseWaypointS: number;
+  /** A seeking nurse looks for a target every this many ticks (staggered by slot). Unit Ticks, class design. */
+  nurseFindPeriodTicks: number;
+  /** A nurse feeds from this far, in contact radii. Unit Count. */
+  nurseFeedRadiusContactCount: number;
+  /** Portions a nurse takes from the prey store per trip, one portion per larva (D2.2 a; a full crop holds up to about 12). Unit Count. */
+  nursePortionsPerTripCount: number;
   /** A nurse gives a larva sugar only from a crop above this fill, and only the part above it (D2.3; the trophallaxis donor threshold). Unit Fraction. */
   nurseLarvaSugarAboveFillFraction: number;
   /** Fresh mass of prey per unit of dry mass (derived from the dry fraction 0.3, chown2004): turns a prey load in dry ug into the mass an ant lifts (activity factor D2.1). Unit Ratio. */

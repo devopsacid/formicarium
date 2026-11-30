@@ -84,6 +84,12 @@ export interface RuntimeColonyTuning {
   nestCrowdSlowdown: boolean;
   queryScanMax: number;
   spawnReserve: number;
+  nurseSeekTimeoutTicks: number;
+  nurseWaypointTicks: number;
+  nurseFindPeriodTicks: number;
+  /** Feeding reach of a nurse in contact radii. */
+  nurseFeedRadiusContacts: number;
+  nursePortionsPerTrip: number;
   /** A nurse gives larval sugar only from a crop above this fill, Q8. */
   nurseLarvaSugarAboveQ8: number;
   /** Fresh mass of prey per dry mass (activity factor of a prey load). */
@@ -207,6 +213,11 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     nestCrowdSlowdown: c.nestCrowdSlowdown,
     queryScanMax: c.queryScanMaxCount,
     spawnReserve: c.spawnReserveCount,
+    nurseSeekTimeoutTicks: behaviourTicksOf(p('nurseSeekTimeoutS'), c.nurseSeekTimeoutS),
+    nurseWaypointTicks: behaviourTicksOf(p('nurseWaypointS'), c.nurseWaypointS),
+    nurseFindPeriodTicks: toTicks(p('nurseFindPeriodTicks'), c.nurseFindPeriodTicks),
+    nurseFeedRadiusContacts: c.nurseFeedRadiusContactCount,
+    nursePortionsPerTrip: c.nursePortionsPerTripCount,
     nurseLarvaSugarAboveQ8: q8(c.nurseLarvaSugarAboveFillFraction),
     preyFreshPerDryRatio: c.preyFreshPerDryRatio,
     avgMetabolismNg: toInt32(
