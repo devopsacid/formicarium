@@ -15,7 +15,15 @@
  */
 import { getScenario } from '@formicarium/data';
 import { DeathCause, readColonyPanel, TaskId, type ColonyPanel } from '@formicarium/protocol';
-import { EventKind, Kind, createScenarioSim, writeAggregates, type Colony } from '@formicarium/sim';
+import {
+  EventKind,
+  Kind,
+  PILE_RENEW_PERIOD,
+  createScenarioSim,
+  writeAggregates,
+  type Colony,
+  type WorldTables,
+} from '@formicarium/sim';
 
 const DAY = 7200;
 const SAMPLE = 100;
@@ -69,7 +77,14 @@ export const BANDS: readonly Band[] = [
   { ...g('B7e', 'egg share of brood at 1,000', 0.28, 0.4, 0.24, 0.44), reachByDays: 28 },
   { ...g('B7l', 'larva share of brood at 1,000', 0.32, 0.44, 0.28, 0.48), reachByDays: 28 },
   { ...g('B7p', 'pupa share of brood at 1,000', 0.21, 0.33, 0.17, 0.37), reachByDays: 28 },
-  { ...g('B8', 'sugar : prey intake at 1,000 (mass)', 1.2, 2.2, 1.0, 2.8), reachByDays: 28 },
+  {
+    ...g('B8', 'sugar : prey net intake at the piles, last 2 gd before 1,000', 1.8, 2.8, 1.5, 3.3),
+    reachByDays: 28,
+  },
+  {
+    ...g('B8cum', 'info: sugar : prey deliveries, cumulative to 1,000 (old B8)', 0, INF),
+    info: true,
+  },
   { ...g('B9', 'trophallaxis spread (needs S2-D)', 0.5, INF, 0.4, INF), info: true },
   g('B10', 'workers, last game day mean (run >= 40 gd)', 1300, 2300, 1100, 2600),
   { ...g('S1', 'sugar cut: first starvation death (t)', 0.5, 2.5), group: 'sugar' as const },
@@ -157,6 +172,77 @@ interface Series {
   orphan: number[];
   loadsSugar: number[];
   loadsPrey: number[];
+  /** Cumulative ng that left a sugar pile / a prey pile (every pile take, into a load or a crop). */
+  takenSugar: number[];
+  takenPrey: number[];
+  /** Sugar the colony holds (store, crops, reserves, loads in hand) and prey (store, loads), in ug. */
+  heldSugar: number[];
+  heldPrey: number[];
+}
+
+/**
+ * B8 (D3.1): sugar : prey net intake over the `windowSamples` samples that end at sample `e`.
+ * Intake is the cumulative pile takes in ng (`taken*`), net means minus the growth of what the
+ * colony holds in ug (`held*`). Null when the window starts before the run or no net prey came in.
+ */
+export function netIntakeRatio(
+  takenS: readonly number[],
+  takenP: readonly number[],
+  heldS: readonly number[],
+  heldP: readonly number[],
+  e: number,
+  windowSamples: number,
+): number | null {
+  const a = e - windowSamples;
+  if (a < 0) return null;
+  const netS =
+    ((takenS[e] as number) - (takenS[a] as number)) / 1000 -
+    ((heldS[e] as number) - (heldS[a] as number));
+  const netP =
+    ((takenP[e] as number) - (takenP[a] as number)) / 1000 -
+    ((heldP[e] as number) - (heldP[a] as number));
+  return netP > 0 ? round4(netS / netP) : null;
+}
+
+/**
+ * Counts what leaves the piles, per nutrient, in ng (tools only, no sim state). Call `before()`
+ * ahead of a step and `after(tick, eventFired)` after it. The env phase renews the piles before
+ * any forager takes from them, so the renewal of that tick is added back before the difference.
+ */
+export class PileTakeCounter {
+  /** Cumulative ng taken, by nutrient (0 sugar, 1 prey). */
+  readonly taken = new Float64Array(2);
+  readonly #t: WorldTables;
+  readonly #stock: Float64Array;
+  constructor(tables: WorldTables) {
+    this.#t = tables;
+    this.#stock = new Float64Array(tables.pileCount);
+  }
+  before(): void {
+    const t = this.#t;
+    for (let p = 0; p < t.pileCount; p++) this.#stock[p] = t.pileStock[p] as number;
+  }
+  /** `tick` is the tick the step ran; `eventFired` skips the tick (cutNutrient zeroes a stock). */
+  after(tick: number, eventFired: boolean): void {
+    if (eventFired) return;
+    const t = this.#t;
+    const renewTick = tick % PILE_RENEW_PERIOD === 0;
+    for (let p = 0; p < t.pileCount; p++) {
+      const before = this.#stock[p] as number;
+      const cap = t.pileCap[p] as number;
+      const r = t.pileRenewQ8[p] as number;
+      let renewed = 0;
+      if (renewTick && r > 0 && before < cap) {
+        const next = before + ((r * PILE_RENEW_PERIOD) >> 8);
+        renewed = (next < cap ? next : cap) - before;
+      }
+      const d = before + renewed - (t.pileStock[p] as number);
+      if (d > 0) {
+        const k = t.pileNutrient[p] as number;
+        this.taken[k] = (this.taken[k] as number) + d;
+      }
+    }
+  }
 }
 
 /** Ng of one trip of the first pile of a nutrient (the intake mass of B8). */
@@ -214,14 +300,22 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     orphan: [],
     loadsSugar: [],
     loadsPrey: [],
+    takenSugar: [],
+    takenPrey: [],
+    heldSugar: [],
+    heldPrey: [],
   };
+  const piles = new PileTakeCounter(c.tables);
   const prevTask = new Uint8Array(c.sim.world.ants.capacity);
   let forager = 0;
   let evTick = -1;
   let last: ColonyPanel | null = null;
   const total = days * DAY;
   for (let t = 0; t < total; t++) {
+    const evBefore = c.events === null ? 0 : c.events.next;
+    piles.before();
     c.sim.step();
+    piles.after(t, c.events !== null && c.events.next !== evBefore);
     if (evTick < 0 && c.events !== null && c.events.next > 0) evTick = t;
     if ((t + 1) % SAMPLE !== 0) continue;
     writeAggregates(c, agg);
@@ -257,6 +351,10 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     s.orphan.push((p.flags & 8) !== 0 ? 1 : 0);
     s.loadsSugar.push(p.loadsSugarCum);
     s.loadsPrey.push(p.loadsPreyCum);
+    s.takenSugar.push(piles.taken[0] ?? 0);
+    s.takenPrey.push(piles.taken[1] ?? 0);
+    s.heldSugar.push(p.storeSugarUg + p.cropsSugarUg + p.reservesSugarUg + p.carriedSugarUg);
+    s.heldPrey.push(p.storePreyUg + p.carriedPreyUg);
   }
   const n = s.workers.length;
   /** Sample index at or after tick `tick`; -1 when the run ended before it. */
@@ -295,7 +393,15 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     v['B7p'] = round4((s.pupae[i1000] as number) / b);
     const sugar = (s.loadsSugar[i1000] as number) * loadNgOf(c, 0);
     const prey = (s.loadsPrey[i1000] as number) * loadNgOf(c, 1);
-    if (prey > 0) v['B8'] = round4(sugar / prey);
+    if (prey > 0) v['B8cum'] = round4(sugar / prey);
+    v['B8'] = netIntakeRatio(
+      s.takenSugar,
+      s.takenPrey,
+      s.heldSugar,
+      s.heldPrey,
+      i1000,
+      (2 * DAY) / SAMPLE,
+    );
   }
   if (days >= 40 && n >= 40 * (DAY / SAMPLE)) {
     let sum = 0;
