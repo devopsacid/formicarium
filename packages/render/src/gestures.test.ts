@@ -61,8 +61,9 @@ describe('Gestures', () => {
 
   it('single touch follows the tool; second finger switches to pan and pinch', () => {
     const g = new Gestures('paint');
-    expect(kinds(g.down(touch(1, 100, 100)))).toEqual(['strokeStart']);
-    expect(kinds(g.down(touch(2, 200, 100)))).toEqual(['strokeEnd']);
+    // a touch stroke waits to see whether it is a pinch: nothing starts, and nothing ends
+    expect(g.down(touch(1, 100, 100))).toEqual([]);
+    expect(g.down(touch(2, 200, 100))).toEqual([]);
     // fingers spread from 100 apart to 200 apart, midpoint moves from (150,100) to (200,100)
     const acts = g.move({ id: 2, x: 300, y: 100 });
     expect(acts).toHaveLength(2);
@@ -87,5 +88,51 @@ describe('Gestures', () => {
     g.down(mouse(1, 0, 1, 1));
     expect(kinds(g.cancel())).toEqual(['strokeEnd']);
     expect(g.cancel()).toEqual([]);
+  });
+
+  describe('touch strokes wait for a second finger (ux-mobile F10a)', () => {
+    it('start when the finger moves past the slop, from where it went down', () => {
+      const g = new Gestures('paint');
+      expect(g.down(touch(1, 50, 50))).toEqual([]);
+      expect(g.move({ id: 1, x: 53, y: 50 })).toEqual([]);
+      const acts = g.move({ id: 1, x: 60, y: 50 });
+      expect(acts).toEqual([
+        { kind: 'strokeStart', x: 50, y: 50 },
+        { kind: 'strokeMove', x: 60, y: 50 },
+      ]);
+      expect(kinds(g.move({ id: 1, x: 70, y: 50 }))).toEqual(['strokeMove']);
+      expect(kinds(g.up({ id: 1 }))).toEqual(['strokeEnd']);
+    });
+    it('start when the hold time passes with one finger down', () => {
+      const g = new Gestures('paint');
+      g.down(touch(1, 50, 50));
+      expect(g.holdElapsed()).toEqual([{ kind: 'strokeStart', x: 50, y: 50 }]);
+      expect(kinds(g.up({ id: 1 }))).toEqual(['strokeEnd']);
+      // nothing pending any more
+      expect(g.holdElapsed()).toEqual([]);
+    });
+    it('a quick tap still leaves one dab', () => {
+      const g = new Gestures('paint');
+      g.down(touch(1, 50, 50));
+      expect(kinds(g.up({ id: 1 }))).toEqual(['strokeStart', 'strokeEnd']);
+    });
+    it('a pinch that begins first never paints, even after the hold time', () => {
+      const g = new Gestures('paint');
+      g.down(touch(1, 50, 50));
+      expect(g.down(touch(2, 150, 50))).toEqual([]);
+      expect(g.holdElapsed()).toEqual([]);
+      expect(kinds(g.up({ id: 1 }))).toEqual([]);
+      expect(kinds(g.up({ id: 2 }))).toEqual([]);
+    });
+    it('cancel while waiting drops the stroke', () => {
+      const g = new Gestures('paint');
+      g.down(touch(1, 50, 50));
+      expect(g.cancel()).toEqual([]);
+      expect(g.holdElapsed()).toEqual([]);
+    });
+    it('a mouse paints at once', () => {
+      const g = new Gestures('paint');
+      expect(kinds(g.down(mouse(1, 0, 5, 5)))).toEqual(['strokeStart']);
+    });
   });
 });

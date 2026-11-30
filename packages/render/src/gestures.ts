@@ -25,7 +25,12 @@ export const WHEEL_ZOOM_RATE = 0.0015;
 const LINE_PX = 16;
 const PAGE_PX = 400;
 
-type Mode = 'none' | 'pan' | 'stroke' | 'pinch' | 'dead';
+type Mode = 'none' | 'pan' | 'stroke' | 'pending' | 'pinch' | 'dead';
+
+/** A touch stroke starts once the finger has moved this far (px)... */
+export const STROKE_SLOP_PX = 6;
+/** ...or has stayed down this long (ms) with no second finger (the page calls `holdElapsed`). */
+export const STROKE_HOLD_MS = 80;
 
 export class Gestures {
   spaceHeld = false;
@@ -35,6 +40,7 @@ export class Gestures {
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private primaryId = -1;
   private last = { x: 0, y: 0 };
+  private start = { x: 0, y: 0 };
 
   constructor(public primary: PrimaryTool) {}
 
@@ -44,16 +50,29 @@ export class Gestures {
     if (this.mode !== 'none') return [];
     this.primaryId = e.id;
     this.last = { x: e.x, y: e.y };
+    this.start = { x: e.x, y: e.y };
     const panButton = e.button === 1 || e.button === 2 || (e.button === 0 && this.spaceHeld);
     if (panButton || (e.button === 0 && this.primary === 'pan')) {
       this.mode = 'pan';
       return [];
     }
     if (e.button === 0) {
+      if (e.type === 'touch') {
+        // a pinch also starts with one finger: wait before leaving paint on the ground
+        this.mode = 'pending';
+        return [];
+      }
       this.mode = 'stroke';
       return [{ kind: 'strokeStart', x: e.x, y: e.y }];
     }
     return [];
+  }
+
+  /** The hold time passed: a single waiting touch becomes a stroke. */
+  holdElapsed(): GestureAction[] {
+    if (this.mode !== 'pending') return [];
+    this.mode = 'stroke';
+    return [{ kind: 'strokeStart', x: this.start.x, y: this.start.y }];
   }
 
   move(e: { id: number; x: number; y: number }): GestureAction[] {
@@ -85,6 +104,15 @@ export class Gestures {
       if (this.spaceHeld) this.consumedSpace = true;
       return dx === 0 && dy === 0 ? [] : [{ kind: 'pan', dx, dy }];
     }
+    if (this.mode === 'pending') {
+      if (Math.hypot(e.x - this.start.x, e.y - this.start.y) <= STROKE_SLOP_PX) return [];
+      this.mode = 'stroke';
+      this.last = { x: e.x, y: e.y };
+      return [
+        { kind: 'strokeStart', x: this.start.x, y: this.start.y },
+        { kind: 'strokeMove', x: e.x, y: e.y },
+      ];
+    }
     if (this.mode === 'stroke') {
       this.last = { x: e.x, y: e.y };
       return [{ kind: 'strokeMove', x: e.x, y: e.y }];
@@ -96,6 +124,10 @@ export class Gestures {
   up(e: { id: number }): GestureAction[] {
     this.pointers.delete(e.id);
     const out: GestureAction[] = [];
+    if (this.mode === 'pending' && e.id === this.primaryId) {
+      // a tap: one dab where the finger touched
+      out.push({ kind: 'strokeStart', x: this.start.x, y: this.start.y }, { kind: 'strokeEnd' });
+    }
     if (this.mode === 'stroke' && e.id === this.primaryId) out.push({ kind: 'strokeEnd' });
     if (this.pointers.size === 0) {
       this.mode = 'none';

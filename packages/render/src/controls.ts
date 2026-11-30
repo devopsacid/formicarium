@@ -1,4 +1,4 @@
-import { Gestures, type GestureAction, type PrimaryTool } from './gestures.ts';
+import { Gestures, STROKE_HOLD_MS, type GestureAction, type PrimaryTool } from './gestures.ts';
 import { StrokeBuffer } from './stroke-buffer.ts';
 import type { Renderer } from './renderer.ts';
 
@@ -122,6 +122,7 @@ export function attachControls(opts: ControlsOptions): {
   /** The pointer that may still turn out to be a tap: it has not moved far. */
   let tap: { id: number; x: number; y: number } | null = null;
   const TAP_SLOP_PX = 8;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
   const onDown = (e: PointerEvent): void => {
     syncTool();
     tap =
@@ -139,6 +140,11 @@ export function attachControls(opts: ControlsOptions): {
         y: p.y,
       }),
     );
+    if (e.pointerType === 'touch' && e.isPrimary) {
+      // a touch stroke starts after a short hold, so a pinch that begins with one finger paints nothing
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => run(gestures.holdElapsed()), STROKE_HOLD_MS);
+    }
     e.preventDefault();
   };
   const onMove = (e: PointerEvent): void => {
@@ -147,6 +153,7 @@ export function attachControls(opts: ControlsOptions): {
     run(gestures.move({ id: e.pointerId, x: p.x, y: p.y }));
   };
   const onUp = (e: PointerEvent): void => {
+    clearTimeout(holdTimer);
     const wasTap = tap !== null && tap.id === e.pointerId && !gestures.spaceHeld;
     const at = tap;
     tap = null;
@@ -155,6 +162,7 @@ export function attachControls(opts: ControlsOptions): {
     if (e.pointerType === 'touch') renderer.setCursorRing(null);
   };
   const onCancel = (): void => {
+    clearTimeout(holdTimer);
     tap = null;
     run(gestures.cancel());
   };
@@ -240,6 +248,7 @@ export function attachControls(opts: ControlsOptions): {
       if (points !== null) opts.onStroke(points);
     },
     dispose(): void {
+      clearTimeout(holdTimer);
       target.removeEventListener('pointerdown', onDown);
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);

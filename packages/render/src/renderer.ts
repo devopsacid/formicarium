@@ -1,4 +1,5 @@
 import 'pixi.js/unsafe-eval'; // no eval or new Function: keeps the renderer CSP-safe
+import { contentBounds, frameRect, isPortraitView } from './portrait-fit.ts';
 import {
   Application,
   BufferImageSource,
@@ -61,6 +62,7 @@ import {
   centreShift,
   freeSize,
   normalizeInsets,
+  overlapsInsets,
   sameInsets,
   type Insets,
 } from './insets.ts';
@@ -176,6 +178,8 @@ export interface RenderInfo {
   };
 }
 
+/** Screen margin around the nest and the food when Fit frames them on a portrait phone. */
+const FRAME_PAD_PX = 32;
 const TEX_ANT_W = 64;
 const TEX_ANT_H = 40;
 const TEX_CRUMB = 16;
@@ -470,6 +474,23 @@ export class Renderer {
   /** Back to the whole world, centred (key 0 / Home). */
   resetView(): void {
     this.cam = fitCamera(this.cam);
+  }
+
+  /**
+   * Fit for a portrait phone: the plot is about square, so fitting all of it leaves wide empty
+   * bands. Frame the nest and the food instead; anywhere else (landscape, nest view, nothing to
+   * frame) it is `resetView`.
+   */
+  fitContent(): void {
+    const world = this.worldObjects;
+    if (this.viewLayer === 0 && world !== null && isPortraitView(this.cam.viewW, this.cam.viewH)) {
+      const bounds = contentBounds(world);
+      if (bounds !== null) {
+        this.cam = frameRect(this.cam, bounds, FRAME_PAD_PX);
+        return;
+      }
+    }
+    this.resetView();
   }
 
   /**
@@ -1722,10 +1743,20 @@ export class Renderer {
       if (text === undefined || text === '') return;
       const t = this.nestText(key, text, size);
       const s = this.toScreen(xCm + f.offX, yCm + f.offY);
-      const fits = t.width <= maxPx;
+      const x = Math.round(s.x + 4);
+      const y = Math.round(s.y + 3 + dy);
+      const s2 = this.app.screen;
+      // a label never sits under a button: it hides while the top bar, a panel or the dock covers it
+      const fits =
+        t.width <= maxPx &&
+        !overlapsInsets(
+          { x, y, w: t.width, h: t.height },
+          { w: s2.width, h: s2.height },
+          this.insets,
+        );
       t.visible = fits;
       if (!fits) return;
-      t.position.set(Math.round(s.x + 4), Math.round(s.y + 3 + dy));
+      t.position.set(x, y);
       keep.add(key);
       shown.push(text);
     };

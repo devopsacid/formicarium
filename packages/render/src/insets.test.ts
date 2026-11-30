@@ -39,3 +39,30 @@ describe('insets', () => {
     expect(centreShift(a, { ...a, top: 80 })).toEqual({ dx: 0, dy: 15 });
   });
 });
+
+import { overlapsInsets } from './insets.ts';
+
+describe('overlapsInsets (labels clear of the HUD)', () => {
+  const canvas = { w: 360, h: 740 };
+  const insets = { left: 0, right: 0, top: 62, bottom: 128 };
+  it('a label in the free area is kept', () => {
+    expect(overlapsInsets({ x: 100, y: 300, w: 60, h: 14 }, canvas, insets)).toBe(false);
+  });
+  it('a label under the top bar or the dock is hidden', () => {
+    expect(overlapsInsets({ x: 20, y: 40, w: 60, h: 14 }, canvas, insets)).toBe(true);
+    expect(overlapsInsets({ x: 20, y: 640, w: 60, h: 14 }, canvas, insets)).toBe(true);
+  });
+  it('a label off the canvas is not the HUD overlapping it', () => {
+    expect(overlapsInsets({ x: 20, y: -80, w: 60, h: 14 }, canvas, insets)).toBe(false);
+  });
+  it('no insets, nothing hides', () => {
+    expect(
+      overlapsInsets({ x: 0, y: 0, w: 60, h: 14 }, canvas, {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+      }),
+    ).toBe(false);
+  });
+});

@@ -38,3 +38,24 @@ export function centreShift(from: Insets, to: Insets): { dx: number; dy: number 
     dy: (to.top - to.bottom - (from.top - from.bottom)) / 2,
   };
 }
+
+/**
+ * True when a screen box (canvas px) overlaps a band the page covers: the part of it that is on
+ * the canvas but under the top bar, a panel or the dock. World labels hide instead of sitting
+ * under a button (ux-mobile M10). A box outside the canvas does not count.
+ */
+export function overlapsInsets(
+  box: { x: number; y: number; w: number; h: number },
+  canvas: { w: number; h: number },
+  i: Insets,
+): boolean {
+  const onCanvasX = box.x < canvas.w && box.x + box.w > 0;
+  const onCanvasY = box.y < canvas.h && box.y + box.h > 0;
+  if (!onCanvasX || !onCanvasY) return false;
+  return (
+    (i.top > 0 && box.y < i.top) ||
+    (i.bottom > 0 && box.y + box.h > canvas.h - i.bottom) ||
+    (i.left > 0 && box.x < i.left) ||
+    (i.right > 0 && box.x + box.w > canvas.w - i.right)
+  );
+}
