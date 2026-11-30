@@ -246,7 +246,8 @@ describe('WAR-B balance logic', () => {
       cols.homeY[0] = 0;
       for (let t = 0; t < 30; t++) c.sim.step();
       expect(
-        c.war?.state.get(0, WarCol.CORPSES_RETRIEVED) + (cols.task[0] === WarTask.CARRY ? 1 : 0),
+        (c.war?.state.get(0, WarCol.CORPSES_RETRIEVED) ?? 0) +
+          (cols.task[0] === WarTask.CARRY ? 1 : 0),
       ).toBe(taken);
     }
   });
