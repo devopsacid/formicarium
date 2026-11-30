@@ -216,6 +216,9 @@ test.describe('saves', () => {
     await expect(page.locator('#saves-toast-text')).toContainText('damaged', { timeout: 15_000 });
     await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'error');
     await expect(page).not.toHaveURL(/load=/);
+    await page.waitForFunction(
+      () => (globalThis as unknown as { __formicarium?: unknown }).__formicarium !== undefined,
+    );
     expect(
       await page.evaluate(
         () => (globalThis as unknown as { __formicarium: Fm }).__formicarium.client.loaded,
