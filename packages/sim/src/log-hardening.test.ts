@@ -72,12 +72,17 @@ describe('readInputLog structure', () => {
     expect(readInputLog(good).records).toHaveLength(3);
   });
 
-  it('rejects intents stamped at or after the end tick', () => {
+  it('rejects intents stamped after the end tick and accepts one stamped at it', () => {
     const late = log((w) => {
-      w.appendIntent({ kind: 'speed', level: 1, tick: 10, seq: 1 });
+      w.appendIntent({ kind: 'speed', level: 1, tick: 11, seq: 1 });
       w.appendEnd(10, 1, 2);
     });
     expect(() => readInputLog(late)).toThrow(/end tick/);
+    const at = log((w) => {
+      w.appendIntent({ kind: 'speed', level: 1, tick: 10, seq: 1 });
+      w.appendEnd(10, 1, 2);
+    });
+    expect(() => readInputLog(at)).not.toThrow(); // exported while paused (ADR-004 addendum)
   });
 
   it('caps the end tick, capacity and ant count before anything is allocated', () => {
