@@ -109,5 +109,19 @@
       { "xCm": 1500, "yCm": 1400, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 180 },
       { "xCm": 400, "yCm": 600, "radiusCm": 15, "amountUnits": 2000000, "qualityQ8": 220 }
     ]
+  },
+  {
+    "id": "tutorial-meadow",
+    "worldWidthCm": 400,
+    "worldHeightCm": 300,
+    "colonyCount": 1,
+    "antCount": 200,
+    "capacityAnts": 1024,
+    "spawn": { "mode": "nest", "scatterRadiusCm": 0 },
+    "entrances": [{ "xCm": 120, "yCm": 150, "colony": 0 }],
+    "foodPiles": [
+      { "xCm": 165, "yCm": 170, "radiusCm": 8, "amountUnits": 150, "qualityQ8": 230 },
+      { "xCm": 230, "yCm": 90, "radiusCm": 10, "amountUnits": 1500, "qualityQ8": 255 }
+    ]
   }
 ]

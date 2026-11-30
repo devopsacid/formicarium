@@ -8,6 +8,7 @@ import {
   MAX_CAPACITY,
   SCENARIO_TABLE,
   WAR_SCENARIOS_ENABLED,
+  TUTORIAL_SCENARIOS,
   WAR_SCENARIO_TABLE,
   capacityFor,
 } from '../client/scenario-table.ts';
@@ -21,6 +22,7 @@ describe('scenario table (main thread copy of data facts)', () => {
     expect(KNOWN_SCENARIOS).toEqual([
       ...SCENARIOS.map((s) => s.id),
       ...WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
+      ...TUTORIAL_SCENARIOS,
     ]);
   });
 
@@ -53,7 +55,9 @@ describe('scenario table (main thread copy of data facts)', () => {
   it('offers the app war scenarios and not the tools-only ones', () => {
     for (const s of WAR_SCENARIO_TABLE) {
       expect(capacityFor(s.id, undefined)).toBe(s.capacity);
-      expect(KNOWN_SCENARIOS.includes(s.id)).toBe(WAR_SCENARIOS_ENABLED && s.app);
+      expect(KNOWN_SCENARIOS.includes(s.id)).toBe(
+        (WAR_SCENARIOS_ENABLED && s.app) || TUTORIAL_SCENARIOS.includes(s.id),
+      );
     }
     expect(WAR_SCENARIO_TABLE.filter((s) => s.observer).map((s) => s.id)).toEqual([
       'war-symmetric-watch',
@@ -63,6 +67,7 @@ describe('scenario table (main thread copy of data facts)', () => {
       'war-arena-2to1',
       'war-bench-10k',
     ]);
+    expect(WAR_SCENARIO_TABLE.find((s) => s.id === 'tutorial-duel')?.observer).toBe(false);
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {

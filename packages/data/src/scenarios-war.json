@@ -525,5 +525,27 @@
       ],
       "arena": true
     }
+  },
+  {
+    "id": "tutorial-duel",
+    "worldWidthCm": 200,
+    "worldHeightCm": 120,
+    "colonyCount": 2,
+    "antCount": 40,
+    "capacityAnts": 128,
+    "spawn": { "mode": "scatter", "scatterRadiusCm": 14 },
+    "entrances": [
+      { "xCm": 80, "yCm": 60, "colony": 0 },
+      { "xCm": 120, "yCm": 60, "colony": 1 }
+    ],
+    "foodPiles": [{ "xCm": 100, "yCm": 60, "radiusCm": 6, "amountUnits": 300, "qualityQ8": 255 }],
+    "war": {
+      "control": ["player", "ai"],
+      "colonies": [
+        { "profile": "lasius_niger", "ants": 24 },
+        { "profile": "lasius_niger", "ants": 16 }
+      ],
+      "arena": true
+    }
   }
 ]

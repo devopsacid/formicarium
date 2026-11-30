@@ -12,6 +12,7 @@ export const SCENARIO_TABLE = [
   { id: 'two-sources-ratio12', capacity: 1024 },
   { id: 'two-sources-equal', capacity: 1024 },
   { id: 'bench-20k', capacity: 32_768 },
+  { id: 'tutorial-meadow', capacity: 1024 },
 ] as const;
 
 /**
@@ -45,6 +46,7 @@ export const WAR_SCENARIO_TABLE = [
   { id: 'war-duel', capacity: 128, colonyCount: 2, observer: true, app: true },
   { id: 'war-arena-2to1', capacity: 512, colonyCount: 2, observer: true, app: false },
   { id: 'war-bench-10k', capacity: 16_384, colonyCount: 2, observer: true, app: false },
+  { id: 'tutorial-duel', capacity: 128, colonyCount: 2, observer: false, app: false },
 ] as const;
 
 /**
@@ -56,11 +58,18 @@ export const WAR_SCENARIOS_ENABLED = true;
 /** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
 export const LIVING_SCENARIOS_ENABLED = false;
 
+/**
+ * The tutorial's two worlds (docs/design/tutorial-and-hints.md section 1.6). `?scenario=` accepts
+ * them, but the World menu does not list them.
+ */
+export const TUTORIAL_SCENARIOS: readonly string[] = ['tutorial-meadow', 'tutorial-duel'];
+
 /** Scenario ids a user may start: the toy ones, plus the living ones once enabled. */
 export const KNOWN_SCENARIOS: readonly string[] = [
   ...SCENARIO_TABLE.map((s) => s.id),
   ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIO_TABLE.map((s) => s.id) : []),
   ...(WAR_SCENARIOS_ENABLED ? WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
+  ...TUTORIAL_SCENARIOS,
 ];
 
 /** Capacity used when the scenario is not in the table (stub scenarios). */

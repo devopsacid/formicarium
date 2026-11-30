@@ -28,6 +28,7 @@ const WAR_IDS = [
   'war-duel',
   'war-arena-2to1',
   'war-bench-10k',
+  'tutorial-duel',
 ];
 
 describe('war data (ADR-011 section 2)', () => {
