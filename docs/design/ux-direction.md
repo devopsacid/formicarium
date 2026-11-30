@@ -532,6 +532,7 @@ mirrored in `tokens.css`; `packages/app/src/tokens-parity.test.ts` keeps them eq
 | Panels | `.panel`, `.panel-head`, `.panel-title`, `.panel-section-label`, `.panel-actions`; `.panel-toggle` titles use the label font |
 | Field-guide tag | `.field-tag` |
 | Layout tokens | `--left-w`, `--colony-w`, `--gutter`, `--target`, `--target-dense`, `--ui-scale` |
+| Form rows | `.tool-panel .field` puts the label above the field when `#tool-panel-body` (container `panel`) is under 280 px, i.e. the desktop tool panel; full-width phone panels keep two columns |
 | HUD insets | `--hud-top`, `--hud-left`, `--hud-right`, `--hud-bottom` on `:root` (UX-F sets them; the toast and guide CSS read them with fallbacks) |
 | Tutorial | `packages/ui/src/styles/guide.css`: `.hint` (`.hint-step`, `.hint-text`, `.hint-actions`, `.hint-close`, `data-side`, `data-state`, `--hint-x/y`, `--arrow-at`), `.coach-ring` (`--spot-x/y/w/h`), `.mission` (`.mission-head`, `.mission-title`, `.mission-toggle`, `.mission-dots > li[data-state]`, `.mission-body`, `.mission-step`, `.mission-foot`, `data-state`) |
 
