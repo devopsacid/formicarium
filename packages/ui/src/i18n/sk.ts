@@ -24,6 +24,9 @@ import type { MessageKey } from './en.ts';
  *   loose soil -> kyprá zemina    bedrock -> podložie          shaft -> šachta
  *   blueprint (dig plan) -> plán  seal (an entrance) -> zapečatiť   mound -> kopček
  *   nanitic (first small worker) -> nanitka   (all of these are TODO(sk-review))
+ *   war -> vojna                  battle -> bitka              raid -> nájazd
+ *   alarm (pheromone) -> poplach  territory -> územie          colony -> kolónia
+ *   pavement ants -> mravce dláždicové (TODO(sk-review))
  * Plural messages are `one|few|many` ("1 | 2 až 4 | 0 a 5+"), see `plural()` in index.ts.
  */
 export const sk: Record<MessageKey, string> = {
@@ -407,7 +410,7 @@ export const sk: Record<MessageKey, string> = {
   'saves.toast.noRun': 'Nebeží žiadny svet, ktorý by sa dal uložiť.',
   'saves.refusal.magic': 'Nenačítané: tento súbor nie je uložená hra Formicarium.',
   'saves.refusal.version':
-    'Nenačítané: toto uloženie vytvorila iná verzia hry. Stále ho môžeš exportovať.',
+    'Nenačítané: toto uloženie vytvorila staršia verzia hry (formát sveta sa odvtedy zmenil). Stále ho môžeš exportovať.',
   'saves.refusal.data_hash': 'Nenačítané: toto uloženie vzniklo s inými údajmi hry.',
   'saves.refusal.checksum': 'Nenačítané: uloženie je poškodené (kontrolný súčet nesedí).',
   'saves.refusal.too_large': 'Nenačítané: uloženie je príliš veľké.',
@@ -565,4 +568,59 @@ export const sk: Record<MessageKey, string> = {
   'inspect.cell.note.preferredPupa': 'preferovaná komora kukiel',
   'inspect.cell.note.unstableCeiling': 'strop sa môže zrútiť, keď je vlhký',
   'inspect.cell.outside': 'Mimo mravenisko',
+  // war slice (ADR-011): menu, panel, nest states, end banner, overlays and brush
+  'world.scenario.war-symmetric': 'Vojna: rovnaké kolónie',
+  'world.scenario.war-symmetric-watch': 'Vojna: rovnaké kolónie (pozorovanie)',
+  'world.scenario.war-outnumbered': 'Vojna: proti presile',
+  'world.scenario.war-outnumbered-watch': 'Vojna: proti presile (pozorovanie)',
+  'world.scenario.war-pavement': 'Vojna: mravce dláždicové', // TODO(sk-review)
+  'world.scenario.war-pavement-watch': 'Vojna: mravce dláždicové (pozorovanie)', // TODO(sk-review)
+  'world.scenario.war-duel': 'Súboj: 20 proti 20',
+  'war.desc.war-symmetric':
+    'Dve kolónie po 300 mravcov so zrkadlovými mraveniskami a potravou. Boj sa začne pri spoločnej potrave v strede.',
+  'war.desc.war-outnumbered':
+    'Tvojich 200 mravcov proti 400. Na otvorenom priestore rozhoduje počet. Udržíš svoje mravenisko?',
+  'war.desc.war-pavement':
+    'Mravce čierne sú väčšie a majú kyselinu. Mravce dláždicové sú menšie, bodajú žihadlom a je ich viac.', // TODO(sk-review)
+  'war.desc.war-duel': 'Dvadsať mravcov na každej strane, blízko seba. Koniec do dvoch minút.',
+  'war.hud.title': 'Vojna',
+  'war.hud.table': 'Kolónie vo vojne',
+  'war.hud.open': 'Zobraziť panel vojny',
+  'war.hud.close': 'Skryť panel vojny',
+  'war.hud.alive': 'Nažive',
+  'war.hud.inside': 'V mravenisku',
+  'war.hud.fighting': 'Bojujú',
+  'war.hud.injured': 'Zranené',
+  'war.hud.dead': 'Mŕtve',
+  'war.hud.kills': 'Zabití nepriatelia',
+  'war.hud.food': 'Zásoba potravy',
+  'war.hud.raidPressure': 'Tlak nájazdu', // TODO(sk-review)
+  'war.hud.nest': 'Mravenisko',
+  'war.nest.ok': 'Mravenisko je v bezpečí',
+  'war.nest.underAttack': 'Mravenisko je pod útokom',
+  'war.nest.breached': 'Vchod prelomený: obrancovia sa valia von', // TODO(sk-review)
+  'war.nest.raidedOut': 'Mravenisko je vyplienené',
+  'war.colony.name': 'Kolónia {index}',
+  'war.control.player': 'Ty',
+  'war.control.ai': 'Počítač',
+  'war.profile.generic': 'Mravce',
+  'war.profile.lasiusNiger': 'Mravce čierne',
+  'war.profile.tetramoriumCaespitum': 'Mravce dláždicové', // TODO(sk-review)
+  'war.banner.title': 'Výsledok bitky',
+  'war.banner.wins': '{colony} vyhráva',
+  'war.banner.draw': 'Remíza',
+  'war.reason.elimination': 'Všetky nepriateľské mravce sú mŕtve.',
+  'war.reason.raidedOut': 'Nepriateľské mravenisko je vyplienené.',
+  'war.reason.timeout': 'Čas vypršal: rozhodol počet živých mravcov.',
+  'war.banner.duration': 'Vojna trvala {minutes} min',
+  'war.banner.newBattle': 'Nová bitka',
+  'war.banner.keepWatching': 'Ďalej pozorovať',
+  'war.mode.observer': 'Pozoruješ: obe kolónie riadi počítač',
+  'war.overlayColony': 'Prekrytia ukazujú kolóniu',
+  'war.brushRefused': 'Maľovať môžeš len pre svoju kolóniu.',
+  'brush.alarm': 'Poplach',
+  'overlay.alarm': 'Poplach',
+  'overlay.territory': 'Územie',
+  'overlay.alarm.desc': 'Poplach: bojujúce mravce ho zanechávajú, ostatné bežia k nemu',
+  'overlay.territory.desc': 'Územie: zem okolo mraveniska, kde jeho mravce bojujú tvrdšie',
 };

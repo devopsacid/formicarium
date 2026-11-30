@@ -35,7 +35,8 @@ describe('shortcuts and overlays', () => {
     expect(shortcutFor('1')).toEqual({ kind: 'overlay', type: 0 });
     expect(shortcutFor('2')).toEqual({ kind: 'overlay', type: 1 });
     expect(shortcutFor('3')).toEqual({ kind: 'overlay', type: 4 });
-    expect(shortcutFor('4')).toBeNull();
+    expect(shortcutFor('4')).toEqual({ kind: 'overlay', type: 2 }); // the alarm overlay of a war
+    expect(shortcutFor('5')).toBeNull();
     expect(shortcutFor('12')).toBeNull();
     expect(shortcutFor('b')).toEqual({ kind: 'tool', tool: 'brush' });
     expect(shortcutFor('V')).toEqual({ kind: 'tool', tool: 'pan' });

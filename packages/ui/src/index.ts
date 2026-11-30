@@ -3,6 +3,7 @@ export { mountHud, Hud, DebugReadout, TimeControls, ToolPanel, ViewBar } from '.
 export type { HudHandlers, TimeHandlers } from './hud.tsx';
 export {
   OVERLAY_TYPES,
+  WAR_OVERLAY_TYPES,
   FATAL_PROBLEMS,
   MAX_NEW_WORLD_ANTS,
   NEW_WORLD_CONFIRM_TICKS,
@@ -117,3 +118,14 @@ export {
 export type { Banner, FoundingInput, FoundingModel, RunEnd } from './founding/founding-state.ts';
 export { applyCellAnswer } from './inspect/inspect-store.ts';
 export { climateTexts, tagName, materialName } from './inspect/cell-format.ts';
+export { createWarStore, samePanel } from './war/war-store.ts';
+export type { WarState as WarUiState, WarStore } from './war/war-store.ts';
+export { WarBanner, WarDrawer, WarNotice, WarOverlayColony } from './war/war-panel.tsx';
+export {
+  aliveSummary,
+  colonyLetter,
+  isObserver,
+  isWar,
+  outcomeOf,
+  playerColonyOf,
+} from './war/war-format.ts';

@@ -26,14 +26,19 @@ export interface Problem {
 }
 /** The run is not shown at all for these. */
 export const FATAL_PROBLEMS: readonly ProblemKind[] = ['unknownScenario'];
-/** Brush types available in M0 (ADR-004 section 7). */
-export type BrushType = typeof PheromoneType.FoodTrail | typeof PheromoneType.NoEntry;
+/** Brush types: food trail and no entry (ADR-004 section 7), and alarm in a war (ADR-011). */
+export type BrushType =
+  | typeof PheromoneType.FoodTrail
+  | typeof PheromoneType.NoEntry
+  | typeof PheromoneType.Alarm;
 /** Overlay types the toggles control, in key order 1, 2, 3. */
 export const OVERLAY_TYPES = [
   PheromoneType.FoodTrail,
   PheromoneType.Home,
   PheromoneType.NoEntry,
 ] as const;
+/** In a war the Alarm overlay joins them, key 4. */
+export const WAR_OVERLAY_TYPES = [...OVERLAY_TYPES, PheromoneType.Alarm] as const;
 
 export interface HudState {
   bridge: BridgeMode | null;
@@ -88,6 +93,12 @@ export interface HudState {
   /** Founding story: the model and the facts it reads (aggregates, living model, nest in the world). */
   founding: FoundingModel;
   foundingInput: FoundingInput;
+  /** A war runs (layout 5 `WAR_STATE` is not 0): the Alarm overlay and brush, the colony switch. */
+  warActive: boolean;
+  /** The war is watched, not played: no brush. */
+  warObserver: boolean;
+  /** The menu offers the war scenarios (the real sim has them). */
+  warScenarios: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -138,6 +149,9 @@ export const initialHudState: HudState = {
   climate: 'none',
   founding: initialFounding,
   foundingInput: { panel: null, living: false, nestAvailable: false },
+  warActive: false,
+  warObserver: false,
+  warScenarios: false,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',
@@ -170,7 +184,7 @@ export function createHudStore(initial: HudState = initialHudState): HudStore {
   };
 }
 
-/** Shortcut keys: 1-3 toggle overlays, B brush, V pan tool, I inspect tool, P blueprint tool (nest view), C colony panel, N nest or surface view, 0 or Home reset the view. Null if the key is not bound. */
+/** Shortcut keys: 1-3 toggle overlays (4 the alarm overlay of a war), B brush, V pan tool, I inspect tool, P blueprint tool (nest view), C colony panel, N nest or surface view, 0 or Home reset the view. Null if the key is not bound. */
 export type ShortcutAction =
   | { kind: 'overlay'; type: number }
   | { kind: 'tool'; tool: ToolId }
@@ -180,8 +194,8 @@ export type ShortcutAction =
 
 export function shortcutFor(key: string): ShortcutAction | null {
   if (key === '0' || key === 'Home') return { kind: 'view' };
-  const i = '123'.indexOf(key);
-  if (key.length === 1 && i >= 0) return { kind: 'overlay', type: OVERLAY_TYPES[i] as number };
+  const i = '1234'.indexOf(key);
+  if (key.length === 1 && i >= 0) return { kind: 'overlay', type: WAR_OVERLAY_TYPES[i] as number };
   if (key === 'b' || key === 'B') return { kind: 'tool', tool: 'brush' };
   if (key === 'v' || key === 'V') return { kind: 'tool', tool: 'pan' };
   if (key === 'i' || key === 'I') return { kind: 'tool', tool: 'inspect' };

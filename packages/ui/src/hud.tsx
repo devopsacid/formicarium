@@ -22,6 +22,7 @@ import {
   FATAL_PROBLEMS,
   MAX_NEW_WORLD_ANTS,
   OVERLAY_TYPES,
+  WAR_OVERLAY_TYPES,
   needsNewWorldConfirm,
   parseNewWorld,
   toggleOverlay,
@@ -31,6 +32,8 @@ import {
   type NewWorldChoice,
 } from './hud-store.ts';
 import { ViewToggle } from './view-toggle.tsx';
+import { WarBanner, WarDrawer, WarNotice, WarOverlayColony } from './war/war-panel.tsx';
+import type { WarStore } from './war/war-store.ts';
 
 export interface TimeHandlers {
   onPause(paused: boolean): void;
@@ -59,6 +62,29 @@ const SCENARIO_CHOICES: readonly { id: string; key: MessageKey }[] = [
   { id: 'bench-20k', key: 'world.scenario.bench-20k' },
 ];
 
+/** The war scenarios of the menu (ADR-011 section 2.2); `war-duel` is the short one. */
+const WAR_SCENARIO_CHOICES: readonly { id: string; key: MessageKey; desc: MessageKey | null }[] = [
+  { id: 'war-symmetric', key: 'world.scenario.war-symmetric', desc: 'war.desc.war-symmetric' },
+  {
+    id: 'war-symmetric-watch',
+    key: 'world.scenario.war-symmetric-watch',
+    desc: 'war.desc.war-symmetric',
+  },
+  { id: 'war-outnumbered', key: 'world.scenario.war-outnumbered', desc: 'war.desc.war-outnumbered' },
+  {
+    id: 'war-outnumbered-watch',
+    key: 'world.scenario.war-outnumbered-watch',
+    desc: 'war.desc.war-outnumbered',
+  },
+  { id: 'war-pavement', key: 'world.scenario.war-pavement', desc: 'war.desc.war-pavement' },
+  {
+    id: 'war-pavement-watch',
+    key: 'world.scenario.war-pavement-watch',
+    desc: 'war.desc.war-pavement',
+  },
+  { id: 'war-duel', key: 'world.scenario.war-duel', desc: 'war.desc.war-duel' },
+];
+
 const SPEED_KEYS: readonly { level: SpeedLevel; key: MessageKey }[] = [
   { level: 1, key: 'time.speed1' },
   { level: 3, key: 'time.speed3' },
@@ -69,20 +95,31 @@ const OVERLAY_LABEL: Record<number, MessageKey> = {
   [PheromoneType.FoodTrail]: 'overlay.food',
   [PheromoneType.Home]: 'overlay.home',
   [PheromoneType.NoEntry]: 'overlay.noEntry',
+  [PheromoneType.Alarm]: 'overlay.alarm',
 };
 const OVERLAY_DESC: Record<number, MessageKey> = {
   [PheromoneType.FoodTrail]: 'overlay.food.desc',
   [PheromoneType.Home]: 'overlay.home.desc',
   [PheromoneType.NoEntry]: 'overlay.noEntry.desc',
+  [PheromoneType.Alarm]: 'overlay.alarm.desc',
 };
 const OVERLAY_VAR: Record<number, string> = {
   [PheromoneType.FoodTrail]: 'var(--ph-food)',
   [PheromoneType.Home]: 'var(--ph-home)',
   [PheromoneType.NoEntry]: 'var(--ph-noentry)',
+  [PheromoneType.Alarm]: 'var(--ph-alarm)',
+};
+/** In a war the Home field is drawn as the territory of the colony being viewed. */
+const WAR_OVERLAY_LABEL: Record<number, MessageKey> = {
+  [PheromoneType.Home]: 'overlay.territory',
+};
+const WAR_OVERLAY_DESC: Record<number, MessageKey> = {
+  [PheromoneType.Home]: 'overlay.territory.desc',
 };
 const BRUSH_TYPES: readonly { type: BrushType; key: MessageKey; id: string }[] = [
   { type: PheromoneType.FoodTrail, key: 'brush.food', id: 'food' },
   { type: PheromoneType.NoEntry, key: 'brush.noEntry', id: 'noentry' },
+  { type: PheromoneType.Alarm, key: 'brush.alarm', id: 'alarm' },
 ];
 
 export function useHudState(store: HudStore): HudState {
@@ -160,27 +197,32 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
   const bar = scaleBar(state.zoom);
   const label = bar === null ? null : scaleLabel(bar.cm);
   const scaleText = label === null ? '' : t(label.key, { n: formatNumber(label.n) });
+  const war = state.warActive;
+  const label_ = (type: number): MessageKey =>
+    (war ? WAR_OVERLAY_LABEL[type] : undefined) ?? (OVERLAY_LABEL[type] as MessageKey);
+  const desc_ = (type: number): MessageKey =>
+    (war ? WAR_OVERLAY_DESC[type] : undefined) ?? (OVERLAY_DESC[type] as MessageKey);
   return (
     <div class="view-bar">
       <div role="group" aria-label={t('overlay.legend')} class="legend">
-        {OVERLAY_TYPES.map((type, i) => (
+        {(war ? WAR_OVERLAY_TYPES : OVERLAY_TYPES).map((type, i) => (
           <button
             type="button"
             id={`overlay-${type}`}
             key={type}
             aria-pressed={state.overlays.includes(type)}
             aria-describedby={`overlay-desc-${type}`}
-            title={t(OVERLAY_DESC[type] as MessageKey)}
+            title={t(desc_(type))}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ overlays: toggleOverlay(state.overlays, type) });
             }}
           >
             <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
-            {t(OVERLAY_LABEL[type] as MessageKey)}
+            {t(label_(type))}
             <kbd>{i + 1}</kbd>
             <span id={`overlay-desc-${type}`} class="sr-only">
-              {t(OVERLAY_DESC[type] as MessageKey)}
+              {t(desc_(type))}
             </span>
           </button>
         ))}
@@ -382,6 +424,7 @@ export function ToolPanel(props: {
   const brush = state.tool === 'brush';
   const inspect = state.tool === 'inspect';
   const plan = state.tool === 'blueprint';
+  const canBrush = !state.warObserver;
   const inSoilNest = state.viewLayer !== 0 && state.soilReady;
   return (
     <aside class="tool-panel" aria-label={t('tools.panel')} data-open={state.toolsOpen}>
@@ -413,18 +456,20 @@ export function ToolPanel(props: {
             {t('tools.pan')}
             <kbd>V</kbd>
           </button>
-          <button
-            type="button"
-            id="tool-brush"
-            aria-pressed={brush}
-            onClick={(e) => {
-              releaseFocus(e, handlers);
-              store.set({ tool: 'brush' });
-            }}
-          >
-            {t('tools.brush')}
-            <kbd>B</kbd>
-          </button>
+          {canBrush && (
+            <button
+              type="button"
+              id="tool-brush"
+              aria-pressed={brush}
+              onClick={(e) => {
+                releaseFocus(e, handlers);
+                store.set({ tool: 'brush' });
+              }}
+            >
+              {t('tools.brush')}
+              <kbd>B</kbd>
+            </button>
+          )}
           <button
             type="button"
             id="tool-inspect"
@@ -473,10 +518,11 @@ export function ToolPanel(props: {
             {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
           />
         )}
-        <fieldset class="brush" hidden={!brush}>
+        <fieldset class="brush" hidden={!brush || !canBrush}>
           <legend>{t('brush.group')}</legend>
           <div class="row">
-            {BRUSH_TYPES.map(({ type, key, id }) => (
+            {BRUSH_TYPES.filter((b) => b.type !== PheromoneType.Alarm || state.warActive).map(
+              ({ type, key, id }) => (
               <button
                 type="button"
                 id={`brush-${id}`}
@@ -493,7 +539,8 @@ export function ToolPanel(props: {
                 <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
                 {t(key)}
               </button>
-            ))}
+              ),
+            )}
           </div>
           <label class="slider">
             <span>{t('brush.size')}</span>
@@ -560,6 +607,10 @@ export function LanguageSwitch(props: { handlers?: Pick<TimeHandlers, 'onRelease
 export function WorldControls(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
   const { state, store, handlers } = props;
   const choice = parseNewWorld(state.draftScenario, state.draftSeed, state.draftAnts);
+  const warDesc =
+    state.warScenarios
+      ? (WAR_SCENARIO_CHOICES.find((w) => w.id === state.draftScenario)?.desc ?? null)
+      : null;
   return (
     <fieldset class="world" aria-label={t('world.group')}>
       <legend>{t('world.group')}</legend>
@@ -575,8 +626,19 @@ export function WorldControls(props: { state: HudState; store: HudStore; handler
               {t(key)}
             </option>
           ))}
+          {state.warScenarios &&
+            WAR_SCENARIO_CHOICES.map(({ id, key }) => (
+              <option key={id} value={id} selected={state.draftScenario === id}>
+                {t(key)}
+              </option>
+            ))}
         </select>
       </label>
+      {warDesc !== null && (
+        <p class="scenario-desc" id="world-scenario-desc">
+          {t(warDesc)}
+        </p>
+      )}
       <label class="field">
         <span>{t('world.seed')}</span>
         <input
@@ -766,6 +828,8 @@ export interface HudExtras {
   inspect?: { store: InspectStore; handlers: InspectHandlers };
   /** Blueprint tool of the nest view (protocol 5). */
   blueprint?: { store: BlueprintStore; handlers: BlueprintHandlers };
+  /** War slice (ADR-011): the panel, the end banner and the A/B overlay switch. */
+  war?: { store: WarStore; onOverlayColony(colony: number): void };
 }
 
 export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtras) {
@@ -795,6 +859,12 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
           {props.inspect && !fatal && (
             <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
           )}
+          {props.war && !fatal && (
+            <WarDrawer
+              store={props.war.store}
+              {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
+            />
+          )}
           {props.colony && !fatal && (
             <ColonyDrawer
               store={props.colony}
@@ -809,6 +879,23 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
       </div>
       {!fatal && (
         <div class="dock">
+          {props.war && (
+            <>
+              <WarNotice store={props.war.store} />
+              <WarBanner
+                store={props.war.store}
+                handlers={{
+                  onNewBattle: foundingHandlers.onNewWorld,
+                  ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
+                }}
+              />
+              <WarOverlayColony
+                store={props.war.store}
+                onChange={props.war.onOverlayColony}
+                {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
+              />
+            </>
+          )}
           <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
           {props.blueprint && (
             <BlueprintBar

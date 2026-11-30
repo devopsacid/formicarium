@@ -1,0 +1,242 @@
+/* War slice (ADR-011): the per-colony panel, the battle-end banner, the A/B overlay switch.
+   Tints are the render palette (`colony-palette.ts`), set as --war-a..d by the page; the mark
+   shape differs per colony (circle, diamond, hexagon, triangle) so it reads without colour. */
+:root {
+  --war-a: #2b8fd6;
+  --war-b: #d55e00;
+  --war-c: #009e73;
+  --war-d: #cc79a7;
+  --war-bg: #17130e;
+  --war-rule: #3a3020;
+  --war-track: #2e2619;
+  --war-pressure: #fff2a8;
+}
+
+.war-mark {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: var(--war-c-tint, var(--war-a));
+  border: 1px solid #000;
+  box-sizing: border-box;
+  vertical-align: -1px;
+  margin-right: 6px;
+}
+.war-mark[data-colony='0'] {
+  --war-c-tint: var(--war-a);
+  border-radius: 50%;
+}
+.war-mark[data-colony='1'] {
+  --war-c-tint: var(--war-b);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  border: 0;
+}
+.war-mark[data-colony='2'] {
+  --war-c-tint: var(--war-c);
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  border: 0;
+}
+.war-mark[data-colony='3'] {
+  --war-c-tint: var(--war-d);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  border: 0;
+}
+
+.war-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--war-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.war-panel[data-open='true'] {
+  width: var(--colony-w, clamp(296px, 26vw, 360px));
+}
+.war-toggle {
+  flex: none;
+  min-height: max(32px, var(--target));
+  border: 0;
+  background: none;
+  justify-content: flex-start;
+  gap: 8px;
+  white-space: nowrap;
+}
+.war-toggle-title {
+  font-weight: 600;
+}
+.war-toggle-meta {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+}
+.war-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 8px 8px;
+}
+.war-observer {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border: 1px solid var(--war-rule);
+  border-radius: 6px;
+}
+.war-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.war-table th,
+.war-table td {
+  padding: 4px 4px;
+  border-top: 1px solid var(--war-rule);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.war-table thead th,
+.war-table thead td {
+  border-top: 0;
+}
+.war-table tbody th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--dim);
+  width: 34%;
+}
+.war-table td {
+  text-align: right;
+}
+.war-col {
+  text-align: right;
+  font-weight: 600;
+}
+.war-col-name {
+  display: block;
+}
+.war-col-sub {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--dim);
+}
+.war-nest {
+  font-size: 12px;
+}
+.war-nest[data-state='1'] {
+  color: #ffc66b;
+}
+.war-nest[data-state='2'],
+.war-nest[data-state='3'] {
+  color: #ffc66b;
+  font-weight: 600;
+}
+.war-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--war-track);
+  border: 1px solid var(--war-rule);
+  overflow: hidden;
+}
+.war-bar-fill {
+  display: block;
+  height: 100%;
+  width: var(--fill, 0%);
+  background: var(--war-pressure);
+}
+.war-bar-text {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.war-banner {
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  padding: 10px 14px;
+  background: var(--war-bg);
+  border: 2px solid var(--panel-border);
+  border-radius: 10px;
+  display: grid;
+  gap: 4px;
+}
+.war-banner[data-outcome='win'][data-winner='0'] {
+  border-color: var(--war-a);
+}
+.war-banner[data-outcome='win'][data-winner='1'] {
+  border-color: var(--war-b);
+}
+.war-banner[data-outcome='win'][data-winner='2'] {
+  border-color: var(--war-c);
+}
+.war-banner[data-outcome='win'][data-winner='3'] {
+  border-color: var(--war-d);
+}
+.war-banner h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.war-banner p {
+  margin: 0;
+  font-size: 14px;
+}
+.war-banner .row {
+  margin-top: 6px;
+}
+
+.war-notice {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  background: var(--war-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+
+.war-overlay-colony {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.war-overlay-label {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+@media (max-width: 599px) {
+  /* Phones: the open war panel is a drill-in above the dock, like the colony drawer. */
+  .hud-top:has(.war-panel[data-open='true']) .tool-panel,
+  .hud-top:has(.war-panel[data-open='true']) .debug-readout {
+    display: none;
+  }
+  .hud-top:has(.tool-panel[data-open='true']) .war-panel,
+  .hud-top:has(.debug-readout[data-open='true']) .war-panel {
+    display: none;
+  }
+  .hud-right:has(.war-panel[data-open='true']) {
+    left: 8px;
+    bottom: 8px;
+  }
+  .war-panel[data-open='true'] {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  .war-toggle-meta {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .hud-top:has(.war-panel[data-open='true']) .debug-readout {
+    display: none;
+  }
+}
