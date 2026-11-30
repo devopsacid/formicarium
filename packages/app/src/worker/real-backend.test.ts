@@ -349,6 +349,16 @@ describe('SimBackendReal input log', () => {
   });
 });
 
+describe('SimBackendReal export while paused at the last intent', () => {
+  it('a brush painted and exported without a further tick replays ok', () => {
+    const { b } = make('trail-toy', 150, 11);
+    run(b, 40);
+    expect(b.applyIntent(brushAt(b, 400, 500, PheromoneType.FoodTrail, 1))).toBe(true);
+    const bytes = new Uint8Array(b.exportLog()); // the intent is stamped at nextTick, the end tick
+    expect(runReplay(bytes, () => 0)).toMatchObject({ ok: true, endTick: b.nextTick });
+  });
+});
+
 describe('SimBackendReal with the living scenarios and per-run data hashes', () => {
   it('reports the nest and both nutrient piles of a living scenario in world objects v2', () => {
     const { b } = make('m1-colony', 10);
