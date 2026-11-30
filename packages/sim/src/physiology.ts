@@ -14,7 +14,8 @@
 import { DeathCause } from '@formicarium/protocol';
 import { rand, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
-import { Activity } from './runtime/species.ts';
+import type { RuntimeActivity } from './runtime/species.ts';
+import { Carried, ForageState, IdleState, TaskId } from './tasks.ts';
 import { Nutrient } from './runtime/foods.ts';
 import { due } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
@@ -29,6 +30,32 @@ import { NestStores } from './stores.ts';
  * takes bit 4 (16) until `Flag` in store.ts names it.
  */
 export const STARVING_FLAG: number = Flag.STARVING;
+
+/**
+ * Activity factor of a worker, Q8 (256 = rest), D2.1. An ant that is not moving pays rest
+ * whatever it holds. A moving one pays `1 + (loco - 1) x speed / speedUnits` where `loco` is the
+ * walk factor plus the cost of the crop liquid (scaled by the fill; a sugar load counts as a full
+ * crop) and of the external load, capped at `carryRatio`.
+ */
+export function workerFactorQ8(
+  a: RuntimeActivity,
+  moving: boolean,
+  carried: number,
+  crop: number,
+  cropCap: number,
+  speed: number,
+  speedUnits: number,
+): number {
+  if (!moving) return 256;
+  const fillQ8 = carried === Carried.SUGAR_LOAD ? 256 : Math.floor((crop * 256) / cropCap);
+  const loco =
+    a.walkQ8 +
+    ((a.cropExtraQ8 * (fillQ8 > 256 ? 256 : fillQ8)) >> 8) +
+    (a.loadExtraQ8[carried] as number);
+  let f = 256 + Math.floor(((loco - 256) * speed) / speedUnits);
+  if (f > a.capQ8) f = a.capQ8;
+  return f;
+}
 
 /** Turn an adult slot into a corpse in place (ADR-008 f.2). Single hand-off point for S2-C. */
 export function becomeCorpse(cols: AntColumns, i: number, cause: number, tick: number): void {
@@ -86,7 +113,6 @@ export class PhysiologySystem implements System<World> {
     const period = ct.physiologyPeriodTicks;
     const refillQ8 = ct.reserveRefillThresholdQ8;
     const slowQ8 = ct.slowBelowReserveQ8;
-    const offerQ8 = ct.trophallaxisOfferAboveQ8;
     const hazardOn = ct.outsideHazardEnabled;
     const tick = ctx.tick;
     const seed = ctx.seed;
@@ -127,21 +153,27 @@ export class PhysiologySystem implements System<World> {
       // metabolism
       const cropCap = queen ? ct.queenCropCapNg : sp.worker.cropCapNg;
       const resCap = queen ? ct.queenReserveCapNg : sp.worker.reserveCapNg;
-      // an idle ant that mills or walks to the store moves (taskState of IDLE: 0 REST, 1 MILL, 2 FEED)
-      const moving =
-        !queen &&
-        (speed[i] as number) > 0 &&
-        ((cols.task[i] as number) !== 0 || (cols.taskState[i] as number) !== 0);
-      let act: number = Activity.REST;
-      if (!queen) {
-        if (
-          (carriedType[i] as number) !== 0 ||
-          (moving && (crop[i] as number) * 256 > offerQ8 * cropCap)
-        )
-          act = Activity.CARRY;
-        else if (moving) act = Activity.WALK;
+      // D2.1: a worker pays more than rest only while it moves. Stand states: a resting idle ant and
+      // a forager drinking at the source (its speed column stays up), a nurse in its bout (speed 0)
+      let costQ12: number;
+      if (queen) costQ12 = sp.queenRestCostQ12;
+      else {
+        const tk = cols.task[i] as number;
+        const ts = cols.taskState[i] as number;
+        const stand =
+          (tk === TaskId.IDLE && ts === IdleState.REST) ||
+          (tk === TaskId.FORAGE && ts === ForageState.FEED_AT_SOURCE);
+        const factor = workerFactorQ8(
+          sp.activity,
+          !stand && (speed[i] as number) > 0,
+          carriedType[i] as number,
+          crop[i] as number,
+          cropCap,
+          speed[i] as number,
+          sp.worker.speedUnits,
+        );
+        costQ12 = (sp.worker.restNgPerTickQ8 * factor * period) >> 4;
       }
-      const costQ12 = queen ? sp.queenRestCostQ12 : (sp.workerCostQ12[act] as number);
       const cost =
         (costQ12 >> 12) + (rand(seed, this.#key, tick, id, 0) >>> 20 < (costQ12 & 4095) ? 1 : 0);
       let r = (reserve[i] as number) - cost;

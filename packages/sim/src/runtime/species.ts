@@ -26,6 +26,19 @@ export const Activity = { REST: 0, WALK: 1, CARRY: 2, FIGHT: 3 } as const;
 /** Stage ids of `cannibalismOrder`. */
 export const CannibalStage = { EGG: 0, LARVA_YOUNG: 1, LARVA_OLD: 2 } as const;
 
+/**
+ * The worker's activity factor in Q8 (256 = rest), ADR-008 a.2 as revised by D2.1: a moving ant
+ * pays `walkQ8` plus the cost of the crop liquid and of what it lifts, never more than `capQ8`.
+ */
+export interface RuntimeActivity {
+  walkQ8: number;
+  /** Extra cost of a full crop, Q8 (scaled by the crop fill). */
+  cropExtraQ8: number;
+  /** Extra cost of an external load by `Carried` id (0..4), Q8. */
+  loadExtraQ8: Int32Array;
+  capQ8: number;
+}
+
 export interface RuntimeWorkerCaste {
   role: 'minor' | 'major';
   /** Body length in 0.05 mm (the `size` column). */
@@ -96,6 +109,8 @@ export interface RuntimeSpecies {
    * `restNgPerTickQ8 x factorQ4 x physiologyPeriodTicks` (ADR-008 a.2). Below 2^31, checked.
    */
   workerCostQ12: Int32Array;
+  /** The load-mass activity factor of a moving worker (D2.1). */
+  activity: RuntimeActivity;
   /** Queen resting cost over one physiology period, Q12 ng. */
   queenRestCostQ12: number;
   worker: RuntimeWorkerCaste;
@@ -114,6 +129,8 @@ export function loadSpecies(
   foods: RuntimeFoods,
   loadMultiplier: Float32Array,
   physiologyPeriodTicks: number,
+  preyFreshPerDryRatio: number,
+  portionNg: number,
 ): RuntimeSpecies {
   const w = sp.castes.worker;
   const q = sp.castes.queen;
@@ -137,6 +154,23 @@ export function loadSpecies(
       restNgPerTickQ8 * f * physiologyPeriodTicks,
     );
   });
+  // D2.1: the factor of a moving worker by carried mass (Q8). Real fresh masses of the loads,
+  // over the worker's own fresh mass: sugar travels in the crop, prey is dry mass x fresh/dry.
+  const walkQ8 = Math.round(256 * sp.activityFactor.walkRatio);
+  const massRatio = (freshMg: number): number =>
+    Math.round((walkQ8 * sp.activityFactor.externalLoadCostRatio * freshMg) / w.freshMassMg);
+  const loadExtraQ8 = new Int32Array(5); // Carried ids: NONE, SUGAR_LOAD, PREY_LOAD, PREY_PORTION, CORPSE
+  loadExtraQ8[2] = massRatio((w.preyLoadUgPrey / 1000) * preyFreshPerDryRatio);
+  loadExtraQ8[3] = massRatio((portionNg / 1e6) * preyFreshPerDryRatio);
+  loadExtraQ8[4] = massRatio(w.freshMassMg);
+  const activity: RuntimeActivity = {
+    walkQ8,
+    cropExtraQ8: Math.round(
+      walkQ8 * sp.activityFactor.internalLoadCostRatio * w.cropFullLiquidMassFraction,
+    ),
+    loadExtraQ8,
+    capQ8: Math.round(256 * sp.activityFactor.carryRatio),
+  };
   // ADR-005 loader assertion: a rest visit costs at least 16 ng (27.8 ng at N1.3 values).
   const restPeriodNg = (restNgPerTickQ8 * physiologyPeriodTicks) / 256;
   if (restPeriodNg < 16)
@@ -182,6 +216,7 @@ export function loadSpecies(
     maxColonySize: sp.maxColonySizeCount,
     activityFactorQ4,
     workerCostQ12,
+    activity,
     queenRestCostQ12: toInt32(
       where('castes.queen.metabolism (cost over one physiology period)'),
       queenRestNgQ8 * (activityFactorQ4[Activity.REST] as number) * physiologyPeriodTicks,

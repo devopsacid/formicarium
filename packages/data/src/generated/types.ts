@@ -18,7 +18,7 @@ export interface SpeciesDef {
   activity: { minTempC: number; optimumLowC: number; optimumHighC: number; diel: 'day' | 'night' | 'both' };
   /** Temperature at which the brood durations apply; M1 runs at this constant temperature (N1.1 m1TemperatureC). Unit C, needs a sources entry. */
   developmentRefTempC: number;
-  activityFactor: { restRatio: number; walkRatio: number; carryRatio: number; fightRatio: number };
+  activityFactor: { restRatio: number; walkRatio: number; carryRatio: number; internalLoadCostRatio: number; externalLoadCostRatio: number; fightRatio: number };
   castes: { worker: WorkerCaste; queen: QueenCaste };
   brood: BroodDef;
   diet: { honeydewRatio: number; nectarRatio: number; preyRatio: number; seedsRatio: number; humanRatio: number };
@@ -49,6 +49,8 @@ export interface WorkerCaste {
   metabolismRestUgSugarPerRealDay: number;
   /** Crop (social stomach) capacity (N1.3). A game-unit stock, not time-scaled. Unit UgSugar, class stock, needs a sources entry. */
   cropCapacityUgSugar: number;
+  /** Liquid mass of a full crop as a fraction of the worker body mass (D2.1; 0.4 derived from the 30-50 % of the numbers file 1.3). Unit Fraction, needs a sources entry. */
+  cropFullLiquidMassFraction: number;
   /** Private reserve capacity (N1.3). Unit UgSugar, class stock, needs a sources entry. */
   reserveCapacityUgSugar: number;
   /** Real sugar load per trip, a full crop (N1.4). The game load is this times tuning.colony.loadMultiplier. Unit UgSugar, class load, needs a sources entry. */
@@ -325,6 +327,8 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** Fresh mass of prey per unit of dry mass (derived from the dry fraction 0.3, chown2004): turns a prey load in dry ug into the mass an ant lifts (activity factor D2.1). Unit Ratio. */
+  preyFreshPerDryRatio: number;
   /** How long a forager of a living colony searches before it turns for home empty-handed (the toy scenarios keep ant.searchMaxS). A forager that finds no pile gives up instead of searching for a quarter hour. Unit S, class behaviour. */
   forageSearchMaxS: number;
   /** Probability that a forager leaving the nest scouts: it ignores an existing food trail for scoutIgnoreTrailS and searches, so a nutrient without a trail (prey, once sugar has one) is still found. Unit Prob. */
@@ -424,7 +428,7 @@ export interface BudgetTuning {
   unloadS: number;
   /** Time lost searching per trip (N5.1: trips take about 200 s). Unit S. */
   searchLossS: number;
-  /** Colony-average sugar need per worker (N1.3 step 5); the budget uses it instead of the per-ant rate. Unit PerRealDay. */
+  /** Colony-average sugar need per worker (N1.3 step 5, 2.2 times rest after D2.1); the budget and the store buffer use it instead of the per-ant rate. Unit PerRealDay. */
   avgMetabolismUgSugarPerRealDay: number;
 }
 

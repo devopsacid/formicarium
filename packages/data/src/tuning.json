@@ -103,6 +103,7 @@
     "forageTripWindowGameDays": 0.25,
     "policyTaskBiasMaxShiftQ8": 40,
     "policyRampGameDays": 1,
+    "preyFreshPerDryRatio": 3.33,
     "forageSearchMaxS": 150,
     "scoutExitProb": 0.15,
     "scoutIgnoreTrailS": 300,
@@ -148,7 +149,7 @@
       "tortuosityRatio": 1.4,
       "unloadS": 60,
       "searchLossS": 20,
-      "avgMetabolismUgSugarPerRealDay": 49
+      "avgMetabolismUgSugarPerRealDay": 62
     }
   }
 }

@@ -55,6 +55,8 @@ export function loadRuntime(
         foods,
         tuning.colony.loadMultiplier,
         tuning.colony.physiologyPeriodTicks,
+        tuning.colony.preyFreshPerDryRatio,
+        tuning.colony.larvaFeedPortionNg,
       ),
     );
   }

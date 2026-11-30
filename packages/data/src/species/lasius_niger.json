@@ -16,6 +16,8 @@
     "restRatio": 1,
     "walkRatio": 3,
     "carryRatio": 5,
+    "internalLoadCostRatio": 0.6,
+    "externalLoadCostRatio": 1,
     "fightRatio": 8
   },
   "castes": {
@@ -27,6 +29,7 @@
       "lifespanJitterFraction": 0.3,
       "metabolismRestUgSugarPerRealDay": 28,
       "cropCapacityUgSugar": 150,
+      "cropFullLiquidMassFraction": 0.4,
       "reserveCapacityUgSugar": 15,
       "sugarLoadUgSugar": 150,
       "preyLoadUgPrey": 150,
@@ -130,10 +133,25 @@
       "conf": "des",
       "verify": true
     },
+    "/activityFactor/internalLoadCostRatio": {
+      "keys": ["schilman2005"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/activityFactor/externalLoadCostRatio": {
+      "keys": ["nielsen2001"],
+      "conf": "gen",
+      "verify": true
+    },
     "/activityFactor/fightRatio": {
       "keys": ["spec"],
       "conf": "des",
       "verify": false
+    },
+    "/castes/worker/cropFullLiquidMassFraction": {
+      "keys": ["design-m1-numbers", "schilman2005"],
+      "conf": "des",
+      "verify": true
     },
     "/castes/worker/bodyLengthMm": {
       "keys": ["seifert2007"],

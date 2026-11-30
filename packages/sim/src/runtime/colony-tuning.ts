@@ -84,6 +84,10 @@ export interface RuntimeColonyTuning {
   nestCrowdSlowdown: boolean;
   queryScanMax: number;
   spawnReserve: number;
+  /** Fresh mass of prey per dry mass (activity factor of a prey load). */
+  preyFreshPerDryRatio: number;
+  /** Colony-average sugar need per worker, ng per real day (N1.3 step 5, D2.1). */
+  avgMetabolismNg: number;
   /** Load multiplier k per food index (ADR-005 6.3), 1..120. */
   loadMultiplier: Float32Array;
 }
@@ -201,6 +205,11 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     nestCrowdSlowdown: c.nestCrowdSlowdown,
     queryScanMax: c.queryScanMaxCount,
     spawnReserve: c.spawnReserveCount,
+    preyFreshPerDryRatio: c.preyFreshPerDryRatio,
+    avgMetabolismNg: toInt32(
+      'tuning.colony.budget.avgMetabolismUgSugarPerRealDay',
+      stockNg(c.budget.avgMetabolismUgSugarPerRealDay),
+    ),
     loadMultiplier,
   };
 }

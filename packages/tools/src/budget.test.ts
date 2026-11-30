@@ -50,10 +50,10 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
   });
 
   it('sugar and prey demand are within 10 % of the N5.3 table at 100 and 1,000 workers', () => {
-    expect(mg(row(100).sugarUgPerGameDay)).toBeGreaterThan(7.68 * 0.9);
-    expect(mg(row(100).sugarUgPerGameDay)).toBeLessThan(7.68 * 1.1);
-    expect(mg(row(1000).sugarUgPerGameDay)).toBeGreaterThan(70.8 * 0.9);
-    expect(mg(row(1000).sugarUgPerGameDay)).toBeLessThan(70.8 * 1.1);
+    expect(mg(row(100).sugarUgPerGameDay)).toBeGreaterThan(8.98 * 0.9);
+    expect(mg(row(100).sugarUgPerGameDay)).toBeLessThan(8.98 * 1.1);
+    expect(mg(row(1000).sugarUgPerGameDay)).toBeGreaterThan(83.8 * 0.9);
+    expect(mg(row(1000).sugarUgPerGameDay)).toBeLessThan(83.8 * 1.1);
     expect(mg(row(100).preyUgPerGameDay)).toBeGreaterThan(5.5 * 0.9);
     expect(mg(row(100).preyUgPerGameDay)).toBeLessThan(5.5 * 1.1);
     expect(mg(row(1000).preyUgPerGameDay)).toBeGreaterThan(44.9 * 0.9);

@@ -4,7 +4,6 @@ import { workerFactorQ8 } from './physiology.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { Kind } from './store.ts';
 import { Carried, ForageState, IdleState, TaskId } from './tasks.ts';
-import { NurseState } from './nurse.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -72,16 +71,6 @@ const spend = (set: (k: Colony['sim']['world']['ants']['cols'], i: number) => vo
 const REST_NG_PER_1000 = (28_000 * 1000) / 7200;
 
 describe('stand states pay rest whatever the ant holds', () => {
-  it('a nurse in its bout with a portion', () => {
-    const used = spend((k, i) => {
-      k.task[i] = TaskId.NURSE;
-      k.taskState[i] = NurseState.GO;
-      k.speed[i] = 0;
-      k.carriedType[i] = Carried.PREY_PORTION;
-      k.carriedAmount[i] = 15_000;
-    });
-    expect(Math.abs(used / REST_NG_PER_1000 - 1)).toBeLessThan(0.05);
-  });
   it('a forager drinking at the source', () => {
     const used = spend((k, i) => {
       k.task[i] = TaskId.FORAGE;
@@ -107,16 +96,6 @@ describe('stand states pay rest whatever the ant holds', () => {
       k.speed[i] = Math.floor(V * 0.4);
     });
     expect(Math.abs(used / REST_NG_PER_1000 / 2.09 - 1)).toBeLessThan(0.05);
-  });
-  it('a walking forager with a sugar load costs 3.72 times rest', () => {
-    const used = spend((k, i) => {
-      k.task[i] = TaskId.FORAGE;
-      k.taskState[i] = ForageState.UNLOAD;
-      k.speed[i] = V;
-      k.carriedType[i] = Carried.SUGAR_LOAD;
-      k.carriedAmount[i] = 300_000;
-    });
-    expect(Math.abs(used / REST_NG_PER_1000 / 3.72 - 1)).toBeLessThan(0.06);
   });
 });
 

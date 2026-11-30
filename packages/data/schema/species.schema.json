@@ -109,6 +109,22 @@
           "x-unit": "Ratio",
           "x-sourced": true
         },
+        "internalLoadCostRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Cost of a full crop load per unit of mass, relative to body mass, in walking (D2.1; schilman2005: about 0.6 in a formicine).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "externalLoadCostRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Cost of an external load per unit of mass, relative to body mass, in walking (D2.1; nielsen2001: about 1).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
         "fightRatio": {
           "type": "number",
           "minimum": 1,
@@ -186,6 +202,14 @@
               "x-unit": "UgSugar",
               "x-sourced": true,
               "x-class": "stock"
+            },
+            "cropFullLiquidMassFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Liquid mass of a full crop as a fraction of the worker body mass (D2.1; 0.4 derived from the 30-50 % of the numbers file 1.3).",
+              "x-unit": "Fraction",
+              "x-sourced": true
             },
             "reserveCapacityUgSugar": {
               "type": "number",

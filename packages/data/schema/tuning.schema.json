@@ -588,6 +588,14 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "preyFreshPerDryRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Fresh mass of prey per unit of dry mass (derived from the dry fraction 0.3, chown2004): turns a prey load in dry ug into the mass an ant lifts (activity factor D2.1).",
+          "x-unit": "Ratio",
+          "x-verify": true
+        },
         "forageSearchMaxS": {
           "type": "number",
           "minimum": 10,
@@ -891,7 +899,7 @@
               "type": "number",
               "minimum": 1,
               "maximum": 500,
-              "description": "Colony-average sugar need per worker (N1.3 step 5); the budget uses it instead of the per-ant rate.",
+              "description": "Colony-average sugar need per worker (N1.3 step 5, 2.2 times rest after D2.1); the budget and the store buffer use it instead of the per-ant rate.",
               "x-unit": "PerRealDay",
               "x-verify": true
             }

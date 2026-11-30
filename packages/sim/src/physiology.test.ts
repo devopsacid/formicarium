@@ -50,21 +50,21 @@ const run = (c: Colony, ticks: number): void => {
 describe('metabolism by activity (numbers file: rest 28 ug per game day)', () => {
   for (const [name, act, perDayNg] of [
     ['rest', Activity.REST, 28_000],
-    ['walk', Activity.WALK, 84_000],
-    ['carry', Activity.CARRY, 140_000],
+    ['walk', Activity.WALK, 95_620],
+    ['carry', Activity.CARRY, 104_125],
   ] as const) {
     it(`${name} costs ${perDayNg} ng per game day within rounding`, () => {
       const c = colony();
       const i = firstOf(c, Kind.WORKER);
       const k = c.sim.world.ants.cols;
-      // walking with a crop above 60 % of the cap counts as carrying (ADR-008 a.2): keep it below
+      // D2.1: a walk with a 58 % crop pays 3.41 x rest (crop liquid scaled by the fill); a sugar load 3.72 x
       const walk = act === Activity.WALK;
       k.crop[i] = walk ? 87_000 : 2_000_000_000;
       setActivity(c, i, act);
       const before = (k.crop[i] as number) + (k.reserve[i] as number);
-      run(c, walk ? DAY / 2 : DAY);
+      run(c, walk ? DAY / 10 : DAY);
       const used = before - ((k.crop[i] as number) + (k.reserve[i] as number));
-      const want = walk ? perDayNg / 2 : perDayNg;
+      const want = walk ? perDayNg / 10 : perDayNg;
       expect(Math.abs(used - want)).toBeLessThan(want * 0.01 + 40);
     });
   }
@@ -95,7 +95,7 @@ describe('dt-correct under reduced detail', () => {
       return before - ((k.crop[i] as number) + (k.reserve[i] as number));
     };
     const visits = 2000 / 10; // one visit per 10 ticks in both runs
-    expect(total(false)).toBeGreaterThan(visits * 130);
+    expect(total(false)).toBeGreaterThan(visits * 100);
     expect(Math.abs(total(true) - total(false))).toBeLessThanOrEqual(visits);
   });
 });

@@ -67,11 +67,6 @@ export const LANE_COUNT = 8;
 /** Hash tag of the allocation state. */
 export const ALLOC_HASH_TAG: number = HashTag.EVENTS + 3;
 
-/**
- * TODO(data): the colony's average metabolism against its resting cost, Q4 (28/16 = 1.75, the
- * 35 against 20 ug per game day of the numbers file), used to size the sugar buffer of a store.
- */
-const AVG_ACTIVITY_Q4 = 28;
 /** The crop fill at which the ADR e.2 crop need reaches 0, Q8 (0.6). */
 const CROP_FULL_ENOUGH_Q8 = 154;
 /** `NurseState` is defined in nurse.ts; the evaluable states are read here by value. */
@@ -388,8 +383,12 @@ export class AllocationSystem implements System<World> {
     }
     const sp = o.rt.species[o.rt.scenario.speciesIndex];
     this.#speciesRestQ8 = sp === undefined ? 0 : sp.worker.restNgPerTickQ8;
+    // the colony-average activity against rest, Q4 (35 = 2.2 x 16: 62 ug against 28 ug a game day)
+    const restNgPerDay = (this.#speciesRestQ8 * 7200) / 256;
+    const avgActivityQ4 =
+      restNgPerDay > 0 ? Math.round((16 * ct.avgMetabolismNg) / restNgPerDay) : 0;
     this.#bufferPerWorkerNg = Math.floor(
-      (this.#speciesRestQ8 * ct.storeBufferTicks * AVG_ACTIVITY_Q4) / (256 * 16),
+      (this.#speciesRestQ8 * ct.storeBufferTicks * avgActivityQ4) / (256 * 16),
     );
     this.#queenBufferNg = Math.floor(
       (o.rt.tuning.colony.queenReserveCapNg * ct.storeBufferTicks) / 7200,
