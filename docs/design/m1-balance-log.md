@@ -133,10 +133,10 @@ colony every 2 game days (workers, tasks, brood by stage, loads, stores, deaths)
 | Step | Change | Why | Measured effect |
 | --- | --- | --- | --- |
 | 1 | Queen feeding: no exclusive claim on the queen. Any number of nurses walk to her while her buffer is under half (`nurse.ts`); the buffer cap comes from the new `queenBufferCapNg` in `queen.ts` (the nurse code no longer repeats the formula). The queen's `taskTarget` is never written. A nurse that arrives when she is full keeps the portion for a larva. | one fetch-walk-bout cycle per queen fed about 45 portions per game day, against 1.2 mg needed at 700 workers | 6 seeds, 24 gd: lay rate 270 eggs per gd at 550 workers (was 133 at 700); brood 340-1,000 (was 250); workers 295-601 (was 497-894). More eggs, fewer workers: the eggs are cheap, the larvae are not, and the nurses went to the queen first. The gain showed only after steps 5-9 |
-| 2 | Forager give-up (a): a forager back from a trip without a load rests with extra probability `colony.forageEmptyQuitProb` (0.5), on top of `forageQuitPerTripProb` | search that finds nothing should not repeat at full strength. There is no per-ant streak counter: a hashed column would change the layout and the golden hash; the draw has the same expected effect (two empty trips in a row rest 75 %) | with step 3, 24 gd: median workers 440 (was 390) |
+| 2 | Forager give-up (a): a forager back from a trip without a load rests with extra probability `colony.forageEmptyQuitProb` (0.5), on top of `forageQuitPerTripProb` | search that finds nothing should not repeat at full strength. There is no per-ant streak counter: a hashed column would change the layout and the golden hash; the draw has the same expected effect (two empty trips in a row rest 75 %) | 24 gd, 6 seeds: median workers 390 before and after; it only pays together with the later steps |
 | 2 | Forager give-up (b): the FORAGE stimulus of each nutrient is capped by the share of recent trips that delivered it (`forageTripCapQ8`; averages of sugar loads, prey loads and empty returns, Q16, window `forageTripWindowGameDays` 0.25; full at `forageTripProductiveFractionQ8` 128, floor `forageGiveUpFloorQ8` 24) | a shortage that cannot be met (empty patch) must not keep the colony outside | first version averaged in Q8 and never left 0 (the at-least-one-step rule of `emaStep`); fixed in Q16. Effect on its own small: the controller is not what keeps half the colony outside, see step 8 |
 | 2 | A returning forager drinks at the entrance (all trips, not only on leaving) | background starvation of 4 % per game day in a fed colony | in a 300-worker fed colony starvation went from 14-17 per gd to 3-14 (it is dominated by the nurses, see below) |
-| 5 | A nurse seeking a larva with no target is evaluable while it carries a portion; quitting returns the portion (`allocation.ts`) | nurses were 50 % of the colony at 360 hungry larvae: quit only when empty-handed, and a seek lasts a minute | nurses 405 of 740 workers (was 405 of 740: no change alone, the data change in step 7 did the work) |
+| 5 | A nurse seeking a larva with no target is evaluable while it carries a portion; quitting returns the portion (`allocation.ts`) | nurses were 50 % of the colony at 360 hungry larvae: quit only when empty-handed, and a seek lasts a minute | no change on its own (nurses 405 of 740 workers before and after); the nurse count fell only with `larvaePerNurseCount` 12 |
 | 7 | `forageShareCapQ8`: the forager pool is at most this share of the colony (`forageRoomQ8` fifth argument) | `room` closed at the pool of all old workers, so 45-50 % of the colony was outside (B5) | forager share at 1,000 workers 0.45 to 0.18 |
 | 8 | `colony.forageSearchMaxS` (new, living colonies only): a forager gives up a search after 150 s (the toy keeps `ant.searchMaxS` 900 s) | 134 of 165 foragers were in SEARCH, 6 in FOLLOW, 4 carrying: a trip of up to 15 minutes searching with the crop full (CARRY cost 5x) and 25 % of the trips delivering. Cutting it to 150 s gives 560-790 sugar loads per gd at 1,100 workers (was 250-380) | workers at gd 22: 1,100-1,170 (was 800-960) |
 | 3 | `FAMINE_CLEAR_PORTIONS` and `ORPHAN_AFTER_TICKS` move to tuning: `colony.famineClearPortionsCount` 20, `colony.orphanAfterSec` 300 (validators in the schema; the loader rejects 0 portions and a delay under one tick). No behaviour change | owner request | hash unchanged by the move |
@@ -154,3 +154,78 @@ colony every 2 game days (workers, tasks, brood by stage, loads, stores, deaths)
 Prey supply was not raised: the prey store was 20-80 mg while 1,000-2,500 larvae were hungry, so the
 limit on protein is the nurses and the stalled larvae, not the patches.
 
+
+## Result (20 seeds, 40 game days, `fm colony m1-colony --seeds 20 --days 40 --jobs 6`)
+
+Before (main at 8f59abc), after (final data, 112 min on a host with load 20-27):
+
+| Id | Band | Before (median) | After (median) | After, in wide band |
+| --- | --- | --- | --- | --- |
+| B1 100 workers (gd) | 6.5-10.5 | 7.3 | 8.8 | 20/20 pass |
+| B2 1,000 workers (gd) | 17-25 | 20.1 (17/20) | 21.0 | 20/20 pass |
+| B3 doubling (gd) | 3.0-4.6 | 3.8 (16/20) | 3.65 | 20/20 pass |
+| B4 idle share | 0.30-0.45 | 0.48 | 0.43 | 18/20 pass |
+| B5 forager share at 1,000 | 0.15-0.30 | 0.50 | 0.18 | 18/20 pass |
+| B6 brood : worker | 1.0-1.6 | 0.41 | 1.94 | 1/20 FAIL (now too high) |
+| B7 egg / larva / pupa | 0.34 / 0.38 / 0.27 | 0.27 / 0.35 / 0.46 | 0.23 / 0.63 / 0.14 | 1, 0, 0 of 20 FAIL |
+| B8 sugar : prey by mass | 1.2-2.2 | 4.9 | 3.5 | 0/20 FAIL |
+| B10 workers, last gd | 1,300-2,300 | 578 | 1,589 | 15/20 (needs 18) FAIL |
+
+Workers at day 40: 1,495-1,675 in 15 seeds; 518-563 in seeds 7, 9, 11, 14, 20 (those colonies crashed once
+their sugar store emptied, then regrew).
+
+Cut scenarios (8 seeds, 32 game days, event at 1,000 workers; the B rows of these runs are read at the
+event tick and are not the gate):
+
+| Id | Band | Before | After |
+| --- | --- | --- | --- |
+| S1 first starvation death | t 0.5-2.5 | 0.10 | 0.11 FAIL |
+| S2 surface share of starvation deaths | >= 0.5 | 0.52 | 0.014 FAIL (the deaths are nurses inside, not foragers) |
+| S3 workers alive t = 5, t = 9 | <= 0.5, <= 0.1 | pass | 0.009, 0.004 pass |
+| S4 eclosions t = 0-2 | >= 0.7 | 1.05 | 1.18 pass |
+| P1 lay rate at t = 1 | <= 0.2 | 0.34 | 0.2015 FAIL by 0.0015 (4/8 seeds) |
+| P2 eclosions | < 0.1, <= 0.02 | pass | 0.018, 0 pass |
+| P3 brood at t = 2 | <= 0.5 | 0.68 | 0.71 FAIL |
+| P4a starvation deaths / workers t = 0-5 | < 0.01 | 0.73 | 0 pass |
+| Q1 eggs after the removal | 0 | pass | 0 pass |
+| Q2 last eclosion | <= 4.05 | 3.78 | 10.5 FAIL (6,000 hungry brood eclose slowly) |
+| Q3 workers at t = 10 vs peak | 0.5-0.8 | 0.54 | 1.00 FAIL (no worker dies in 10 gd: lifespan 434 d, 1,000 workers younger than 250 d) |
+| Q4 orphan flag | <= 0.5 | 0.42 | 0.425 pass |
+
+B2 is met by 20 of 20 seeds, so the cut events were not moved to `atGameDays: 25`.
+
+## Bands not met, and why (numbers)
+
+1. **B10 (5 of 20 seeds crash).** Every variant tried crashed once the colony passed 900-1,100 workers:
+   the sugar store went from 60-110 mg to 0 in 2-4 game days and 300-500 workers per game day
+   starved. The sim burns about 190 ug of sugar per worker per game day at that size (mean activity
+   factor 3.8 measured at 717 workers: all foragers at 5x because the crop is above 60 %, 182 of 222
+   nurses at 5x with a portion, 177 idle), where the budget assumes 1.75 (and `fm budget` shows 6.5 %
+   foragers needed, 22 % outside). Data (sugar piles x2 over R.3) moved the cliff past 1,700 workers
+   but five seeds still hit it. A fix needs a design change: either the activity-factor rule (the
+   `crop > 60 % counts as carry` rule makes every forager and every portion-carrying nurse cost 5x),
+   or a brake on laying/hatching when the stores are low. Not a data matter.
+2. **B6, B7, B8 (brood bloat).** 1,000 workers carry 2,000-2,300 brood, 63 % larvae, most of them stalled
+   (hungry larvae 1,100-2,400 while the prey store holds 20-80 mg): the limit on larval growth is
+   nurse throughput (nurses deliver about 12-20 % of what their cycle time allows) and the prey
+   need is damped by a store the nurses cannot empty, so foragers bring sugar : prey 3.5 : 1. Needs a
+   nurse-throughput rule (e.g. several portions per trip, a smaller brood zone walk) or a prey need
+   that counts stalled larvae against the store, not only the store.
+3. **S1, S2.** The first starvation after a sugar cut is nurses beyond the store reach (they are 40 % of
+   a 1,000 colony and carry no crop), so the first death is at t = 0.1 and none is a forager.
+4. **P1, P3.** P1 is at the band (0.2015 against 0.2); P3 0.71 against 0.5 follows the brood size and
+   `cannibalPerEvalCount`. Not tuned: each cut run costs about 40 minutes.
+5. **Q2, Q3.** Regressions of the larger, longer-lived, hungrier colony; the queen-removed bands were
+   met on the 600-worker plateau. Q3 needs mortality (the outside hazard acts on foragers only, 18 %
+   of the colony): with the revised 434-day lifespan a 1,000-worker colony of mostly young workers
+   loses almost nobody in 10 game days.
+6. **B9** is still not measured by `fm colony`.
+
+## Benchmark (`fm bench bench-20k-living --ants 20000 --ticks 200 --warmup 100`)
+
+Load average 16-18 (other agents running; quiet-machine numbers are 2-3 times lower, the earlier
+19 ms mean): tick mean 40.4 ms, p95 63.0. Per phase, mean ms: intents 1.4, fields 1.3, sensing 2.9,
+decision 12.2, movement 6.7, interactions 9.3, physiology 5.3, colony 1.0, hash and other 0.3. A
+`--cpu-prof` of the same run found no single hot spot in decision: `#move` 8 %, forager and nest steering
+(`#forageDecide`, `#steerInNest`) 4-5 % each, the allocation census 5 %, the nurse target search is no
+longer in the top 30. No safe optimisation was obvious, so none was made.
