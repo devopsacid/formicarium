@@ -137,7 +137,12 @@ export class FieldSet {
     this.heightPu = o.heightPu;
     this.maxChunks = o.maxChunks ?? o.tuning.chunkCap;
     const t = o.tuning.fields;
-    const known: readonly RuntimeFieldType[] = [t.foodTrail, t.home, t.noEntry, ...(o.extraTypes ?? [])];
+    const known: readonly RuntimeFieldType[] = [
+      t.foodTrail,
+      t.home,
+      t.noEntry,
+      ...(o.extraTypes ?? []),
+    ];
     const ids = known.map((k) => k.typeId).sort((a, b) => a - b);
     this.#typeCount = ids.length;
     ids.forEach((id, idx) => {

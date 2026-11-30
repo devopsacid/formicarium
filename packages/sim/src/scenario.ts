@@ -191,7 +191,10 @@ export function createScenarioSim(options: ScenarioSimOptions): Colony {
 export function loadScenario(
   sim: Sim,
   scenario: ScenarioDef,
-  options: Pick<ScenarioSimOptions, 'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war'> = {},
+  options: Pick<
+    ScenarioSimOptions,
+    'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war'
+  > = {},
 ): Colony {
   if (isLiving(scenario)) return loadLiving(sim, scenario, runtimeFor(scenario, options), options);
   const tuning = loadTuning(options.tuning ?? TUNING);
