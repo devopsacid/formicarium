@@ -98,7 +98,9 @@ test.describe('the "..." menu', () => {
     await expect(page.locator('#btn-menu')).toBeFocused();
     // opened again, then tabbed out past the last item: it closes
     await page.keyboard.press('Enter');
+    await expect(page.locator('#menu-saves')).toBeFocused();
     await page.keyboard.press('End');
+    await expect(page.locator('#menu-developer')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('#app-menu-panel')).toHaveCount(0);
   });

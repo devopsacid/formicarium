@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SHOT, countColors, pauseSim, tickOf, watchErrors } from './helpers.ts';
+import {
+  SHOT,
+  closeMenu,
+  countColors,
+  fillWorld,
+  openMenu,
+  pauseSim,
+  tickOf,
+  watchErrors,
+} from './helpers.ts';
 
 // UX-S1 (docs/design/ux-direction.md): the two themes, the live canvas switch, AA contrast of
 // the controls measured in the page, geometry at every width band in EN and SK, and screenshot
@@ -169,9 +178,13 @@ test.describe('themes', () => {
       expect(
         await contrast(page, pressed, 'border-top-color', pressed, 'background-color'),
       ).toBeGreaterThanOrEqual(3);
-      expect(
-        await contrast(page, '.language-label', 'color', panel, 'background-color'),
-      ).toBeGreaterThanOrEqual(4.5);
+      // the menu panel: group labels read on its surface
+      await openMenu(page);
+      for (const label of ['#language-label', '#theme-label'])
+        expect(
+          await contrast(page, label, 'color', '.app-menu-panel', 'background-color'),
+        ).toBeGreaterThanOrEqual(4.5);
+      await closeMenu(page);
       // the selected state is more than a fill: an inset bar is drawn
       const shadow = await page.locator(pressed).evaluate((el) => getComputedStyle(el).boxShadow);
       expect(shadow).toContain('inset');
@@ -218,20 +231,29 @@ test.describe('geometry at every band', () => {
         }
       });
 
-  test('SK: world fields put the label above the field in the narrow tool panel', async ({
+  test('SK: the World dialog fields have one-line labels that sit left of or above the field', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await open(page, TRAIL, { locale: 'sk' });
-    for (const id of ['#world-scenario', '#world-seed', '#world-ants']) {
+    await fillWorld(page, { seed: '3', ants: '50' });
+    for (const id of ['#world-seed', '#world-ants']) {
       const g = await page.locator(id).evaluate((input) => {
         const label = input.closest('label')?.querySelector('span');
         const a = label?.getBoundingClientRect();
         const b = input.getBoundingClientRect();
-        return a ? { labelBottom: a.bottom, inputTop: b.top, labelH: a.height } : null;
+        return a
+          ? {
+              labelRight: a.right,
+              labelBottom: a.bottom,
+              inputTop: b.top,
+              inputLeft: b.left,
+              labelH: a.height,
+            }
+          : null;
       });
       expect(g).not.toBeNull();
-      expect(g!.labelBottom).toBeLessThanOrEqual(g!.inputTop + 0.5);
+      expect(g!.labelBottom <= g!.inputTop + 0.5 || g!.labelRight <= g!.inputLeft + 0.5).toBe(true);
       expect(g!.labelH).toBeLessThan(26); // one line
     }
   });

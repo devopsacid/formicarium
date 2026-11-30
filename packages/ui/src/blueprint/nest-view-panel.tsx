@@ -60,7 +60,7 @@ export function NestViewPanel(props: {
             aria-label={t(`climate.scale.${state.climate}` as MessageKey)}
             style={{ background: `var(--climate-${state.climate})` }}
           />
-          <p class="hint">{t(`climate.scale.${state.climate}` as MessageKey)}</p>
+          <p class="panel-hint">{t(`climate.scale.${state.climate}` as MessageKey)}</p>
           <GuideNote id="nestClimate" />
         </>
       )}
@@ -86,7 +86,7 @@ export function NestViewPanel(props: {
             {t('soil.legend.wet')}
           </li>
         </ul>
-        <p class="hint">{t('soil.legend.hint')}</p>
+        <p class="panel-hint">{t('soil.legend.hint')}</p>
       </details>
     </fieldset>
   );

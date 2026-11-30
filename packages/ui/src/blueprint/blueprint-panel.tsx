@@ -67,7 +67,7 @@ export function BlueprintPanel(props: {
   return (
     <fieldset class="blueprint" id="blueprint-panel">
       <legend>{t('blueprint.group')}</legend>
-      <p class="hint">{t('blueprint.hint')}</p>
+      <p class="panel-hint">{t('blueprint.hint')}</p>
       <div role="group" aria-label={t('blueprint.mode.group')} class="row mode-row">
         {BLUEPRINT_MODES.map((m) => (
           <button
@@ -81,7 +81,7 @@ export function BlueprintPanel(props: {
           </button>
         ))}
       </div>
-      <p class="hint" id="blueprint-mode-hint">
+      <p class="panel-hint" id="blueprint-mode-hint">
         {t(MODE_KEY[bp.mode].hint)}
       </p>
       {(bp.mode === 'dig' || bp.mode === 'room') && (
@@ -100,7 +100,7 @@ export function BlueprintPanel(props: {
           </select>
         </label>
       )}
-      <p class="hint" id="blueprint-keys">
+      <p class="panel-hint" id="blueprint-keys">
         {t('blueprint.keys')}
       </p>
       {nb !== null && (
@@ -175,7 +175,7 @@ export function BlueprintBar(props: {
               {lines.join(' \u00b7 ')}
             </p>
             {(draft.mode === 'dig' || draft.mode === 'cancel') && (
-              <p class="hint" id="blueprint-size">
+              <p class="panel-hint" id="blueprint-size">
                 {`${rectWidth(draft.rect)} \u00d7 ${rectHeight(draft.rect)}${
                   pieces > 1 ? ` \u00b7 ${plural('blueprint.pieces', pieces)}` : ''
                 }`}
