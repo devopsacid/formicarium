@@ -6,7 +6,7 @@ import {
   type SlotViews,
   type WorldObjects,
 } from '@formicarium/protocol';
-import { worldToScreen, type Renderer } from '@formicarium/render';
+import type { Renderer } from '@formicarium/render';
 import {
   continueTarget,
   createHintEngine,
@@ -48,13 +48,25 @@ const SELECTORS: Record<string, string[]> = {
   'time.speed3': ['#btn-speed-3'],
   'overlay.legend': ['.legend'],
   'overlay.food': [`#overlay-${PheromoneType.FoodTrail}`, '.legend'],
-  'saves.open': ['#btn-saves'],
+  'saves.open': ['#menu-saves', '#btn-menu'],
   'war.panel': ['#war-body:not([hidden])', '#btn-war-toggle', '#war-panel'],
   'war.overlayColony': ['#war-overlay-colony'],
-  'lang.group': ['#language-switch', '#btn-tools-toggle'],
-  'world.tutorial': ['#btn-tutorial-start', '#btn-tutorial-continue', '#btn-tools-toggle'],
+  'lang.group': ['#language-switch', '#btn-menu'],
+  'world.tutorial': ['#btn-tutorial-start', '#btn-tutorial-continue', '#btn-menu'],
   'view.reset': ['#btn-reset-view'],
 };
+
+/**
+ * Canvas px of a world point (cm), from the renderer's own `screenToWorld`: the view sits under the
+ * top bar and beside the panels, so the camera alone does not say where a point is drawn.
+ */
+export function worldToCanvas(r: Renderer, x: number, y: number): { x: number; y: number } {
+  const o = r.screenToWorld(0, 0);
+  const u = r.screenToWorld(1000, 1000);
+  const kx = (u.x - o.x) / 1000 || 1;
+  const ky = (u.y - o.y) / 1000 || 1;
+  return { x: (x - o.x) / kx, y: (y - o.y) / ky };
+}
 
 const SMALL_CM = 0.4; // an ant is about 4 mm long
 
@@ -186,8 +198,8 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       to = { x: mx + nx * 13, y: my + ny * 13 };
     } else return;
     const box = renderer.canvas.getBoundingClientRect();
-    const p0 = worldToScreen(renderer.camera, from.x, from.y);
-    const p1 = worldToScreen(renderer.camera, to.x, to.y);
+    const p0 = worldToCanvas(renderer, from.x, from.y);
+    const p1 = worldToCanvas(renderer, to.x, to.y);
     const dot = document.createElement('div');
     dot.className = 'ghost-dot';
     dot.setAttribute('aria-hidden', 'true');
@@ -352,7 +364,7 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       const renderer = d.renderer();
       if (hit === null || renderer === null || !surface()) return null;
       const box = renderer.canvas.getBoundingClientRect();
-      const c = worldToScreen(renderer.camera, hit.p.x, hit.p.y);
+      const c = worldToCanvas(renderer, hit.p.x, hit.p.y);
       const px = Math.max(24, hit.r * renderer.camera.zoom * 2 + 16);
       const cx = box.left + c.x;
       const cy = box.top + c.y;
@@ -380,7 +392,14 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
     }),
     avoid() {
       const out: Rect[] = [];
-      for (const sel of ['.dock', '.tool-panel', '#mission', '.war-panel', '.inspect-card']) {
+      for (const sel of [
+        '.dock',
+        '.time-bar',
+        '.tool-panel',
+        '#mission',
+        '.war-panel',
+        '.inspect-card',
+      ]) {
         for (const el of document.querySelectorAll(sel)) {
           const r = rectOf(el);
           if (r !== null && r.h >= 40) out.push(r);
@@ -401,9 +420,15 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
           })),
         ];
         for (const sp of spots) {
-          const c = worldToScreen(cam, sp.x, sp.y);
+          const c = worldToCanvas(renderer, sp.x, sp.y);
           const half = Math.max(24, sp.r * cam.zoom + 12);
-          out.push({ x: box.left + c.x - half, y: box.top + c.y - half, w: 2 * half, h: 2 * half });
+          out.push({
+            x: box.left + c.x - half,
+            y: box.top + c.y - half,
+            w: 2 * half,
+            h: 2 * half,
+            soft: true,
+          });
         }
       }
       return out;
@@ -604,7 +629,11 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         if (dock !== null) {
           const top = Math.round(dock.getBoundingClientRect().top);
           root.setProperty('--hud-dock-top', `${top}px`);
-          root.setProperty('--hud-bottom', `${Math.max(0, window.innerHeight - top)}px`);
+          // on a phone the tracker docks above the dock: tips go above both
+          const m = document.querySelector('#mission');
+          const mr = m === null ? null : rectOf(m);
+          const edge = mr !== null && mr.y > window.innerHeight / 2 ? Math.min(top, mr.y) : top;
+          root.setProperty('--hud-bottom', `${Math.max(0, window.innerHeight - edge)}px`);
         }
         if (controller.isActive() || controller.get().warOver) controller.update(f);
         wantFrames =

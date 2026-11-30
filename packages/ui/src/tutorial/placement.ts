@@ -4,6 +4,8 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+  /** In `avoid`: covering it is a last resort, not forbidden (the nest and the food in the world). */
+  soft?: boolean;
 }
 
 /** `free`: no arrow, placed by `x`/`y` (or, on a phone, by guide.css above the dock). */
@@ -109,7 +111,7 @@ export function placeBubble(opts: {
     for (let y = loY; y <= hiY + 0.5; y += 12)
       for (let x = loX; x <= hiX + 0.5; x += 12) {
         const r: Rect = { x, y, w, h };
-        const cost = keepOut.reduce((sum, k) => sum + area(r, k), 0);
+        const cost = keepOut.reduce((sum, k) => sum + area(r, k) * (k.soft === true ? 1 : 50), 0);
         const dist = Math.hypot(x + w / 2 - ax, y + h / 2 - ay);
         if (best === null || cost < best.cost || (cost === best.cost && dist < best.dist))
           best = { x, y, cost, dist };

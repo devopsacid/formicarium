@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { en } from '../packages/ui/src/i18n/en.ts';
 import { sk } from '../packages/ui/src/i18n/sk.ts';
 import { pauseSim, stepTicks, watchErrors, workerTick } from './helpers.ts';
@@ -116,12 +116,17 @@ async function needCanvas(page: Page): Promise<void> {
 const toPage = (page: Page, x: number, y: number): Promise<{ x: number; y: number }> =>
   page.evaluate(
     ([wx, wy]) => {
-      const r = g().renderer;
-      const c = r.camera;
+      // through the renderer's own screenToWorld: the view sits under the top bar and the panels
+      const r = g().renderer as unknown as {
+        screenToWorld(x: number, y: number): { x: number; y: number };
+        canvas: HTMLCanvasElement;
+      };
+      const o = r.screenToWorld(0, 0);
+      const u = r.screenToWorld(1000, 1000);
       const b = r.canvas.getBoundingClientRect();
       return {
-        x: b.left + ((wx as number) - c.x) * c.zoom + c.viewW / 2,
-        y: b.top + ((wy as number) - c.y) * c.zoom + c.viewH / 2,
+        x: b.left + ((wx as number) - o.x) / ((u.x - o.x) / 1000),
+        y: b.top + ((wy as number) - o.y) / ((u.y - o.y) / 1000),
       };
     },
     [x, y],
@@ -137,6 +142,25 @@ async function paint(page: Page, pts: [number, number][]): Promise<void> {
     await page.mouse.move(to.x, to.y, { steps: 12 });
   }
   await page.mouse.up();
+}
+
+/** The top bar's menu (Saves, tutorial, tips, language and the rest live in it). */
+async function openMenu(page: Page): Promise<void> {
+  if ((await page.locator('#app-menu-panel').count()) === 0)
+    await page.locator('#btn-menu').click();
+  await expect(page.locator('#app-menu-panel')).toBeVisible();
+}
+async function openSaves(page: Page): Promise<void> {
+  await openMenu(page);
+  await page.locator('#menu-saves').click();
+  await expect(page.locator('#saves-dialog')).toBeVisible();
+}
+/** Export log lives in the Saves dialog. */
+async function exportLog(page: Page): Promise<Download> {
+  await openSaves(page);
+  const download = page.waitForEvent('download');
+  await page.locator('#saves-export-log').click();
+  return download;
 }
 
 const next = (page: Page): Promise<void> => page.locator('#tutorial-next').click();
@@ -256,8 +280,7 @@ test.describe('chapter 1: the meadow', () => {
     await expect(page.locator('#intro-card')).toHaveCount(0);
     await expect.poll(async () => (await record(page)).status).toBe('running');
     // the input log (what Export log downloads) starts with one pause intent
-    const download = page.waitForEvent('download');
-    await page.locator('#btn-export-log').click();
+    const download = exportLog(page);
     const file = await (await download).path();
     const bytes = readFileSync(file);
     expect(bytes.length).toBeGreaterThan(40);
@@ -294,7 +317,9 @@ test.describe('chapter 1: the meadow', () => {
       [182, 133],
     ]);
     await waitStep(page, 'm9', 60_000);
-    await page.locator('#btn-saves').click(); // M9
+    await openSaves(page); // M9
+    await page.keyboard.press('Escape'); // the dialog is modal; M10 waits for it to close
+    await expect(page.locator('#saves-dialog')).toHaveCount(0);
     await waitStep(page, 'm10', 8_000);
     if ((await page.locator('#mission-toggle').getAttribute('aria-expanded')) === 'false')
       await page.locator('#mission-toggle').click();
@@ -340,6 +365,7 @@ test.describe('chapter 1: the meadow', () => {
     await expect(page.locator('#tutorial-leave-dialog')).toBeVisible();
     await page.locator('#tutorial-leave-confirm').click();
     await expect(page.locator('#mission')).toHaveCount(0);
+    await openMenu(page);
     await expect(page.locator('#btn-tutorial-continue')).toHaveText(en['tutorial.menu.continue']);
     expect((await record(page)).status).toBe('left');
     await page.reload();
@@ -437,7 +463,7 @@ test.describe('chapter 1: the meadow', () => {
     });
     await expect(page.locator('#mission')).toBeVisible();
     expect((await record(page)).status).toBe('running');
-    await page.locator('#btn-saves').click();
+    await openSaves(page);
     await expect(page.locator('#saves-tutorial-note')).toBeVisible();
     await expect(page.locator('.saves-row[data-slot^="auto"][data-filled="true"]')).toHaveCount(0);
   });
@@ -469,13 +495,12 @@ test.describe('chapter 1: the meadow', () => {
     await speed(page, 10);
     await waitStep(page, 'm5', 40_000);
     await page.waitForTimeout(1500); // the exported log must end after its last intent
-    const download = page.waitForEvent('download');
-    await page.locator('#btn-export-log').click();
-    const path = await (await download).path();
+    const download = await exportLog(page);
+    const path = await download.path();
     const { execFileSync } = await import('node:child_process');
     const out = execFileSync('pnpm', ['fm', 'replay', path], { encoding: 'utf8' });
     expect(out).toMatch(/replay ok/);
-    expect((await download).suggestedFilename()).toMatch(/tutorial-meadow/);
+    expect(download.suggestedFilename()).toMatch(/tutorial-meadow/);
   });
 });
 
@@ -639,6 +664,7 @@ test.describe('hints', () => {
   test('E15: tips off is remembered and silences every tip', async ({ page }) => {
     await returning(page);
     await open(page, TOY_DONE);
+    await openMenu(page);
     await expect(page.locator('#tips-toggle')).toBeChecked();
     await page.locator('#tips-toggle').uncheck();
     expect((await readHintsStored(page))?.enabled).toBe(false);
@@ -715,44 +741,30 @@ test.describe('phones', () => {
     await open(page, MEADOW('m2', '&hintScale=10'));
     await expect(page.locator('#mission-goal')).toHaveText(en['tutorial.m2.goal.touch']);
     const vp = page.viewportSize() as { width: number; height: number };
-    const time = (await page.locator('.time-bar').boundingBox()) as { y: number };
-    const mission = (await page.locator('#mission').boundingBox()) as {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-    expect(mission.x).toBeGreaterThanOrEqual(0);
-    expect(mission.x + mission.width).toBeLessThanOrEqual(vp.width);
-    expect(mission.y + mission.height).toBeLessThanOrEqual(time.y);
+    type R = { x: number; y: number; width: number; height: number };
+    const box = async (sel: string): Promise<R> => (await page.locator(sel).boundingBox()) as R;
+    const hit = (a: R, b: R): boolean =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const inside = (a: R): boolean =>
+      a.x >= 0 && a.y >= 0 && a.x + a.width <= vp.width && a.y + a.height <= vp.height;
+    const time = await box('.time-bar');
+    const dock = await box('.dock');
+    const mission = await box('#mission');
+    expect(inside(mission)).toBe(true);
+    expect(hit(mission, time) || hit(mission, dock)).toBe(false);
     await page.locator('#mission-toggle').tap(); // a phone starts with the tracker folded
     await page.locator('#tutorial-skip').tap();
     await expect(page.locator('#mission-goal')).toHaveText(en['tutorial.m3.goal.touch']);
     // the Tools drawer is folded on a phone: the Brush coach mark points at its toggle
     await expect(page.locator('.coach-ring')).toBeVisible({ timeout: 10_000 });
-    const ring = (await page.locator('.coach-ring').boundingBox()) as {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-    const toggle = (await page.locator('#btn-tools-toggle').boundingBox()) as {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
+    const ring = await box('.coach-ring');
+    const toggle = await box('#btn-tools-toggle');
     expect(Math.abs(ring.x + ring.width / 2 - (toggle.x + toggle.width / 2))).toBeLessThan(10);
-    expect(ring.y + ring.height).toBeLessThanOrEqual(time.y);
-    const hint = (await page.locator('.hint').boundingBox()) as {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-    expect(hint.x).toBeGreaterThanOrEqual(0);
-    expect(hint.x + hint.width).toBeLessThanOrEqual(vp.width);
-    expect(hint.y + hint.height).toBeLessThanOrEqual(time.y);
+    expect(inside(ring)).toBe(true);
+    const hint = await box('.hint');
+    expect(inside(hint)).toBe(true);
+    expect(hit(hint, time) || hit(hint, dock)).toBe(false);
+    expect(hit(hint, await box('#mission'))).toBe(false);
   });
 });
 

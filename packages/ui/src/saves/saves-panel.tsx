@@ -407,6 +407,11 @@ export function SavesDialog(props: {
           <p id="saves-autosave-last" class="saves-note">
             {lastAuto}
           </p>
+          {state.tutorialNote && (
+            <p id="saves-tutorial-note" class="saves-note">
+              {t('tutorial.saves.note')}
+            </p>
+          )}
         </div>
         {unavailable && (
           <div class="saves-unavailable" id="saves-unavailable" role="alert">
