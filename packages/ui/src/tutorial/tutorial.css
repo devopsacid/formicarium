@@ -9,9 +9,7 @@
   z-index: 6;
 }
 .mission {
-  /* docked by guide.css in #mission-slot; never taller than the room above the dock */
-  max-height: calc(var(--hud-dock-top, 100vh) - var(--target) - var(--sp-6));
-  overflow-y: auto;
+  /* docked by guide.css in #mission-slot */
   pointer-events: auto;
 }
 .mission-count {
@@ -99,5 +97,12 @@
 @media (max-height: 500px) {
   #mission-slot .mission {
     width: 220px;
+  }
+}
+
+/* phones: tips go above the tracker as well as the dock */
+@media (max-width: 599px) {
+  #hint-region .hint {
+    bottom: calc(var(--tut-bottom, var(--hud-bottom, 0px)) + var(--gutter));
   }
 }

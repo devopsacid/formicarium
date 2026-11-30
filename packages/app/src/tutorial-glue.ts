@@ -607,33 +607,19 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       });
       const tick = (): void => {
         const f = facts();
-        // the free rectangle between the panels, for guide.css (--hud-*) and the tracker
+        // on a phone the tracker docks above the dock: tips go above both (main.ts publishes the
+        // free rectangle as --hud-*; this is the one extra edge the tips need)
         const root = document.documentElement.style;
-        const rightmost = (sel: string): number => {
-          let edge = 0;
-          for (const el of document.querySelectorAll(sel)) {
-            const r = rectOf(el);
-            if (r !== null && r.h >= 80) edge = Math.max(edge, r.x + r.w);
-          }
-          return edge;
-        };
-        root.setProperty('--hud-left', `${Math.round(rightmost('.tool-panel'))}px`);
-        const dbg = document.querySelector('.hud-right');
-        const dr = dbg === null ? null : rectOf(dbg);
-        root.setProperty(
-          '--hud-right',
-          `${dr === null ? 0 : Math.round(window.innerWidth - dr.x)}px`,
-        );
-        root.setProperty('--hud-top', '0px');
         const dock = document.querySelector('.dock');
-        if (dock !== null) {
-          const top = Math.round(dock.getBoundingClientRect().top);
-          root.setProperty('--hud-dock-top', `${top}px`);
-          // on a phone the tracker docks above the dock: tips go above both
-          const m = document.querySelector('#mission');
-          const mr = m === null ? null : rectOf(m);
-          const edge = mr !== null && mr.y > window.innerHeight / 2 ? Math.min(top, mr.y) : top;
-          root.setProperty('--hud-bottom', `${Math.max(0, window.innerHeight - edge)}px`);
+        const m = document.querySelector('#mission');
+        const mr = m === null ? null : rectOf(m);
+        const dr = dock === null ? null : rectOf(dock);
+        if (dr !== null) {
+          const edge = mr !== null && mr.y > window.innerHeight / 2 ? Math.min(dr.y, mr.y) : dr.y;
+          root.setProperty(
+            '--tut-bottom',
+            `${Math.max(0, Math.round(window.innerHeight - edge))}px`,
+          );
         }
         if (controller.isActive() || controller.get().warOver) controller.update(f);
         wantFrames =
