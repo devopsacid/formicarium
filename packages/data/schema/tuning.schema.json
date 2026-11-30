@@ -766,14 +766,6 @@
           "x-unit": "Fraction",
           "x-verify": true
         },
-        "forageFuelFillFraction": {
-          "type": "number",
-          "minimum": 0.25,
-          "maximum": 1,
-          "description": "A forager drinks at the store (when it leaves and at the entrance on return) only up to this fraction of its crop capacity; a sugar pile still fills the crop (D3.4). 1 switches the rule off.",
-          "x-unit": "Fraction",
-          "x-verify": true
-        },
         "orphanAfterSec": {
           "type": "number",
           "minimum": 1,

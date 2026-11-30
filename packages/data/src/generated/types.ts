@@ -373,8 +373,6 @@ export interface ColonyTuning {
   famineClearPortionsCount: number;
   /** In a famine nurses feed only larvae at or past this fraction of the larval stage (D3.3 triage: the protein goes to the larvae closest to pupation). Unit Fraction. */
   famineFeedMinLarvaProgressFraction: number;
-  /** A forager drinks at the store (when it leaves and at the entrance on return) only up to this fraction of its crop capacity; a sugar pile still fills the crop (D3.4). 1 switches the rule off. Unit Fraction. */
-  forageFuelFillFraction: number;
   /** A colony whose queen has been gone this long is an orphan colony (the queen-signal half-life of 5 minutes, numbers file Q4); a design value, not converted. Unit Sec, class design. */
   orphanAfterSec: number;
   /** Sugar demand of one larva as a fraction of a worker's, Q8 (27.8 against 35 ug per game day = 0.79, N5); sizes the sugar store target of the forage need. Unit Q8. */
