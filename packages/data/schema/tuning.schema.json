@@ -758,6 +758,14 @@
           "x-unit": "Count",
           "x-verify": true
         },
+        "famineFeedMinLarvaProgressFraction": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 0.85,
+          "description": "In a famine nurses feed only larvae at or past this fraction of the larval stage (D3.3 triage: the protein goes to the larvae closest to pupation).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
         "orphanAfterSec": {
           "type": "number",
           "minimum": 1,

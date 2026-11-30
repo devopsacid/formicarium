@@ -70,6 +70,8 @@ export interface RuntimeColonyTuning {
   preyNeedHungryPerWorkerQ8: number;
   preyStorePortionsPerLarva: number;
   famineClearPortions: number;
+  /** In a famine nurses feed only larvae at or past this larval progress, Q16 (D3.3). */
+  famineFeedMinProgressQ16: number;
   orphanAfterTicks: number;
   larvaSugarDemandQ8: number;
   forageShareFloorQ8: number;
@@ -198,6 +200,7 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     preyNeedHungryPerWorkerQ8: c.preyNeedHungryPerWorkerQ8,
     preyStorePortionsPerLarva: c.preyStorePortionsPerLarvaCount,
     famineClearPortions: c.famineClearPortionsCount,
+    famineFeedMinProgressQ16: q16(c.famineFeedMinLarvaProgressFraction),
     orphanAfterTicks: designSecTicks(c.orphanAfterSec, p('orphanAfterSec')),
     larvaSugarDemandQ8: c.larvaSugarDemandQ8,
     forageShareFloorQ8: c.forageShareFloorQ8,

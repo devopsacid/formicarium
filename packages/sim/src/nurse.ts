@@ -95,6 +95,8 @@ export interface NurseOptions {
   hooks: NurseHooks;
   /** Slot of the queen of a colony (`AllocationSystem.queenSlot`), -1 when unknown. */
   queenSlot: (colony: number) => number;
+  /** The colony ledger: its famine flag narrows the larvae a nurse accepts (D3.3). */
+  ledger: ColonyLedger;
 }
 
 export class NurseTask {
@@ -111,6 +113,7 @@ export class NurseTask {
   readonly #findPeriodTicks: number;
   readonly #portionsPerTrip: number;
   readonly #scanMax: number;
+  readonly #famineFeedMinQ16: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
   readonly #lookMax: number;
 
@@ -128,6 +131,7 @@ export class NurseTask {
     const r = ct.contactRadiusPu * ct.nurseFeedRadiusContacts;
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
+    this.#famineFeedMinQ16 = ct.famineFeedMinProgressQ16;
     this.#lookMax = ct.queryScanMax * 8;
     o.registry.register(this.#handler());
   }
@@ -296,6 +300,9 @@ export class NurseTask {
       }
     }
     if (j < 0 && hooks.brood !== null) {
+      // D3.3: in a famine only larvae in the last part of the stage get the protein
+      const minProgress =
+        this.#o.ledger.famine[c.colony[i] as number] !== 0 ? this.#famineFeedMinQ16 : 0;
       const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
       let total = 0;
       for (let r = 0; r < runs; r++)
@@ -327,7 +334,12 @@ export class NurseTask {
           const l = hash.entries[k++] as number;
           if (c.kind[l] !== Kind.BROOD || c.broodStage[l] !== 1) continue;
           seen++;
-          if (hooks.brood.hungry(l) && !this.#claimedByOther(l, me)) j = l;
+          if (
+            (c.broodProgress[l] as number) >= minProgress &&
+            hooks.brood.hungry(l) &&
+            !this.#claimedByOther(l, me)
+          )
+            j = l;
         }
       }
     }

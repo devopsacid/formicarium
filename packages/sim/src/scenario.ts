@@ -476,6 +476,7 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     walker,
     hooks: nurseHooks,
     queenSlot: (colony) => allocation.queenSlot(colony),
+    ledger: living.ledger,
   });
   const idle = new IdleTask({
     ants: sim.world.ants,
