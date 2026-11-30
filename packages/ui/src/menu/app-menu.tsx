@@ -13,6 +13,12 @@ export interface MenuHandlers extends FocusHandlers {
   onOpenSaves?(): void;
   /** The UI scale changed (the app sets `--ui-scale` and remembers it). */
   onUiScale?(percent: number): void;
+  /** Tutorial entries (docs/design/tutorial-and-hints.md 3.5) and the tips switch. */
+  onStartTutorial?(): void;
+  onContinueTutorial?(): void;
+  onRestartTutorial?(): void;
+  onTips?(on: boolean): void;
+  onTipsReset?(): void;
 }
 
 /**
@@ -147,6 +153,64 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
               </span>
             </div>
           </div>
+          {handlers.onStartTutorial && (
+            <div class="menu-row" id="tutorial-menu">
+              {state.tutorialStatus === 'never' || state.tutorialStatus === 'done' ? (
+                <button
+                  type="button"
+                  id="btn-tutorial-start"
+                  class="menu-item"
+                  onClick={() => act({}, () => handlers.onStartTutorial?.())}
+                >
+                  {t('tutorial.menu.start')}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    id="btn-tutorial-continue"
+                    class="menu-item"
+                    onClick={() =>
+                      act({}, () => (handlers.onContinueTutorial ?? handlers.onStartTutorial)?.())
+                    }
+                  >
+                    {t('tutorial.menu.continue')}
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-tutorial-restart"
+                    class="menu-item"
+                    onClick={() =>
+                      act({}, () => (handlers.onRestartTutorial ?? handlers.onStartTutorial)?.())
+                    }
+                  >
+                    {t('tutorial.menu.restart')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {handlers.onTips && (
+            <div class="menu-row" id="tips-setting">
+              <label>
+                <input
+                  type="checkbox"
+                  id="tips-toggle"
+                  checked={state.tipsOn}
+                  onChange={(e) => handlers.onTips?.(e.currentTarget.checked)}
+                />{' '}
+                {t('hint.settings.toggle')}
+              </label>
+              <button
+                type="button"
+                id="tips-reset"
+                class="menu-item"
+                onClick={() => handlers.onTipsReset?.()}
+              >
+                {t('hint.settings.reset')}
+              </button>
+            </div>
+          )}
           <button
             type="button"
             id="menu-help"

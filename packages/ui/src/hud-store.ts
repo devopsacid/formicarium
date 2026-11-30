@@ -7,6 +7,7 @@ import {
   type SpeedLevel,
 } from '@formicarium/protocol';
 
+import type { ChapterId, StepId, TutorialStatus } from './tutorial/types.ts';
 import {
   initialFounding,
   type FoundingInput,
@@ -115,6 +116,12 @@ export interface HudState {
   draftScenario: string;
   draftSeed: string;
   draftAnts: string;
+  /** Tutorial (docs/design/tutorial-and-hints.md): the stored status, for the World menu and the hints. */
+  tutorialStatus: TutorialStatus;
+  /** The tutorial tracker is open: autosave rests, tips stay quiet. */
+  tutorialActive: boolean;
+  /** The tips switch (Tools panel). */
+  tipsOn: boolean;
   /** `replay`: the page replays a log headless instead of showing the world. */
   mode: 'sim' | 'replay';
   replay: ReplayReport | null;
@@ -171,6 +178,9 @@ export const initialHudState: HudState = {
   draftScenario: 'trail-toy',
   draftSeed: '1',
   draftAnts: '',
+  tutorialStatus: 'never',
+  tutorialActive: false,
+  tipsOn: true,
   mode: 'sim',
   replay: null,
 };
@@ -229,6 +239,8 @@ export const MAX_NEW_WORLD_ANTS = 20_000;
 export interface NewWorldChoice {
   scenario: string;
   seed: number;
+  /** Start a tutorial chapter in the new world. */
+  tutorial?: { chapter: ChapterId; step: StepId };
   /** Undefined = the scenario's own ant count. */
   antCount?: number;
 }

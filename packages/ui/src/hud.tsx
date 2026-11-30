@@ -53,6 +53,14 @@ export interface HudHandlers extends TimeHandlers, MenuHandlers {
   onToggleView?(): void;
   /** The intro card was dismissed (the page remembers it). */
   onDismissIntro(): void;
+  /** Tutorial entries of the menu: continue and start again (the intro card and the Help dialog use `onStartTutorial`). */
+  onContinueTutorial?(): void;
+  onRestartTutorial?(): void;
+  /** Tips switch and "show all tips again" of the Tools panel. */
+  onTips?(on: boolean): void;
+  onTipsReset?(): void;
+  /** Tutorial mode: the war banner's one Continue button (opens the end screen). */
+  onTutorialContinue?(): void;
   onReload(): void;
   /**
    * Start the tutorial (the welcome card and the help dialog offer it only when this is set).
@@ -855,6 +863,9 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
                 store={props.war.store}
                 handlers={{
                   onNewBattle: foundingHandlers.onNewWorld,
+                  ...(handlers.onTutorialContinue && state.tutorialActive
+                    ? { onTutorialContinue: handlers.onTutorialContinue }
+                    : {}),
                   ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
                 }}
               />

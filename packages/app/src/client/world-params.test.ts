@@ -15,6 +15,7 @@ describe('parseWorldParams', () => {
       antCount: undefined,
       replay: null,
       replayRejected: false,
+      tutorial: null,
       unknownScenario: null,
     });
     expect(DEFAULT_SCENARIO).toBe('trail-toy');
@@ -122,5 +123,47 @@ describe('debugRequested', () => {
     expect(debugRequested('?debug=0')).toBe(false);
     expect(debugRequested('?debug=true')).toBe(false);
     expect(worldSearch('?debug=1', { scenario: 'two-sources', seed: 3 })).toContain('debug=1');
+  });
+});
+
+describe('tutorial parameter', () => {
+  it('is accepted only with the chapter scenario', () => {
+    expect(parseWorldParams('?scenario=tutorial-meadow&tutorial=meadow').tutorial).toEqual({
+      chapter: 'meadow',
+      step: null,
+    });
+    expect(parseWorldParams('?scenario=tutorial-meadow&tutorial=meadow&step=m3').tutorial).toEqual({
+      chapter: 'meadow',
+      step: 'm3',
+    });
+    expect(parseWorldParams('?scenario=tutorial-duel&tutorial=duel&step=d2&seed=4')).toMatchObject({
+      tutorial: { chapter: 'duel', step: 'd2' },
+      seed: 4,
+    });
+  });
+  it('ignores other combinations and unknown values', () => {
+    expect(parseWorldParams('?scenario=trail-toy&tutorial=meadow').tutorial).toBeNull();
+    expect(parseWorldParams('?scenario=tutorial-duel&tutorial=meadow').tutorial).toBeNull();
+    expect(parseWorldParams('?scenario=tutorial-meadow&tutorial=nope').tutorial).toBeNull();
+    expect(parseWorldParams('?scenario=tutorial-meadow&tutorial=meadow&step=d1').tutorial).toEqual({
+      chapter: 'meadow',
+      step: null,
+    });
+    expect(parseWorldParams('?scenario=tutorial-meadow').tutorial).toBeNull();
+  });
+  it('accepts the tutorial scenarios in ?scenario=', () => {
+    expect(parseWorldParams('?scenario=tutorial-duel').unknownScenario).toBeNull();
+    expect(parseWorldParams('?scenario=tutorial-meadow').unknownScenario).toBeNull();
+  });
+  it('worldSearch drops tutorial and step, and adds them only for a tutorial choice', () => {
+    const cur = '?scenario=tutorial-meadow&tutorial=meadow&step=m3&seed=1';
+    expect(worldSearch(cur, { scenario: 'trail-toy', seed: 2 })).toBe('?scenario=trail-toy&seed=2');
+    expect(
+      worldSearch('?x=1', {
+        scenario: 'tutorial-duel',
+        seed: 3,
+        tutorial: { chapter: 'duel', step: 'd1' },
+      }),
+    ).toBe('?x=1&scenario=tutorial-duel&seed=3&tutorial=duel&step=d1');
   });
 });

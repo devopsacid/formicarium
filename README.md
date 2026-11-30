@@ -74,6 +74,7 @@ English and Slovak (`EN` / `SK` in the ⋯ menu). The first visit follows the br
 | `replay=/path.flg` | Replay a same-origin FLG1 log headless in the worker and show the result           |
 | `load=SLOT`        | Start from a saved run (`auto-1..3`, `quick`, `slot-1..8`); set by the Saves panel |
 | `debug=1`          | Show the developer panel (expanded); the ⋯ menu has the same switch                |
+| `tutorial=meadow\|duel` | Tutorial chapter (docs/design/tutorial-and-hints.md); valid only with `scenario=tutorial-meadow` or `tutorial-duel`; `step=m3` picks the step. "New world" drops both |
 
 "Start" in the World dialog sets these parameters and reloads the page. Export the log first if you want to keep
 the current run: the log lives in the worker's memory.
@@ -94,8 +95,21 @@ picker or drop; the header is checked on the main thread, the worker checks the 
   paused. A refused file shows the reason (`LoadRefusal`) and a new default world starts.
 - **Limits:** 64 MiB stored, 256 MiB uncompressed. Quota full or IndexedDB missing (private mode)
   show a message with a "Save to a file" button; nothing is lost silently.
-- Dev and e2e builds only: `?autosaveMs=N` shortens the autosave interval; the stub backend writes
+- Dev and e2e builds only: `?hintScale=N` multiplies the play-time clocks of the tips and the
+  tutorial's stuck timers; `?autosaveMs=N` shortens the autosave interval; the stub backend writes
   a fake save (`stub:N` scenarios) so the UI is testable before the real sim save (lane M2-S).
+
+### Tutorial and tips
+
+**Play the tutorial** (intro card, or World menu) loads `tutorial-meadow` paused (chapter 1: ten
+steps) and then `tutorial-duel` (chapter 2: three steps). The tracker never blocks the world, and
+the tutorial paints nothing for you: it sends one `pause` intent at the start of a chapter, so a
+tutorial run is an ordinary run and its log replays with `pnpm fm replay`. Autosave rests while the
+tracker is open, loading a save leaves tutorial mode, and the state lives in
+`formicarium.tutorial.v1` (the URL carries it when storage is blocked). Tips (19 contextual hints,
+priorities, a 90 s cooldown, 4 per page load) are in `formicarium.hints.v1`; **Show tips** in the
+Tools panel switches them off. Code: `packages/ui/src/tutorial/`, `packages/ui/src/hints/`, wiring
+in `packages/app/src/tutorial-glue.ts`.
 
 ### Input logs
 

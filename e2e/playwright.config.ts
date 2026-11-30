@@ -23,13 +23,17 @@ export default defineConfig({
     // The app follows prefers-color-scheme (UX-S1). The pixel tests are written for the dark
     // palette; styled.spec.ts covers the light theme on purpose.
     colorScheme: 'dark',
-    // The first-run intro card would sit over the view in pixel tests; intro.spec.ts opts out.
+    // The first-run intro card would sit over the view in pixel tests, and a tip bubble would sit
+    // over controls and geometry checks: both are off by default. tutorial.spec.ts opts out.
     storageState: {
       cookies: [],
       origins: [
         {
           origin: `http://localhost:${PORT}`,
-          localStorage: [{ name: 'formicarium.intro.dismissed.v1', value: '1' }],
+          localStorage: [
+            { name: 'formicarium.intro.dismissed.v1', value: '1' },
+            { name: 'formicarium.hints.v1', value: JSON.stringify({ enabled: false }) },
+          ],
         },
       ],
     },

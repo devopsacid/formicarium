@@ -173,6 +173,8 @@ export function WarDrawer(props: { store: WarStore; onReleaseFocus?: () => void 
 export interface WarBannerHandlers {
   /** The same scenario with the next seed. */
   onNewBattle(): void;
+  /** Tutorial mode: one Continue button replaces New battle and Keep watching. */
+  onTutorialContinue?(): void;
   onReleaseFocus?(): void;
 }
 
@@ -227,18 +229,32 @@ export function WarBanner(props: { store: WarStore; handlers: WarBannerHandlers 
         })}
       </p>
       <div class="row">
-        <button
-          type="button"
-          id="war-new-battle"
-          class="btn-primary"
-          ref={first}
-          onClick={() => handlers.onNewBattle()}
-        >
-          {t('war.banner.newBattle')}
-        </button>
-        <button type="button" id="war-keep-watching" class="btn-quiet" onClick={close}>
-          {t('war.banner.keepWatching')}
-        </button>
+        {handlers.onTutorialContinue ? (
+          <button
+            type="button"
+            id="war-tutorial-continue"
+            class="btn-primary"
+            ref={first}
+            onClick={() => handlers.onTutorialContinue?.()}
+          >
+            {t('tutorial.action.continue')}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              id="war-new-battle"
+              class="btn-primary"
+              ref={first}
+              onClick={() => handlers.onNewBattle()}
+            >
+              {t('war.banner.newBattle')}
+            </button>
+            <button type="button" id="war-keep-watching" class="btn-quiet" onClick={close}>
+              {t('war.banner.keepWatching')}
+            </button>
+          </>
+        )}
       </div>
     </section>
   );

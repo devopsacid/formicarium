@@ -138,3 +138,24 @@ export {
   outcomeOf,
   playerColonyOf,
 } from './war/war-format.ts';
+export { createTutorialController, continueTarget } from './tutorial/controller.ts';
+export type { TutorialController, TutorialEffects, TutorialView } from './tutorial/controller.ts';
+export { createHintEngine } from './hints/engine.ts';
+export type { HintEngine } from './hints/engine.ts';
+export { CHAPTERS, STEP_IDS } from './tutorial/steps.ts';
+export { isChapterId, isStepId } from './tutorial/record.ts';
+export { mountTutorial, missionSlot } from './tutorial/tutorial-ui.tsx';
+export type { AnchorResolver, ResolvedAnchor } from './tutorial/tutorial-ui.tsx';
+export type { Rect } from './tutorial/placement.ts';
+export type {
+  AckedStroke,
+  Anchor,
+  ChapterId,
+  GhostId,
+  OverlayToggle,
+  Point,
+  StepId,
+  TutorialFacts,
+  TutorialStatus,
+} from './tutorial/types.ts';
+export type { HintFacts } from './hints/types.ts';

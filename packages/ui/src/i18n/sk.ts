@@ -27,6 +27,8 @@ import type { MessageKey } from './en.ts';
  *   war -> vojna                  battle -> bitka              raid -> nájazd
  *   alarm (pheromone) -> poplach  territory -> územie          colony -> kolónia
  *   pavement ants -> mravce dláždicové (TODO(sk-review))
+ *   tutorial -> tutoriál          tip (hint) -> tip            berry -> bobuľa
+ *   crumb -> omrvinka             step -> krok                 recruitment -> nábor   (TODO(sk-review))
  * Plural messages are `one|few|many` ("1 | 2 až 4 | 0 a 5+"), see `plural()` in index.ts.
  */
 export const sk: Record<MessageKey, string> = {
@@ -680,4 +682,190 @@ export const sk: Record<MessageKey, string> = {
   'help.cap.home': 'Home',
   'help.cap.tab': 'Tab',
   'help.cap.arrows': 'Šípky',
+  // Tutorial and tips (docs/design/tutorial-and-hints.md). Gender-neutral wording for the player where
+  // possible; entries marked TODO(sk-review) still need a native review.
+  'tutorial.intro.play': 'Zahrať tutoriál ({minutes} min)',
+  'tutorial.menu.start': 'Zahrať tutoriál',
+  'tutorial.menu.continue': 'Pokračovať v tutoriáli',
+  'tutorial.menu.restart': 'Začať tutoriál odznova',
+  'tutorial.tracker.label': 'Tutoriál',
+  'tutorial.tracker.step': 'Krok {n} z {total}',
+  'tutorial.chapter.meadow': 'Lúka',
+  'tutorial.chapter.duel': 'Súboj',
+  'tutorial.action.next': 'Ďalej',
+  'tutorial.action.back': 'Späť',
+  'tutorial.action.skip': 'Preskočiť krok',
+  'tutorial.action.showMe': 'Ukáž mi',
+  'tutorial.action.leave': 'Preskočiť tutoriál',
+  'tutorial.action.restart': 'Začať znova',
+  'tutorial.action.replay': 'Hrať znova',
+  'tutorial.mission.complete': 'Misia splnená',
+  'tutorial.leave.title': 'Opustiť tutoriál?',
+  'tutorial.leave.body':
+    'Svet ti zostane otvorený na hranie. Tutoriál môžeš znova spustiť v ponuke Svet.',
+  'tutorial.leave.confirm': 'Opustiť',
+  'tutorial.leave.cancel': 'Zostať',
+  'tutorial.progress.loads':
+    'Zatiaľ {n} náklad z bobule|Zatiaľ {n} náklady z bobule|Zatiaľ {n} nákladov z bobule',
+  'tutorial.saves.note':
+    'Počas tutoriálu sa automaticky neukladá, takže tvoje automatické uloženia zostanú, ako sú.', // TODO(sk-review)
+  'world.scenario.tutorial-meadow': 'Tutoriál: lúka',
+  'world.scenario.tutorial-duel': 'Tutoriál: súboj',
+  'tutorial.m1.title': 'Kolónia bez veliteľa',
+  'tutorial.m1.goal':
+    'Žiadny mravec nevydáva rozkazy. Každý sleduje pach a pár jednoduchých pravidiel a ty ich môžeš len popchnúť, tiež pachom. Kým sa rozhliadaš, čas stojí.',
+  'tutorial.m2.title': 'Rozhliadni sa',
+  'tutorial.m2.goal': 'Ťahaním posúvaj pohľad a kolieskom si priblíž mravenisko.',
+  'tutorial.m2.goal.touch':
+    'Jedným prstom posúvaj pohľad, roztiahnutím dvoch prstov si priblíž mravenisko.',
+  'tutorial.m2.stuck':
+    'Skús koliesko nad mraveniskom alebo klávesy plus a mínus. Tlačidlo Celok ukáže znova celú lúku.',
+  'tutorial.m2.stuck.touch':
+    'Polož na obrazovku dva prsty a roztiahni ich. Tlačidlo Celok ukáže znova celú lúku.',
+  'tutorial.m2.done':
+    'Krúžok je mravenisko. Vpravo hore leží zrelá bobuľa: pre 4 mm mravca asi 300 dĺžok tela ďaleko.',
+  'tutorial.m3.title': 'Polož stopu',
+  'tutorial.m3.goal':
+    'Vyber Štetec (B), nechaj Potravnú stopu a nakresli čiaru z mraveniska k bobuli.',
+  'tutorial.m3.goal.touch':
+    'Ťukni na Štetec, nechaj Potravnú stopu a nakresli čiaru z mraveniska k bobuli.',
+  'tutorial.m3.stuckTool': 'Štetec nájdeš v paneli Nástroje.',
+  'tutorial.m3.missNest':
+    'Začni priamo na mravenisku: mravce, čo čakajú vnútri, zachytia pach práve tam.',
+  'tutorial.m3.missBerry': 'Doveď čiaru až k bobuli.',
+  'tutorial.m3.stuck':
+    'Stačí jedna čiara z mraveniska k bobuli. Stlač Ukáž mi a uvidíš ju nakreslenú.',
+  'tutorial.m3.done':
+    'Zberačka, ktorá nájde potravu, kladie tento pach cestou domov. Dnes ho za ňu položila tvoja ruka.', // TODO(sk-review)
+  'tutorial.m4.title': 'Pusti čas',
+  'tutorial.m4.goal': 'Stlač medzerník alebo 1× a spusti čas.',
+  'tutorial.m4.goal.touch': 'Ťukni na 1× a spusti čas.',
+  'tutorial.m4.watch': 'Sleduj vchod: mravce, ktoré zacítia tvoju stopu, vychádzajú a idú po nej.',
+  'tutorial.m4.stuck': 'Ovládanie času je dole. Medzerník tiež pozastaví a znova spustí čas.',
+  'tutorial.m5.title': 'Pozri sa na pachy',
+  'tutorial.m5.goal':
+    'Mravce sa riadia čuchom. Stlač 1 a skry pach potravnej stopy, potom znova 1 a ukáž ho.',
+  'tutorial.m5.goal.touch':
+    'Mravce sa riadia čuchom. Ťukni na Potrava pri feromónoch a skry pach, potom ťukni znova.',
+  'tutorial.m5.stuck': 'Zoznam feromónov je pri pohľade: Potrava, Domov a Zákaz vstupu.',
+  'tutorial.m5.done': 'Domov vedie mravce späť do mraveniska, Potrava ich vedie von k potrave.',
+  'tutorial.m6.title': 'Zrýchli',
+  'tutorial.m6.goal':
+    'Stlač 3× a počkaj na prvé náklady z bobule. Medzerník kedykoľvek pozastaví čas.',
+  'tutorial.m6.goal.touch': 'Ťukni na 3× a počkaj na prvé náklady z bobule.',
+  'tutorial.m6.stuck': 'Je čiara prerušená? Pretiahni ju znova, od mraveniska k bobuli.',
+  'tutorial.m6.done':
+    'Každý mravec, ktorý donesie potravu domov, tiež kladie pach, takže dobrá stopa silnie sama. To je nábor.', // TODO(sk-review)
+  'tutorial.m6.doneNoSpeed': 'Bobuľa tečie domov. Nabudúce skús 3× alebo 10× a čakaj kratšie.',
+  'tutorial.m7.title': 'Zoznám sa so zberačkou',
+  'tutorial.m7.goal': 'Vyber Skúmať (I) a klikni na mravca na stope.',
+  'tutorial.m7.goal.touch': 'Ťukni na Skúmať a potom na mravca na stope.',
+  'tutorial.m7.stuck': 'Najprv si priblíž pohľad: mravce sú malé. Poslúži hocijaký.',
+  'tutorial.m7.stuck.touch':
+    'Najprv si dvoma prstami priblíž pohľad: mravce sú malé. Poslúži hocijaký.',
+  'tutorial.m7.done': 'Vie len to, čo má pod tykadlami. Celý plán nevidí nikto, iba ty.',
+  'tutorial.m8.title': 'Otoč ich',
+  'tutorial.m8.goal':
+    'Vyber Zákaz vstupu a nakresli krátku čiaru naprieč stopou, v polovici cesty k bobuli.',
+  'tutorial.m8.nearNest': 'Nie tak blízko mraveniska: zákaz vstupu tam nepustí tvoje mravce domov.',
+  'tutorial.m8.stuck':
+    'Zákaz vstupu je vedľa Potravnej stopy pri feromónoch. Kresli naprieč stopou, ďalej od mraveniska.',
+  'tutorial.m8.watch':
+    'Vidíš, ako sa pri čiare otáčajú? O pár minút vyprchá a stopa sa znova zaplní.',
+  'tutorial.m8.done': 'Zákazom vstupu zatvoríš cestu alebo stiahneš mravce z nebezpečenstva.',
+  'tutorial.m9.title': 'Ulož si kolóniu',
+  'tutorial.m9.goal':
+    'Otvor Uloženia a pozri si uložené hry. F5 rýchlo uloží (prepíše posledné rýchle uloženie) a F9 ho načíta.',
+  'tutorial.m9.goal.touch': 'Otvor Uloženia a pozri si uložené hry.',
+  'tutorial.m9.stuck': 'Uloženia sú tlačidlo so slotmi vedľa ponuky Svet.', // TODO(sk-review)
+  'tutorial.m9.done': 'Hra sa sama ukladá každých 5 minút hrania, len nie počas tutoriálu.',
+  'tutorial.m10.title': 'Lúka je tvoja',
+  'tutorial.m10.goal':
+    'Kolónia sa pohla len vďaka tvojmu pachu. Teraz príde súperova kolónia a krátka bitka.', // TODO(sk-review)
+  'tutorial.m10.toDuel': 'Ďalej na súboj',
+  'tutorial.m10.finish': 'Tu skončiť',
+  'tutorial.d1.title': 'Súperi',
+  'tutorial.d1.goal':
+    'Dve kolónie a medzi nimi kvapka cukru. Tvoja je kolónia A. Na otvorenom rozhodujú počty: kde sa viac tvojich mravcov stretne s menej nepriateľskými, vyhrávaš.',
+  'tutorial.d2.title': 'Zavolaj pomoc',
+  'tutorial.d2.goal': 'Spusti čas. Keď sa mravce zrazia, vyber Poplach a nakresli ho na bitku.',
+  'tutorial.d2.stuckPlay': 'Stlač medzerník alebo 1× a bitka sa začne.',
+  'tutorial.d2.stuckPlay.touch': 'Ťukni na 1× a bitka sa začne.',
+  'tutorial.d2.early': 'Počkaj na zrážku: poplachový pach vyprchá za pár sekúnd.',
+  'tutorial.d2.stuck':
+    'Bitka je tam, kde sa mravce zrážajú v klbku. Poplach je vedľa Potravnej stopy pri feromónoch.',
+  'tutorial.d2.done':
+    'Bojujúci mravec vypúšťa poplachový pach a blízke družky k nemu bežia. Tvoj poplach ich privolal viac.', // TODO(sk-review)
+  'tutorial.d3.title': 'Vydrž',
+  'tutorial.d3.goal': 'Drž poplach na bitke, kým jedna strana nepovolí. Ak chceš, zrýchli.',
+  'tutorial.d3.stuck': 'Poplach rýchlo vyprchá. Nakresli ho znova tam, kde je klbko najhustejšie.',
+  'tutorial.end.title': 'Tutoriál dokončený',
+  'tutorial.end.titleMeadow': 'Prvá kapitola dokončená',
+  'tutorial.end.win': 'Tvoje mravce vyhrali súboj. Rozhodli počty a poplach.',
+  'tutorial.end.loss':
+    'Tentoraz vyhrala kolónia B. Na otvorenom rozhodujú počty: priveď do bitky viac mravcov, a skôr.',
+  'tutorial.end.draw': 'Žiadna strana nepovolila. Keď sú počty vyrovnané, nikto nevyhrá na body.',
+  'tutorial.end.timeout': 'Bitka pokračuje bez teba. Mravčie vojny môžu trvať celé hodiny.',
+  'tutorial.end.meadow': 'Súboj si môžeš zahrať neskôr z ponuky Svet.',
+  'tutorial.end.skipped': 'Toto je koniec. Súboj si môžeš kedykoľvek zahrať znova.', // TODO(sk-review)
+  'tutorial.end.learnedTitle': 'Na zapamätanie', // TODO(sk-review)
+  'tutorial.end.learned.trail': 'Pachová stopa pohne celou kolóniou.',
+  'tutorial.end.learned.noEntry': 'Zákaz vstupu otáča mravce späť, kým nevyprchá.',
+  'tutorial.end.learned.alarm': 'Poplach privolá pomoc do bitky a vyhrávajú počty.',
+  'tutorial.end.hintsNote': 'Občas sa objaví tip. Vypnúť ich môžeš v paneli Nástroje.',
+  'tutorial.end.war': 'Začať vojnu',
+  'tutorial.end.trailToy': 'Hrať stopy',
+  'tutorial.end.retryDuel': 'Skúsiť súboj znova',
+  'tutorial.end.keepWatching': 'Ďalej pozorovať',
+  'tutorial.end.later': 'Súboj neskôr',
+  'tutorial.end.close': 'Zavrieť',
+  'tutorial.stale.title': 'Mravce sú už vonku',
+  'tutorial.stale.body':
+    'Nakreslená stopa najlepšie zaberie, kým sú mravce ešte v mravenisku. Začať lúku znova a nakresliť stopu pred spustením času?',
+  'tutorial.stale.restart': 'Začať lúku znova',
+  'tutorial.stale.carryOn': 'Pokračovať',
+  'hint.label': 'Tip',
+  'hint.dismiss': 'Rozumiem',
+  'hint.done': 'Hotovo!',
+  'hint.turnOff': 'Vypnúť tipy',
+  'hint.settings.toggle': 'Zobrazovať tipy',
+  'hint.settings.reset': 'Zobraziť znova všetky tipy',
+  'hint.pin.offscreen': '{label}: mimo obrazovky, ťukni a presuň sa tam',
+  'hint.tutorialOffer': 'Si tu nový? Tutoriál trvá asi 7 minút: ponuka Svet, Zahrať tutoriál.', // TODO(sk-review)
+  'hint.zoomIn': 'Kolieskom nad mraveniskom si priblížiš mravce.',
+  'hint.zoomIn.touch': 'Roztiahni dva prsty nad mraveniskom a priblížiš si mravce.',
+  'hint.brushFirst': 'Stlač B a nakresli potravnú stopu z mraveniska k potrave. Mravce ju prijmú.',
+  'hint.trailFromNest':
+    'Stopy začínaj pri mravenisku: mravce čakajúce vnútri zachytia pach pri vchode.',
+  'hint.paintEarly':
+    'Kresli teraz, ešte pred spustením času: stopa najlepšie zaberie, kým sú mravce doma.',
+  'hint.speedUp': 'Mravce sú trpezlivé, ty nemusíš. 3× a 10× nájdeš dole.',
+  'hint.overlays': 'Klávesy 1 až 3 ukážu, čo mravce cítia: potravnú stopu, domov a zákaz vstupu.',
+  'hint.inspect': 'Stlač I a klikni na mravca: uvidíš, čo robí a čo nesie.',
+  'hint.inspect.touch': 'Ťukni na Skúmať a potom na mravca: uvidíš, čo robí a čo nesie.',
+  'hint.noEntryNest': 'Zákaz vstupu takto blízko mraveniska nepustí tvoje mravce domov.',
+  'hint.pileEmpty':
+    'Táto kôpka je prázdna. Vyčerpaný zdroj si mravce označia samy; doveď ich k ďalšiemu.',
+  'hint.saveFirst': 'Hra sa sama ukladá každých 5 minút hrania. F5 rýchlo uloží, kedykoľvek chceš.',
+  'hint.quickload': 'Uložené. F9 načíta tvoje rýchle uloženie.',
+  'hint.lang': 'Formicarium hovorí aj po anglicky: vyber EN v časti Jazyk v paneli Nástroje.',
+  'hint.warFirst':
+    'Vedieš kolóniu A. Panel vojny počíta živých, bojujúcich aj mŕtvych na oboch stranách.',
+  'hint.warAlarm': 'Tvoje mravce bojujú. Nakresli na bitku Poplach a privolaj k nej družky.',
+  'hint.warLosing':
+    'Zostal ti len {n} mravec proti {enemy}. Ustúp: nakresli na bitku Zákaz vstupu a drž sa pri mravenisku, kde tvoje mravce bojujú tvrdšie.|Zostali ti len {n} mravce proti {enemy}. Ustúp: nakresli na bitku Zákaz vstupu a drž sa pri mravenisku, kde tvoje mravce bojujú tvrdšie.|Zostalo ti len {n} mravcov proti {enemy}. Ustúp: nakresli na bitku Zákaz vstupu a drž sa pri mravenisku, kde tvoje mravce bojujú tvrdšie.',
+  'hint.warRaid':
+    'Nájazdníci pri tvojom mravenisku! Nakresli Poplach pri vchode a privolaj obrancov.',
+  'hint.warBreached': 'Tvoj vchod je prelomený. Všetko, čo máš, musí teraz k mravenisku.', // TODO(sk-review)
+  'hint.warObserver':
+    'Pozoruješ. Prepínač A/B ukáže poplach a územie najprv jednej, potom druhej kolónie.',
+  'tutorial.action.continue': 'Pokračovať',
+  'tutorial.tracker.collapse': 'Zbaliť tutoriál',
+  'tutorial.tracker.expand': 'Rozbaliť tutoriál',
+  'tutorial.tracker.stepAria': 'Krok {n} z {total}: {title}',
+  'tutorial.tracker.progress': 'Postup',
+  'tutorial.hint.show': 'Tip z tutoriálu',
+  'hint.close': 'Zavrieť tip',
+  'hint.region': 'Tipy a správy z tutoriálu',
+  'tutorial.end.dialog': 'Tutoriál',
 };

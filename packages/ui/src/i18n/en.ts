@@ -653,6 +653,192 @@ export const en = {
   'help.cap.home': 'Home',
   'help.cap.tab': 'Tab',
   'help.cap.arrows': 'Arrows',
+  'tutorial.intro.play': 'Play the tutorial ({minutes} min)',
+  'tutorial.menu.start': 'Play the tutorial',
+  'tutorial.menu.continue': 'Continue the tutorial',
+  'tutorial.menu.restart': 'Start the tutorial again',
+  'tutorial.tracker.label': 'Tutorial',
+  'tutorial.tracker.step': 'Step {n} of {total}',
+  'tutorial.chapter.meadow': 'The meadow',
+  'tutorial.chapter.duel': 'The duel',
+  'tutorial.action.next': 'Next',
+  'tutorial.action.back': 'Back',
+  'tutorial.action.skip': 'Skip this step',
+  'tutorial.action.showMe': 'Show me',
+  'tutorial.action.leave': 'Skip tutorial',
+  'tutorial.action.restart': 'Restart',
+  'tutorial.action.replay': 'Replay',
+  'tutorial.mission.complete': 'Mission complete',
+  'tutorial.leave.title': 'Leave the tutorial?',
+  'tutorial.leave.body':
+    'The world stays open for you to play. You can start the tutorial again from the World menu.',
+  'tutorial.leave.confirm': 'Leave',
+  'tutorial.leave.cancel': 'Stay',
+  'tutorial.progress.loads': '{n} load from the berry so far|{n} loads from the berry so far',
+  'tutorial.saves.note':
+    'Autosave rests during the tutorial, so your own autosaves stay as they are.',
+  'world.scenario.tutorial-meadow': 'Tutorial: the meadow',
+  'world.scenario.tutorial-duel': 'Tutorial: the duel',
+  'tutorial.m1.title': 'A colony without a commander',
+  'tutorial.m1.goal':
+    'No ant gives orders. Each one follows scent and a few simple rules, and you can only nudge them, with scent. Time is stopped while you look around.',
+  'tutorial.m2.title': 'Look around',
+  'tutorial.m2.goal': 'Drag to move the view and use the wheel to zoom in on the nest.',
+  'tutorial.m2.goal.touch':
+    'Drag with one finger to move the view, and pinch to zoom in on the nest.',
+  'tutorial.m2.stuck':
+    'Try the wheel over the nest, or the plus and minus keys. Fit shows the whole meadow again.',
+  'tutorial.m2.stuck.touch':
+    'Put two fingers on the screen and spread them apart. Fit shows the whole meadow again.',
+  'tutorial.m2.done':
+    'The ring is the nest. Up and to the right lies a ripe berry: for a 4 mm ant, about 300 body lengths away.',
+  'tutorial.m3.title': 'Lay a trail',
+  'tutorial.m3.goal':
+    'Pick the Brush (B), keep Food trail, and paint a line from the nest to the berry.',
+  'tutorial.m3.goal.touch':
+    'Tap Brush, keep Food trail, and draw a line from the nest to the berry.',
+  'tutorial.m3.stuckTool': 'The Brush is in the Tools panel.',
+  'tutorial.m3.missNest':
+    'Start right on the nest: the ants waiting inside pick up the scent there.',
+  'tutorial.m3.missBerry': 'Carry the line all the way to the berry.',
+  'tutorial.m3.stuck':
+    'One line from the nest to the berry is enough. Press Show me to see it drawn.',
+  'tutorial.m3.done':
+    'A forager that finds food lays this scent on her way home. Today you laid it for her.',
+  'tutorial.m4.title': 'Let time run',
+  'tutorial.m4.goal': 'Press Space or 1× to start time.',
+  'tutorial.m4.goal.touch': 'Tap 1× to start time.',
+  'tutorial.m4.watch': 'Watch the entrance: ants that smell your trail come out and follow it.',
+  'tutorial.m4.stuck': 'The time controls are at the bottom. Space also pauses and resumes.',
+  'tutorial.m5.title': 'See the scents',
+  'tutorial.m5.goal':
+    'Ants smell their way. Press 1 to hide the food-trail scent, then 1 again to show it.',
+  'tutorial.m5.goal.touch':
+    'Ants smell their way. Tap Food under Pheromones to hide the scent, then tap it again.',
+  'tutorial.m5.stuck': 'The pheromone list sits by the view: Food, Home and No entry.',
+  'tutorial.m5.done': 'Home leads ants back to the nest; Food leads them out to food.',
+  'tutorial.m6.title': 'Speed up',
+  'tutorial.m6.goal':
+    'Press 3× and wait for the first loads from the berry. Space pauses at any time.',
+  'tutorial.m6.goal.touch': 'Tap 3× and wait for the first loads from the berry.',
+  'tutorial.m6.stuck': 'Is the line broken? Paint over it again, from the nest to the berry.',
+  'tutorial.m6.done':
+    'Every ant that brings food home lays scent too, so a good trail grows stronger by itself. That is recruitment.',
+  'tutorial.m6.doneNoSpeed': 'The berry is flowing in. Next time, try 3× or 10× to wait less.',
+  'tutorial.m7.title': 'Meet a forager',
+  'tutorial.m7.goal': 'Pick Inspect (I) and click an ant on the trail.',
+  'tutorial.m7.goal.touch': 'Tap Inspect, then tap an ant on the trail.',
+  'tutorial.m7.stuck': 'Zoom in first: ants are small. Any ant will do.',
+  'tutorial.m7.stuck.touch': 'Pinch to zoom in first: ants are small. Any ant will do.',
+  'tutorial.m7.done':
+    'She knows only what is under her antennae. Nobody sees the whole plan, except you.',
+  'tutorial.m8.title': 'Turn them back',
+  'tutorial.m8.goal':
+    'Choose No entry and paint a short line across the trail, halfway to the berry.',
+  'tutorial.m8.nearNest':
+    'Not so close to the nest: No entry there keeps your own ants from getting home.',
+  'tutorial.m8.stuck':
+    'No entry is next to Food trail under Pheromone. Paint across the trail, away from the nest.',
+  'tutorial.m8.watch':
+    'See how they turn at your line? It fades in a few minutes, and the trail fills up again.',
+  'tutorial.m8.done': 'Use No entry to close a path, or to pull ants back from danger.',
+  'tutorial.m9.title': 'Keep your colony',
+  'tutorial.m9.goal':
+    'Open Saves to see your saved games. F5 quicksaves (over your last quicksave) and F9 loads it back.',
+  'tutorial.m9.goal.touch': 'Open Saves to see your saved games.',
+  'tutorial.m9.stuck': 'Saves is the button with the slots, next to the World menu.',
+  'tutorial.m9.done':
+    'The game also saves by itself every 5 minutes of play, though not during the tutorial.',
+  'tutorial.m10.title': 'The meadow is yours',
+  'tutorial.m10.goal':
+    'You moved a colony with nothing but scent. Next comes a rival colony and a short fight.',
+  'tutorial.m10.toDuel': 'On to the duel',
+  'tutorial.m10.finish': 'Finish here',
+  'tutorial.d1.title': 'Rivals',
+  'tutorial.d1.goal':
+    'Two colonies, one sugar drop between them. Yours is colony A. In the open, numbers decide: where more of your ants meet fewer of theirs, you win.',
+  'tutorial.d2.title': 'Call for help',
+  'tutorial.d2.goal': 'Start time. When the ants clash, choose Alarm and paint over the fight.',
+  'tutorial.d2.stuckPlay': 'Press Space or 1× to start the fight.',
+  'tutorial.d2.stuckPlay.touch': 'Tap 1× to start the fight.',
+  'tutorial.d2.early': 'Wait for the clash: alarm scent fades within seconds.',
+  'tutorial.d2.stuck':
+    'The fight is where ants grapple in a knot. Alarm is next to Food trail under Pheromone.',
+  'tutorial.d2.done':
+    'A fighting ant releases alarm scent, and nestmates nearby run to it. You just called more of them.',
+  'tutorial.d3.title': 'Hold on',
+  'tutorial.d3.goal': 'Keep the alarm on the fight until one side breaks. Speed up if you like.',
+  'tutorial.d3.stuck': 'Alarm fades fast. Paint it again where the knot is thickest.',
+  'tutorial.end.title': 'Tutorial complete',
+  'tutorial.end.titleMeadow': 'First chapter complete',
+  'tutorial.end.win': 'Your ants won the duel. Numbers and alarm did it.',
+  'tutorial.end.loss':
+    'Colony B won this time. In the open, numbers decide: bring more of your ants to the fight, and sooner.',
+  'tutorial.end.draw': 'Neither side broke. When the numbers are even, nobody wins on points.',
+  'tutorial.end.timeout': 'The fight goes on without you. Ant wars can last for hours.',
+  'tutorial.end.meadow': 'You can play the duel later from the World menu.',
+  'tutorial.end.skipped': 'You reached the end. The duel is always there to try again.',
+  'tutorial.end.learnedTitle': 'What you learned',
+  'tutorial.end.learned.trail': 'A scent trail moves a whole colony.',
+  'tutorial.end.learned.noEntry': 'No entry turns ants back, until it fades.',
+  'tutorial.end.learned.alarm': 'Alarm brings help to a fight, and numbers win it.',
+  'tutorial.end.hintsNote':
+    'Tips will turn up now and then. You can switch them off in the Tools panel.',
+  'tutorial.end.war': 'Start a war',
+  'tutorial.end.trailToy': 'Play the trail toy',
+  'tutorial.end.retryDuel': 'Try the duel again',
+  'tutorial.end.keepWatching': 'Keep watching',
+  'tutorial.end.later': 'Play the duel later',
+  'tutorial.end.close': 'Close',
+  'tutorial.stale.title': 'The ants are already out',
+  'tutorial.stale.body':
+    'A painted trail works best while the ants are still in the nest. Restart the meadow and paint before you start time?',
+  'tutorial.stale.restart': 'Restart the meadow',
+  'tutorial.stale.carryOn': 'Carry on',
+  'hint.label': 'Tip',
+  'hint.dismiss': 'Got it',
+  'hint.done': 'Done!',
+  'hint.turnOff': 'Turn off tips',
+  'hint.settings.toggle': 'Show tips',
+  'hint.settings.reset': 'Show all tips again',
+  'hint.pin.offscreen': '{label}: off screen, tap to go there',
+  'hint.tutorialOffer':
+    'New here? The tutorial takes about 7 minutes: World menu, Play the tutorial.',
+  'hint.zoomIn': 'Scroll over the nest to zoom in on the ants.',
+  'hint.zoomIn.touch': 'Pinch over the nest to zoom in on the ants.',
+  'hint.brushFirst': 'Press B and paint a food trail from the nest to food. The ants will take it.',
+  'hint.trailFromNest':
+    'Start trails at the nest: ants waiting inside pick up the scent at the entrance.',
+  'hint.paintEarly':
+    'Paint now, before you start time: a trail works best while the ants are still at home.',
+  'hint.speedUp': 'Ants are patient; you need not be. 3× and 10× are at the bottom.',
+  'hint.overlays': 'Keys 1 to 3 show what the ants smell: food trail, home and no entry.',
+  'hint.inspect': 'Press I and click an ant to see what she is doing and carrying.',
+  'hint.inspect.touch': 'Tap Inspect, then an ant, to see what she is doing and carrying.',
+  'hint.noEntryNest': 'No entry this close to the nest keeps your own ants from getting home.',
+  'hint.pileEmpty':
+    'This pile is empty. Ants mark a spent source themselves; lead them on to the next one.',
+  'hint.saveFirst': 'The game autosaves every 5 minutes of play. F5 quicksaves whenever you like.',
+  'hint.quickload': 'Saved. F9 loads your quicksave back.',
+  'hint.lang': 'Formicarium also speaks Slovak: choose SK under Language in the Tools panel.',
+  'hint.warFirst':
+    'You lead colony A. The war panel counts the living, the fighting and the dead on both sides.',
+  'hint.warAlarm': 'Your ants are fighting. Paint Alarm over the fight to call nestmates to it.',
+  'hint.warLosing':
+    'Only {n} ant left against {enemy}. Pull back: paint No entry over the fight and hold near your nest, where your ants fight harder.|Only {n} ants left against {enemy}. Pull back: paint No entry over the fight and hold near your nest, where your ants fight harder.',
+  'hint.warRaid': 'Raiders at your nest! Paint Alarm at the entrance to bring out the defenders.',
+  'hint.warBreached': 'Your entrance is broken. Everything you have must go to the nest now.',
+  'hint.warObserver':
+    "You are watching. The A/B switch shows each colony's alarm and territory in turn.",
+  'tutorial.action.continue': 'Continue',
+  'tutorial.tracker.collapse': 'Collapse the tutorial',
+  'tutorial.tracker.expand': 'Expand the tutorial',
+  'tutorial.tracker.stepAria': 'Step {n} of {total}: {title}',
+  'tutorial.tracker.progress': 'Progress',
+  'tutorial.hint.show': 'Tutorial tip',
+  'hint.close': 'Close tip',
+  'hint.region': 'Tips and tutorial messages',
+  'tutorial.end.dialog': 'Tutorial',
 } as const;
 
 export type MessageKey = keyof typeof en;

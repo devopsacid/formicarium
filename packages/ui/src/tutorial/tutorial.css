@@ -1,0 +1,103 @@
+/* Tutorial extras. The look of .hint, .coach-ring and .mission comes from styles/guide.css
+   (lane UX-S1); this file only holds what that file does not name: the live region, where the
+   tracker docks (it lives in its own root, so it is fixed below the top row), the off-screen
+   pin, the stale card, the "Show me" ghost and the end dialogs. Tokens only, no raw colours. */
+.hint-region {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.mission {
+  /* docked by guide.css in #mission-slot; never taller than the room above the dock */
+  max-height: calc(var(--hud-dock-top, 100vh) - var(--target) - var(--sp-6));
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.mission-count {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mission-subtitle {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+.mission-progress {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+}
+.mission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.mission-stale {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.mission-stale h4,
+.mission-stale p {
+  margin: 0;
+}
+.coach-pin {
+  position: fixed;
+  left: var(--spot-x, 0px);
+  top: var(--spot-y, 0px);
+  z-index: 6;
+  pointer-events: auto;
+}
+.ghost-dot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--accent-line);
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 6;
+}
+.tutorial-modal .end-note {
+  color: var(--ink-muted);
+}
+
+/* the head holds title and toggle on one line, the dots and the step count under them */
+#mission-slot .mission-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+  padding-bottom: var(--sp-2);
+}
+#mission-slot .mission-toggle {
+  order: 2;
+}
+#mission-slot .mission-dots {
+  order: 3;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+#mission-slot .mission-count {
+  order: 4;
+  flex: 1 1 100%;
+}
+
+/* folded: the head only, one row */
+#mission-slot .mission[data-state='collapsed'] .mission-dots,
+#mission-slot .mission[data-state='collapsed'] .mission-count {
+  display: none;
+}
+/* short landscape: a narrower tracker leaves room for a bubble beside it */
+@media (max-height: 500px) {
+  #mission-slot .mission {
+    width: 220px;
+  }
+}

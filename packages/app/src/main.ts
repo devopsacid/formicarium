@@ -72,6 +72,9 @@ import {
   samePanel,
   isObserver,
   mountHud,
+  mountTutorial,
+  missionSlot,
+  needsNewWorldConfirm,
   mountSaves,
   savesKeyFor,
   savesToast,
@@ -91,9 +94,12 @@ import {
   type InspectTarget,
   type UiScale,
   type PileCardInput,
+  type ChapterId,
   type KeyValueStore,
+  type StepId,
 } from '@formicarium/ui';
 import { createFrameLoop } from './client/frame-loop.ts';
+import { createTutorialGlue, type TutorialGlue } from './tutorial-glue.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import { WAR_SCENARIOS_ENABLED, capacityFor } from './client/scenario-table.ts';
 import type { ColonyPanelData } from './client/colony-panel.ts';
@@ -319,7 +325,7 @@ async function boot(): Promise<void> {
   const store = createHudStore({
     ...initialHudState,
     toolsOpen: !window.matchMedia(NARROW_QUERY).matches, // phones start with the panel folded
-    introOpen: !introDismissed(storage),
+    introOpen: !introDismissed(storage) && params.tutorial === null,
     warScenarios: WAR_SCENARIOS_ENABLED,
     // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
     developerPanel: debugOpen,
@@ -332,6 +338,8 @@ async function boot(): Promise<void> {
   if (!view || !hud) throw new Error('missing mount points');
 
   let client: SimClient | null = null;
+  /** The tutorial and tips (created once the client is up); saves and the HUD call it late-bound. */
+  let tutorial: TutorialGlue | null = null;
   let renderer: Renderer | null = null;
   themeController().subscribe((theme) => renderer?.setTheme(theme));
   // Saves (ADR-007): storage, panel and the service that joins them to the worker.
@@ -352,6 +360,7 @@ async function boot(): Promise<void> {
     playTimeMs: () => playMs,
     download: downloadBytes,
     navigate: (search) => {
+      tutorial?.suspend(); // a loaded save leaves tutorial mode (it plays as an ordinary world)
       location.search = search;
     },
     currentSearch: () => location.search,
@@ -392,8 +401,13 @@ async function boot(): Promise<void> {
       if (quick === null) return;
       e.preventDefault();
       if (store.get().confirmNew !== null) return;
-      if (quick === 'quicksave') saves.quicksave();
-      else saves.quickload();
+      if (quick === 'quicksave') {
+        tutorial?.noteQuicksave();
+        saves.quicksave();
+      } else {
+        tutorial?.noteQuickload();
+        saves.quickload();
+      }
     });
   }
   // A saved run to start from (`?load=`): checked here, refused by the worker if still unfit.
@@ -512,6 +526,15 @@ async function boot(): Promise<void> {
     savesToast(savesStore, 'info', { key: 'world.starting' });
     setTimeout(() => goNewWorld(choice), NEW_WORLD_TOAST_MS);
   };
+  const tutorialChoice = (
+    chapter: ChapterId,
+    step: StepId,
+    seed: number,
+  ): Parameters<typeof worldSearch>[1] => ({
+    scenario: chapter === 'duel' ? 'tutorial-duel' : 'tutorial-meadow',
+    seed,
+    tutorial: { chapter, step },
+  });
   const exportLog = (): void => {
     void client?.exportLog().then((buffer) => {
       const tick = store.get().tick;
@@ -620,12 +643,37 @@ async function boot(): Promise<void> {
     if (help !== null) help.textContent = canvasHelpText(store.get().nestLayer !== null);
     renderer?.canvas.setAttribute('aria-label', t('app.canvasLabel'));
   });
+  tutorial = createTutorialGlue({
+    store,
+    client: () => client,
+    renderer: () => renderer,
+    war,
+    inspect,
+    savesStore,
+    storage,
+    param: params.tutorial,
+    scenario: params.scenario,
+    seed: params.seed,
+    localeChosen: savedLocale(storage) !== null,
+    introDismissed: introDismissed(storage),
+    navigate: (search) => {
+      location.search = search;
+    },
+    search: (choice) => withoutLoad(worldSearch(location.search, choice)) || '?',
+    focusCanvas,
+    ...(STUBS_ENABLED
+      ? { timeScale: Number(new URLSearchParams(location.search).get('hintScale')) || 1 }
+      : {}),
+  });
   mountHud(
     hud,
     store,
     {
       onPause: (paused) => client?.setPaused(paused),
-      onSpeed: (level) => client?.setSpeed(level),
+      onSpeed: (level) => {
+        tutorial?.noteSpeed(level);
+        client?.setSpeed(level);
+      },
       onReleaseFocus: focusCanvas,
       onExportLog: exportLog,
       onNewWorld: startNewWorld,
@@ -639,6 +687,19 @@ async function boot(): Promise<void> {
         rememberUiScale(storage, percent as UiScale);
       },
       onToggleView: () => toggleView(),
+      onStartTutorial: () => {
+        if (store.get().introOpen) rememberIntroDismissed(storage);
+        if (store.get().introOpen || !needsNewWorldConfirm(store.get().tick)) {
+          tutorial?.menuStart();
+          return;
+        }
+        store.set({ confirmNew: tutorialChoice('meadow', 'm1', 1) });
+      },
+      onContinueTutorial: () => tutorial?.menuContinue(),
+      onRestartTutorial: () => tutorial?.menuRestart(),
+      onTips: (on) => tutorial?.hints.setEnabled(on),
+      onTipsReset: () => tutorial?.hints.reset(),
+      onTutorialContinue: () => tutorial?.controller.continueAfterWar(),
       onDismissIntro: () => {
         store.set({ introOpen: false });
         rememberIntroDismissed(storage);
@@ -647,7 +708,17 @@ async function boot(): Promise<void> {
     },
     colony,
     {
-      war: { store: war, onOverlayColony: (c) => war.set({ overlayColony: c }) },
+      mission: missionSlot(
+        (tutorial as TutorialGlue).controller,
+        (tutorial as TutorialGlue).resolver,
+      ),
+      war: {
+        store: war,
+        onOverlayColony: (c) => {
+          tutorial?.noteOverlaySwitch();
+          war.set({ overlayColony: c });
+        },
+      },
       policy: { onPolicy: (key, value) => client?.setPolicy(key, value) },
       inspect: {
         store: inspect,
@@ -736,7 +807,9 @@ async function boot(): Promise<void> {
       lastBeat = now;
       const running = !store.get().paused;
       if (running) playMs += dt;
-      if (savesStore.get().autosaveOn && clock.advance(dt, running)) void saves.autosave('timer');
+      // autosave rests during the tutorial, so the player's own autosaves stay as they are
+      if (savesStore.get().autosaveOn && !tutorial?.isActive() && clock.advance(dt, running))
+        void saves.autosave('timer');
     }, 1000);
     // "New world" over a run worth keeping: autosave first and go on; if nothing could be saved
     // the existing confirm dialog (with the log export) stays.
@@ -749,6 +822,12 @@ async function boot(): Promise<void> {
       }
       if (newWorldBusy || dialogAfterFailure) return;
       const choice = s.confirmNew;
+      if (tutorial?.isActive()) {
+        // leaving a tutorial run never asks or autosaves: there is nothing to lose
+        store.set({ confirmNew: null });
+        goNewWorld(choice);
+        return;
+      }
       newWorldBusy = true;
       store.set({ confirmNew: null });
       void saves.autosave('newWorld').then((ok) => {
@@ -879,6 +958,22 @@ async function boot(): Promise<void> {
     };
 
     store.set(r ? { bridge: c.mode, zoom: r.camera.zoom } : { bridge: c.mode });
+    const tut = tutorial as TutorialGlue;
+    Object.assign((globalThis as { __formicarium?: object }).__formicarium ?? {}, {
+      tutorial: tut,
+    });
+    const tutorialRoot = document.createElement('div');
+    tutorialRoot.id = 'tutorial-root';
+    document.body.appendChild(tutorialRoot);
+    mountTutorial(tutorialRoot, {
+      tutorial: tut.controller,
+      hints: tut.hints,
+      resolver: tut.resolver,
+      onClosed: focusCanvas,
+    });
+    tut.start();
+    if (params.tutorial !== null && params.scenario.startsWith('tutorial-'))
+      store.set({ draftScenario: 'trail-toy' }); // the World menu does not list the tutorial worlds
     let shownZoom = r?.camera.zoom ?? 1;
     r?.setViewListener((cam) => {
       if (Math.abs(cam.zoom - shownZoom) > shownZoom * 0.01) {
@@ -920,6 +1015,7 @@ async function boot(): Promise<void> {
       r?.setWarNests(nests);
     };
     c.onAggregates((a) => {
+      tutorial?.noteAggregates(a);
       const none =
         (a[Agg.CHECKPOINT_TICK] as number) < 0 ||
         ((a[Agg.CHECKPOINT_HASH_A] as number) === 0 && (a[Agg.CHECKPOINT_HASH_B] as number) === 0);
@@ -946,6 +1042,7 @@ async function boot(): Promise<void> {
       store.set({ error: `${code}: ${message}` });
       if (code === 'bad_intent') {
         if (message.startsWith('brush:')) {
+          tutorial?.noteRefused();
           r?.rejectStrokePreview();
           if (isWar(war.get().panel)) {
             war.set({ notice: 'brushRefused' });
@@ -997,6 +1094,7 @@ async function boot(): Promise<void> {
           bp.set({ status: { kind: 'sent', pieces: bpCounts.pieces } });
       }
       if (kind !== 'brush') return;
+      tutorial?.noteAck(kind, tick);
       stats.brushAcks++;
       r?.ackStrokePreview(tick);
     });
@@ -1067,6 +1165,7 @@ async function boot(): Promise<void> {
                 points,
               };
               c.send(intent);
+              tutorial?.noteStroke(s.brushType, s.brushRadius, points);
               // Show the stroke at once: it only reaches the field when its tick runs (never, while
               // paused). The preview fades out when the real field has caught up.
               (r as Renderer).addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
@@ -1283,7 +1382,10 @@ async function boot(): Promise<void> {
       acquire: () => c.reader.acquire(),
       render: (frame, now) => {
         r?.render(frame, now);
-        if (frame !== null) pickSink?.(frame.latest);
+        if (frame !== null) {
+          pickSink?.(frame.latest);
+          tutorial?.noteFrame(frame.latest);
+        }
       },
       release: () => c.reader.release(),
       before: (now) => {

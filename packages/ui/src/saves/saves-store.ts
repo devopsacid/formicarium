@@ -81,6 +81,8 @@ export interface SavesState {
   renaming: string | null;
   /** The run can be saved (a client is up and the world is not a replay). */
   canSave: boolean;
+  /** Tutorial mode: autosave rests (the panel says so). */
+  tutorialNote: boolean;
 }
 
 export const initialSavesState: SavesState = {
@@ -95,6 +97,7 @@ export const initialSavesState: SavesState = {
   confirm: null,
   renaming: null,
   canSave: false,
+  tutorialNote: false,
 };
 
 export interface SavesStore {

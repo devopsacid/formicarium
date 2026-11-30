@@ -1,4 +1,5 @@
 import { STUBS_ENABLED } from '../stubs-enabled.ts';
+import { CHAPTERS, isStepId, type ChapterId, type StepId } from '@formicarium/ui';
 import { KNOWN_SCENARIOS } from './scenario-table.ts';
 
 /** URL parameters that choose the world: `?scenario=`, `?seed=`, `?ants=`, `?dots=`, `?replay=`. */
@@ -6,6 +7,13 @@ export const DEFAULT_SCENARIO = 'trail-toy';
 export const DEFAULT_SEED = 1;
 /** Largest initial ant count the UI offers (the bench scenario). */
 export const MAX_ANTS = 20_000;
+
+/** `?tutorial=meadow|duel&step=m3`: valid only with the chapter's own scenario. */
+export interface TutorialParam {
+  chapter: ChapterId;
+  /** Undefined = the chapter's first step. */
+  step: StepId | null;
+}
 
 export interface WorldParams {
   scenario: string;
@@ -18,12 +26,16 @@ export interface WorldParams {
   unknownScenario: string | null;
   /** `?replay=` was given but is not an acceptable same-origin path. */
   replayRejected: boolean;
+  /** Tutorial mode, or null (no parameter, an unknown value, or the wrong scenario). */
+  tutorial: TutorialParam | null;
 }
 
 export interface WorldChoice {
   scenario: string;
   seed: number;
   antCount?: number;
+  /** Start a tutorial chapter in this world (the only way `tutorial` reaches the URL). */
+  tutorial?: { chapter: ChapterId; step: StepId };
 }
 
 /** Same-origin absolute path of plain segments: no `..`, `.`, `//`, query, scheme or escapes. */
@@ -41,6 +53,17 @@ function uint(raw: string | null): number | null {
   if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
   const n = Number(raw);
   return Number.isSafeInteger(n) ? n : null;
+}
+
+function parseTutorial(
+  raw: string | null,
+  step: string | null,
+  scenario: string,
+): TutorialParam | null {
+  const chapter = CHAPTERS.find((c) => c.id === raw);
+  if (chapter === undefined || chapter.scenario !== scenario) return null;
+  const known = isStepId(step) && chapter.steps.some((s) => s.id === step);
+  return { chapter: chapter.id, step: known ? (step as StepId) : null };
 }
 
 /** `stubs`: whether `stub:N` scenarios exist in this build (dev and e2e builds only). */
@@ -61,6 +84,7 @@ export function parseWorldParams(search: string, stubs: boolean = STUBS_ENABLED)
   const seed = seedRaw !== null && seedRaw < 2 ** 32 ? seedRaw : DEFAULT_SEED;
   const ants = uint(p.get('ants'));
   const replay = p.get('replay');
+  const tutorial = parseTutorial(p.get('tutorial'), p.get('step'), scenario);
   return {
     scenario,
     seed,
@@ -69,16 +93,21 @@ export function parseWorldParams(search: string, stubs: boolean = STUBS_ENABLED)
     unknownScenario,
     replay: replay !== null && isSafeReplayPath(replay) ? replay : null,
     replayRejected: replay !== null && !isSafeReplayPath(replay),
+    tutorial,
   };
 }
 
 /** Query string for `choice`, keeping unrelated parameters (bridge mode) of `current`. */
 export function worldSearch(current: string, choice: WorldChoice): string {
   const p = new URLSearchParams(current);
-  for (const key of ['dots', 'replay', 'ants']) p.delete(key);
+  for (const key of ['dots', 'replay', 'ants', 'tutorial', 'step']) p.delete(key);
   p.set('scenario', choice.scenario);
   p.set('seed', String(choice.seed));
   if (choice.antCount !== undefined) p.set('ants', String(choice.antCount));
+  if (choice.tutorial !== undefined) {
+    p.set('tutorial', choice.tutorial.chapter);
+    p.set('step', choice.tutorial.step);
+  }
   return `?${p.toString()}`;
 }
 
