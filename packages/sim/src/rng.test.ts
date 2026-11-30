@@ -73,6 +73,10 @@ describe('rand (ADR-002 section 5)', () => {
       QUEEN: 15,
       BROOD: 16,
       DEATH: 17,
+      COMBAT: 26,
+      WAR_AI: 27,
+      WAR: 28,
+      WAR_SPAWN: 29,
     });
     expect(systemKey(6, 0)).toBe(6);
     expect(systemKey(6, 1)).toBe(6 + 65536);

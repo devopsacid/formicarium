@@ -78,7 +78,7 @@ export class ToyWar implements CombatAdapter {
     }
   }
 
-  onDeath(i: number, _killerColony: number): void {
+  onDeath(i: number): void {
     const cols = this.#env.cols;
     becomeCorpse(cols, i, DeathCause.COMBAT, this.#tick);
     cols.hp[i] = 0;
