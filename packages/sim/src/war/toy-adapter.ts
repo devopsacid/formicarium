@@ -89,7 +89,7 @@ export class ToyWar implements CombatAdapter {
     const { cols, ants, rt } = this.#env;
     const t = cols.task[i];
     if (cols.carriedType[i] !== Carried.NONE) return false;
-    if (t !== Task.EXPLORE && t !== Task.RETURN_EMPTY && t !== WarTask.RESPOND) return false;
+    if (t !== Task.EXPLORE && t !== Task.RETURN_EMPTY) return false;
     ants.kill(corpse);
     cols.task[i] = WarTask.CARRY;
     cols.taskState[i] = 0;

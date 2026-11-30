@@ -112,7 +112,9 @@ export class Alarm {
         return;
       }
     }
-    if (conc >= rt.alarm.detect) {
+    const gap = l > r ? l - r : r - l;
+    // on a plateau (both antennae in the same paint) the ant keeps its heading instead of flipping a coin
+    if (conc >= rt.alarm.detect && gap * 8 >= l + r) {
       const sum = l + r;
       let si = Math.floor(Math.fround(((a.followGain * (l - r)) / sum) * 64)) + 512;
       si = si < 0 ? 0 : si > 1023 ? 1023 : si;

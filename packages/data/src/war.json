@@ -10,10 +10,10 @@
     "localAdvantageMaxRatio": 3,
     "localAdvantageMinRatio": 0.5,
     "localAdvantageScanMaxCount": 16,
-    "damagePerMnPerSecondUnits": 44,
+    "damagePerMnPerSecondUnits": 100,
     "injuredBelowFraction": 0.5,
     "injuredSpeedFraction": 0.6,
-    "fleeProb": 0.01,
+    "fleeProb": 0.003,
     "fleeCheckPeriodTicks": 10,
     "carrierEngageFraction": 0.5,
     "homeGroundMinUnits": 0.5,
@@ -37,19 +37,19 @@
     "depositUnits": 4,
     "burstUnits": 10,
     "detectUnits": 0.1,
-    "recruitProb": 0.5,
-    "checkPeriodTicks": 10,
-    "giveUpS": 15,
+    "recruitProb": 0.9,
+    "checkPeriodTicks": 5,
+    "giveUpS": 25,
     "respondAggressionFraction": 0.6,
-    "nestSortieCount": 5
+    "nestSortieCount": 10
   },
   "raid": {
-    "radiusCm": 15,
-    "minAttackersCount": 10,
-    "dominanceRatio": 3,
-    "breachUnits": 400,
+    "radiusCm": 25,
+    "minAttackersCount": 5,
+    "dominanceRatio": 2,
+    "breachUnits": 60,
     "pressureDecayFraction": 0.1,
-    "holdS": 20,
+    "holdS": 8,
     "lootUnits": 1
   },
   "economy": {
@@ -57,7 +57,7 @@
     "reinforceMaxCount": 0
   },
   "outcome": {
-    "maxDurationS": 600,
+    "maxDurationS": 900,
     "timeoutWinRatio": 1.0
   },
   "ai": {
@@ -67,9 +67,11 @@
     "strokeStrengthQ8": 150,
     "strokeRadiusCount": 3,
     "defendRadiusCm": 60,
-    "raidKillRatio": 1.5,
+    "raidKillRatio": 0.8,
     "raidMinAntsCount": 40,
-    "retreatLossRatio": 2
+    "retreatLossRatio": 2,
+    "raidSegmentCm": 25,
+    "raidHoldPeriodsCount": 4
   },
   "profiles": [
     {

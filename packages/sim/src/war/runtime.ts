@@ -119,6 +119,9 @@ export interface WarRuntime {
     readonly raidKillQ8: number;
     readonly raidMin: number;
     readonly retreatQ8: number;
+    /** Length of one raid path segment in pu, and the periods it holds at the target. */
+    readonly segmentPu: number;
+    readonly holdPeriods: number;
   };
 }
 
@@ -268,6 +271,8 @@ export function loadWarRuntime(war: WarDef, scenario: ScenarioDef, antCount?: nu
       raidKillQ8: q8(war.ai.raidKillRatio),
       raidMin: war.ai.raidMinAntsCount,
       retreatQ8: q8(war.ai.retreatLossRatio),
+      segmentPu: pu(war.ai.raidSegmentCm),
+      holdPeriods: war.ai.raidHoldPeriodsCount,
     },
   };
 }

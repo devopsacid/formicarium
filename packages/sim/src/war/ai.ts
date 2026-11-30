@@ -11,9 +11,6 @@ import type { WarEnv } from './env.ts';
 import { NestWar, WarControlCode } from './tasks.ts';
 import { WarCol } from './state.ts';
 
-/** Length of one raid path segment: 60 cm in pu. */
-const SEGMENT_PU = 60 * 256;
-
 export class WarAi {
   readonly #env: WarEnv;
   /** One reusable stroke per colony: its two points live in `Int32Array(4)`. */
@@ -90,8 +87,21 @@ export class WarAi {
     const site = state.latestSite(c);
     const sx = site < 0 ? 0 : (w[site] as number);
     const sy = site < 0 ? 0 : (w[site + 1] as number);
-    // 1. defend: a fight at the own entrance
-    if (site >= 0) {
+    // raid: ahead, strong enough, or grown past the profile's size ratio
+    const alive = state.get(c, WarCol.ALIVE);
+    const start = state.get(c, WarCol.START_ANTS);
+    const prof = rt.colonyProfile[c] as number;
+    // ahead in the recent window or over the whole battle: press the attack (the loser digs in)
+    const totalKills = state.get(c, WarCol.KILLS);
+    const totalDeaths = state.get(c, WarCol.DEATHS);
+    const winning =
+      (kills * 256 >= ai.raidKillQ8 * (deaths > 1 ? deaths : 1) ||
+        totalKills * 256 >= ai.raidKillQ8 * (totalDeaths > 1 ? totalDeaths : 1)) &&
+      alive >= ai.raidMin;
+    const grown = start > 0 && alive * 256 >= (rt.profile.raidSizeQ8[prof] as number) * start;
+    // 1. defend: a fight at the own entrance (a wave on its way is not recalled by a skirmish)
+    const wave = site >= 0 && (winning || grown) && state.get(c, WarCol.FRONT_SET) > 0;
+    if (site >= 0 && !wave) {
       const dx = sx - ox;
       const dy = sy - oy;
       if (dx * dx + dy * dy <= ai.defendR2) {
@@ -99,12 +109,7 @@ export class WarAi {
         return;
       }
     }
-    // 2. raid: winning, strong enough, or grown past the profile's size ratio
-    const alive = state.get(c, WarCol.ALIVE);
-    const start = state.get(c, WarCol.START_ANTS);
-    const prof = rt.colonyProfile[c] as number;
-    const winning = kills * 256 >= ai.raidKillQ8 * (deaths > 1 ? deaths : 1) && alive >= ai.raidMin;
-    const grown = start > 0 && alive * 256 >= (rt.profile.raidSizeQ8[prof] as number) * start;
+    // 2. raid
     if (site >= 0 && (winning || grown)) {
       let best = -1;
       let bestD = 0;
@@ -119,13 +124,14 @@ export class WarAi {
         }
       }
       if (best >= 0) {
-        // The alarm path advances in segments from the fight site toward the enemy entrance: a
-        // uniform plateau has no direction, a fresh segment ahead of the old paint has one.
+        // The alarm path advances in segments from the own entrance toward the enemy entrance: a
+        // uniform plateau has no direction, a fresh segment ahead of the old paint (which fades
+        // behind it) has one. At the target it holds a few periods, then a new wave leaves.
         const ex = tables.entranceX[best] as number;
         const ey = tables.entranceY[best] as number;
         if (state.get(c, WarCol.FRONT_SET) === 0) {
-          state.set(c, WarCol.FRONT_X, sx);
-          state.set(c, WarCol.FRONT_Y, sy);
+          state.set(c, WarCol.FRONT_X, ox);
+          state.set(c, WarCol.FRONT_Y, oy);
           state.set(c, WarCol.FRONT_SET, 1);
         }
         const fx = state.get(c, WarCol.FRONT_X);
@@ -133,12 +139,16 @@ export class WarAi {
         const dx = ex - fx;
         const dy = ey - fy;
         const dist = isqrt(dx * dx + dy * dy);
-        const seg = SEGMENT_PU < dist ? SEGMENT_PU : dist;
+        const seg = ai.segmentPu < dist ? ai.segmentPu : dist;
         const nx = dist === 0 ? ex : fx + Math.trunc((dx * seg) / dist);
         const ny = dist === 0 ? ey : fy + Math.trunc((dy * seg) / dist);
         this.#stroke(c, PheromoneType.Alarm, fx, fy, nx, ny, tick);
         state.set(c, WarCol.FRONT_X, nx);
         state.set(c, WarCol.FRONT_Y, ny);
+        if (dist <= ai.segmentPu) {
+          const held = state.get(c, WarCol.FRONT_SET);
+          state.set(c, WarCol.FRONT_SET, held >= ai.holdPeriods ? 0 : held + 1);
+        }
         return;
       }
     } else state.set(c, WarCol.FRONT_SET, 0);

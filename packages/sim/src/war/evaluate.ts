@@ -121,7 +121,9 @@ export class WarEvaluator {
       if (next === NestWar.BREACHED) {
         // the defenders pour out
         this.#alarm.release(c, ants.capacity, tick, 0, false);
-        if (d === 0 && state.get(c, WarCol.INSIDE) === 0) {
+        // held while the raiders still dominate the few defenders left around the nest
+        const held = a > 0 && a * 256 >= rt.raid.dominanceQ8 * d;
+        if (held && state.get(c, WarCol.INSIDE) === 0) {
           const hold = state.get(c, WarCol.HOLD_TICKS) + EVAL_PERIOD;
           state.set(c, WarCol.HOLD_TICKS, hold);
           if (hold >= rt.raid.holdTicks) next = NestWar.RAIDED_OUT;

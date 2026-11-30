@@ -725,6 +725,10 @@ export interface WarAi {
   raidMinAntsCount: number;
   /** Deaths over kills in the window that start a retreat. Unit Ratio. */
   retreatLossRatio: number;
+  /** Length of the alarm path segment the raid front advances each decision (about the ants' walk in one period). Unit Cm. */
+  raidSegmentCm: number;
+  /** Decision periods the raid front holds at the enemy entrance before a new wave leaves the nest. Unit Count. */
+  raidHoldPeriodsCount: number;
 }
 
 /** A fighter profile. */

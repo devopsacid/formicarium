@@ -410,6 +410,20 @@
           "maximum": 100,
           "description": "Deaths over kills in the window that start a retreat.",
           "x-unit": "Ratio"
+        },
+        "raidSegmentCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Length of the alarm path segment the raid front advances each decision (about the ants' walk in one period).",
+          "x-unit": "Cm"
+        },
+        "raidHoldPeriodsCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Decision periods the raid front holds at the enemy entrance before a new wave leaves the nest.",
+          "x-unit": "Count"
         }
       }
     },
