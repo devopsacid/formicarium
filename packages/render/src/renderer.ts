@@ -65,10 +65,11 @@ import {
   type NestFrame,
   type StoreLevel,
 } from './nest-geometry.ts';
-import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor } from './field-colors.ts';
+import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor, retintRgba } from './field-colors.ts';
+import { applyCanvasTheme, currentCanvasTheme } from './canvas-theme.ts';
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
 import { StrokePreviews } from './stroke-preview.ts';
-import { COLORS } from './tokens.ts';
+import { COLORS, type CanvasTheme } from './tokens.ts';
 import { SoilStore } from './soil-store.ts';
 import { SoilView, type BlueprintPreview, type SoilInfo } from './soil-view.ts';
 import {
@@ -119,6 +120,8 @@ export interface RendererOptions {
 
 /** Numbers the e2e tests and the HUD read. */
 export interface RenderInfo {
+  /** Canvas palette in use (UX-S1). */
+  theme: CanvasTheme;
   lod: LodBand;
   zoom: number;
   centerX: number;
@@ -218,8 +221,15 @@ class Pool {
   readonly particles: Particle[] = [];
   constructor(
     readonly container: ParticleContainer,
-    private readonly texture: Texture,
+    private texture: Texture,
   ) {}
+  /** A theme switch: every particle (used or pooled) takes the new texture. */
+  setTexture(texture: Texture): void {
+    this.texture = texture;
+    this.container.texture = texture;
+    for (const p of this.particles) p.texture = texture;
+    this.container.update();
+  }
   ensure(n: number): void {
     while (this.particles.length < n) {
       this.particles.push(new Particle({ texture: this.texture, anchorX: 0.5, anchorY: 0.5 }));
@@ -338,6 +348,8 @@ export class Renderer {
   private ringAt: { x: number; y: number } | null = null;
   private lastView = { x: -1, y: -1, zoom: -1 };
   private onViewChange: ((cam: CameraState) => void) | null = null;
+  private textures: Textures;
+  private retired: Texture[] = [];
 
   private constructor(
     app: Application,
@@ -347,6 +359,7 @@ export class Renderer {
   ) {
     this.app = app;
     this.cam = cam;
+    this.textures = textures;
     this.previews = new StrokePreviews(() => options.reducedMotion === true);
     this.setLabels(options.labels ?? { nest: '' });
     this.surfaceW = cam.worldW;
@@ -864,6 +877,7 @@ export class Renderer {
 
   get info(): RenderInfo {
     return {
+      theme: currentCanvasTheme(),
       lod: this.lod,
       zoom: this.cam.zoom,
       centerX: this.cam.x - this.offX,
@@ -936,6 +950,10 @@ export class Renderer {
       this.onViewChange?.(cam);
     }
     this.app.renderer.render(this.app.stage);
+    if (this.retired.length > 0) {
+      for (const t of this.retired) t.destroy(true);
+      this.retired = [];
+    }
     this.lastRenderMs = performance.now() - t0;
   }
 
@@ -1285,10 +1303,10 @@ export class Renderer {
       const cx = n.middenX / PU_PER_CM;
       const cy = n.middenY / PU_PER_CM;
       const r = Math.max(1.2, 6 * px);
-      g.circle(cx, cy, r).stroke({ width: 1.5 * px, color: COLORS.corpseBody, alpha: 0.8 });
+      g.circle(cx, cy, r).stroke({ width: 1.5 * px, color: COLORS.midden, alpha: 0.8 });
       g.moveTo(cx - r * 0.6, cy - r * 0.6).lineTo(cx + r * 0.6, cy + r * 0.6);
       g.moveTo(cx - r * 0.6, cy + r * 0.6).lineTo(cx + r * 0.6, cy - r * 0.6);
-      g.stroke({ width: 1.5 * px, color: COLORS.corpseBody, alpha: 0.8 });
+      g.stroke({ width: 1.5 * px, color: COLORS.midden, alpha: 0.8 });
     }
   }
 
@@ -1385,8 +1403,8 @@ export class Renderer {
             fontFamily: 'system-ui, sans-serif',
             fontSize: 13,
             fontWeight: '700',
-            fill: 0xffffff,
-            stroke: { color: 0x000000, width: 4, join: 'round' },
+            fill: COLORS.labelFill,
+            stroke: { color: COLORS.labelStroke, width: 4, join: 'round' },
           },
         });
         text.anchor.set(0.5, 1);
@@ -1417,6 +1435,49 @@ export class Renderer {
     }
   }
 
+  /**
+   * Switch the canvas palette live (UX-S1): the ground, piles, overlay chunks, ant and crumb
+   * textures and the canvas texts are redrawn in the colours of `theme`. Sim state is untouched.
+   */
+  setTheme(theme: CanvasTheme): void {
+    applyCanvasTheme(theme);
+    this.app.renderer.background.color = COLORS.background;
+    const old = this.textures;
+    const next = makeTextures(this.app);
+    this.textures = next;
+    const swap = (pools: Pool[], ts: Texture[]): void =>
+      pools.forEach((p, i) => p.setTexture(ts[i] as Texture));
+    swap(this.classPools, next.classes);
+    swap(this.crumbPools, next.crumbs);
+    swap(this.markerPools, next.markers);
+    swap(this.dotPools, next.dots);
+    swap(this.warPools, next.warWorkers);
+    swap(this.warDotPools, next.warDots);
+    this.fightPool.setTexture(next.fight);
+    // freed after the next frame: the GPU bind groups still hold them until then
+    this.retired.push(
+      ...old.classes,
+      ...old.crumbs,
+      ...old.markers,
+      ...old.dots,
+      ...old.warWorkers,
+      ...old.warDots,
+      old.fight,
+    );
+    this.drawGround();
+    this.objectsZoom = 0; // the next frame redraws piles and entrances
+    this.markDrawn = true; // and the site marker
+    for (const c of this.chunks.values()) {
+      retintRgba(c.rgba, this.overlayColor(c.type));
+      c.source.update();
+    }
+    for (const t of [this.nestLabel, ...this.warTexts]) {
+      if (t == null) continue;
+      t.style.fill = COLORS.labelFill;
+      t.style.stroke = { color: COLORS.labelStroke, width: 4, join: 'round' };
+    }
+  }
+
   /** Screen-space text (constant size): the nest label next to the entrance. */
   private drawLabels(): void {
     if (this.frame !== null) {
@@ -1441,8 +1502,8 @@ export class Renderer {
           fontFamily: 'system-ui, sans-serif',
           fontSize: 13,
           fontWeight: '700',
-          fill: 0xffffff,
-          stroke: { color: 0x000000, width: 4, join: 'round' },
+          fill: COLORS.labelFill,
+          stroke: { color: COLORS.labelStroke, width: 4, join: 'round' },
         },
       });
       this.nestLabel.anchor.set(0.5, 1);
@@ -1474,10 +1535,10 @@ export class Renderer {
       if (s !== null && this.viewLayer === 0) {
         const r = Math.max(2, 9 * px);
         g.circle(s.x, s.y, r).stroke({ width: 3 * px, color: 0x000000, alpha: 0.7 });
-        g.circle(s.x, s.y, r).stroke({ width: 1.5 * px, color: 0xf0e442 });
+        g.circle(s.x, s.y, r).stroke({ width: 1.5 * px, color: COLORS.siteMarker });
         g.moveTo(s.x - r * 1.6, s.y).lineTo(s.x + r * 1.6, s.y);
         g.moveTo(s.x, s.y - r * 1.6).lineTo(s.x, s.y + r * 1.6);
-        g.stroke({ width: 1.5 * px, color: 0xf0e442 });
+        g.stroke({ width: 1.5 * px, color: COLORS.siteMarker });
       }
       return;
     }
@@ -1880,9 +1941,9 @@ function fightTexture(app: Application): Texture {
   return t;
 }
 
-/** Outline of a nest marker: the shape differs per colony (circle, diamond, hexagon, triangle). */
+/** Outline of a nest marker: the shape differs per colony (circle, triangle, hexagon, square; P2). */
 function nestShape(g: Graphics, colony: number, cx: number, cy: number, r: number): void {
-  const sides = [0, 4, 6, 3][Math.min(colony, 3)] as number;
+  const sides = [0, 3, 6, 4][Math.min(colony, 3)] as number;
   if (sides === 0) {
     g.circle(cx, cy, r);
     return;

@@ -15,8 +15,8 @@ export const WAR_COLONY_MAX = 4;
 export type ColonyMark = 'plain' | 'banded' | 'ringed' | 'dotted';
 
 export interface ColonyStyle {
-  /** Halo and density colour (0xRRGGBB): the tint a colony is known by. */
-  readonly tint: number;
+  /** Halo and density colour (0xRRGGBB) of the active theme: the tint a colony is known by. */
+  tint: number;
   /** Dark body inside the halo. */
   readonly body: number;
   readonly mark: ColonyMark;
@@ -29,15 +29,16 @@ export interface ColonyStyle {
 /** Dark body: the same ant, so a war ant still reads as an ant. */
 const WAR_BODY = 0x1a1208;
 
+/**
+ * Palette P2 (tokens.ts): A amber with a circle mark and a plain body, B blue with a triangle
+ * mark and a banded body; C and D are provisional until more than two colonies ship.
+ * `applyCanvasTheme` rewrites the tints in place.
+ */
 export const COLONY_STYLES: readonly ColonyStyle[] = [
-  // Okabe-Ito blue, lightened a little to keep 3:1 against the dark ground and the light panel
-  { tint: 0x2b8fd6, body: WAR_BODY, mark: 'plain', letter: 'A', cssVar: '--war-a' },
-  // Okabe-Ito vermillion
-  { tint: 0xd55e00, body: WAR_BODY, mark: 'banded', letter: 'B', cssVar: '--war-b' },
-  // Okabe-Ito bluish green
-  { tint: 0x009e73, body: WAR_BODY, mark: 'ringed', letter: 'C', cssVar: '--war-c' },
-  // Okabe-Ito reddish purple
-  { tint: 0xcc79a7, body: WAR_BODY, mark: 'dotted', letter: 'D', cssVar: '--war-d' },
+  { tint: COLORS.colonyA, body: WAR_BODY, mark: 'plain', letter: 'A', cssVar: '--war-a' },
+  { tint: COLORS.colonyB, body: WAR_BODY, mark: 'banded', letter: 'B', cssVar: '--war-b' },
+  { tint: COLORS.colonyC, body: WAR_BODY, mark: 'ringed', letter: 'C', cssVar: '--war-c' },
+  { tint: COLORS.colonyD, body: WAR_BODY, mark: 'dotted', letter: 'D', cssVar: '--war-d' },
 ];
 
 /** Style of colony `colony`; an id beyond the table uses the last style. */

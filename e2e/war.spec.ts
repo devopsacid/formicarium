@@ -22,8 +22,8 @@ const WATCH = '/?scenario=stub:war-watch';
 const DRAW = '/?scenario=stub:war-draw';
 const END = 600;
 /** Colony tints of `colony-palette.ts`. */
-const TINT_A = 0x2b8fd6;
-const TINT_B = 0xd55e00;
+const TINT_A = 0xc27a00; // palette P2, dark theme (render/src/tokens.ts)
+const TINT_B = 0x2a7fc0;
 
 interface WarInfo {
   colonies: number;

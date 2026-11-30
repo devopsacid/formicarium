@@ -21,8 +21,11 @@ export {
   cssColor,
   fieldBytesToRgba,
   pheromoneColor,
+  retintRgba,
 } from './field-colors.ts';
-export { COLORS } from './tokens.ts';
+export { COLORS, PALETTES } from './tokens.ts';
+export type { CanvasPalette, CanvasTheme } from './tokens.ts';
+export { applyCanvasTheme, currentCanvasTheme } from './canvas-theme.ts';
 export * from './visual-style.ts';
 export { attachControls } from './controls.ts';
 export type { ControlsOptions } from './controls.ts';
