@@ -117,6 +117,10 @@ export interface WarSummary {
   battleS: { median: number; p90: number };
   endS: { median: number; p90: number };
   timeouts: number;
+  /** Seeds per end reason. */
+  reasons: { elimination: number; raidedOut: number; timeout: number };
+  /** Share of the seeds that ended by elimination or a raided-out nest, before the time cap. */
+  decisiveShare: number;
   meanDeaths: number[];
   meanKills: number[];
   meanCorpses: number[];
@@ -186,6 +190,15 @@ export function summariseWar(scenario: string, rows: readonly WarSeedResult[]): 
     battleS: { median: quantile(battle, 0.5), p90: quantile(battle, 0.9) },
     endS: { median: quantile(end, 0.5), p90: quantile(end, 0.9) },
     timeouts: rows.filter((r) => r.reason === 3).length,
+    reasons: {
+      elimination: rows.filter((r) => r.reason === 1).length,
+      raidedOut: rows.filter((r) => r.reason === 2).length,
+      timeout: rows.filter((r) => r.reason === 3).length,
+    },
+    decisiveShare:
+      rows.length === 0
+        ? 0
+        : rows.filter((r) => r.reason === 1 || r.reason === 2).length / rows.length,
     meanDeaths: per((r) => r.deaths),
     meanKills: per((r) => r.kills),
     meanCorpses: per((r) => r.corpses),
@@ -212,8 +225,12 @@ export const WAR_BANDS = {
   /** The survivor fraction of the larger side is nearer the square law (0.87) than the linear (0.5). */
   squareSurvivorBand: [0.78, 0.95],
   outnumberedWinMin: 0.9,
-  /** Report only: battle length (WAR-D W3). */
-  durationBandS: [120, 900],
+  /** Battle length from first contact to the end, median (WAR-D W3, tightened by WAR-B). */
+  durationBandS: [180, 600],
+  /** Share of the symmetric seeds that end by elimination or a raided-out nest. */
+  decisiveShareMin: 0.6,
+  /** Share of the decisive symmetric seeds that end by a raided-out nest (raids happen). */
+  raidedShareMin: 0.2,
 } as const;
 
 export function gateFor(s: WarSummary): WarGateResult | null {
@@ -250,9 +267,37 @@ export function gateFor(s: WarSummary): WarGateResult | null {
   return null;
 }
 
+/** All gates of a scenario: the fairness (or arena, outnumbered) gate, then for the symmetric ones the decisive share, the battle length and the raid mix. */
+export function gatesFor(s: WarSummary): WarGateResult[] {
+  const first = gateFor(s);
+  if (first === null) return [];
+  const out = [first];
+  if (!s.scenario.startsWith('war-symmetric')) return out;
+  const pct = (x: number): string => `${(100 * x).toFixed(0)} %`;
+  out.push({
+    name: 'G4 decisive share',
+    ok: s.decisiveShare >= WAR_BANDS.decisiveShareMin,
+    detail: `${pct(s.decisiveShare)} of ${s.seeds} seeds end by elimination or raid (needs ${pct(WAR_BANDS.decisiveShareMin)}); timeouts ${s.reasons.timeout}`,
+  });
+  const [lo, hi] = WAR_BANDS.durationBandS;
+  out.push({
+    name: 'G5 battle length',
+    ok: s.battleS.median >= lo && s.battleS.median <= hi,
+    detail: `median ${s.battleS.median.toFixed(0)} s from first contact (band ${lo}-${hi} s)`,
+  });
+  const decisive = s.reasons.elimination + s.reasons.raidedOut;
+  const raided = decisive === 0 ? 0 : s.reasons.raidedOut / decisive;
+  out.push({
+    name: 'G6 end-reason mix',
+    ok: raided >= WAR_BANDS.raidedShareMin,
+    detail: `elimination ${s.reasons.elimination}, raided out ${s.reasons.raidedOut}, timeout ${s.reasons.timeout}; raided out ${pct(raided)} of decisive (needs ${pct(WAR_BANDS.raidedShareMin)})`,
+  });
+  return out;
+}
+
 const f1 = (x: number): string => (Number.isNaN(x) ? 'n/a' : x.toFixed(1));
 
-export function formatWar(s: WarSummary, gate: WarGateResult | null): string {
+export function formatWar(s: WarSummary, gates: WarGateResult | WarGateResult[] | null): string {
   const L: string[] = [];
   L.push(`fm war ${s.scenario}: ${s.seeds} seeds`);
   for (let c = 0; c < s.colonies; c++) {
@@ -263,6 +308,9 @@ export function formatWar(s: WarSummary, gate: WarGateResult | null): string {
   }
   L.push(
     `  draws: ${s.draws} (${(100 * (s.winRate[s.colonies] as number)).toFixed(0)} %), timeouts ${s.timeouts}`,
+  );
+  L.push(
+    `  end reasons: elimination ${s.reasons.elimination}, raided out ${s.reasons.raidedOut}, timeout ${s.reasons.timeout} (decisive ${(100 * s.decisiveShare).toFixed(0)} %)`,
   );
   L.push(
     `  first contact: median ${f1(s.firstContactS.median)} s, p90 ${f1(s.firstContactS.p90)} s (${s.firstContactS.missing} seeds without)`,
@@ -276,7 +324,8 @@ export function formatWar(s: WarSummary, gate: WarGateResult | null): string {
       `  larger colony ${q.larger} (${q.start[q.larger]} v ${q.start[1 - q.larger]}): median survivors ${f1(q.medianSurvivors)}, fraction ${q.medianFraction.toFixed(2)}, square-law prediction ${f1(q.predicted)}, ratio ${q.medianRatio.toFixed(2)} (1.00 square law, 0.58 linear)`,
     );
   }
-  if (gate !== null) L.push(`${gate.ok ? 'PASS' : 'FAIL'} ${gate.name}: ${gate.detail}`);
+  const list = gates === null ? [] : Array.isArray(gates) ? gates : [gates];
+  for (const g of list) L.push(`${g.ok ? 'PASS' : 'FAIL'} ${g.name}: ${g.detail}`);
   return `${L.join('\n')}\n`;
 }
 
@@ -291,6 +340,7 @@ export function warCommand(o: WarOptions): {
   code: number;
   summary: WarSummary;
   gate: WarGateResult | null;
+  gates: WarGateResult[];
 } {
   const rows: WarSeedResult[] = [];
   for (let seed = 1; seed <= o.seeds; seed++) rows.push(runWarSeed(o.scenario, seed));
@@ -304,5 +354,6 @@ export function finishWar(
   rows.sort((a, b) => a.seed - b.seed);
   const summary = summariseWar(o.scenario, rows);
   const gate = gateFor(summary);
-  return { code: o.gate && gate !== null && !gate.ok ? 1 : 0, summary, gate };
+  const gates = gatesFor(summary);
+  return { code: o.gate && gates.some((g) => !g.ok) ? 1 : 0, summary, gate, gates };
 }

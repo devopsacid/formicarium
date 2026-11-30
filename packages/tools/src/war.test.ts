@@ -4,7 +4,9 @@ import {
   finishWar,
   gateFor,
   gatesFor,
-  quantile, runWarSeed, summariseWar,
+  quantile,
+  runWarSeed,
+  summariseWar,
   wilson,
   type WarSeedResult,
 } from './war.ts';
@@ -46,7 +48,9 @@ describe('fm war end reasons and decisive gates', () => {
     const bad = gatesFor(summariseWar('war-symmetric-watch', slow));
     expect(bad.filter((g) => !g.ok).length).toBeGreaterThanOrEqual(2);
     expect(gatesFor(summariseWar('war-duel', good))).toEqual([]);
-    expect(finishWar({ scenario: 'war-symmetric-watch', seeds: 10, gate: true }, slow).code).toBe(1);
+    expect(finishWar({ scenario: 'war-symmetric-watch', seeds: 10, gate: true }, slow).code).toBe(
+      1,
+    );
   });
 });
 

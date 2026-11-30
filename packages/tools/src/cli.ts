@@ -227,7 +227,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       const options = { scenario, seeds: intFlag(flags, 'seeds', 20), gate: flags.has('gate') };
       const jobs = intFlag(flags, 'jobs', 1);
       const show = (r: ReturnType<typeof warCommand>): number => {
-        io.out(flags.has('json') ? `${JSON.stringify(r.summary)}\n` : formatWar(r.summary, r.gate));
+        io.out(flags.has('json') ? `${JSON.stringify(r.summary)}\n` : formatWar(r.summary, r.gates));
         return r.code;
       };
       if (jobs <= 1) return show(warCommand(options));
