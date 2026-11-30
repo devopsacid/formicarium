@@ -479,16 +479,14 @@ was 20-39 on 8 cores, so the runs took 1-2 hours each; a number never depends on
 B6 and B7 moved by under 0.05 (the "stop and report" level of D3.2), B8cum is unchanged within 0.01, so the famine
 and fuel rules do not touch a fed colony. B8 came out at 2.29, under the 2.5-2.7 the recipe expected (the
 probe's net value 2.52-2.62 was at main aa95a96, 3 seeds, before the pile drink was counted, which should have
-added about 0.1); it sits 0.5 inside the lower edge of the band, so the median band is met with room on the
-low side only. The 8-seed runs of the cut scenarios give 2.29-2.37 for the same number, so it is not seed luck.
+added about 0.1); it is 0.5 above the lower edge of the band. The 8-seed runs of the cut scenarios give 2.29-2.37 for the same number, so it is not seed luck.
 
 **Activity factor (D3.1 finding).** The sugar the colony takes from the piles, minus its growth in holdings,
 the larval share (59.1 ug per eclosion) and the queen (130 ug per gd), divided by the mean workers of the
 last 2 gd before the 1,000 mark, is **76.6 ug per worker per gd** (20 seeds; 76.3-77.7 in the 8-seed runs). The
 budget was 62 ug; the rest burn is 28 ug, so the mean factor is **about 2.7** (budget 2.2). It is an implied
-value (it also carries sugar lost to trophallaxis hand-offs that die, and the queen figure is the
-numbers-file one), not a per-ant reading. The cause is not found; candidates are the nurses at 2.7 x rest
-working non-stop and foragers at 3.5 x rest being 28 % of the workers (B5 0.285; D2.1 assumed about 20 %).
+value (the queen figure is the numbers-file one), not a per-ant reading. The cause is not found; candidates are the nurses at 2.7 x rest
+working non-stop and foragers at 3.5 x rest being 28 % of the workers (B5 0.285).
 
 ## Result: cut scenarios (8 seeds, 32 game days, event at 1,000 workers; final data unless noted)
 
@@ -527,7 +525,7 @@ the whole colony runs its crop to zero within a tenth of a game day once the sto
 the empty ones is by reserve burn, and the foragers still hold 45 ug of fuel from their last drink at the entrance while
 the inside ants (nurses that spent their crop on larvae, idle ants that drink only under 0.2) were already empty. A forager
 leaving on 0.3 of a crop does not change who holds the last sugar, because every forager drinks at the entrance on return
-as long as the store has any. Over the first 4 gd, 4,000-odd deaths were: nurses 490, idle 367, foragers 544 + 14,
+as long as the store has any. Over the first 4 gd after the cut (about 2,100 deaths) the dead were: nurses 490, idle 367, foragers 544 + 14,
 undertakers 661 (no-fuel run, 1 seed; the fuel run is within 10 % of it).
 
 Recommendation (the owner's call, D3.7 Q1): take the D3.3 fallback, **S2 becomes info-only**, and revert the fuel
