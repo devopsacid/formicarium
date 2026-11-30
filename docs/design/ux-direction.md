@@ -585,8 +585,10 @@ Facts other lanes build on:
   language group `#language-switch`. Disclosure pattern, not `role="menu"`: Escape closes and
   refocuses the button, arrows/Home/End move, a click or focus outside closes. State is
   `HudState.menuOpen`.
-- **Theme (UX-S1):** pass `themeToggle: () => ComponentChildren` in `HudExtras`; the menu shows
-  it as a row (`.menu-theme`).
+- **Theme (UX-S1):** the menu mounts `ThemeSwitch` itself (`.menu-theme` row, `#theme-switch`); the
+  UI scale group uses `.seg` too. Delete is `.btn-danger`, Close and toast close `.btn-quiet`.
+  The founding banner carries `.mission` (`data-state="active"`, `.mission-head`, `.mission-title`)
+  inside `#mission-slot`, which resets the tracker's own absolute position.
 - **UI scale:** `HudState.uiScale` (80, 100, 125, 150). The app sets `--ui-scale` (1, 1.25, ...) on
   `:root` and keeps it in `localStorage` `formicarium.uiScale.v1`. UX-S1's tokens multiply by it.
 - **Developer panel:** the old debug readout, `#debug-readout`, rendered but `hidden` unless

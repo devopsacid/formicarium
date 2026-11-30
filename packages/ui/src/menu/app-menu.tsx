@@ -1,9 +1,9 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { formatNumber, t } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
 import { focusableIn, type FocusHandlers } from '../release-focus.ts';
 import { LanguageSwitch } from './language-switch.tsx';
+import { ThemeSwitch } from '../theme/theme-switch.tsx';
 import { UI_SCALES } from './ui-scale.ts';
 import './menu.css';
 
@@ -21,13 +21,7 @@ export interface MenuHandlers extends FocusHandlers {
  * Up, Down, Home and End move between the controls; a click or focus outside closes it.
  * Items: Saves, World, Language, Theme (a slot), Interface size, Help, Developer panel.
  */
-export function AppMenu(props: {
-  state: HudState;
-  store: HudStore;
-  handlers: MenuHandlers;
-  /** The theme switch (UX-S1's component) shown as a row of the menu. */
-  themeToggle?: () => ComponentChildren;
-}) {
+export function AppMenu(props: { state: HudState; store: HudStore; handlers: MenuHandlers }) {
   const { state, store, handlers } = props;
   const open = state.menuOpen;
   const root = useRef<HTMLDivElement>(null);
@@ -127,26 +121,30 @@ export function AppMenu(props: {
           <div class="menu-row">
             <LanguageSwitch keepFocus />
           </div>
-          {props.themeToggle && <div class="menu-row menu-theme">{props.themeToggle()}</div>}
-          <div class="menu-row" role="group" aria-labelledby="menu-scale-label">
-            <span id="menu-scale-label" class="menu-row-label">
-              {t('menu.scale')}
-            </span>
-            <div class="menu-scales">
-              {UI_SCALES.map((percent) => (
-                <button
-                  type="button"
-                  key={percent}
-                  id={`menu-scale-${percent}`}
-                  aria-pressed={state.uiScale === percent}
-                  onClick={() => {
-                    store.set({ uiScale: percent });
-                    handlers.onUiScale?.(percent);
-                  }}
-                >
-                  {t('num.percent', { n: formatNumber(percent) })}
-                </button>
-              ))}
+          <div class="menu-row menu-theme">
+            <ThemeSwitch />
+          </div>
+          <div class="menu-row">
+            <div class="seg" role="group" aria-labelledby="menu-scale-label">
+              <span id="menu-scale-label" class="seg-label">
+                {t('menu.scale')}
+              </span>
+              <span class="seg-buttons">
+                {UI_SCALES.map((percent) => (
+                  <button
+                    type="button"
+                    key={percent}
+                    id={`menu-scale-${percent}`}
+                    aria-pressed={state.uiScale === percent}
+                    onClick={() => {
+                      store.set({ uiScale: percent });
+                      handlers.onUiScale?.(percent);
+                    }}
+                  >
+                    {t('num.percent', { n: formatNumber(percent) })}
+                  </button>
+                ))}
+              </span>
             </div>
           </div>
           <button

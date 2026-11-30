@@ -29,14 +29,14 @@
 }
 .world-cards legend {
   padding: 0 0 4px;
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 /* the title row and the Start row stay in view while the cards scroll */
 .world-head,
 .world-actions {
   position: sticky;
   z-index: 1;
-  background: #1b150d;
+  background: var(--surface-panel);
 }
 .world-head {
   top: -14px;
@@ -53,13 +53,13 @@
   display: grid;
   gap: 2px;
   padding: 8px 10px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
 }
 .world-card[data-selected='true'] {
-  border-color: var(--text);
-  background: var(--btn);
+  border-color: var(--ink);
+  background: var(--surface-raised);
 }
 .world-card:has(input:focus-visible) {
   outline: 2px solid var(--focus);
@@ -81,11 +81,11 @@
   font-weight: 600;
 }
 .world-card-desc {
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .world-tag {
   padding: 0 6px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 11px;
   font-weight: 400;
@@ -93,7 +93,7 @@
   letter-spacing: 0.04em;
 }
 .world-tag-current {
-  border-color: var(--text);
+  border-color: var(--ink);
 }
 .world-advanced {
   margin: 0 0 8px;
@@ -103,7 +103,7 @@
   min-height: var(--target);
   display: flex;
   align-items: center;
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .world-advanced .field {
   display: grid;
@@ -117,16 +117,16 @@
   box-sizing: border-box;
   width: 100%;
   padding: 0 8px;
-  background-color: var(--btn);
-  color: var(--text);
-  border: 1px solid var(--btn-border);
+  background-color: var(--surface-raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   -moz-appearance: textfield;
   appearance: textfield;
 }
 .world-dialog .invalid {
   margin: 0 0 8px;
-  color: #ff9d8a;
+  color: var(--danger);
 }
 .world-actions {
   justify-content: flex-end;

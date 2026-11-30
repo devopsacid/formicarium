@@ -721,8 +721,6 @@ export interface HudExtras {
   blueprint?: { store: BlueprintStore; handlers: BlueprintHandlers };
   /** War slice (ADR-011): the panel, the end banner and the A/B overlay switch. */
   war?: { store: WarStore; onOverlayColony(colony: number): void };
-  /** The theme switch (UX-S1) shown as a row of the "..." menu. */
-  themeToggle?: () => ComponentChildren;
   /**
    * The mission tracker slot (docked at the top of the free area, next to the left panel). The
    * tutorial lane renders its tracker here; the founding banner shares the slot.
@@ -771,7 +769,6 @@ export function TopBar(props: {
   fatal: boolean;
   war?: WarStore;
   colony?: ColonyStore;
-  themeToggle?: () => ComponentChildren;
 }) {
   const { state, store, handlers, fatal } = props;
   return (
@@ -784,12 +781,7 @@ export function TopBar(props: {
         )}
       </div>
       {!fatal && <TimeControls state={state} handlers={handlers} />}
-      <AppMenu
-        state={state}
-        store={store}
-        handlers={handlers}
-        {...(props.themeToggle ? { themeToggle: props.themeToggle } : {})}
-      />
+      <AppMenu state={state} store={store} handlers={handlers} />
     </header>
   );
 }
@@ -818,7 +810,6 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
         fatal={fatal}
         {...(props.war ? { war: props.war.store } : {})}
         {...(props.colony ? { colony: props.colony } : {})}
-        {...(props.themeToggle ? { themeToggle: props.themeToggle } : {})}
       />
       <div class="hud-top">
         <ToolPanel

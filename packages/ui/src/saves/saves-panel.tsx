@@ -223,6 +223,7 @@ function SlotRow(props: {
             </button>
             <button
               type="button"
+              class="btn-danger"
               data-action="delete"
               disabled={busy}
               aria-label={label(

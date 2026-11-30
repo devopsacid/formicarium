@@ -66,6 +66,7 @@ test.describe('the "..." menu', () => {
       'menu-saves',
       'menu-world',
       'language-switch',
+      'theme-switch',
       'menu-scale-100',
       'menu-help',
       'menu-developer',

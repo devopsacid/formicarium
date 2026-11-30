@@ -25,8 +25,8 @@
 }
 .hud-status {
   padding: 4px 10px;
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
   border-radius: 10px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -46,7 +46,7 @@
   justify-content: flex-end;
 }
 .app-menu-button {
-  background: var(--panel);
+  background: var(--surface-panel);
 }
 .app-menu-panel {
   position: absolute;
@@ -61,10 +61,10 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: #1b150d;
-  border: 1px solid var(--panel-border);
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+  box-shadow: var(--shadow-float);
 }
 .menu-item {
   justify-content: flex-start;
@@ -79,7 +79,7 @@
   padding: 2px 4px;
 }
 .menu-row-label {
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .menu-scales {
   display: flex;
@@ -140,4 +140,10 @@
   .app-menu {
     min-width: 0;
   }
+}
+/* the tracker positions itself (guide.css); inside the slot it just fills it */
+.mission-slot .mission {
+  position: static;
+  width: 100%;
+  max-width: none;
 }

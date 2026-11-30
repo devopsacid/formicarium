@@ -35,13 +35,14 @@ export function FoundingBanner(props: {
       : t(`founding.hint.${phase}` as MessageKey);
   return (
     <section
-      class="founding-banner"
+      class="founding-banner mission"
+      data-state="active"
       id="founding-banner"
       aria-label={t('founding.title')}
       data-phase={phase}
     >
-      <div class="founding-head">
-        <h2 id="founding-state" data-value={phase}>
+      <div class="founding-head mission-head">
+        <h2 id="founding-state" class="mission-title" data-value={phase}>
           {t(`founding.state.${phase}` as MessageKey)}
         </h2>
         {phase === 4 && state.foundingInput.panel !== null && (
