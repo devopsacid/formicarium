@@ -65,6 +65,8 @@ export interface AntColumns {
   /** Visual code (`kind << 4 | detail`, ADR-008 i.3) and entity flags, copied from the snapshot. */
   visual: Uint8Array;
   flags: Uint8Array;
+  /** Colony of each entity (snapshot `colony` byte): the war tint. */
+  colony: Uint8Array;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -117,6 +119,7 @@ export function interpolateAnts(
     out.carrying[n] = (f & EntityFlag.CARRYING) !== 0 ? 1 : 0;
     out.visual[n] = latest.visual[i] as number;
     out.flags[n] = f;
+    out.colony[n] = latest.colony[i] as number;
     n++;
   }
   return n;

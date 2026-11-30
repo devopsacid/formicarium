@@ -10,6 +10,8 @@ export const PHEROMONE_COLORS: Readonly<Record<number, number>> = {
   [PheromoneType.FoodTrail]: 0xf0e442,
   [PheromoneType.Home]: 0x56b4e9,
   [PheromoneType.NoEntry]: 0xcc79a7,
+  /** War alarm (ADR-011): white, apart from the other three under every colour-vision type. */
+  [PheromoneType.Alarm]: 0xffffff,
 };
 export const DEFAULT_PHEROMONE_COLOR = 0xffffff;
 /** Opacity of a full-strength cell. */

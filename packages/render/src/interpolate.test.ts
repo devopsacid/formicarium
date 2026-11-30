@@ -93,6 +93,17 @@ describe('interpolateAnts', () => {
     carrying: new Uint8Array(C),
     visual: new Uint8Array(C),
     flags: new Uint8Array(C),
+    colony: new Uint8Array(C),
+  });
+  it('copies the colony byte of the entities it keeps', () => {
+    const latest = slot();
+    put(latest, 0, 256, 256);
+    put(latest, 1, 512, 512);
+    latest.colony[0] = 0;
+    latest.colony[1] = 1;
+    const out = mk();
+    expect(interpolateAnts(latest, null, 1, out, null, 0)).toBe(2);
+    expect(Array.from(out.colony.slice(0, 2))).toEqual([0, 1]);
   });
   it('lerps position and heading by the shortest arc and reports cm and radians', () => {
     const prev = slot();

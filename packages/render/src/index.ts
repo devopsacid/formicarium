@@ -1,6 +1,7 @@
 export const PACKAGE_NAME = '@formicarium/render';
 export { Renderer } from './renderer.ts';
-export type { RendererOptions, RenderInfo } from './renderer.ts';
+export type { RendererOptions, RenderInfo, WarNestView } from './renderer.ts';
+export * from './colony-palette.ts';
 export {
   computeAlpha,
   headingDelta,

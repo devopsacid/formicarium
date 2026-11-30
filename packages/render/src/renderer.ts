@@ -12,6 +12,8 @@ import {
   Texture,
 } from 'pixi.js';
 import {
+  NestWarState,
+  PheromoneType,
   FIELD_CHUNK_BYTES,
   FIELD_CHUNK_CELLS,
   FIELD_CHUNK_CM,
@@ -45,6 +47,14 @@ import {
   type LodBand,
   type RectCm,
 } from './camera.ts';
+import {
+  COLONY_STYLES,
+  WAR_COLONY_MAX,
+  colonyStyle,
+  injuredTint,
+  warAntState,
+  type ColonyStyle,
+} from './colony-palette.ts';
 import { DensityGrid } from './density.ts';
 import { LayerCameras, withWorldSize } from './layer-camera.ts';
 import {
@@ -100,6 +110,8 @@ export interface RendererOptions {
     room?: string;
     climateText?: (mode: ClimateMode, word: number) => string;
     previewText?: (kind: BlueprintPreview['kind'], stats: BlueprintStats) => string;
+    /** War: the name drawn at each colony's nest ("Colony A"), by colony index. */
+    colonyNames?: readonly string[];
   };
   /** `prefers-reduced-motion`: previews vanish instead of fading. */
   reducedMotion?: boolean;
@@ -140,6 +152,8 @@ export interface RenderInfo {
   /** Soil of the viewed nest (protocol 5), null when the view has none. */
   soil: SoilInfo | null;
   climate: ClimateMode;
+  /** War (layout 5): colonies tinted (0 = no war), ants drawn per colony, fighting and injured ants drawn. */
+  war: { colonies: number; drawnByColony: number[]; fighting: number; injured: number; nests: number };
 }
 
 const TEX_ANT_W = 64;
@@ -159,12 +173,29 @@ const MIN_NEST_PX = 10;
 /** Share of a zone's tint over the dark chamber. */
 const ZONE_FILL_ALPHA = 0.3;
 const NEST_RADIUS_CM = 3;
+/** Fighting ring diameter, cm. */
+const FIGHT_RING_CM = 0.9;
 /** Click and tap target of an entrance or portal, screen px radius at least. */
 const HIT_MIN_PX = 24;
 const PORTAL_RADIUS_CM = 2;
 const TUNNEL_WIDTH_CM = 3;
 /** Shortest an ant is drawn in the nest view, screen px. */
 const NEST_MIN_ANT_PX = 16;
+
+/** One nest of a war as the renderer draws it: pressure 0..255 and the nest state word. */
+export interface WarNestView {
+  colony: number;
+  /** `RAID_PRESSURE_Q8`. */
+  pressureQ8: number;
+  /** `NestWarState`. */
+  nestState: number;
+}
+
+interface WarDensityLayer {
+  grid: DensityGrid;
+  source: BufferImageSource;
+  sprite: Sprite;
+}
 
 interface OverlayChunk {
   sprite: Sprite;
@@ -236,6 +267,18 @@ export class Renderer {
   private readonly markerPools: Pool[];
   /** Mid band: one dot pool per sprite class. */
   private readonly dotPools: Pool[];
+  /** War: worker pools per colony and injured state (index colony * 2 + injured), dot pools per colony, fighting ring. */
+  private readonly warPools: Pool[];
+  private readonly warDotPools: Pool[];
+  private readonly fightPool: Pool;
+  private readonly warGfx = new Graphics();
+  private readonly warTexts: Text[] = [];
+  private warColonies = 0;
+  private warNests: readonly WarNestView[] = [];
+  private warDensity: WarDensityLayer[] = [];
+  private warDrawn = new Array<number>(WAR_COLONY_MAX).fill(0);
+  private warFighting = 0;
+  private warInjured = 0;
   private viewLayer = 0;
   /** Surface size in cm; `cam.world*` is the size of the viewed layer's world. */
   private surfaceW: number;
@@ -265,6 +308,8 @@ export class Renderer {
   private markerDrawn = [0, 0, 0];
   private readonly chunks = new Map<number, OverlayChunk>();
   private visibleTypes = new Set<number>();
+  private overlayColony = 0;
+  private warDrawnGfx = false;
   private worldObjects: WorldObjects | null = null;
   private pileMax: number[] = [];
   private objectsZoom = 0;
@@ -276,6 +321,7 @@ export class Renderer {
     carrying: new Uint8Array(0),
     visual: new Uint8Array(0),
     flags: new Uint8Array(0),
+    colony: new Uint8Array(0),
   };
   private lastSeq = -1;
   private arrivalMs = 0;
@@ -301,6 +347,9 @@ export class Renderer {
     this.crumbPools = textures.crumbs.map((t) => new Pool(makeContainer(t, false, false), t));
     this.markerPools = textures.markers.map((t) => new Pool(makeContainer(t, false, false), t));
     this.dotPools = textures.dots.map((t) => new Pool(makeContainer(t, true, true), t));
+    this.warPools = textures.warWorkers.map((t) => new Pool(makeContainer(t, true, false), t));
+    this.warDotPools = textures.warDots.map((t) => new Pool(makeContainer(t, true, true), t));
+    this.fightPool = new Pool(makeContainer(textures.fight, false, false), textures.fight);
     this.densityGrid = new DensityGrid(cam.worldW, cam.worldH);
     this.densitySource = makeDensitySource(this.densityGrid);
     this.densitySprite = new Sprite(new Texture({ source: this.densitySource }));
@@ -314,16 +363,28 @@ export class Renderer {
       this.overlayLayer,
       this.previewGfx,
       this.objects,
+      this.warGfx,
       this.densitySprite,
       ...this.dotPools.map((p) => p.container),
+      ...this.warDotPools.map((p) => p.container),
       ...this.markerPools.map((p) => p.container),
+      this.fightPool.container,
       // brood under workers, the queen above them; crumbs on top
       ...CLOSE_DRAW_ORDER.map((c) => (this.classPools[c] as Pool).container),
+      ...this.warPools.map((p) => p.container),
       ...this.crumbPools.map((p) => p.container),
       this.markGfx,
     );
     app.stage.addChild(wl, this.labelLayer, this.ring);
-    for (const p of [...this.dotPools, ...this.markerPools, ...this.classPools, ...this.crumbPools])
+    for (const p of [
+      ...this.dotPools,
+      ...this.warDotPools,
+      ...this.markerPools,
+      ...this.warPools,
+      this.fightPool,
+      ...this.classPools,
+      ...this.crumbPools,
+    ])
       p.container.visible = false;
     this.nestGfx.visible = false;
     this.layoutDensitySprite();
@@ -714,6 +775,50 @@ export class Renderer {
     }
   }
 
+  /**
+   * War (layout 5): tint ants by colony for `colonies` colonies (0 = a normal scenario, nothing
+   * changes). Re-applying the same count is free.
+   */
+  setWar(colonies: number): void {
+    const n = Math.min(Math.max(Math.trunc(colonies) || 0, 0), WAR_COLONY_MAX);
+    if (n === this.warColonies) return;
+    this.warColonies = n;
+    this.warDensity.forEach((l) => l.sprite.destroy({ texture: true, textureSource: true }));
+    this.warDensity = [];
+    for (let c = 0; c < n; c++) {
+      const grid = new DensityGrid(this.cam.worldW, this.cam.worldH);
+      const source = makeDensitySource(grid);
+      const sprite = new Sprite(new Texture({ source }));
+      sprite.position.set(0, 0);
+      sprite.width = this.cam.worldW;
+      sprite.height = this.cam.worldH;
+      sprite.visible = false;
+      this.worldLayer.addChildAt(sprite, this.worldLayer.getChildIndex(this.densitySprite) + 1);
+      this.warDensity.push({ grid, source, sprite });
+    }
+    this.warGfx.clear();
+    this.warDrawnGfx = false;
+  }
+
+  /** War nests: raid pressure and nest state per colony, drawn at the colony's entrances. */
+  setWarNests(nests: readonly WarNestView[]): void {
+    this.warNests = nests;
+  }
+
+  /** The colony whose Home (territory) and Alarm fields the overlays show: chunks of another are freed. */
+  setOverlayColony(colony: number): void {
+    if (colony === this.overlayColony) return;
+    this.overlayColony = colony;
+    for (const key of [...this.chunks.keys()]) this.dropChunk(key);
+  }
+
+  /** Overlay colour of a field type: in a war the Home field is the territory of the viewed colony. */
+  private overlayColor(type: number): number {
+    if (this.warColonies > 0 && type === PheromoneType.Home)
+      return colonyStyle(this.overlayColony).tint;
+    return pheromoneColor(type);
+  }
+
   /** Types whose chunks are drawn. Chunks of other types are freed. */
   setOverlayTypes(types: readonly number[]): void {
     this.visibleTypes = new Set(types);
@@ -724,7 +829,7 @@ export class Renderer {
 
   /** Show a brush stroke at once (it is not in the field until its tick has run). */
   addStrokePreview(pointsPu: Int32Array, radiusCm: number, type: number): void {
-    this.previews.add(pointsPu, radiusCm, pheromoneColor(type), type, performance.now());
+    this.previews.add(pointsPu, radiusCm, this.overlayColor(type), type, performance.now());
   }
 
   /** The worker acknowledged the oldest unacknowledged brush stroke, stamped for `tick`. */
@@ -775,6 +880,13 @@ export class Renderer {
       entrancePx: this.entrancePx(),
       soil: this.frame?.soil === true ? this.soilView.info(this.viewLayer) : null,
       climate: this.climate,
+      war: {
+        colonies: this.warColonies,
+        drawnByColony: [...this.warDrawn],
+        fighting: this.warFighting,
+        injured: this.warInjured,
+        nests: this.warColonies === 0 ? 0 : this.warNestCount(),
+      },
     };
   }
 
@@ -843,24 +955,38 @@ export class Renderer {
         carrying: new Uint8Array(cap),
         visual: new Uint8Array(cap),
         flags: new Uint8Array(cap),
+        colony: new Uint8Array(cap),
       };
     }
     const band = this.lod;
     const rect = band === 'far' ? null : padRect(this.visibleRect, 1);
     const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
-    for (const p of this.dotPools) p.container.visible = band === 'mid';
-    for (const p of [...this.classPools, ...this.crumbPools, ...this.markerPools])
+    for (const p of [...this.dotPools, ...this.warDotPools]) p.container.visible = band === 'mid';
+    for (const p of [
+      ...this.classPools,
+      ...this.crumbPools,
+      ...this.markerPools,
+      ...this.warPools,
+      this.fightPool,
+    ])
       p.container.visible = band === 'close';
-    this.densitySprite.visible = band === 'far';
+    const war = this.warColonies > 0;
+    this.densitySprite.visible = band === 'far' && !war;
+    for (const l of this.warDensity) l.sprite.visible = band === 'far' && war;
     this.classDrawn.fill(0);
     this.crumbDrawn.fill(0);
     this.markerDrawn.fill(0);
+    this.warDrawn.fill(0);
+    this.warFighting = 0;
+    this.warInjured = 0;
     if (band === 'far') {
-      this.drawDensity(n);
+      if (war) this.drawWarDensity(n);
+      else this.drawDensity(n);
       this.countClasses(n);
     } else if (band === 'mid') this.drawMid(n);
     else this.drawClose(n);
     this.drawn = n;
+    this.drawWarNests();
   }
 
   private drawDensity(n: number): void {
@@ -871,6 +997,38 @@ export class Renderer {
     // A single ant must stay visible; saturate at about one ant per 10 cm2.
     g.toRgba(COLORS.density, Math.max(1.5, g.cellCm * g.cellCm * 0.1));
     this.densitySource.update();
+  }
+
+  /** Far band of a war: one density sprite per colony, in the colony's tint. */
+  private drawWarDensity(n: number): void {
+    const { x, y, colony, flags, visual } = this.cols;
+    const last = this.warColonies - 1;
+    for (let c = 0; c <= last; c++) {
+      const layer = this.warDensity[c];
+      if (layer === undefined) continue;
+      let m = 0;
+      if (this.xy.length < 2 * n) this.xy = new Float32Array(2 * Math.max(n, this.cols.x.length));
+      for (let i = 0; i < n; i++) {
+        if (Math.min(colony[i] as number, last) !== c) continue;
+        this.xy[2 * m] = x[i] as number;
+        this.xy[2 * m + 1] = y[i] as number;
+        m++;
+      }
+      const g = layer.grid;
+      g.clear();
+      g.accumulate(this.xy, m);
+      g.toRgba(colonyStyle(c).tint, Math.max(1.5, g.cellCm * g.cellCm * 0.1));
+      layer.source.update();
+    }
+    for (let i = 0; i < n; i++) {
+      const c = Math.min(colony[i] as number, last);
+      this.warDrawn[c] = (this.warDrawn[c] as number) + 1;
+      const w = warAntState(flags[i] as number);
+      if (spriteClassOf(visual[i] as number) === SpriteClass.WORKER) {
+        if (w.fighting) this.warFighting++;
+        if (w.injured) this.warInjured++;
+      }
+    }
   }
 
   private xyScratch(n: number): Float32Array {
@@ -892,13 +1050,25 @@ export class Renderer {
     const zoom = this.cam.zoom;
     // 1.5 to 3 px long (workers), half as wide, constant on screen; brood and queen scale by body size.
     const baseLenPx = Math.min(3, Math.max(1.5, ANT_LENGTH_CM * zoom));
-    const { x, y, rot, visual } = this.cols;
+    const { x, y, rot, visual, colony, flags } = this.cols;
     const counts = this.classDrawn;
+    const war = this.warColonies > 0;
+    const warCounts = this.warDotCounts;
+    warCounts.fill(0);
     for (let i = 0; i < n; i++) {
       const cls = spriteClassOf(visual[i] as number);
-      const pool = this.dotPools[cls] as Pool;
-      const c = counts[cls] as number;
+      const warWorker = war && cls === SpriteClass.WORKER;
+      const col = warWorker ? Math.min(colony[i] as number, this.warColonies - 1) : 0;
+      const pool = (warWorker ? this.warDotPools[col] : this.dotPools[cls]) as Pool;
+      const c = warWorker ? (warCounts[col] as number) : (counts[cls] as number);
       pool.ensure(c + 1);
+      if (warWorker) {
+        warCounts[col] = c + 1;
+        this.warDrawn[col] = (this.warDrawn[col] as number) + 1;
+        const w = warAntState(flags[i] as number);
+        if (w.fighting) this.warFighting++;
+        if (w.injured) this.warInjured++;
+      }
       const lenPx = Math.max(1.2, baseLenPx * (CLASS_LENGTH_FACTOR[cls] as number));
       const p = pool.particles[c] as Particle;
       p.x = x[i] as number;
@@ -906,17 +1076,26 @@ export class Renderer {
       p.rotation = rot[i] as number;
       p.scaleX = lenPx / (zoom * TEX_DOT_W);
       p.scaleY = lenPx / 2 / (zoom * TEX_DOT_H);
-      counts[cls] = c + 1;
+      counts[cls] = (counts[cls] as number) + 1;
     }
-    for (let k = 0; k < SPRITE_CLASS_COUNT; k++)
-      (this.dotPools[k] as Pool).use(counts[k] as number);
+    for (let k = 0; k < SPRITE_CLASS_COUNT; k++) {
+      const used = k === SpriteClass.WORKER && war ? 0 : (counts[k] as number);
+      (this.dotPools[k] as Pool).use(used);
+    }
+    for (let k = 0; k < WAR_COLONY_MAX; k++) (this.warDotPools[k] as Pool).use(warCounts[k] as number);
   }
+  private readonly warDotCounts = new Array<number>(WAR_COLONY_MAX).fill(0);
+  private readonly warPoolCounts = new Array<number>(WAR_COLONY_MAX * 2).fill(0);
 
   private drawClose(n: number): void {
-    const { x, y, rot, visual, flags } = this.cols;
+    const { x, y, rot, visual, flags, colony } = this.cols;
     const counts = this.classDrawn;
     const crumbs = this.crumbDrawn;
     const markers = this.markerDrawn;
+    const war = this.warColonies > 0;
+    const warCounts = this.warPoolCounts;
+    warCounts.fill(0);
+    let fights = 0;
     // In the nest view an ant (0.5 cm) would be a speck: draw the entities at least
     // NEST_MIN_ANT_PX long, brood and markers with them.
     const boost =
@@ -925,8 +1104,19 @@ export class Renderer {
       const v = visual[i] as number;
       const f = flags[i] as number;
       const cls = spriteClassOf(v);
-      const pool = this.classPools[cls] as Pool;
-      const c = counts[cls] as number;
+      const warState = war && cls === SpriteClass.WORKER ? warAntState(f) : null;
+      let pool = this.classPools[cls] as Pool;
+      let c = counts[cls] as number;
+      let warIdx = -1;
+      if (warState !== null) {
+        const col = Math.min(colony[i] as number, this.warColonies - 1);
+        warIdx = col * 2 + (warState.injured ? 1 : 0);
+        pool = this.warPools[warIdx] as Pool;
+        c = warCounts[warIdx] as number;
+        warCounts[warIdx] = c + 1;
+        this.warDrawn[col] = (this.warDrawn[col] as number) + 1;
+        if (warState.injured) this.warInjured++;
+      }
       pool.ensure(c + 1);
       const len = ANT_LENGTH_CM * (CLASS_LENGTH_FACTOR[cls] as number) * boost;
       const s = len / TEX_ANT_W;
@@ -939,7 +1129,17 @@ export class Renderer {
       p.rotation = r;
       p.scaleX = s;
       p.scaleY = s;
-      counts[cls] = c + 1;
+      counts[cls] = (counts[cls] as number) + 1;
+      if (warState?.fighting === true) {
+        this.fightPool.ensure(fights + 1);
+        const q = this.fightPool.particles[fights] as Particle;
+        q.x = px;
+        q.y = py;
+        const sc = (FIGHT_RING_CM * boost) / TEX_MARKER;
+        q.scaleX = sc;
+        q.scaleY = sc;
+        fights++;
+      }
       const crumb = cls === SpriteClass.WORKER ? crumbOf(v, f) : Crumb.NONE;
       if (crumb !== Crumb.NONE) {
         const cp = this.crumbPools[crumb - 1] as Pool;
@@ -967,8 +1167,14 @@ export class Renderer {
         markers[marker - 1] = k + 1;
       }
     }
-    for (let k = 0; k < SPRITE_CLASS_COUNT; k++)
-      (this.classPools[k] as Pool).use(counts[k] as number);
+    for (let k = 0; k < SPRITE_CLASS_COUNT; k++) {
+      const used = k === SpriteClass.WORKER && war ? 0 : (counts[k] as number);
+      (this.classPools[k] as Pool).use(used);
+    }
+    for (let k = 0; k < this.warPools.length; k++)
+      (this.warPools[k] as Pool).use(warCounts[k] as number);
+    this.fightPool.use(fights);
+    this.warFighting = fights;
     for (let k = 0; k < 2; k++) (this.crumbPools[k] as Pool).use(crumbs[k] as number);
     for (let k = 0; k < MARKER_COUNT - 1; k++)
       (this.markerPools[k] as Pool).use(markers[k] as number);
@@ -1102,6 +1308,93 @@ export class Renderer {
     }
   }
 
+  private warNestCount(): number {
+    return (this.worldObjects?.entrances ?? []).filter(
+      (e) => e.layer === 0 && e.colony < this.warColonies,
+    ).length;
+  }
+
+  /**
+   * War nest markers on the surface: a ring in the colony tint whose shape differs per colony,
+   * a raid-pressure arc around it (a share of the full turn, in warm white with a dark keyline,
+   * so it is not mistaken for a colony tint), a cross when the nest is raided out, and the colony
+   * name beside it. Redrawn every frame: a few shapes.
+   */
+  private drawWarNests(): void {
+    const g = this.warGfx;
+    const show = this.warColonies > 0 && this.viewLayer === 0;
+    if (!show) {
+      if (this.warDrawnGfx) {
+        g.clear();
+        for (const t of this.warTexts) t.visible = false;
+        this.warDrawnGfx = false;
+      }
+      return;
+    }
+    g.clear();
+    this.warDrawnGfx = true;
+    const zoom = this.cam.zoom;
+    const px = 1 / zoom;
+    const r = Math.max(NEST_RADIUS_CM, MIN_NEST_PX * px);
+    const names = this.labels.colonyNames;
+    const used = new Set<number>();
+    for (const e of this.worldObjects?.entrances ?? []) {
+      if (e.layer !== 0 || e.colony >= this.warColonies) continue;
+      const cx = e.x / PU_PER_CM;
+      const cy = e.y / PU_PER_CM;
+      const style = colonyStyle(e.colony);
+      nestShape(g, e.colony, cx, cy, r * 1.7);
+      g.stroke({ width: 5 * px, color: 0x000000, alpha: 0.7 });
+      nestShape(g, e.colony, cx, cy, r * 1.7);
+      g.stroke({ width: 3 * px, color: style.tint });
+      const nest = this.warNests.find((n) => n.colony === e.colony);
+      if (nest !== undefined && nest.pressureQ8 > 0) {
+        const sweep = Math.min(1, nest.pressureQ8 / 255) * Math.PI * 2;
+        const ar = r * 2.5;
+        g.moveTo(cx + Math.cos(-Math.PI / 2) * ar, cy + Math.sin(-Math.PI / 2) * ar);
+        g.arc(cx, cy, ar, -Math.PI / 2, -Math.PI / 2 + sweep);
+        g.stroke({ width: 6 * px, color: 0x000000, alpha: 0.7, cap: 'butt' });
+        g.moveTo(cx + Math.cos(-Math.PI / 2) * ar, cy + Math.sin(-Math.PI / 2) * ar);
+        g.arc(cx, cy, ar, -Math.PI / 2, -Math.PI / 2 + sweep);
+        g.stroke({ width: 3 * px, color: 0xfff2a8, cap: 'butt' });
+      }
+      if (nest?.nestState === NestWarState.RAIDED_OUT) {
+        const k = r * 1.2;
+        g.moveTo(cx - k, cy - k).lineTo(cx + k, cy + k);
+        g.moveTo(cx - k, cy + k).lineTo(cx + k, cy - k);
+        g.stroke({ width: 3 * px, color: 0xffffff });
+      }
+      let text = this.warTexts[e.colony];
+      if (text === undefined) {
+        text = new Text({
+          text: '',
+          style: {
+            fontFamily: 'system-ui, sans-serif',
+            fontSize: 13,
+            fontWeight: '700',
+            fill: 0xffffff,
+            stroke: { color: 0x000000, width: 4, join: 'round' },
+          },
+        });
+        text.anchor.set(0.5, 1);
+        this.labelLayer.addChild(text);
+        this.warTexts[e.colony] = text;
+      }
+      const want = names?.[e.colony] ?? style.letter;
+      if (text.text !== want) text.text = want;
+      const s = this.toScreen(cx, cy);
+      text.visible = true;
+      text.position.set(
+        Math.round(s.x),
+        Math.round(s.y - Math.max(r * 2.5 * zoom, MIN_NEST_PX * 2.5) - 6),
+      );
+      used.add(e.colony);
+    }
+    this.warTexts.forEach((t, i) => {
+      if (!used.has(i)) t.visible = false;
+    });
+  }
+
   /** Replace the drawn texts (a language switch); the next frame redraws them. */
   setLabels(labels: NonNullable<RendererOptions['labels']>): void {
     this.labels = labels;
@@ -1124,7 +1417,7 @@ export class Renderer {
     }
     const w = this.worldObjects;
     const e = w?.entrances.find((x) => x.layer === 0);
-    if (this.labelText === '' || e === undefined) {
+    if (this.labelText === '' || e === undefined || this.warColonies > 0) {
       if (this.nestLabel) this.nestLabel.visible = false;
       return;
     }
@@ -1450,7 +1743,7 @@ export class Renderer {
       c = { sprite, source, rgba, type };
       this.chunks.set(key, c);
     }
-    fieldBytesToRgba(data, pheromoneColor(type), OVERLAY_MAX_ALPHA, c.rgba);
+    fieldBytesToRgba(data, this.overlayColor(type), OVERLAY_MAX_ALPHA, c.rgba);
     c.source.update();
   }
 
@@ -1486,6 +1779,12 @@ interface Textures {
   markers: Texture[];
   /** One white-tinted-by-colour dot per `SpriteClass`. */
   dots: Texture[];
+  /** War workers: per colony a normal and an injured look (index colony * 2 + injured). */
+  warWorkers: Texture[];
+  /** War dots per colony. */
+  warDots: Texture[];
+  /** Fighting ring. */
+  fight: Texture;
 }
 
 /** Draw order at close zoom: brood and corpses first, workers, the queen last. */
@@ -1523,7 +1822,64 @@ function makeTextures(app: Application): Textures {
       dotTexture(app, COLORS.pupa),
       dotTexture(app, COLORS.corpseBody),
     ],
+    warWorkers: COLONY_STYLES.flatMap((st) => [
+      warAntTexture(app, st, false),
+      warAntTexture(app, st, true),
+    ]),
+    warDots: COLONY_STYLES.map((st) => dotTexture(app, st.tint)),
+    fight: fightTexture(app),
   };
+}
+
+/**
+ * A war ant: the usual dark body in a halo of the colony tint, plus a body mark that tells the
+ * colonies apart without colour (a gaster band, a head ring or a thorax dot). An injured ant is
+ * the same shape with a dimmed, thinner halo.
+ */
+function warAntTexture(app: Application, style: ColonyStyle, injured: boolean): Texture {
+  const g = new Graphics();
+  const halo = injured ? injuredTint(style) : style.tint;
+  drawAnt(g, halo, injured ? 3 : 5);
+  drawAnt(g, style.body, 0);
+  const cy = TEX_ANT_H / 2;
+  if (style.mark === 'banded') g.rect(8, cy - 8, 7, 16).fill(halo);
+  else if (style.mark === 'ringed') g.circle(48, cy, 6).stroke({ width: 2.5, color: halo });
+  else if (style.mark === 'dotted') g.circle(34, cy, 3.5).fill(halo);
+  const frame = new Rectangle(0, 0, TEX_ANT_W, TEX_ANT_H);
+  const t = app.renderer.generateTexture({ target: g, resolution: 2, frame });
+  g.destroy();
+  return t;
+}
+
+/** Steady double ring around a fighting ant (no animation, so nothing flashes). */
+function fightTexture(app: Application): Texture {
+  const g = new Graphics();
+  const c = TEX_MARKER / 2;
+  g.circle(c, c, c - 2).stroke({ width: 5, color: 0x000000, alpha: 0.85 });
+  g.circle(c, c, c - 2).stroke({ width: 2.5, color: 0xffffff });
+  g.circle(c, c, c - 8).stroke({ width: 2, color: 0xffffff });
+  const t = app.renderer.generateTexture({
+    target: g,
+    resolution: 2,
+    frame: new Rectangle(0, 0, TEX_MARKER, TEX_MARKER),
+  });
+  g.destroy();
+  return t;
+}
+
+/** Outline of a nest marker: the shape differs per colony (circle, diamond, hexagon, triangle). */
+function nestShape(g: Graphics, colony: number, cx: number, cy: number, r: number): void {
+  const sides = [0, 4, 6, 3][Math.min(colony, 3)] as number;
+  if (sides === 0) {
+    g.circle(cx, cy, r);
+    return;
+  }
+  const pts: number[] = [];
+  for (let k = 0; k < sides; k++) {
+    const a = -Math.PI / 2 + (k * 2 * Math.PI) / sides;
+    pts.push(cx + Math.cos(a) * r * 1.15, cy + Math.sin(a) * r * 1.15);
+  }
+  g.poly(pts, true);
 }
 
 /** Outline of a pile: a disc for sugar, a diamond (rotated square) for prey. */

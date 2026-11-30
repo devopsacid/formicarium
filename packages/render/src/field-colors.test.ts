@@ -16,13 +16,14 @@ describe('field colours', () => {
     expect(out[7]).toBe(Math.round(128 * 0.5));
     expect(out[11]).toBe(0);
   });
-  it('has distinct palette colours for the three overlay types', () => {
+  it('has distinct palette colours for the four overlay types', () => {
     const c = [
       PHEROMONE_COLORS[PheromoneType.FoodTrail],
       PHEROMONE_COLORS[PheromoneType.Home],
       PHEROMONE_COLORS[PheromoneType.NoEntry],
+      PHEROMONE_COLORS[PheromoneType.Alarm],
     ];
-    expect(new Set(c).size).toBe(3);
+    expect(new Set(c).size).toBe(4);
   });
   it('reads the type out of a chunk key', () => {
     expect(overlayKeyType(((0 * 256 + 0) * 16 + 4) * 4096 * 4096 + 7)).toBe(PheromoneType.NoEntry);
