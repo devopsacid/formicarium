@@ -239,6 +239,7 @@ describe('determinism and hash', () => {
     bump(k.prevEclosed, 0);
     bump(L.acc, 0);
     bump(L.famine, 0);
+    bump(L.famineIncomeNg, 0);
     bump(L.queenLostTick, 0);
     bump(L.eggsLaid, 0);
     bump(L.cannibalised, 0);

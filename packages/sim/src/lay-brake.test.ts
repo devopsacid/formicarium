@@ -39,7 +39,7 @@ describe('D2.2 b: the brake in the colony', () => {
     const c = colonyOf(variant());
     const L = handles(c).ledger;
     expect(L.brakeQ16[0]).toBe(Q);
-    expect(LEDGER_WORDS_PER_COLONY).toBe(15);
+    expect(LEDGER_WORDS_PER_COLONY).toBe(16);
     const h = (): string => c.sim.hash().join(':');
     const base = h();
     L.brakeQ16[0] = Q - 1;
