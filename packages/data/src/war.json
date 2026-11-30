@@ -46,8 +46,8 @@
   "raid": {
     "radiusCm": 25,
     "minAttackersCount": 5,
-    "dominanceRatio": 2,
-    "breachUnits": 60,
+    "dominanceRatio": 1.5,
+    "breachUnits": 40,
     "pressureDecayFraction": 0.1,
     "holdS": 8,
     "lootUnits": 1

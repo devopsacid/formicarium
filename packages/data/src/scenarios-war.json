@@ -248,7 +248,7 @@
     "worldWidthCm": 600,
     "worldHeightCm": 360,
     "colonyCount": 2,
-    "antCount": 700,
+    "antCount": 725,
     "capacityAnts": 1024,
     "spawn": {
       "mode": "nest",
@@ -298,7 +298,7 @@
         },
         {
           "profile": "tetramorium_caespitum",
-          "ants": 400
+          "ants": 425
         }
       ],
       "arena": false
@@ -309,7 +309,7 @@
     "worldWidthCm": 600,
     "worldHeightCm": 360,
     "colonyCount": 2,
-    "antCount": 700,
+    "antCount": 725,
     "capacityAnts": 1024,
     "spawn": {
       "mode": "nest",
@@ -359,7 +359,7 @@
         },
         {
           "profile": "tetramorium_caespitum",
-          "ants": 400
+          "ants": 425
         }
       ],
       "arena": false

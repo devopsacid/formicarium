@@ -663,3 +663,43 @@ can come back as profiles later.
 | `combat.engagePerNestmateFraction` | 0.1 | engage chance rises with nearby nestmates (`sakata2001`) | the local-advantage factor alone carries the numbers effect |
 | `combat.fleeHurtProb`, `combat.fleeHurtBelowFraction`, `combat.fleeOutnumberedRatio` | 0.25, 0.3, 2.5 | badly hurt or outnumbered ants try to escape (section 2.4) | flat `fleeProb` |
 | per-profile `corpseFoodUnits`, `nestSortieCount`, sting and acid terms | 3 / 1; 5 / 8; section 3.3 | species differences of section 3.3 | single values above; sting folded into `biteForceMn` |
+
+## 10. Balance log (WAR-B, 2026-11-30)
+
+Problem: every symmetric seed ended at the 600 s cap. Raids never landed: the AI laid its path from the
+fight site, responders random-walked on the paint plateau, picked up corpses on the way, and a nest was
+"raided out" only with zero defenders near it. Result after the change (40 seeds, `war-symmetric-watch`):
+about 70 % of seeds end by a raided-out nest (was 0 %), median battle 310 s from first contact, A/B 20/19.
+
+Code (logic) changes: AI raid path starts at the own entrance, 25 cm segments, holds 4 periods at the
+target and then a new wave leaves; a wave is not recalled by a skirmish near the nest; "winning" also
+counts the whole-battle kill ratio; RESPOND ants skip corpses; a responding ant keeps its heading when
+both antennae sense the same paint; a breached nest is raided out while the raiders still dominate the
+defenders (no longer only at zero defenders).
+
+| key | before | after | reason |
+| --- | --- | --- | --- |
+| `combat.damagePerMnPerSecondUnits` | 44 | 100 | faster kills; duel median end 314 s to 100 s |
+| `combat.fleeProb` | 0.01 | 0.003 | fewer retreats from a fight, battles do not fizzle |
+| `alarm.recruitProb` | 0.5 | 0.9 | waves are big enough to reach the enemy nest |
+| `alarm.checkPeriodTicks` | 10 | 5 | same |
+| `alarm.giveUpS` | 15 | 25 | responders stay on a path longer |
+| `alarm.nestSortieCount` | 5 | 10 | bigger waves |
+| `raid.radiusCm` | 15 | 25 | attackers are counted where raiders actually arrive |
+| `raid.minAttackersCount` | 10 | 5 | |
+| `raid.dominanceRatio` | 3 | 1.5 | |
+| `raid.breachUnits` | 400 | 40 | |
+| `raid.holdS` | 20 | 8 | |
+| `outcome.maxDurationS` | 600 | 900 | time for the second wave |
+| `ai.raidKillRatio` | 1.5 | 0.8 | only a clearly losing colony digs in |
+| `ai.raidSegmentCm`, `ai.raidHoldPeriodsCount` (new) | 60 (code) / none | 25 / 4 | path advances about as fast as ants walk |
+| `war-pavement(-watch)` T. caespitum ants | 400 | 425 | Tetramorium won 100 % before and Lasius 75 % after the changes above; now 40/60 (W7 band) |
+
+Gates added to `fm war` for symmetric scenarios: G4 decisive share at least 60 %, G5 median battle 180-600 s,
+G6 raided-out at least 20 % of decisive seeds. Known effect: `war-arena-2to1` now ends by a raided-out nest
+at about 19 s, so the surviving fraction reads 0.91 (square law 0.87, band 0.78-0.95; still passes).
+
+Bias check (`fm war --mirror` swaps the places of the nests): colony 0 wins 20/39 normal, 15/40 mirrored
+(colony 1 on the west wins 25); no significant id or side bias in win share (p about 0.15). Open: the mirrored
+map ends early (median 108 s) more often than the normal one (310 s); the first wave is chaotic and the cause
+was not isolated (AI phase offset was ruled out).
