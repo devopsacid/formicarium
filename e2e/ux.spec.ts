@@ -4,6 +4,7 @@ import {
   fillWorld,
   info,
   pauseSim,
+  recordToasts,
   setZoom,
   startWorld,
   stats,
@@ -401,11 +402,12 @@ test.describe('new world confirmation', () => {
   test('a run older than a minute asks first and offers the log; a young one does not', async ({
     page,
   }) => {
+    const toasts = await recordToasts(page);
     await ready(page);
     await startWorld(page, { seed: '5' });
-    // the player is told before the page reloads
-    await expect(page.locator('#saves-toast-text')).toHaveText('Starting a new world…');
     await expect(page).toHaveURL(/seed=5/); // young run: no question
+    // the player was told before the page reloaded
+    expect(toasts).toContain('Starting a new world…');
     await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
     await stepTicks(page, 700); // 70 s of world time
     await startWorld(page, { seed: '6' });

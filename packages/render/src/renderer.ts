@@ -201,6 +201,8 @@ const PORTAL_RADIUS_CM = 2;
 const TUNNEL_WIDTH_CM = 3;
 /** Shortest an ant is drawn in the nest view, screen px. */
 const NEST_MIN_ANT_PX = 16;
+/** Up to this many ants draw as dots at the far zoom (more: the density heat map). */
+const FAR_DOTS_MAX = 3000;
 /** An ant never draws shorter than this on the surface (it would be a speck at the fit zoom). */
 const MIN_ANT_PX = 3;
 
@@ -1032,9 +1034,11 @@ export class Renderer {
         colony: new Uint8Array(cap),
       };
     }
-    const band = this.lod;
-    const rect = band === 'far' ? null : padRect(this.canvasRect, 1);
+    const zoomBand = this.lod;
+    const rect = zoomBand === 'far' ? null : padRect(this.canvasRect, 1);
     const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
+    // A few ants stay visible at the far zoom as 3 px dots; the density heat is for crowds.
+    const band: LodBand = zoomBand === 'far' && n <= FAR_DOTS_MAX ? 'mid' : zoomBand;
     for (const p of [...this.dotPools, ...this.warDotPools]) p.container.visible = band === 'mid';
     for (const p of [
       ...this.classPools,

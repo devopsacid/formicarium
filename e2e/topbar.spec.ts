@@ -8,6 +8,7 @@ import {
   openMenu,
   openSaves,
   openWorld,
+  recordToasts,
   startWorld,
   tickOf,
   watchErrors,
@@ -186,6 +187,7 @@ test.describe('World dialog', () => {
   test('Start loads the chosen scenario, seed and ants; invalid values disable it', async ({
     page,
   }) => {
+    const toasts = await recordToasts(page);
     await ready(page);
     await fillWorld(page, { scenario: 'two-sources', seed: '42', ants: '20001' });
     await expect(page.locator('#btn-new-world')).toBeDisabled();
@@ -193,8 +195,9 @@ test.describe('World dialog', () => {
     await page.locator('#world-ants').fill('300');
     await expect(page.locator('#btn-new-world')).toBeEnabled();
     await page.locator('#btn-new-world').click();
-    await expect(page.locator('#saves-toast-text')).toHaveText('Starting a new world…');
     await expect(page).toHaveURL(/scenario=two-sources/);
+    // the player was told before the reload (seen by the recorder: the toast is short-lived)
+    expect(toasts).toContain('Starting a new world…');
     await expect(page).toHaveURL(/seed=42/);
     await expect(page).toHaveURL(/ants=300/);
   });
@@ -415,14 +418,12 @@ test.describe('top bar geometry', () => {
       await closeMenu(page);
       // Tab order: top bar (left to right), tools, colony, then the dock
       await page.locator('#view canvas').focus();
-      const order: { id: string; box: Box }[] = [];
-      for (let i = 0; i < 40 && !order.some((o) => o.id === 'btn-reset-view'); i++) {
+      const order: string[] = [];
+      for (let i = 0; i < 40 && !order.includes('btn-reset-view'); i++) {
         await page.keyboard.press('Tab');
-        const id = await page.evaluate(() => document.activeElement?.id ?? '');
-        const b = await boxOf(page, `#${id}`);
-        if (id !== '' && b !== null) order.push({ id, box: b });
+        order.push(await page.evaluate(() => document.activeElement?.id ?? ''));
       }
-      const ix = (id: string): number => order.findIndex((o) => o.id === id);
+      const ix = (id: string): number => order.indexOf(id);
       expect(ix('btn-pause')).toBeGreaterThanOrEqual(0);
       expect(ix('btn-pause')).toBeLessThan(ix('btn-speed-10'));
       expect(ix('btn-speed-10')).toBeLessThan(ix('btn-menu'));
@@ -430,12 +431,15 @@ test.describe('top bar geometry', () => {
       expect(ix('btn-tools-toggle')).toBeLessThan(ix('btn-colony-toggle'));
       expect(ix('btn-colony-toggle')).toBeLessThan(ix('overlay-0'));
       // top bar controls read left to right
-      const barIds = order.slice(0, ix('btn-menu') + 1).map((o) => o.box);
-      for (let i = 1; i < barIds.length; i++)
-        expect(
-          (barIds[i] as Box).x + 1,
-          `bar control ${i} is right of ${i - 1}`,
-        ).toBeGreaterThanOrEqual((barIds[i - 1] as Box).x);
+      const xs: number[] = [];
+      for (const id of order.slice(ix('btn-pause'), ix('btn-menu') + 1)) {
+        const b = await boxOf(page, `#${id}`);
+        if (b !== null) xs.push(b.x);
+      }
+      for (let i = 1; i < xs.length; i++)
+        expect(xs[i] as number, `bar control ${i} is right of ${i - 1}`).toBeGreaterThanOrEqual(
+          (xs[i - 1] as number) - 1,
+        );
     });
   }
 

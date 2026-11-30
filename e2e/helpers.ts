@@ -360,13 +360,34 @@ export async function countColors(
   );
 }
 
-/** Screenshot of a square window of the page centred on the canvas centre. */
+/** The middle of the free area (the view centre) in page px: where `lookAt` and `setZoom` aim. */
+export const viewCentre = (page: Page): Promise<{ x: number; y: number }> =>
+  page.evaluate(
+    () =>
+      (
+        globalThis as unknown as {
+          __formicarium: { renderer: { viewCentre: { x: number; y: number } } };
+        }
+      ).__formicarium.renderer.viewCentre,
+  );
+
+/** Clip of a square window of the page centred on the view centre. */
+export async function centreClip(
+  page: Page,
+  half: number,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  const c = await viewCentre(page);
+  return {
+    x: Math.round(c.x) - half,
+    y: Math.round(c.y) - half,
+    width: 2 * half,
+    height: 2 * half,
+  };
+}
+
+/** Screenshot of a square window of the page centred on the view centre (middle of the free area). */
 export async function centerShot(page: Page, half = 40): Promise<Buffer> {
-  const vp = page.viewportSize() ?? { width: 1280, height: 720 };
-  return page.screenshot({
-    ...SHOT,
-    clip: { x: vp.width / 2 - half, y: vp.height / 2 - half, width: 2 * half, height: 2 * half },
-  });
+  return page.screenshot({ ...SHOT, clip: await centreClip(page, half) });
 }
 
 /** Colours (0xRRGGBB) of the pixels at `points` (px, relative to the screenshot). */
@@ -511,4 +532,26 @@ export async function focusSeedField(page: Page): Promise<void> {
   const details = page.locator('.world-advanced');
   if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
   await page.locator('#world-seed').focus();
+}
+
+/**
+ * Record every toast text the page shows, even across reloads: the page reports them through an
+ * exposed function. Returns the array that fills up. Call before `page.goto`.
+ */
+export async function recordToasts(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  await page.exposeFunction('__toastSeen', (text: string) => seen.push(text));
+  await page.addInitScript(() => {
+    const report = (): void => {
+      const t = document.getElementById('saves-toast-text')?.textContent;
+      if (t)
+        void (globalThis as unknown as { __toastSeen(t: string): Promise<void> }).__toastSeen(t);
+    };
+    new MutationObserver(report).observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  return seen;
 }

@@ -7,6 +7,7 @@ import {
 import {
   STUB_V2_MODES,
   centerShot,
+  centreClip,
   countColors,
   frame,
   info,
@@ -188,11 +189,10 @@ for (const { mode, url } of STUB_V2_MODES) {
       expect(prey[1]).toBeGreaterThan(200);
       expect(prey[0]).toBe(0);
       // shape: a point at 0.65 r diagonally is inside a disc but outside a diamond
-      const vp = page.viewportSize() ?? { width: 1280, height: 720 };
       const shot = await page.screenshot({
         animations: 'allow',
         caret: 'initial',
-        clip: { x: vp.width / 2 - 100, y: vp.height / 2 - 100, width: 200, height: 200 },
+        clip: await centreClip(page, 100),
       });
       const off = 0.65 * 8 * 8; // 0.65 of the prey radius (8 cm) in px at zoom 8
       const [diag, centre] = await pixelsAt(
@@ -210,7 +210,7 @@ for (const { mode, url } of STUB_V2_MODES) {
       const shot2 = await page.screenshot({
         animations: 'allow',
         caret: 'initial',
-        clip: { x: vp.width / 2 - 100, y: vp.height / 2 - 100, width: 200, height: 200 },
+        clip: await centreClip(page, 100),
       });
       const offS = 0.65 * 12 * Math.sqrt(0.65) * 8;
       const [diagS] = await pixelsAt(page, shot2, [{ x: 100 + offS, y: 100 + offS }], 200);

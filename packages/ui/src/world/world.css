@@ -1,9 +1,9 @@
 /* World and Help dialogs (UX-F). They use the shared .modal and .modal-backdrop. */
-.world-dialog,
-.help-dialog {
+.modal.world-dialog,
+.modal.help-dialog {
   width: min(560px, calc(100% - 16px));
 }
-.world-dialog {
+.modal.world-dialog {
   width: min(760px, calc(100% - 16px));
 }
 .world-head {
