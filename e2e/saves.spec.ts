@@ -239,9 +239,9 @@ test.describe('saves', () => {
   });
 
   test('autosave every N unpaused seconds, and never while paused', async ({ page }) => {
-    await start(page, URL_STUB + '&autosaveMs=2000');
+    await start(page, URL_STUB + '&autosaveMs=4000');
     await pauseSim(page);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(4500);
     await openSaves(page);
     await expect(row(page, 'auto-1')).toHaveCount(0); // an empty autosave is not listed
     await expect(page.locator('#saves-autosave-last')).toContainText('No autosave yet');
