@@ -82,6 +82,15 @@ export const BANDS: readonly Band[] = [
     reachByDays: 28,
   },
   {
+    ...g(
+      'Wburn',
+      'info: implied sugar burn per worker, ug per gd (rest 28), 2 gd to 1,000',
+      0,
+      INF,
+    ),
+    info: true,
+  },
+  {
     ...g('B8cum', 'info: sugar : prey deliveries, cumulative to 1,000 (old B8)', 0, INF),
     info: true,
   },
@@ -202,6 +211,24 @@ export function netIntakeRatio(
     ((takenP[e] as number) - (takenP[a] as number)) / 1000 -
     ((heldP[e] as number) - (heldP[a] as number));
   return netP > 0 ? round4(netS / netP) : null;
+}
+
+/**
+ * Sugar burn per worker and game day implied by the net sugar intake of a window (ug): what is
+ * left after the larvae (`larvalUg` per eclosion) and the queen (`queenUgPerGd`) are paid. It
+ * reads the colony's mean activity factor against the rest burn (D3.1 side finding). Null with
+ * no workers.
+ */
+export function impliedBurn(
+  netSugarUg: number,
+  eclosions: number,
+  meanWorkers: number,
+  days: number,
+  larvalUg: number,
+  queenUgPerGd: number,
+): number | null {
+  if (meanWorkers <= 0) return null;
+  return (netSugarUg / days - (eclosions * larvalUg) / days - queenUgPerGd) / meanWorkers;
 }
 
 /**
@@ -393,6 +420,26 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     v['B7p'] = round4((s.pupae[i1000] as number) / b);
     const sugar = (s.loadsSugar[i1000] as number) * loadNgOf(c, 0);
     const prey = (s.loadsPrey[i1000] as number) * loadNgOf(c, 1);
+    {
+      const a = i1000 - (2 * DAY) / SAMPLE;
+      const sp = c.runtime?.species[c.runtime.scenario.speciesIndex];
+      if (a >= 0 && sp !== undefined) {
+        let sum = 0;
+        for (let j = a + 1; j <= i1000; j++) sum += s.workers[j] as number;
+        const netS =
+          ((s.takenSugar[i1000] as number) - (s.takenSugar[a] as number)) / 1000 -
+          ((s.heldSugar[i1000] as number) - (s.heldSugar[a] as number));
+        const burn = impliedBurn(
+          netS,
+          (s.eclosed[i1000] as number) - (s.eclosed[a] as number),
+          sum / (i1000 - a),
+          2,
+          sp.brood.larvaSugarPerWorkerNg / 1000,
+          130,
+        );
+        v['Wburn'] = burn === null ? null : round4(burn);
+      }
+    }
     if (prey > 0) v['B8cum'] = round4(sugar / prey);
     v['B8'] = netIntakeRatio(
       s.takenSugar,
