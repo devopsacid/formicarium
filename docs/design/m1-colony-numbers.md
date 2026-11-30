@@ -1,7 +1,7 @@
 # M1 colony numbers: Lasius niger reference values and balance targets
 
 - Status: Draft for M1.1 (data package) and M1.9 (balance pass). Owner: game-designer.
-- Date: 2026-11-28; revised 2026-11-28 with the species research (worker mass, lifespan, citations), and 2026-11-30 with the colony rules for the M1 exit gate (activity factor, brood regulation, re-derived Q2, Q3 and S2; see the Revision sections at the end).
+- Date: 2026-11-28; revised 2026-11-28 with the species research (worker mass, lifespan, citations), and 2026-11-30 with the colony rules for the M1 exit gate (activity factor, brood regulation, re-derived Q2, Q3 and S2; see the Revision sections at the end); revised again 2026-11-30 by lane M1-D3 (B8 measured as net intake at the piles with a re-derived target, famine triage for P1/P2, forager fuel rule for S2, FIX2 data deviations accepted).
 - Read with: `docs/spec.md` §4, §5, §6, §13; `docs/adr/001-time-scales.md`; `docs/design/bibliography.md` (source keys).
 - Consumers: ADR-005 (data schema and units) and ADR-008 (M1 colony model) refer to this file by path. A
   developer transcribes the tables into `packages/data` JSON.
@@ -1267,3 +1267,374 @@ Q1–Q4 pass. The two judgment calls are S2 (new form) and Q3 (new band), owner 
     `tschinkel1995` shows for *Solenopsis* brood; time scale of the response.
 23. How long unfed *L. niger* larvae survive before workers eat them (triage limit, 6 days
     assumed).
+
+---
+
+## Revision 2026-11-30 (b): the last gate failures (lane M1-D3)
+
+Input: `docs/design/m1-balance-log.md`, "Pass 3" (lane M1-COLONY-FIX2, main at aa95a96). The gate
+passes everything except B8 (2.91, 0/20), S2 (0.077, 0/8), P1 (0.563) and P2a / P2b (0.287 /
+0.09). This revision decides each one, records the three data deviations of FIX2, and gives one
+implementation recipe (D3.6). Nothing in `packages/` or `docs/adr/` is changed here. Labels as in
+D2: **sourced**, **derived**, **game choice**. New bibliography entries (`blanchard2000`,
+`robinson2012`, `porter1981`, `mailleux2006`) are `to verify`: this lane had no web access, so no
+figure is taken from them, only the qualitative finding.
+
+Probe numbers marked "probe" come from a throwaway script that ran `m1-colony` (seeds 1–3, main at
+aa95a96) to the 1,000-worker sample and read the panel aggregates; it is not part of the repo.
+
+### D3.1 B8: net intake over the last two game days, counted at the piles, against a re-derived target
+
+**Decision: redefine the measurement and re-derive the target. No buffer change.**
+
+**Probe (seeds 1–3, to the 1,000-worker sample).**
+
+| Seed | Cumulative (as built) | Deliveries, last 2 gd | Net intake, last 2 gd | Sugar in, mg per gd | Prey in, mg per gd | Sugar store change, 2 gd | Crops change, 2 gd |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2.87 | 2.19 | 2.60 | 80.4 | 36.7 | −53 mg | +44 mg |
+| 2 | 2.89 | 2.24 | 2.52 | 81.0 | 36.2 | −47 mg | +40 mg |
+| 3 | 2.94 | 2.24 | 2.62 | 79.5 | 35.5 | −56 mg | +45 mg |
+
+"Net intake" is deliveries minus the growth of the sugar (store, crops, reserves, loads in hand) and
+prey (store, loads in hand) the colony holds; the pile drink is not yet in it (see below).
+
+**What this shows (derived).**
+
+1. **The cumulative number reads the colony's history, not its diet at 1,000 workers.** It falls
+   from 2.9 to 2.2–2.6 when only the last two game days are read. The difference is the sugar
+   stocked while the colony grew: the store was built up to 100–150 mg earlier and is being drawn
+   down at the mark (−23 to −28 mg per gd), while the crops fill (+20 to +22 mg per gd).
+2. **A smaller buffer would not fix it.** At the mark the store is already falling, so
+   `storeBufferGameDays` is not what drives the ratio there; halving it would change only the
+   history part of a cumulative number, and it would move S1 (1.42, band 0.5–2.5) and S3, because
+   the store is what the colony lives on after a sugar cut.
+3. **The 1.87 target was derived with a wrong prey term.** D2.1 took prey demand as larvae × 85.6 µg
+   per gd, which is 118 µg per worker raised spread over a 1.38 gd larval stage. Larvae in the model
+   stay about 2.1 gd (510 larvae against about 240 pupations per gd at the mark), so the larval pool
+   is 1.5 times the pool that the per-larva rate assumes. Protein goes in per portion: a larva that
+   waits longer eats the same 118 µg, not more. The prey a colony eats is set by the pupation flow,
+   not by the larva count.
+
+**Re-derived target (derived).** At W workers with a pupation flow P per game day, a laying rate
+L and a growth rate r of about 0.17–0.2 per gd at the mark:
+
+```
+sugar = W × 62 µg (D2.1 budget) + P × 59.1 µg (larval sugar per worker raised, §c.4) + 130 µg (queen)
+prey  = P × 118.1 µg × 1.2 + L × 3.07 µg
+        // × 1.2: growth of the protein held in the larval pool (about 510 × 59 µg × r)
+        // and the 50 % lost on each larva eaten by triage (30–60 per gd)
+```
+
+At W = 1,000, L = 530 and P between 200 and 260 per gd (the range the probe's pupa counts and
+eclosions allow): sugar 73.9–77.5 mg, prey 29.9–38.4 mg, **ratio 2.0–2.5; target 2.25.** The
+probe's net values (2.52–2.62) sit at the upper end. Its sugar intake, 80 mg per gd while the colony
+grew from about 720 to 1,000 workers, means about 80 µg per worker, above the 62 µg budget (a mean
+activity factor near 2.9 instead of 2.2–2.5). That is a separate finding for Pass 4 to measure
+(report the mean factor at 700–1,000 workers); it is not a reason to move the band.
+
+Biology check (sourced, qualitative): *L. niger* lives mainly on honeydew, and on high-protein,
+low-carbohydrate diets its workers die young (`dussutour2012`). A sugar : dry-prey ratio of 2.25 is
+about 1 : 4 protein : carbohydrate (prey dry mass about 60 % protein, header of this file): a
+low-protein diet, the healthy side.
+
+**New definition.** B8 = sugar : prey **net intake by mass over the two game days that end at the
+1,000-worker sample**, where intake is counted **at the piles** (every microgram that leaves a pile,
+into a load or into a crop) and net means minus the growth of what the colony holds.
+
+Why at the piles: a forager that drinks at a sugar pile fills its crop outside any delivery count.
+Today that is about 13 µg per trip (about 0.1 on the ratio), but with the D3.3 fuel rule a forager
+leaves on 0.3 of a crop and drinks about 105 µg at the pile, while drawing that much less from the
+store; counting deliveries would then lower B8 by about a quarter without any change in what the
+colony eats.
+
+In `packages/tools/src/colony.ts` (tools only; no sim state, no hash):
+
+```
+// once, before the loop: stock = new Float64Array(pileCount); taken = [0, 0] (ng, by nutrient)
+// per tick, around the step (T = world.tables, k = the tick the step runs):
+for each pile p: stock[p] = T.pileStock[p]
+c.sim.step()
+for each pile p:
+  renewed = (k % PILE_RENEW_PERIOD === 0 && T.pileRenewQ8[p] > 0 && stock[p] < T.pileCap[p])
+            ? min(T.pileCap[p], stock[p] + ((T.pileRenewQ8[p] * PILE_RENEW_PERIOD) >> 8)) - stock[p]
+            : 0
+  d = stock[p] + renewed - T.pileStock[p]                   // the env phase renews before any take
+  if (d > 0) taken[T.pileNutrient[p]] += d
+// a tick on which a scenario event fired (cutNutrient zeroes the stock) is skipped: d is not a take
+// every 100 ticks: push taken[SUGAR], taken[PREY] into the series with the other cumulative words
+
+e  = i1000;  s = e - 2 * DAY / SAMPLE (144 samples);  B8 = null if s < 0
+heldS(i) = storeSugarUg[i] + cropsSugarUg[i] + reservesSugarUg[i] + carriedSugarUg[i]   // µg
+heldP(i) = storePreyUg[i] + carriedPreyUg[i]                                             // µg
+netS = (takenS[e] - takenS[s]) / 1000 - (heldS(e) - heldS(s))                             // µg
+netP = (takenP[e] - takenP[s]) / 1000 - (heldP(e) - heldP(s))
+B8   = netP > 0 ? round4(netS / netP) : null
+```
+
+- Protein in larvae (`broodPreyUg`) and in the queen's buffer (`queenPreyUg`) is **not**
+  subtracted: it is consumption in the demand above.
+- Two game days, not one: the prey store swings by up to 13 mg in two game days (probe seed 3,
+  the nurse swing of D3.4) against about 72 mg of prey intake.
+- Keep the old cumulative ratio as an info row `B8cum` for one pass, so Pass 4 compares with Pass 3.
+
+**Band.** Target 2.25 (was 1.87), band **1.8–2.8** (was 1.2–2.2), wide band **1.5–3.3** (was
+1.0–2.8). The band keeps the old width of about ±0.5, now around the re-derived target. **Expected
+median 2.5–2.7** (probe net 2.52–2.62, plus about 0.1 for the pile drink now counted). The
+as-built cumulative 2.9 would still fail the median band, so the band still catches a colony whose prey allocation
+lags, which is what B8 is for (it read 3.5 when larvae could not take up prey).
+
+### D3.2 P1 and P2: famine ends only on protein from outside, and famine protein goes to late larvae
+
+**Decision: one rule, "famine triage", with two clauses. Not (a), (b) or (c) as listed.**
+
+**What goes wrong (from the Pass 3 census).** The famine flag clears when the prey store holds
+`famineClearPortionsCount` (20) portions, 300 µg, or when no brood is left and the store holds one
+portion. Cannibalism and triage after a protein cut return about 76 mg of protein to the store in
+half a game day. That is 250 times the clear level, so the flag clears while no prey has come in,
+and two things follow:
+
+1. the queen is fed again (254 → 950 µg in 0.4 gd) and lays at 0.94 of the old rate at t = 1
+   (P1 0.563; her eggs eclose from t = 4.6, which is P2b 0.09);
+2. the recovered protein is spread over whatever larvae nurses find, including eggs that hatch
+   after the cut and the youngest larvae. A larva fed from progress 0 ecloses 2.76 gd later, so
+   eclosions continue in t = 2–3 (P2a 0.287).
+
+Fix (a), a held flag, delays point 1 by one window and does nothing for point 2; the queen then
+lays from t ≈ 1, still inside P1's read time. Fix (b), protein to larvae only, solves point 1 but
+not point 2. Fix (c), a full brake while eggs exist and no larvae, releases as soon as the eggs
+hatch into larvae that the recovered protein feeds. Both points have one cause: **the colony treats
+its own recycled brood as income.**
+
+**Biology (sourced in mechanism, the age bias to verify).** Workers eat brood when protein is short
+(`holldobler1990`, §3.3); in founding *Solenopsis* colonies cannibalism turns brood back into
+food for the rest (`tschinkel1993`). Brood development is controlled by the workers
+(`schultner2017`). The specific claim that workers eat the young brood and feed the protein to the
+larvae closest to pupation is the usual reading of brood cannibalism as triage, **not measured for
+*L. niger* (verify, review item 24)**. Recycled protein is a loss (the D2 rule returns 50 %), so it
+cannot pay for new brood: a colony that keeps laying on its own brood shrinks its brood every
+cycle. Ending the famine only when protein arrives from outside is the rule that does not depend
+on numbers.
+
+**Rule (replaces the clear conditions of `updateFamine`; deterministic, integers only).**
+
+1. **Income clause.** New ledger word per colony, `famineIncomeNg` (one hashed word in the COLONY
+   section, next to `famine`; 15 → 16 words per colony).
+   - When `famine` goes 0 → 1: `famineIncomeNg = 0`.
+   - At a forager UNLOAD of a `PREY_LOAD` into the store (ants.ts `#forageInteract`, the
+     `store.deposit` line), if `famine[colony] ≠ 0`:
+     `famineIncomeNg = min(2^31 − 1, famineIncomeNg + amount)`. Cannibalism and triage deposits
+     never add to it.
+   - The flag clears (1 → 0) at a colony-phase update when
+     `famineIncomeNg ≥ larvaFeedPortionNg × famineClearPortionsCount` (15 µg × 20 = 300 µg). One
+     game prey load (450 µg at `preyRatio` 3) clears it.
+   - Delete both old clear branches (store ≥ 20 portions; no brood and store ≥ 1 portion).
+   - The set condition is unchanged: prey store ≤ `cannibalismStartStoreUgPrey` (15 µg) and a
+     stalled larva.
+2. **Feeding clause.** While `famine[colony] ≠ 0`, a nurse accepts a larva as a feeding target only
+   if `broodProgress ≥ famineFeedMinProgressQ16` (the Q16 of `famineFeedMinLarvaProgressFraction`,
+   below). The census (hungry share for the laying brake and
+   the nurse stimulus) still counts every hungry larva; only the nurse's target test changes
+   (`nurse.ts #findTarget`, the larva acceptance; one comparison). The queen is already skipped in
+   a famine (`queenHooks.hungry`).
+
+**New tunable.**
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `colony.famineFeedMinLarvaProgressFraction` | 0.7 | 0.5–0.85 | fraction of the larval stage | derived | des | yes | Q16 at load (45,875). A larva at progress p, fed through, ecloses at t = (1 − p) × 1.38 × s + 1.38 gd after the cut, where s is the slowdown of larval growth by late feeding. Measured s at 1,000 workers is 1.6 (522 larvae over 236 pupations per gd is 2.2 gd against 1.38); with feeding concentrated on few larvae, s ≈ 1.2. Eclosion before t = 2 needs p ≥ 1 − 0.62 / (1.38 s): 0.63 at s = 1.2, 0.72 at s = 1.6. 0.7 is the last third of the larval stage, about the last instar |
+
+`famineClearPortionsCount` keeps its name and value (20) but now counts portions **delivered from
+outside since the famine began**; update its description in `tuning.json` and the schema doc.
+
+**Expected bands (derived).**
+
+- **P1 (≤ 0.2):** the famine sets within about 0.1–0.25 gd of the cut (the store is emptied at the
+  cut; larvae already 0.4 hungry stall within the 0.23 gd stall limit). From then her protein fill
+  is 0 and stays 0. Satiety is an EMA over 0.5 gd: e^(−(1 − 0.2) / 0.5) ≈ 0.2 at t = 1, times a
+  brake near its floor (every larva hungry: 0.25–0.5). **Expected 0.05–0.12.**
+- **P2a (< 0.1 in t = 2–3):** only larvae at p ≥ 0.7 are fed after the onset; nominally they eclose
+  by t = 1.8–1.9. The window catches the late ones. **Expected 0.02–0.08.**
+- **P2b (≤ 0.02 in t = 4.5–5.5):** eggs laid after t ≈ 0.8 hatch into a famine that feeds only late
+  larvae, so none completes, and laying is near 0 by then. **Expected 0–0.01.**
+- **P3 (≤ 0.5):** more young larvae starve and are eaten; brood at t = 2 is the remaining pupae
+  plus a few eggs. **Expected 0.1–0.3** (was 0.378).
+- **P4a, P4b:** no change (sugar is not touched).
+- **B1–B10, S, Q:** in a fed colony a famine episode now ends on the first prey delivery (one load
+  is 450 µg, over the 300 µg clear level), where before it needed the store itself to reach 300 µg
+  while nurses drained it. Episodes get shorter; no band should move outside noise. Stop and
+  report if B6 or B7 moves by more than 0.05.
+
+### D3.3 S2: who starves first, the biology, and a default to build
+
+**What the literature says.**
+
+- **Foragers are the lean workers (sourced, `to verify`).** In *Temnothorax* (formerly
+  *Leptothorax*) *albipennis*, workers with low fat reserves forage and corpulent workers stay
+  inside with the brood (`blanchard2000`); in the same species, leaner workers are the ones that go
+  out to forage (`robinson2012`). In *Pogonomyrmex* the foragers are the oldest workers, with the
+  highest mortality, and have been called a "disposable caste" that the colony loses at the least
+  cost (`porter1981`). The general pattern: workers move from brood care inside to foraging outside
+  as they age (`holldobler1990`).
+- **What this predicts under starvation (inference, not measured):** with less reserve and the
+  highest metabolic rate (D2.1: foragers 3.5, nurses 2.7, idle 1.16 × rest), foragers should be the
+  first to die once the shared stores are gone. I found no study that records the order of death
+  by task in a starving *L. niger* colony (review item 25). Starved *L. niger* colonies send out
+  more foragers and recruit more strongly (`mailleux2006`), so foragers keep walking outside while
+  the colony starves, which is the spec's "loses foragers mid-trail".
+- **The crop is the transport vessel (derived).** *L. niger* carries honeydew in the crop
+  (`holldobler1990`, `wilson1971`). An outgoing forager with a full crop could not carry any home,
+  so a real forager leaves with a crop that holds only what it needs for the trip.
+
+**Why the model disagrees (from the Pass 3 census and the code).** The first 100 starvation deaths
+were 31 resting idle ants, 64 nurses, 5 foragers. Foragers have three refills, each to a full crop:
+two from the store, before going out (`#forageInteract` at LEAVE) and at the entrance on return
+(`#crossHome`), and one at a sugar pile. An idle ant drinks only below 0.2 fill and not while it
+rests; a nurse spends crop on larvae down to 0.6. So in the last game day before the store empties,
+foragers hoard its sugar in full crops (165 µg at ×3.5 lasts 1.7 gd), and the inside ants run out
+first. Every worker has the same reserve cap (15 µg), so the corpulence difference is absent, but
+the reserve is a tenth of the crop: the full-crop refill is the cause.
+
+**Default to build now: the forager fuel rule (derived; owner to confirm, see the question
+below).** At LEAVE and at the entrance on return, a forager drinks only up to a fuel level, not to a
+full crop:
+
+```
+fuel = (cropCap × forageFuelFillQ8) >> 8
+room = fuel - crop;  if (room > 0) crop += store.withdraw(nest, SUGAR, room)
+```
+
+Drinking at a sugar pile stays a full top-up (that is the load a real forager brings home in its
+crop; D2.1 already counts it as fill 1).
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `colony.forageFuelFillFraction` | 0.3 | 0.25–0.5 | fraction of crop capacity | derived | des | yes | Q8 at load (77). Covers one search to `forageSearchMaxS` (150 s) and the walk back: 3,000 ticks × 3.89 ng (rest) × 3.5 (mean factor, out at 0.3 fill and back with a load) = 40.8 µg; 0.3 × 150 µg = 45 µg, plus the 15 µg reserve. Below 0.25 a prey-only forager on a long search would reach its reserve |
+
+Expected effect (derived, measured in the recipe):
+
+- In a fed colony nothing visible changes. Foragers hold 45 µg instead of up to 150 µg between pile
+  visits; the store keeps the difference, so it is a little fuller at the cut (about 290 foragers
+  × 105 µg ≈ 30 mg at 1,000 workers).
+- After a sugar cut, foragers leave on 45 µg and burn about 98 µg per game day outside. Once the
+  store is empty a forager lasts at most (45 + 15) / 98 = 0.6 gd; an idle ant that drank last at
+  the 0.2 threshold lasts (30 + 15) / 32 = 1.4 gd, a nurse with its 90 µg keep-back 1.4 gd. The
+  forage stimulus is at its maximum (store empty), so foragers keep going out until the give-up
+  rules bring them in. **Expected S2 ≥ 0.5; S1 0.9–1.6** (first deaths move to just after the store
+  empties); S3 and S4 unchanged.
+- B8: unchanged in expectation, because D3.1 counts at the pile (a store withdrawal becomes a pile
+  drink; what the colony eats is the same).
+
+**If the owner rejects the rule (fallback, no code):** S2 becomes info-only (reported, never
+judged), with the text "the first starvation deaths after a sugar cut are inside ants (nurses and
+idle) in the model; foragers are not modelled as lean". The spec line "loses foragers mid-trail"
+would then need a different visual (a forager slowing outside, the starving flag) rather than
+deaths.
+
+**Not chosen:** raising `idleFeedBelowFillFraction` (0.2 → 0.5) or the nurse keep-back (0.6 → 0.8).
+Both move sugar from the store into inside crops sooner, so the store empties earlier, while
+foragers still refill to full at the store and at the entrance; they shift who holds the last
+sugar but keep the forager privilege. They also change B4 (idle ants walk to the store more often).
+
+**Owner question (D3.7 Q1).** The S2 band stays as D2 defined it, pending the answer.
+
+### D3.4 The three FIX2 data deviations, and the nurse swing
+
+| Deviation | Decision | Reason |
+| --- | --- | --- |
+| `larvaePerNurseCount` 12 → 2 | **Accepted** (derived) | It normalises the nurse stimulus, so it must be the larvae one nurse keeps fed, not a crop limit. A larva needs 8 portions in 1.38 gd = 5.8 per gd; a nurse delivers at most 22 portions per gd at 4 portions per trip (D2.2 a), so 3.8 larvae at full duty and about 2.7 at the measured duty. 12 deadlocks a young colony (balance log, Pass 3 finding). Range 2–3 |
+| `layBrakeHungryShareStartFraction` 0.3 → 0.45, `layBrakeHungryShareFullFraction` 0.6 → 0.75 | **Accepted** (game choice, measured) | D2 derived h0 from D / (1,240 + D), which assumes larvae are served continuously. Nurses serve in cohorts (4-portion trips, a swinging nurse count), so a healthy colony measures 0.30–0.45 hungry; h0 belongs at the top of the healthy range. h1 stays 0.30 above h0. The D2 derivation text is superseded by this calibration |
+| Sugar piles ×1.25 over R.3 (stock and cap 93.75 mg, renew 46.875 mg per gd per pile) | **Accepted** (derived and measured) | D2.4 predicted about 1,550 workers at ×1.25; measured median B10 1,595 (20/20 in band). Supply 3 × 46.875 = 140.6 mg per gd = 1.68 × the 83.8 mg demand at 1,000 workers, the "about 1.6 × demand" of §5.3. ×1.5 measured 2,326, over the band: delivery is closer to 100 % than D2.4's 80 % assumption |
+
+**Nurse swing (0–400 of 1,500 within a game day): damping deferred out of the M1 gate.** No band
+depends on it (B4, B5, B6 pass), and D3.2 changes how often the prey store empties, which is half
+of the cause. Recorded rule for the M1 polish lane, so it is ready:
+
+- Cause: the nurse stimulus `hungry / ((nurses + 1) × L)` jumps when hungry larvae build up, all
+  idle ants see it in the same window, a 4-portion trip each empties a 5 mg prey store, and the
+  stimulus drops to 0 below one portion, so they all quit.
+- Rule (supply-capped stimulus, derived): replace `hungry` by
+  `min(hungry, L × floor(storePreyNg / (larvaFeedPortionNg × nursePortionsPerTripCount)))`, so the
+  colony recruits nurses only for the trips its prey store can fill. At a 5 mg store that is
+  83 trips, about 83 nurses. The existing "0 below one portion" is the special case of this cap.
+- Test: in a fixed census with 1,000 hungry larvae and a 5 mg store, the stimulus equals the one
+  for 166 hungry larvae; the nurse count over one game day stays within ±30 % of its mean.
+
+### D3.5 Bands after D3
+
+| Id | Change |
+| --- | --- |
+| B8 | Net intake over the 2 gd ending at 1,000 workers, counted at the piles (D3.1). Target 1.87 → 2.25, band 1.2–2.2 → 1.8–2.8, wide 1.0–2.8 → 1.5–3.3; expected 2.5–2.7 |
+| P1, P2a, P2b, P3 | Bands unchanged; expected 0.05–0.12, 0.02–0.08, 0–0.01, 0.1–0.3 after D3.2 |
+| S2 | Definition unchanged (D2.3); judged if the owner accepts D3.3, info-only otherwise |
+| All others | Unchanged |
+
+### D3.6 Implementation recipe (one developer lane: sim, data, tools)
+
+Integers only (ADR-002), no allocation in the tick path. Each step is a failing-test commit, then
+the change. Both goldens (`trail-toy`, `war-duel`) should keep their hash: every change lives in
+living-colony systems or in the tools. If a golden moves, stop and report. Measurements with
+`fm colony` as in Pass 3; quote the load average.
+
+1. **D3.1 B8 net intake (tools only).**
+   - Failing test first: a unit test of a new pure function in `packages/tools/src/colony.ts`,
+     `netIntakeRatio(takenS, takenP, heldS, heldP, e, windowSamples)`, on a synthetic series where
+     intake is 140 / 45 mg per gd and the sugar holdings grow by 50 mg per gd: it must return
+     (140 − 50) / 45 = 2.0, where intake alone gives 3.11. A second case: s < 0 returns null. A
+     third: a pile-take counter test on a tiny scenario, where one forager takes a load and drinks
+     at a sugar pile on a renewal tick, and the counter equals load plus drink exactly.
+   - Then: the per-tick pile-take counter in `measureSeed` (one preallocated `Float64Array` of pile
+     stocks, two cumulative numbers), sampled every 100 ticks; B8 from the D3.1 formula; the band
+     to 2.25 / 1.8–2.8 / 1.5–3.3; info row `B8cum` (the old rule) for one pass.
+   - Run: `fm colony m1-colony --seeds 20 --days 40`. Expect B8 2.5–2.7, inside 1.8–2.8; every
+     other row identical to Pass 3 (tools change only). Report the mean activity factor at
+     700–1,000 workers (D3.1 finding).
+2. **D3.2 income clause (sim).**
+   - Failing tests first (`brood.test.ts` or `colony.test.ts`): (i) famine set, cannibalism returns
+     ≥ 20 portions to the store, no delivery: the flag stays 1 through 2 game days; (ii) a forager
+     UNLOAD of one prey load during the famine clears it at the next update; (iii) no brood left
+     and 1 mg in the store from cannibalism: the flag stays 1 (the old branch would clear it);
+     (iv) the ledger word is in the hash (two runs that differ only in the income word hash
+     differently).
+   - Then: ledger word `famineIncomeNg` (COLONY section, 16 words per colony; update the
+     hash-section test), the UNLOAD hook, the new clear condition, delete the two old branches;
+     tuning description of `famineClearPortionsCount`.
+3. **D3.2 feeding clause (sim, data).**
+   - Failing test first (`nurse` test): during a famine a nurse with a portion skips a hungry larva
+     at progress 0.5 and feeds one at 0.8; outside a famine it takes the first it finds (either).
+   - Then: tuning `colony.famineFeedMinLarvaProgressFraction` 0.7 (schema, validator,
+     `colony-tuning.ts` to Q16), one comparison in `#findTarget`.
+   - Run: `fm colony m1-protein-cut --seeds 8 --days 32`. Expect
+     P1 ≤ 0.12, P2a ≤ 0.08, P2b ≤ 0.01, P3 ≤ 0.3, P4 unchanged. If P2a is over 0.1, raise the
+     fraction to 0.8 (data only) and re-run; report both.
+4. **D3.3 forager fuel rule (sim, data).** Build only if the owner has not rejected it by the time
+   steps 1–3 are merged; it is the default.
+   - Failing tests first: a forager at LEAVE with an empty crop and a full store leaves with
+     `crop = (cap × 77) >> 8`; a forager at LEAVE with crop above that keeps its crop (no
+     withdrawal); the entrance refill on return obeys the same cap; at a sugar pile the drink
+     still fills the crop.
+   - Then: tuning `colony.forageFuelFillFraction` 0.3 (Q8 at load), the two refill sites in
+     `ants.ts` (`#forageInteract` LEAVE, `#crossHome`).
+   - Run: `fm colony m1-sugar-cut --seeds 8 --days 32`. Expect S2 ≥ 0.5, S1 in 0.5–2.5
+     (0.9–1.6 expected), S3 and S4 pass. Then `fm colony m1-colony --seeds 20 --days 40 --gate`:
+     B4, B5, B8 and B10 must still pass (the store holds about 30 mg more at 1,000 workers).
+5. **Gate and log.** All four scenarios (`m1-colony` 20 seeds × 40 gd; the three cut scenarios
+   8 seeds × 32 gd), results appended to `m1-balance-log.md` as "Pass 4", with before/after
+   columns against Pass 3. `fm budget` must still pass. Benchmark as in Pass 3.
+6. **Not in this lane:** nurse-swing damping (D3.4, M1 polish); B9 (trophallaxis spread).
+
+**Expected band status after step 5:** every judged row passes, S2 subject to the owner's answer;
+B9 still unmeasured.
+
+### D3.7 Owner questions
+
+1. **S2:** should the first ants to starve after a sugar cut be foragers (build the fuel rule,
+   D3.3, the default), or do you accept that inside ants starve first, as the model shows now
+   (S2 becomes info-only)?
+
+### D3.8 Review list additions (§12.2)
+
+24. Whether *L. niger* workers under protein shortage eat the young brood and feed the protein to
+    the larvae closest to pupation (the D3.2 feeding clause), and at which larval stage.
+25. Order of death by task in a starving *L. niger* colony (foragers, nurses, callows); fat
+    content of *L. niger* foragers against nurses.
+26. Crop content of outgoing *L. niger* foragers (the 0.3 fuel fill of D3.3).

@@ -412,3 +412,27 @@ text that is already stale. Nothing in `docs/adr/` was edited by this lane.
 | Addendum, trophallaxis item 5 | the living installer leaves `storeAccess` null | the store reach gate is on in living colonies (`storeReachCm` 12; queen exempt) |
 | Addendum, queen and brood items 3 and 5 | `FAMINE_CLEAR_PORTIONS` 20 and `ORPHAN_AFTER_TICKS` 3,000 are code constants | tuning `famineClearPortionsCount` 20 and `orphanAfterSec` 300 |
 | Outside ADR-008 | ADR-001 addendum point 3: 12 mg per trip at ×120; ADR-005 §5: 27.8 ng per visit | 18 mg; 38.9 ng |
+
+# Design decisions after Pass 3 (lane M1-D3, 2026-11-30)
+
+Rules, arithmetic and the recipe are in `m1-colony-numbers.md`, Revision 2026-11-30 (b), D3.1–D3.8.
+Nothing in `packages/` was changed. Summary for the next developer lane (Pass 4):
+
+| Failing row (Pass 3) | Decision | Expected after D3 |
+| --- | --- | --- |
+| B8 2.91 | Measure **net intake over the 2 gd ending at 1,000 workers, counted at the piles** (minus growth of store, crops, reserves and loads in hand). Target re-derived from the pupation flow: 1.87 → 2.25, band 1.2–2.2 → 1.8–2.8, wide 1.0–2.8 → 1.5–3.3. No buffer change: the store is falling at the mark | 2.5–2.7 |
+| P1 0.563, P2a 0.287, P2b 0.09 | **Famine triage**: the famine flag clears only on prey delivered from outside since it was set (ledger word `famineIncomeNg`, ≥ 20 portions = 300 µg); the two old clear branches go. During a famine nurses feed only larvae at progress ≥ `famineFeedMinLarvaProgressFraction` 0.7 | P1 0.05–0.12, P2a 0.02–0.08, P2b 0–0.01, P3 0.1–0.3 |
+| S2 0.077 | Default (owner to confirm): **forager fuel rule**, a forager drinks only to `forageFuelFillFraction` 0.3 of its crop at LEAVE and at the entrance; the pile drink stays full. Fallback if rejected: S2 info-only | S2 ≥ 0.5, S1 0.9–1.6 |
+
+Probe for B8 (throwaway script, seeds 1–3 of `m1-colony`, main at aa95a96, read at the 1,000-worker
+sample): cumulative 2.87 / 2.89 / 2.94; deliveries over the last 2 gd 2.19 / 2.24 / 2.24; net intake
+2.60 / 2.52 / 2.62. Sugar in 80 mg per gd, prey in 36 mg per gd; the sugar store fell 47–56 mg and the
+crops rose 40–45 mg over those 2 gd. The sugar intake means about 80 µg per worker against the 62 µg
+budget: Pass 4 should report the mean activity factor at 700–1,000 workers.
+
+FIX2 data deviations: `larvaePerNurseCount` 2, laying brake 0.45 / 0.75, sugar piles ×1.25 are all
+**accepted** (D3.4). Nurse-swing damping is **deferred** to M1 polish; the rule (nurse stimulus capped by
+the trips the prey store can fill) is recorded in D3.4.
+
+ADR-008 items for the architect once Pass 4 lands: §c.5 famine clear rule and the feeding clause; one more
+COLONY ledger word (16 per colony); §a.5 forager refills to the fuel level; §k B8 definition and band.

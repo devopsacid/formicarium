@@ -1,7 +1,7 @@
 # Bibliography (source keys for data files and the field guide)
 
 - Status: Draft, started for M1. Owner: game-designer.
-- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30)
+- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30; M1-D3 entries 2026-11-30)
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
   `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
@@ -274,6 +274,19 @@ check the methods (temperature, load type, species) before a value ships.
 doi:10.1242/jeb.017509). Colonies regulated carbohydrate intake collectively and individually, and
 regulated it more accurately when larvae were doubled than when workers were doubled: larvae give the
 workers nutritional feedback. Status `to verify` → `verified` for that qualitative use.
+
+## Entries added by the M1-D3 lane (2026-11-30)
+
+Written without web access (`docs/design/m1-colony-numbers.md`, Revision 2026-11-30 (b), D3.3). All
+four are `to verify`: the references are from memory and only the qualitative finding is used, no
+figure.
+
+| key | reference | status | used for |
+| --- | --- | --- | --- |
+| `blanchard2000` | Blanchard, G. B., Orledge, G. M., Reynolds, S. E. & Franks, N. R. (2000). Division of labour and seasonality in the ant *Leptothorax albipennis*: worker corpulence and its influence on behaviour. *Animal Behaviour* 59, 723–738. | to verify | Lean workers forage, corpulent (fat) workers stay inside with the brood. Qualitative basis of "foragers have the smallest reserves" behind the S2 forager fuel rule (D3.3). |
+| `robinson2012` | Robinson, E. J. H., Feinerman, O. & Franks, N. R. (2012). Experience, corpulence and decision making in ant foraging. *Journal of Experimental Biology* 215, 2653–2659. | to verify | Leaner *Temnothorax albipennis* workers are the ones that go out to forage (D3.3). |
+| `porter1981` | Porter, S. D. & Jorgensen, C. D. (1981). Foragers of the harvester ant, *Pogonomyrmex owyheei*: a disposable caste? *Behavioral Ecology and Sociobiology* 9, 247–256. | to verify | Foragers are the oldest workers with the highest mortality, a "disposable caste" lost at the least cost to the colony (D3.3, qualitative). |
+| `mailleux2006` | Mailleux, A.-C., Detrain, C. & Deneubourg, J.-L. (2006). Starvation drives a threshold triggering communication. *Journal of Experimental Biology* 209, 4224–4229. | to verify | *L. niger*: starved colonies recruit to food more readily, so foragers keep going out while the colony starves (D3.3, qualitative). |
 
 ## Leads (not cited for any value; for the reviewer)
 
