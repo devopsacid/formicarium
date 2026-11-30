@@ -194,7 +194,7 @@ test.describe('saves', () => {
     const other = Buffer.from(good);
     other.writeUInt16LE(99, 8); // protocol version of another build
     await pick('other.fmsave', other);
-    await expect(toast).toContainText('another version');
+    await expect(toast).toContainText('older version');
     await expect(page.locator('#saves-offer')).toHaveCount(0);
 
     // header fine, body damaged: the worker refuses it, the page says why and starts a new world
