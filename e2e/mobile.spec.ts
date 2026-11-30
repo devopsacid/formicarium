@@ -104,6 +104,11 @@ async function smallTargets(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (el instanceof HTMLInputElement && el.type === 'radio') continue; // the card is the target
+      if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+        // the whole label is the target
+        const l = el.closest('label')?.getBoundingClientRect();
+        if (l !== undefined && l.height >= limit - 4) continue;
+      }
       if (r.width < limit - 4 || r.height < limit - 4)
         out.push(
           `${el.id || el.className || el.tagName} ${Math.round(r.width)}x${Math.round(r.height)}`,
@@ -798,3 +803,40 @@ test.describe('inspect in landscape (568x320)', () => {
     await ctx.close();
   });
 });
+
+// ---------------------------------------------------------------------------- the tutorial on a phone
+
+for (const d of PHONES) {
+  test.describe(`${d.name} tutorial`, () => {
+    test('the tracker is a pill, the bubble stays in the safe area and the ring points at the dock tool', async ({
+      browser,
+      browserName,
+    }) => {
+      test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+      const { ctx, page } = await device(browser, browserName, d, { lang: 'sk' });
+      await page.goto('/?scenario=tutorial-meadow&seed=1&tutorial=meadow&step=m3&hintScale=30');
+      await expect(page.locator('#mission')).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('.hint')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('.coach-ring')).toBeVisible();
+      const inside = (b: Box): boolean =>
+        b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= d.w + 0.5 && b.y + b.h <= d.h + 0.5;
+      const mission = await need(page, '#mission');
+      const hint = await need(page, '.hint');
+      const dock = await need(page, '.dock');
+      const ring = await need(page, '.coach-ring');
+      const brush = await need(page, '#dock-tool-brush');
+      expect(inside(mission)).toBe(true);
+      expect(inside(hint)).toBe(true);
+      expect(mission.h).toBeLessThanOrEqual(64); // folded to its head
+      expect(hint.y + hint.h).toBeLessThanOrEqual(dock.y + 0.5);
+      expect(overlaps(hint, mission)).toBe(false);
+      // the ring is a ring around the dock tool, drawn outside it
+      expect(ring.x).toBeLessThanOrEqual(brush.x);
+      expect(ring.y).toBeLessThanOrEqual(brush.y);
+      expect(ring.x + ring.w).toBeGreaterThanOrEqual(brush.x + brush.w);
+      expect(overlaps(hint, brush)).toBe(false);
+      expect(await noHScroll(page)).toBe(true);
+      await ctx.close();
+    });
+  });
+}

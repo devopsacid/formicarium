@@ -33,24 +33,27 @@ import {
   type TutorialFacts,
   type WarStore,
 } from '@formicarium/ui';
-import { CHAPTERS } from '@formicarium/ui';
+import { CHAPTERS, PHONE_QUERY } from '@formicarium/ui';
 import type { SimClient } from './client/sim-client.ts';
+import { safeRect } from './safe-rect.ts';
 
 /** CSS selectors of the anchor ids of docs/design/tutorial-and-hints.md section 2.4. */
 const SELECTORS: Record<string, string[]> = {
-  'tools.brush': ['#tool-brush', '#btn-tools-toggle'],
-  'tools.inspect': ['#tool-inspect', '#btn-tools-toggle'],
-  'brush.food': ['#brush-food', '#tool-brush', '#btn-tools-toggle'],
-  'brush.noEntry': ['#brush-noentry', '#tool-brush', '#btn-tools-toggle'],
-  'brush.alarm': ['#brush-alarm', '#tool-brush', '#btn-tools-toggle'],
+  // (a phone has the tools in the dock: `#dock-tool-*`, the brush chips in the strip above them)
+  'tools.brush': ['#tool-brush', '#dock-tool-brush', '#btn-tools-toggle'],
+  'tools.inspect': ['#tool-inspect', '#dock-tool-inspect', '#btn-tools-toggle'],
+  'brush.food': ['#brush-food', '#tool-brush', '#dock-tool-brush', '#btn-tools-toggle'],
+  'brush.noEntry': ['#brush-noentry', '#tool-brush', '#dock-tool-brush', '#btn-tools-toggle'],
+  'brush.alarm': ['#brush-alarm', '#tool-brush', '#dock-tool-brush', '#btn-tools-toggle'],
   'time.play': ['#btn-pause'],
   'time.speed1': ['#btn-speed-1'],
   'time.speed3': ['#btn-speed-3'],
-  'overlay.legend': ['.legend'],
-  'overlay.food': [`#overlay-${PheromoneType.FoodTrail}`, '.legend'],
+  // (a phone keeps the overlays in the Layers sheet: point at its button until the sheet is open)
+  'overlay.legend': ['.legend', '#layers-sheet', '#btn-layers'],
+  'overlay.food': [`#overlay-${PheromoneType.FoodTrail}`, '.legend', '#btn-layers'],
   'saves.open': ['#menu-saves', '#btn-menu'],
-  'war.panel': ['#war-body:not([hidden])', '#btn-war-toggle', '#war-panel'],
-  'war.overlayColony': ['#war-overlay-colony'],
+  'war.panel': ['#war-body:not([hidden])', '#btn-war-toggle', '#war-panel', '#hud-status'],
+  'war.overlayColony': ['#war-overlay-colony', '#btn-layers'],
   'lang.group': ['#language-switch', '#btn-menu'],
   'world.tutorial': ['#btn-tutorial-start', '#btn-tutorial-continue', '#btn-menu'],
   'view.reset': ['#btn-reset-view'],
@@ -384,12 +387,19 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       const hit = worldPoint(a);
       if (hit !== null) d.renderer()?.lookAt(hit.p.x, hit.p.y);
     },
-    bounds: () => ({
-      x: 8,
-      y: 8,
-      w: Math.max(0, window.innerWidth - 16),
-      h: Math.max(0, window.innerHeight - 16),
-    }),
+    // a phone: the safe rectangle (clear of the strip, the dock, the keyboard and the safe areas)
+    bounds: () =>
+      document.documentElement.dataset['band'] === 'D'
+        ? {
+            x: 8,
+            y: 8,
+            w: Math.max(0, window.innerWidth - 16),
+            h: Math.max(0, window.innerHeight - 16),
+          }
+        : (() => {
+            const r = safeRect();
+            return { x: r.x, y: r.y, w: r.w, h: r.h };
+          })(),
     avoid() {
       const out: Rect[] = [];
       for (const sel of [
@@ -399,6 +409,8 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         '#mission',
         '.war-panel',
         '.inspect-card',
+        '.zoom-stack',
+        '.sheet',
       ]) {
         for (const el of document.querySelectorAll(sel)) {
           const r = rectOf(el);
@@ -433,7 +445,7 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       }
       return out;
     },
-    phone: () => globalThis.matchMedia?.('(max-width: 599px)').matches ?? false,
+    phone: () => globalThis.matchMedia?.(PHONE_QUERY).matches ?? false,
     bottomInset() {
       const dock = document.querySelector('.dock');
       return dock === null ? 0 : Math.max(0, window.innerHeight - dock.getBoundingClientRect().top);
@@ -580,8 +592,7 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         store.set({ tutorialActive: true });
         savesStore.set({ tutorialNote: true });
         // phones and short screens start with the tracker folded to its head
-        if (glue.resolver.phone() || globalThis.matchMedia?.('(max-height: 500px)').matches)
-          controller.toggleCollapsed();
+        if (glue.resolver.phone()) controller.toggleCollapsed();
       }
       store.set({ tutorialStatus: controller.record().status });
       const wasActive = { v: controller.isActive() };

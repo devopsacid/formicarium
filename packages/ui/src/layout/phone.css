@@ -626,3 +626,36 @@
 :root:is([data-band='P'], [data-band='L']) .saves-modal :is(input, select) {
   scroll-margin-bottom: 16px;
 }
+
+/* ---- the tutorial tracker on a phone: a one-line pill that expands, never taller than the slot ---- */
+:root:is([data-band='P'], [data-band='L']) #mission-slot .mission-head {
+  flex-wrap: nowrap;
+  padding-bottom: 0;
+}
+:root:is([data-band='P'], [data-band='L']) #mission-slot .mission-title {
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:is([data-band='P'], [data-band='L'])
+  #mission-slot
+  .mission:not([data-state='collapsed'])
+  .mission-head {
+  flex-wrap: wrap;
+}
+:root:is([data-band='P'], [data-band='L']) #mission-slot .mission-toggle {
+  flex: none;
+}
+
+/* a checkbox row (the tips setting in the menu): the whole label is the 48 px target */
+:root:is([data-band='P'], [data-band='L']) .app-menu-sheet .menu-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--target);
+}
+:root:is([data-band='P'], [data-band='L']) .app-menu-sheet .menu-row input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}

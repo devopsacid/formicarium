@@ -453,6 +453,15 @@ async function boot(): Promise<void> {
   };
   // The page's own measurements for the CSS: the exact dock height (sheets end at its top) and
   // the height of the top strip.
+  // Fit frames the nest and the food below the mission tracker (the founding banner, the tutorial's
+  // tracker), which sits over the top of the world on a portrait phone.
+  const coveredAtTop = (): number => {
+    const slot = hud.querySelector('#mission-slot');
+    if (slot === null || document.documentElement.dataset['band'] !== 'P') return 0;
+    const b = slot.getBoundingClientRect();
+    if (b.height === 0) return 0;
+    return Math.max(0, Math.round(b.bottom - view.getBoundingClientRect().top + INSET_GAP_PX));
+  };
   const publishedVars = new Map<string, number>();
   const publishVar = (name: string, px: number): void => {
     const v = Math.round(px);
@@ -700,7 +709,7 @@ async function boot(): Promise<void> {
       onReleaseFocus: focusCanvas,
       onExportLog: exportLog,
       onNewWorld: startNewWorld,
-      onResetView: () => renderer?.fitContent(),
+      onResetView: () => renderer?.fitContent(coveredAtTop()),
       onZoom: (factor) => {
         const c = renderer?.viewCentre;
         if (c) renderer?.zoomAbout(factor, c.x, c.y);
@@ -897,7 +906,7 @@ async function boot(): Promise<void> {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           syncInsets();
-          first.fitContent();
+          first.fitContent(coveredAtTop());
         }),
       );
     }
@@ -1450,7 +1459,7 @@ async function boot(): Promise<void> {
       if (action.kind === 'overlay') {
         if (action.type === PheromoneType.Alarm && !store.get().warActive) return;
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
-      } else if (action.kind === 'view') r?.fitContent();
+      } else if (action.kind === 'view') r?.fitContent(coveredAtTop());
       else if (action.kind === 'nest')
         toggleView(); // N: the same switch as the button
       else if (action.kind === 'colony') {

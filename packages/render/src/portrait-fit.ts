@@ -34,15 +34,22 @@ export function contentBounds(world: WorldObjects): RectCm | null {
   return x0 > x1 || y0 > y1 ? null : { x0, y0, x1, y1 };
 }
 
-/** Zoom to `rect` (cm) with `padPx` of screen margin on every side, centred, within the camera limits. */
-export function frameRect(cam: CameraState, rect: RectCm, padPx: number): CameraState {
+/**
+ * Zoom to `rect` (cm) with `padPx` of screen margin on every side, centred, within the camera
+ * limits. `topPx` is a band at the top that something covers (the mission tracker): the
+ * rectangle is framed in the part below it.
+ */
+export function frameRect(cam: CameraState, rect: RectCm, padPx: number, topPx = 0): CameraState {
   const w = Math.max(1, rect.x1 - rect.x0);
   const h = Math.max(1, rect.y1 - rect.y0);
-  const zoom = Math.min((cam.viewW - 2 * padPx) / w, (cam.viewH - 2 * padPx) / h);
+  const top = Math.min(Math.max(0, topPx), cam.viewH / 2);
+  const zoom = Math.min((cam.viewW - 2 * padPx) / w, (cam.viewH - top - 2 * padPx) / h);
+  const z = Math.max(zoom, minZoom(cam));
   return clampCamera({
     ...cam,
-    zoom: Math.max(zoom, minZoom(cam)),
+    zoom: z,
     x: (rect.x0 + rect.x1) / 2,
-    y: (rect.y0 + rect.y1) / 2,
+    // the view centre sits half the covered band above the middle of the uncovered part
+    y: (rect.y0 + rect.y1) / 2 - top / 2 / z,
   });
 }

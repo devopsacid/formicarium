@@ -481,12 +481,12 @@ export class Renderer {
    * bands. Frame the nest and the food instead; anywhere else (landscape, nest view, nothing to
    * frame) it is `resetView`.
    */
-  fitContent(): void {
+  fitContent(topCoveredPx = 0): void {
     const world = this.worldObjects;
     if (this.viewLayer === 0 && world !== null && isPortraitView(this.cam.viewW, this.cam.viewH)) {
       const bounds = contentBounds(world);
       if (bounds !== null) {
-        this.cam = frameRect(this.cam, bounds, FRAME_PAD_PX);
+        this.cam = frameRect(this.cam, bounds, FRAME_PAD_PX, topCoveredPx);
         return;
       }
     }

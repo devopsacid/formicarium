@@ -44,4 +44,15 @@ describe('frameRect', () => {
     // the rectangle plus its padding fits the view
     expect(210 * framed.zoom + 48).toBeLessThanOrEqual(360 + 0.5);
   });
+
+  it('leaves room at the top for something that covers it', () => {
+    const cam = createCamera(2000, 2000, 360, 500);
+    const rect = { x0: 900, y0: 1000, x1: 1110, y1: 1030 };
+    const plain = frameRect(cam, rect, 24);
+    const framed = frameRect(cam, rect, 24, 120);
+    // the rectangle's top edge is on screen below the covered band
+    const topEdge = (rect.y0 - framed.y) * framed.zoom + cam.viewH / 2;
+    expect(topEdge).toBeGreaterThanOrEqual(120);
+    expect(framed.y).toBeLessThan(plain.y);
+  });
 });

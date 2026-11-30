@@ -756,10 +756,10 @@ test.describe('phones', () => {
     await page.locator('#mission-toggle').tap(); // a phone starts with the tracker folded
     await page.locator('#tutorial-skip').tap();
     await expect(page.locator('#mission-goal')).toHaveText(en['tutorial.m3.goal.touch']);
-    // the Tools drawer is folded on a phone: the Brush coach mark points at its toggle
+    // on a phone the tools are in the dock: the Brush coach mark rings the dock's Brush button
     await expect(page.locator('.coach-ring')).toBeVisible({ timeout: 10_000 });
     const ring = await box('.coach-ring');
-    const toggle = await box('#btn-tools-toggle');
+    const toggle = await box('#dock-tool-brush');
     expect(Math.abs(ring.x + ring.width / 2 - (toggle.x + toggle.width / 2))).toBeLessThan(10);
     expect(inside(ring)).toBe(true);
     const hint = await box('.hint');

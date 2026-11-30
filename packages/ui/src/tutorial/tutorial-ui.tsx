@@ -245,7 +245,7 @@ export function MissionTracker(props: { c: TutorialController; resolver: AnchorR
   return (
     <section class="mission" id="mission" data-state={state} aria-labelledby="mission-title">
       <header class="mission-head">
-        <h2 id="mission-title">
+        <h2 id="mission-title" class="mission-title">
           {t('tutorial.tracker.label')}: {t(chapterKey(view.chapter))}
         </h2>
         <button
