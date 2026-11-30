@@ -144,7 +144,7 @@ describe('foraging traffic of a living colony (response-threshold allocation)', 
 });
 
 describe('a forager drinks from the store on its way out', () => {
-  it('crosses to the surface with a full crop when the sugar store has it, and takes it from the store', () => {
+  it('crosses to the surface with the fuel level, (cap x 77) >> 8, and takes only that from the store (D3.4)', () => {
     const rt = tiny(1, 25, 12);
     const c = colonyOf(rt);
     const cols = c.sim.world.ants.cols;
@@ -156,8 +156,40 @@ describe('a forager drinks from the store on its way out', () => {
     let t = 0;
     while (cols.layer[0] !== 0 && t++ < 5000) c.sim.step();
     expect(cols.layer[0]).toBe(0);
-    expect(cols.crop[0]).toBeGreaterThan(cap - cap / 10);
-    expect(c.nests.storeSugar[0]).toBeLessThan(10 * cap - cap / 2);
+    const fuel = (cap * 77) >> 8;
+    expect(rt.tuning.colony.forageFuelFillQ8).toBe(77);
+    expect(cols.crop[0]).toBe(fuel);
+    expect(c.nests.storeSugar[0]).toBe(10 * cap - fuel);
+  });
+  it('keeps a crop above the fuel level and withdraws nothing (D3.4)', () => {
+    const rt = tiny(1, 25, 12);
+    const c = colonyOf(rt);
+    const cols = c.sim.world.ants.cols;
+    const cap = rt.species[0]!.worker.cropCapNg;
+    c.nests.storeSugar[0] = 10 * cap;
+    cols.crop[0] = cap - 1000;
+    cols.reserve[0] = rt.species[0]!.worker.reserveCapNg;
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let t = 0;
+    while (cols.layer[0] !== 0 && t++ < 5000) c.sim.step();
+    expect(cols.layer[0]).toBe(0);
+    expect(cols.crop[0]).toBeLessThanOrEqual(cap - 1000);
+    expect(c.nests.storeSugar[0]).toBe(10 * cap);
+  });
+  it('a sugar pile still fills the crop (D3.4)', () => {
+    const rt = tiny(1, 25, 12);
+    const c = colonyOf(rt);
+    const cols = c.sim.world.ants.cols;
+    const cap = rt.species[0]!.worker.cropCapNg;
+    c.nests.storeSugar[0] = 10 * cap;
+    cols.reserve[0] = rt.species[0]!.worker.reserveCapNg;
+    c.tasks!.setTask(0, TaskId.FORAGE, ForageState.LEAVE);
+    let max = 0;
+    for (let t = 0; t < 12_000 && !(cols.task[0] === TaskId.IDLE && t > 100); t++) {
+      c.sim.step();
+      if ((cols.crop[0] as number) > max) max = cols.crop[0] as number;
+    }
+    expect(max).toBeGreaterThan(cap - cap / 10);
   });
   it('leaves with what the store has when it holds less than the room', () => {
     const rt = tiny(1, 25, 12);
@@ -174,7 +206,7 @@ describe('a forager drinks from the store on its way out', () => {
 });
 
 describe('a forager drinks from the store when it comes back', () => {
-  it('re-enters the nest with a full crop when it ran dry outside', () => {
+  it('re-enters the nest with the fuel level when it ran dry outside (D3.4)', () => {
     const rt = tiny(1, 25, 12);
     const c = colonyOf(rt);
     const cols = c.sim.world.ants.cols;
@@ -191,8 +223,8 @@ describe('a forager drinks from the store when it comes back', () => {
     t = 0;
     while (cols.layer[0] === 0 && t++ < 8000) c.sim.step();
     expect(cols.layer[0]).not.toBe(0);
-    expect(cols.crop[0]).toBeGreaterThan(cap / 2);
-    expect(c.nests.storeSugar[0]).toBeLessThan(before);
+    expect(cols.crop[0]).toBe((cap * 77) >> 8);
+    expect(c.nests.storeSugar[0]).toBe(before - ((cap * 77) >> 8));
   });
 });
 
