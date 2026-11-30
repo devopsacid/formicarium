@@ -1,24 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isViewToggleKey, viewToggleLabel, type KeyLike } from './view-toggle.tsx';
+import { shortcutFor } from './hud-store.ts';
+import { viewToggleLabel } from './view-toggle.tsx';
 
-const tab: KeyLike = { key: 'Tab', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
-
-describe('isViewToggleKey', () => {
-  it('toggles on a plain Tab when a nest exists', () => {
-    expect(isViewToggleKey(tab, true)).toBe(true);
-  });
-  it('leaves Tab alone without a nest, so toy scenarios keep normal focus traversal', () => {
-    expect(isViewToggleKey(tab, false)).toBe(false);
-  });
-  it('never takes Shift+Tab (focus must be able to leave the canvas) or modified Tab', () => {
-    expect(isViewToggleKey({ ...tab, shiftKey: true }, true)).toBe(false);
-    expect(isViewToggleKey({ ...tab, ctrlKey: true }, true)).toBe(false);
-    expect(isViewToggleKey({ ...tab, metaKey: true }, true)).toBe(false);
-    expect(isViewToggleKey({ ...tab, altKey: true }, true)).toBe(false);
-  });
-  it('ignores key repeat and other keys', () => {
-    expect(isViewToggleKey({ ...tab, repeat: true }, true)).toBe(false);
-    expect(isViewToggleKey({ ...tab, key: 'Enter' }, true)).toBe(false);
+describe('view switch key', () => {
+  it('is N (either case); Tab is not bound, so focus always moves normally', () => {
+    expect(shortcutFor('n')).toEqual({ kind: 'nest' });
+    expect(shortcutFor('N')).toEqual({ kind: 'nest' });
+    expect(shortcutFor('Tab')).toBeNull();
   });
 });
 

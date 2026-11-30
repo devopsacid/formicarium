@@ -66,7 +66,6 @@ import {
   createColonyStore,
   detectLocale,
   getLocale,
-  isViewToggleKey,
   createInspectStore,
   createWarStore,
   isWar,
@@ -81,7 +80,9 @@ import {
   rememberIntroDismissed,
   selectInspect,
   rememberLocale,
+  rememberUiScale,
   savedLocale,
+  savedUiScale,
   setLocale,
   shortcutFor,
   t,
@@ -89,6 +90,7 @@ import {
   toggleOverlay,
   type HudStore,
   type InspectTarget,
+  type UiScale,
   type PileCardInput,
   type KeyValueStore,
 } from '@formicarium/ui';
@@ -111,7 +113,7 @@ import {
 } from './storage/index.ts';
 import { STUBS_ENABLED } from './stubs-enabled.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
-import { parseWorldParams, worldSearch } from './client/world-params.ts';
+import { debugRequested, parseWorldParams, worldSearch } from './client/world-params.ts';
 import '@formicarium/ui/tokens.css';
 import '@formicarium/ui/guide.css';
 import '@formicarium/ui/saves.css';
@@ -123,13 +125,19 @@ const NARROW_QUERY = '(max-width: 599px)';
 const CANVAS_HELP_ID = 'canvas-help';
 /** A panel at least this tall is open; the folded ones are one button high. */
 const PANEL_MIN_PX = 80;
-/** Narrowest free strip the nest view is squeezed into between panels. */
+/** Narrowest free strip the view is squeezed into between panels. */
 const MIN_FREE_PX = 240;
+/** Least free height worth fitting into; below it the panels simply float over the view. */
+const MIN_FREE_H_PX = 160;
+/** Gap between the HUD and the fitted world. */
+const INSET_GAP_PX = 8;
 /** Inspect pick radius in screen px: a mouse is precise, a finger is not. Keyboard: view centre. */
 const PICK_RADIUS_PX = { mouse: 12, touch: 24, key: 48 } as const;
 /** A press that moves farther than this (px) is a pan, not a click. */
 const CLICK_SLOP_PX = 6;
 const AUTOSAVE_KEY = 'formicarium.autosave.v1';
+/** How long "Starting a new world…" shows before the page reloads. */
+const NEW_WORLD_TOAST_MS = 500;
 
 /** `localStorage` can be missing or throw (private mode, blocked storage): never rely on it. */
 function storage(): KeyValueStore | null {
@@ -291,6 +299,11 @@ async function replayMode(store: HudStore, url: string | null): Promise<void> {
   }
 }
 
+/** The interface scale (percent) as the `--ui-scale` factor the style tokens multiply by. */
+function applyUiScale(percent: number): void {
+  document.documentElement.style.setProperty('--ui-scale', String(percent / 100));
+}
+
 /** `<html lang>` and `<title>` follow the language. */
 function applyDocumentLocale(): void {
   document.documentElement.lang = getLocale();
@@ -303,12 +316,18 @@ async function boot(): Promise<void> {
   setLocale(detectLocale(savedLocale(storage), navigator.languages));
   applyDocumentLocale();
   const params = parseWorldParams(location.search);
+  const debugOpen = debugRequested(location.search);
   const store = createHudStore({
     ...initialHudState,
     toolsOpen: !window.matchMedia(NARROW_QUERY).matches, // phones start with the panel folded
     introOpen: !introDismissed(storage),
     warScenarios: WAR_SCENARIOS_ENABLED,
+    // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
+    developerPanel: debugOpen,
+    debugOpen,
+    uiScale: savedUiScale(storage),
   });
+  applyUiScale(store.get().uiScale);
   const view = document.getElementById('view');
   const hud = document.getElementById('hud');
   if (!view || !hud) throw new Error('missing mount points');
@@ -364,6 +383,7 @@ async function boot(): Promise<void> {
       onImportCancel: saves.onImportCancel,
       onAutosaveToggle: saves.onAutosaveToggle,
       onSaveToFile: saves.onSaveToFile,
+      onExportLog: () => exportLog(),
       onReleaseFocus: () => focusCanvas(),
     });
     void saves.refresh();
@@ -400,30 +420,57 @@ async function boot(): Promise<void> {
   /** Called with each frame's slot views while a pick is pending (set once the client is up). */
   let pickSink: ((views: SlotViews) => void) | null = null;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
-  // Nest view: the layer shown is the renderer's, the HUD only mirrors it.
-  // The dock (view bar, time bar) and any open panel cover parts of the canvas: the nest view is
-  // fitted to the rest. A folded panel is a small pill and is ignored; if the panels would leave
-  // less than MIN_FREE_PX of width, they simply float over the view as on the surface.
+  // The HUD covers parts of the canvas: the top bar, any open panel and the dock. The renderer
+  // fits the world and bounds the camera to the free rectangle that is left, and the same numbers
+  // are published as `--hud-top/left/right/bottom` (px) for the CSS (toasts, the hint placement).
+  // A folded panel is a small pill and is ignored; if the panels would leave less than
+  // MIN_FREE_PX of width (or MIN_FREE_H_PX of height), they simply float over the view.
+  const published = { top: -1, left: -1, right: -1, bottom: -1 };
+  const publishInsets = (i: { top: number; left: number; right: number; bottom: number }): void => {
+    const root = document.documentElement.style;
+    for (const side of ['top', 'left', 'right', 'bottom'] as const) {
+      if (published[side] === i[side]) continue;
+      published[side] = i[side];
+      root.setProperty(`--hud-${side}`, `${i[side]}px`);
+    }
+  };
+  const insetWatcher = new ResizeObserver(() => syncInsets());
   const syncInsets = (): void => {
-    if (renderer === null) return;
+    // (re)observe what is on the page now: the dock and the drawers come and go
+    for (const el of hud.querySelectorAll(
+      '#hud-topbar, .dock, .tool-panel, .hud-right, .colony-drawer, .war-panel',
+    ))
+      insetWatcher.observe(el);
     const box = view.getBoundingClientRect();
+    const bar = hud.querySelector('#hud-topbar');
     const dock = hud.querySelector('.dock');
+    let top = bar === null ? 0 : Math.max(0, bar.getBoundingClientRect().bottom - box.top);
     let left = 0;
     let right = 0;
-    for (const el of hud.querySelectorAll('.tool-panel, .colony-drawer, .debug-readout')) {
+    for (const el of hud.querySelectorAll(
+      '.tool-panel, .colony-drawer, .war-panel, .debug-readout',
+    )) {
       const b = el.getBoundingClientRect();
       if (b.height < PANEL_MIN_PX || b.width === 0) continue;
       if (b.left + b.width / 2 < box.left + box.width / 2)
-        left = Math.max(left, b.right - box.left + 8);
-      else right = Math.max(right, box.right - b.left + 8);
+        left = Math.max(left, b.right - box.left + INSET_GAP_PX);
+      else right = Math.max(right, box.right - b.left + INSET_GAP_PX);
     }
+    let bottom =
+      dock === null ? 0 : Math.max(0, box.bottom - dock.getBoundingClientRect().top + INSET_GAP_PX);
+    if (top > 0) top += INSET_GAP_PX;
     if (box.width - left - right < MIN_FREE_PX) left = right = 0;
-    renderer.setViewInsets({
-      left,
-      right,
-      bottom: dock === null ? 0 : Math.max(0, box.bottom - dock.getBoundingClientRect().top + 8),
-    });
+    if (box.height - top - bottom < MIN_FREE_H_PX) top = bottom = 0;
+    const insets = {
+      top: Math.round(top),
+      left: Math.round(left),
+      right: Math.round(right),
+      bottom: Math.round(bottom),
+    };
+    publishInsets(insets);
+    renderer?.setViewInsets(insets);
   };
+  insetWatcher.observe(hud);
   let afterLayer: () => void = () => undefined;
   const showLayer = (layer: number): void => {
     if (renderer === null || renderer.currentViewLayer === layer) return;
@@ -460,6 +507,11 @@ async function boot(): Promise<void> {
   else showWorld(params.scenario, params.seed, params.antCount);
   const goNewWorld = (choice: Parameters<typeof worldSearch>[1]): void => {
     location.search = withoutLoad(worldSearch(location.search, choice)) || '?';
+  };
+  /** A New world the player asked for: say so, and leave the toast a moment before the reload. */
+  const startNewWorld = (choice: Parameters<typeof worldSearch>[1]): void => {
+    savesToast(savesStore, 'info', { key: 'world.starting' });
+    setTimeout(() => goNewWorld(choice), NEW_WORLD_TOAST_MS);
   };
   const exportLog = (): void => {
     void client?.exportLog().then((buffer) => {
@@ -577,8 +629,16 @@ async function boot(): Promise<void> {
       onSpeed: (level) => client?.setSpeed(level),
       onReleaseFocus: focusCanvas,
       onExportLog: exportLog,
-      onNewWorld: goNewWorld,
+      onNewWorld: startNewWorld,
       onResetView: () => renderer?.resetView(),
+      onOpenSaves: () => {
+        savesStore.set({ open: true });
+        saves.onOpen();
+      },
+      onUiScale: (percent) => {
+        applyUiScale(percent);
+        rememberUiScale(storage, percent as UiScale);
+      },
       onToggleView: () => toggleView(),
       onDismissIntro: () => {
         store.set({ introOpen: false });
@@ -727,12 +787,9 @@ async function boot(): Promise<void> {
     applyNest(world);
     r?.canvas.addEventListener('keydown', (e) => {
       const hasNest = store.get().nestLayer !== null;
-      // Tab toggles the view only on the focused canvas and only when there is a nest. The way
-      // out of the canvas stays: Shift+Tab as always, and Escape (no trap, WCAG 2.1.2).
-      if (isViewToggleKey(e, hasNest)) {
-        e.preventDefault();
-        toggleView();
-      } else if (
+      // Tab is never taken (it moves focus, WCAG 2.1.2); N switches the view (window handler).
+      // Escape leaves the canvas for the tools toggle.
+      if (
         hasNest &&
         e.key === 'Escape' &&
         inspect.get().target === null &&
@@ -1119,7 +1176,10 @@ async function boot(): Promise<void> {
 
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
-      if (store.get().confirmNew !== null) return;
+      const hudNow = store.get();
+      // a modal dialog owns the keyboard: its own keys, Tab and Escape, never the game's
+      if (hudNow.confirmNew !== null || hudNow.worldOpen || hudNow.helpOpen) return;
+      if (savesStore.get().open) return;
       if (e.key === 'Escape') {
         const b = bp.get();
         if (b.draft !== null || b.drag !== null || b.anchor !== null) {
@@ -1193,7 +1253,7 @@ async function boot(): Promise<void> {
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
       } else if (action.kind === 'view') r?.resetView();
       else if (action.kind === 'nest')
-        toggleView(); // N: the same switch as Tab and the button
+        toggleView(); // N: the same switch as the button
       else if (action.kind === 'colony') {
         if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
       } else if (action.tool === 'blueprint') {

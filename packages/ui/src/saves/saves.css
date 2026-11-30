@@ -1,4 +1,4 @@
-/* Saves launcher, toast and dialog. Uses the shared tokens, .modal and .modal-backdrop of the app. */
+/* Saves toast and dialog (the dialog opens from the "..." menu). Uses the shared tokens, .modal and .modal-backdrop of the app. */
 #saves-root {
   position: fixed;
   inset: 0;
@@ -7,13 +7,6 @@
 }
 #saves-root > * {
   pointer-events: auto;
-}
-.saves-launcher {
-  position: fixed;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--surface-panel);
 }
 .saves-toast-area {
   position: fixed;
@@ -73,9 +66,33 @@
 .saves-head h2:focus {
   outline: none;
 }
+.saves-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.saves-tools .saves-note {
+  margin: 0;
+  flex: 1 1 100%;
+}
+.saves-group {
+  margin-bottom: 10px;
+}
+.saves-group h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.saves-group > .saves-note {
+  margin: 0 0 6px;
+}
 .saves-list {
   list-style: none;
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -158,14 +175,4 @@
 }
 .saves-foot p {
   margin: 4px 0;
-}
-@media (max-width: 599px) {
-  /* next to the Tools button, in the free part of the top row */
-  .saves-launcher {
-    left: 96px;
-    transform: none;
-  }
-  .saves-toast-area {
-    bottom: calc(var(--hud-bottom, 150px) + var(--sp-2));
-  }
 }

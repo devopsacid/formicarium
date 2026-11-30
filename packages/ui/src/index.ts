@@ -1,5 +1,6 @@
 export const PACKAGE_NAME = '@formicarium/ui';
 export { mountHud, Hud, DebugReadout, TimeControls, ToolPanel, ViewBar } from './hud.tsx';
+export type { HudExtras } from './hud.tsx';
 export type { HudHandlers, TimeHandlers } from './hud.tsx';
 export {
   OVERLAY_TYPES,
@@ -30,8 +31,7 @@ export type {
   ShortcutAction,
   ToolId,
 } from './hud-store.ts';
-export { ViewToggle, isViewToggleKey, viewToggleLabel } from './view-toggle.tsx';
-export type { KeyLike } from './view-toggle.tsx';
+export { ViewToggle, viewToggleLabel } from './view-toggle.tsx';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
 export { ColonyDrawer } from './panel/colony-panel.tsx';
@@ -74,7 +74,15 @@ export {
 } from './i18n/index.ts';
 export type { Locale, LocaleStorage, MessageKey } from './i18n/index.ts';
 export { useLocale } from './i18n/use-locale.ts';
-export { LanguageSwitch } from './hud.tsx';
+export { LanguageSwitch } from './menu/language-switch.tsx';
+export { AppMenu } from './menu/app-menu.tsx';
+export type { MenuHandlers } from './menu/app-menu.tsx';
+export { UI_SCALES, parseUiScale, rememberUiScale, savedUiScale } from './menu/ui-scale.ts';
+export type { UiScale } from './menu/ui-scale.ts';
+export { WorldDialog } from './world/world-dialog.tsx';
+export { worldChoices } from './world/world-choices.ts';
+export { HelpDialog } from './help/help-dialog.tsx';
+export { TopBar } from './hud.tsx';
 export * from './saves/index.ts';
 export * from './theme/index.ts';
 export {

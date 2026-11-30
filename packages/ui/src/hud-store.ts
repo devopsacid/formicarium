@@ -59,7 +59,18 @@ export interface HudState {
   /** Pheromone types whose overlay is on. */
   overlays: number[];
   toolsOpen: boolean;
+  /** The developer panel's body is expanded (the panel itself is shown when `developerPanel`). */
   debugOpen: boolean;
+  /** The developer panel (the former debug readout) is shown: `?debug=1` or the menu item. */
+  developerPanel: boolean;
+  /** The top bar's "..." menu is open. */
+  menuOpen: boolean;
+  /** The World dialog (scenario, seed, ants) is open. */
+  worldOpen: boolean;
+  /** The help and keyboard shortcuts dialog is open. */
+  helpOpen: boolean;
+  /** UI scale in percent (80, 100, 125 or 150), applied by the app as `--ui-scale`. */
+  uiScale: number;
   /** Intents the worker has acknowledged (stroke feedback). */
   acks: number;
   /** Ants carrying food, food delivered and remaining (units), active field chunks. */
@@ -128,6 +139,11 @@ export const initialHudState: HudState = {
   overlays: [PheromoneType.FoodTrail, PheromoneType.Home, PheromoneType.NoEntry],
   toolsOpen: true,
   debugOpen: false,
+  developerPanel: false,
+  menuOpen: false,
+  worldOpen: false,
+  helpOpen: false,
+  uiScale: 100,
   acks: 0,
   carrying: 0,
   delivered: 0,

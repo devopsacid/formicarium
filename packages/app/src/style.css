@@ -26,7 +26,7 @@ body {
   inset: 0;
   pointer-events: none;
 }
-/* The top area holds the panels and ends where the dock starts, so a panel can never reach
+/* The top bar is the first row (menu.css); below it the area holds the panels and ends where the dock starts, so a panel can never reach
    under the time bar: it scrolls inside the room that is left. */
 .hud-layout {
   height: 100%;
@@ -444,8 +444,9 @@ button[aria-pressed='false'] > .swatch {
 .intro,
 .problem {
   position: absolute;
-  top: 64px;
+  top: 8px;
   left: 50%;
+  z-index: 2;
   transform: translateX(-50%);
   box-sizing: border-box;
   width: min(420px, calc(100% - 2 * var(--gutter)));
@@ -486,6 +487,7 @@ button[aria-pressed='false'] > .swatch {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  z-index: 10; /* above the top bar (4) and its menu (6) */
   display: flex;
   align-items: center;
   justify-content: center;

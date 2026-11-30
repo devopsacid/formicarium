@@ -1,0 +1,139 @@
+/* Top bar and the "..." menu (UX-F). The bar is in normal flow above the panels, so nothing is
+   fixed over them. Colours come from the shared tokens; UX-S1 owns the final look. */
+.hud-topbar {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px 0;
+  pointer-events: none;
+}
+.hud-topbar > * {
+  pointer-events: auto;
+}
+.hud-topbar-status {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-start;
+}
+.hud-topbar-status:empty {
+  pointer-events: none;
+}
+.hud-status {
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.hud-topbar .time-bar {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.app-menu {
+  position: relative;
+  flex: 1 1 0;
+  min-width: max-content;
+  display: flex;
+  justify-content: flex-end;
+}
+.app-menu-button {
+  background: var(--panel);
+}
+.app-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: #1b150d;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+}
+.menu-item {
+  justify-content: flex-start;
+  text-align: left;
+}
+.menu-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+}
+.menu-row-label {
+  color: var(--dim);
+}
+.menu-scales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.menu-scales button {
+  min-width: var(--target);
+  padding: 0 6px;
+}
+.app-menu-panel .language {
+  flex: 1 1 100%;
+  padding: 0;
+}
+
+/* The mission tracker slot: top of the free area, next to the left panel. The founding banner
+   and, later, the tutorial's mission tracker live here, never over the middle of the world. */
+.mission-slot {
+  position: absolute;
+  top: 8px;
+  left: 288px;
+  z-index: 1;
+  width: clamp(260px, 28vw, 360px);
+  max-width: calc(100% - 304px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none !important;
+}
+.mission-slot:empty {
+  display: none;
+}
+.mission-slot > * {
+  pointer-events: auto;
+}
+.mission-slot .founding-banner {
+  width: 100%;
+}
+@media (max-width: 599px) {
+  .mission-slot {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+    max-height: 40%;
+  }
+  .app-menu-label {
+    display: none;
+  }
+  .app-menu {
+    min-width: 0;
+  }
+}

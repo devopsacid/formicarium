@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatNumber, getLocale, plural, t, type MessageKey } from '../i18n/index.ts';
 import { useLocale } from '../i18n/use-locale.ts';
 import {
-  ALL_SLOT_IDS,
   MANUAL_SLOT_IDS,
+  QUICK_SLOT_ID,
   QUICKLOAD_KEY,
   QUICKSAVE_KEY,
   TOAST_MS,
+  groupSlots,
   playTimeParts,
   slotKindOf,
   type SavesState,
@@ -31,6 +32,8 @@ export interface SavesHandlers {
   onAutosaveToggle(on: boolean): void;
   /** Download the run as a file without storing it (storage missing or full). */
   onSaveToFile(): void;
+  /** Download the input log of the run (FLG1). */
+  onExportLog?(): void;
   /** Give keyboard focus back to the view. */
   onReleaseFocus?(): void;
 }
@@ -311,7 +314,7 @@ export function SavesDialog(props: {
   if (!state.open) return null;
   const close = (): void => {
     store.set({ open: false, confirm: null, renaming: null, offer: null });
-    document.getElementById('btn-saves')?.focus();
+    document.getElementById('btn-menu')?.focus();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
@@ -331,7 +334,7 @@ export function SavesDialog(props: {
       }
     }
   };
-  const byId = new Map(state.slots.map((s) => [s.id, s]));
+  const groups = groupSlots(state.slots);
   const unavailable = state.availability === 'unavailable';
   const lastAuto =
     state.lastAutosaveMs === null
@@ -373,6 +376,37 @@ export function SavesDialog(props: {
             {t('saves.close')}
           </button>
         </div>
+        <div class="saves-tools">
+          <button type="button" id="saves-import" onClick={() => picker.current?.click()}>
+            {t('saves.import')}
+          </button>
+          <input
+            ref={picker}
+            id="saves-file"
+            type="file"
+            accept=".fmsave"
+            class="sr-only"
+            tabIndex={-1}
+            aria-label={t('saves.import')}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (file !== undefined) handlers.onImportFile(file);
+            }}
+          />
+          <label class="saves-check">
+            <input
+              type="checkbox"
+              id="saves-autosave"
+              checked={state.autosaveOn}
+              onChange={(e) => handlers.onAutosaveToggle(e.currentTarget.checked)}
+            />
+            <span>{t('saves.autosave.toggle')}</span>
+          </label>
+          <p id="saves-autosave-last" class="saves-note">
+            {lastAuto}
+          </p>
+        </div>
         {unavailable && (
           <div class="saves-unavailable" id="saves-unavailable" role="alert">
             <p>{t('saves.unavailable')}</p>
@@ -387,54 +421,83 @@ export function SavesDialog(props: {
           </div>
         )}
         {!unavailable && (
-          <ul class="saves-list" aria-label={t('saves.title')}>
-            {ALL_SLOT_IDS.map((id) => (
-              <SlotRow
-                key={id}
-                id={id}
-                slot={byId.get(id)}
-                state={state}
-                store={store}
-                handlers={handlers}
-              />
-            ))}
-          </ul>
+          <>
+            <section class="saves-group" aria-labelledby="saves-h-auto">
+              <h3 id="saves-h-auto">{t('saves.group.auto')}</h3>
+              {groups.autos.length === 0 ? (
+                <p class="saves-note">{t('saves.autosave.never')}</p>
+              ) : (
+                <ul class="saves-list" aria-labelledby="saves-h-auto">
+                  {groups.autos.map((slot) => (
+                    <SlotRow
+                      key={slot.id}
+                      id={slot.id}
+                      slot={slot}
+                      state={state}
+                      store={store}
+                      handlers={handlers}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section class="saves-group" aria-labelledby="saves-h-quick">
+              <h3 id="saves-h-quick">{t('saves.group.quick')}</h3>
+              <ul class="saves-list" aria-labelledby="saves-h-quick">
+                <SlotRow
+                  id={QUICK_SLOT_ID}
+                  slot={groups.quick}
+                  state={state}
+                  store={store}
+                  handlers={handlers}
+                />
+              </ul>
+            </section>
+            <section class="saves-group" aria-labelledby="saves-h-slots">
+              <h3 id="saves-h-slots">{t('saves.group.slots')}</h3>
+              {groups.manual.length === 0 && <p class="saves-note">{t('saves.noSlots')}</p>}
+              {groups.manual.length > 0 && (
+                <ul class="saves-list" aria-labelledby="saves-h-slots">
+                  {groups.manual.map((slot) => (
+                    <SlotRow
+                      key={slot.id}
+                      id={slot.id}
+                      slot={slot}
+                      state={state}
+                      store={store}
+                      handlers={handlers}
+                    />
+                  ))}
+                </ul>
+              )}
+              {groups.firstFree !== null ? (
+                <button
+                  type="button"
+                  id="saves-new-slot"
+                  class="btn-primary"
+                  data-slot={groups.firstFree}
+                  disabled={!state.canSave || state.busy}
+                  onClick={() => {
+                    if (groups.firstFree !== null) handlers.onSave(groups.firstFree);
+                  }}
+                >
+                  {t('saves.newSlot')}
+                </button>
+              ) : (
+                <p class="saves-note">{t('saves.slotsFull')}</p>
+              )}
+            </section>
+          </>
         )}
         <ImportOfferView state={state} handlers={handlers} />
         <div class="saves-foot">
-          <label class="saves-check">
-            <input
-              type="checkbox"
-              id="saves-autosave"
-              checked={state.autosaveOn}
-              onChange={(e) => handlers.onAutosaveToggle(e.currentTarget.checked)}
-            />
-            <span>{t('saves.autosave.toggle')}</span>
-          </label>
-          <p id="saves-autosave-last" class="saves-note">
-            {lastAuto}
-          </p>
-          <div class="row">
-            <button type="button" id="saves-import" onClick={() => picker.current?.click()}>
-              {t('saves.import')}
-            </button>
-            <input
-              ref={picker}
-              id="saves-file"
-              type="file"
-              accept=".fmsave"
-              class="sr-only"
-              tabIndex={-1}
-              aria-label={t('saves.import')}
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
-                e.currentTarget.value = '';
-                if (file !== undefined) handlers.onImportFile(file);
-              }}
-            />
-          </div>
           <p class="saves-note">{t('saves.import.hint')}</p>
           <p class="saves-note">{t('saves.keys', { save: QUICKSAVE_KEY, load: QUICKLOAD_KEY })}</p>
+          {handlers.onExportLog && (
+            <button type="button" id="saves-export-log" onClick={handlers.onExportLog}>
+              {t('log.export')}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -490,25 +553,13 @@ export function SavesRoot(props: { store: SavesStore; handlers: SavesHandlers })
   const { store, handlers } = props;
   return (
     <>
-      <button
-        type="button"
-        id="btn-saves"
-        class="saves-launcher"
-        aria-haspopup="dialog"
-        onClick={() => {
-          store.set({ open: true });
-          handlers.onOpen();
-        }}
-      >
-        {t('saves.open')}
-      </button>
       <SavesToastView state={state} store={store} handlers={handlers} />
       <SavesDialog state={state} store={store} handlers={handlers} />
     </>
   );
 }
 
-/** Mount the saves launcher, toast area and dialog into `root`; returns an unmount function. */
+/** Mount the saves toast area and dialog (the menu in the top bar opens it) into `root`; returns an unmount function. */
 export function mountSaves(
   root: HTMLElement,
   store: SavesStore,

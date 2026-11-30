@@ -162,3 +162,30 @@ export function playTimeParts(ms: number): { h: number; m: number } {
   const total = Math.max(0, Math.floor(ms / 60_000));
   return { h: Math.floor(total / 60), m: total % 60 };
 }
+
+/** The slots as the dialog groups them: empty autosaves and named slots are not listed. */
+export interface SlotGroups {
+  /** Filled autosaves, in slot order. */
+  autos: SlotView[];
+  /** The quicksave (it is always listed, a save target of F5; undefined while empty). */
+  quick: SlotView | undefined;
+  /** Filled named slots, in slot order. */
+  manual: SlotView[];
+  /** The first free named slot: "Save to a new slot" uses it. Null when all are in use. */
+  firstFree: string | null;
+}
+
+export function groupSlots(slots: readonly SlotView[]): SlotGroups {
+  const byId = new Map(slots.map((s) => [s.id, s]));
+  const pick = (ids: readonly string[]): SlotView[] =>
+    ids.flatMap((id) => {
+      const s = byId.get(id);
+      return s === undefined ? [] : [s];
+    });
+  return {
+    autos: pick(AUTO_SLOT_IDS),
+    quick: byId.get(QUICK_SLOT_ID),
+    manual: pick(MANUAL_SLOT_IDS),
+    firstFree: MANUAL_SLOT_IDS.find((id) => !byId.has(id)) ?? null,
+  };
+}

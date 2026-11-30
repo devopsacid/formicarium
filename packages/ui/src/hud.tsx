@@ -1,12 +1,16 @@
 import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protocol';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
-import { LOCALES, formatNumber, setLocale, t, type MessageKey } from './i18n/index.ts';
+import { formatNumber, plural, t, type MessageKey } from './i18n/index.ts';
 import { useLocale } from './i18n/use-locale.ts';
 import { scaleBar, scaleLabel } from './scale-bar.ts';
 import { ColonyDrawer } from './panel/colony-panel.tsx';
 import type { ColonyStore } from './panel/colony-store.ts';
+import { AppMenu, type MenuHandlers } from './menu/app-menu.tsx';
+import { HelpDialog } from './help/help-dialog.tsx';
+import { WorldDialog } from './world/world-dialog.tsx';
+import { releaseFocus, type FocusHandlers } from './release-focus.ts';
 import type { PolicyHandlers } from './policy/policy-panel.tsx';
 import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
 import {
@@ -20,29 +24,25 @@ import { FoundingBanner, RunEndDialog } from './founding/founding-banner.tsx';
 import type { InspectStore } from './inspect/inspect-store.ts';
 import {
   FATAL_PROBLEMS,
-  MAX_NEW_WORLD_ANTS,
   OVERLAY_TYPES,
   WAR_OVERLAY_TYPES,
-  needsNewWorldConfirm,
-  parseNewWorld,
   toggleOverlay,
   type BrushType,
   type HudState,
   type HudStore,
   type NewWorldChoice,
 } from './hud-store.ts';
+import { aliveSummary } from './war/war-format.ts';
 import { ViewToggle } from './view-toggle.tsx';
 import { WarBanner, WarDrawer, WarNotice, WarOverlayColony } from './war/war-panel.tsx';
 import type { WarStore } from './war/war-store.ts';
 
-export interface TimeHandlers {
+export interface TimeHandlers extends FocusHandlers {
   onPause(paused: boolean): void;
   onSpeed(level: SpeedLevel): void;
-  /** Give keyboard focus back to the view (not to BODY) after a control was used. */
-  onReleaseFocus?(): void;
 }
 
-export interface HudHandlers extends TimeHandlers {
+export interface HudHandlers extends TimeHandlers, MenuHandlers {
   /** Download the input log of the run (FLG1). */
   onExportLog(): void;
   /** Start another world (the page reloads with the choice in its URL). */
@@ -54,40 +54,12 @@ export interface HudHandlers extends TimeHandlers {
   /** The intro card was dismissed (the page remembers it). */
   onDismissIntro(): void;
   onReload(): void;
+  /**
+   * Start the tutorial (the welcome card and the help dialog offer it only when this is set).
+   * The tutorial lane wires it.
+   */
+  onStartTutorial?(): void;
 }
-
-const SCENARIO_CHOICES: readonly { id: string; key: MessageKey }[] = [
-  { id: 'trail-toy', key: 'world.scenario.trail-toy' },
-  { id: 'two-sources', key: 'world.scenario.two-sources' },
-  { id: 'bench-20k', key: 'world.scenario.bench-20k' },
-];
-
-/** The war scenarios of the menu (ADR-011 section 2.2); `war-duel` is the short one. */
-const WAR_SCENARIO_CHOICES: readonly { id: string; key: MessageKey; desc: MessageKey | null }[] = [
-  { id: 'war-symmetric', key: 'world.scenario.war-symmetric', desc: 'war.desc.war-symmetric' },
-  {
-    id: 'war-symmetric-watch',
-    key: 'world.scenario.war-symmetric-watch',
-    desc: 'war.desc.war-symmetric',
-  },
-  {
-    id: 'war-outnumbered',
-    key: 'world.scenario.war-outnumbered',
-    desc: 'war.desc.war-outnumbered',
-  },
-  {
-    id: 'war-outnumbered-watch',
-    key: 'world.scenario.war-outnumbered-watch',
-    desc: 'war.desc.war-outnumbered',
-  },
-  { id: 'war-pavement', key: 'world.scenario.war-pavement', desc: 'war.desc.war-pavement' },
-  {
-    id: 'war-pavement-watch',
-    key: 'world.scenario.war-pavement-watch',
-    desc: 'war.desc.war-pavement',
-  },
-  { id: 'war-duel', key: 'world.scenario.war-duel', desc: 'war.desc.war-duel' },
-];
 
 const SPEED_KEYS: readonly { level: SpeedLevel; key: MessageKey }[] = [
   { level: 1, key: 'time.speed1' },
@@ -134,16 +106,6 @@ export function useHudState(store: HudStore): HudState {
     return store.subscribe(setState);
   }, [store]);
   return state;
-}
-
-/**
- * After a pointer click hand focus to the view instead of leaving it on the button: Space then
- * pauses (a focused button would swallow it) and keyboard focus is not lost to BODY.
- */
-function releaseFocus(e: MouseEvent, handlers?: Pick<TimeHandlers, 'onReleaseFocus'>): void {
-  if (e.detail <= 0) return;
-  if (handlers?.onReleaseFocus) handlers.onReleaseFocus();
-  else (e.currentTarget as HTMLElement).blur();
 }
 
 export function TimeControls(props: { state: HudState; handlers: TimeHandlers }) {
@@ -254,13 +216,13 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
       <button
         type="button"
         id="btn-help"
-        aria-expanded={state.introOpen}
-        aria-controls="intro-card"
+        aria-haspopup="dialog"
+        aria-expanded={state.helpOpen}
         aria-label={t('view.help')}
         title={t('view.help')}
         onClick={(e) => {
-          releaseFocus(e, handlers);
-          store.set({ introOpen: !state.introOpen });
+          if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+          store.set({ helpOpen: true });
         }}
       >
         ?
@@ -282,7 +244,17 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
   );
 }
 
+/**
+ * First-run welcome card and the tutorial entry: "Play the tutorial" (when the app has one) or
+ * "Just explore". Without a tutorial it keeps the single "Got it".
+ */
 export function IntroCard(props: { handlers: HudHandlers }) {
+  const { handlers } = props;
+  const tutorial = handlers.onStartTutorial;
+  const dismiss = (): void => {
+    handlers.onDismissIntro();
+    handlers.onReleaseFocus?.();
+  };
   return (
     <section class="intro" id="intro-card" aria-labelledby="intro-title">
       <h2 id="intro-title">{t('intro.title')}</h2>
@@ -292,17 +264,29 @@ export function IntroCard(props: { handlers: HudHandlers }) {
         <li>{t('intro.step2')}</li>
         <li>{t('intro.step3')}</li>
       </ul>
-      <button
-        type="button"
-        id="btn-intro-dismiss"
-        class="btn-primary"
-        onClick={() => {
-          props.handlers.onDismissIntro();
-          props.handlers.onReleaseFocus?.();
-        }}
-      >
-        {t('intro.dismiss')}
-      </button>
+      <div class="row">
+        {tutorial && (
+          <button
+            type="button"
+            id="btn-intro-tutorial"
+            class="btn-primary"
+            onClick={() => {
+              handlers.onDismissIntro();
+              tutorial();
+            }}
+          >
+            {t('intro.tutorial')}
+          </button>
+        )}
+        <button
+          type="button"
+          id="btn-intro-dismiss"
+          class={tutorial ? 'btn-quiet' : 'btn-primary'}
+          onClick={dismiss}
+        >
+          {t(tutorial ? 'intro.explore' : 'intro.dismiss')}
+        </button>
+      </div>
     </section>
   );
 }
@@ -319,13 +303,32 @@ export function ProblemPanel(props: { state: HudState; store: HudStore; handlers
       <p>{t(`problem.${p.kind}.body` as MessageKey, vars)}</p>
       <div class="row">
         {p.kind === 'unknownScenario' && (
-          <a class="button btn-primary" id="problem-default" href="./">
-            {t('problem.unknownScenario.action')}
-          </a>
+          <>
+            <a class="button btn-primary" id="problem-default" href="./">
+              {t('problem.unknownScenario.action')}
+            </a>
+            <button
+              type="button"
+              id="problem-choose"
+              onClick={() => store.set({ worldOpen: true })}
+            >
+              {t('problem.unknownScenario.choose')}
+            </button>
+          </>
         )}
         {(p.kind === 'worker' || p.kind === 'render') && (
-          <button type="button" id="problem-reload" onClick={() => handlers.onReload()}>
+          <button
+            type="button"
+            id="problem-reload"
+            class="btn-primary"
+            onClick={() => handlers.onReload()}
+          >
             {t('problem.reload')}
+          </button>
+        )}
+        {p.kind === 'worker' && (
+          <button type="button" id="problem-export" onClick={() => handlers.onExportLog()}>
+            {t('problem.worker.export')}
           </button>
         )}
         {!fatal && p.kind !== 'noWebgl' && (
@@ -574,130 +577,8 @@ export function ToolPanel(props: {
             <output for="brush-strength">{state.brushStrength}</output>
           </label>
         </fieldset>
-        <WorldControls state={state} store={store} handlers={handlers} />
-        <LanguageSwitch handlers={handlers} />
       </div>
     </aside>
-  );
-}
-
-/** EN / SK switch: a pressed-state button group; the choice is applied and saved by the app. */
-export function LanguageSwitch(props: { handlers?: Pick<TimeHandlers, 'onReleaseFocus'> }) {
-  const active = useLocale();
-  return (
-    <div class="language" id="language-switch" role="group" aria-labelledby="language-label">
-      <span id="language-label" class="language-label">
-        {t('lang.group')}
-      </span>
-      {LOCALES.map(({ id, label, name }) => (
-        <button
-          type="button"
-          id={`lang-${id}`}
-          key={id}
-          lang={id}
-          title={name}
-          aria-pressed={active === id}
-          onClick={(e) => {
-            releaseFocus(e, props.handlers);
-            setLocale(id);
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function WorldControls(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
-  const { state, store, handlers } = props;
-  const choice = parseNewWorld(state.draftScenario, state.draftSeed, state.draftAnts);
-  const warDesc = state.warScenarios
-    ? (WAR_SCENARIO_CHOICES.find((w) => w.id === state.draftScenario)?.desc ?? null)
-    : null;
-  return (
-    <fieldset class="world" aria-label={t('world.group')}>
-      <legend>{t('world.group')}</legend>
-      <label class="field">
-        <span>{t('world.scenario')}</span>
-        <select
-          id="world-scenario"
-          value={state.draftScenario}
-          onChange={(e) => store.set({ draftScenario: e.currentTarget.value })}
-        >
-          {SCENARIO_CHOICES.map(({ id, key }) => (
-            <option key={id} value={id} selected={state.draftScenario === id}>
-              {t(key)}
-            </option>
-          ))}
-          {state.warScenarios &&
-            WAR_SCENARIO_CHOICES.map(({ id, key }) => (
-              <option key={id} value={id} selected={state.draftScenario === id}>
-                {t(key)}
-              </option>
-            ))}
-        </select>
-      </label>
-      {warDesc !== null && (
-        <p class="scenario-desc" id="world-scenario-desc">
-          {t(warDesc)}
-        </p>
-      )}
-      <label class="field">
-        <span>{t('world.seed')}</span>
-        <input
-          id="world-seed"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={4294967295}
-          step={1}
-          value={state.draftSeed}
-          onInput={(e) => store.set({ draftSeed: e.currentTarget.value })}
-        />
-      </label>
-      <label class="field">
-        <span>{t('world.ants')}</span>
-        <input
-          id="world-ants"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={MAX_NEW_WORLD_ANTS}
-          step={1}
-          value={state.draftAnts}
-          onInput={(e) => store.set({ draftAnts: e.currentTarget.value })}
-        />
-      </label>
-      <p id="world-invalid" role="alert" hidden={choice !== null} class="invalid">
-        {t('world.invalid')}
-      </p>
-      <div class="row">
-        <button
-          type="button"
-          id="btn-new-world"
-          disabled={choice === null}
-          onClick={(e) => {
-            releaseFocus(e, handlers);
-            if (choice === null) return;
-            if (needsNewWorldConfirm(state.tick)) store.set({ confirmNew: choice });
-            else handlers.onNewWorld(choice);
-          }}
-        >
-          {t('world.new')}
-        </button>
-        <button
-          type="button"
-          id="btn-export-log"
-          onClick={(e) => {
-            releaseFocus(e, handlers);
-            handlers.onExportLog();
-          }}
-        >
-          {t('log.export')}
-        </button>
-      </div>
-    </fieldset>
   );
 }
 
@@ -725,7 +606,13 @@ export function DebugReadout(props: { state: HudState; store?: HudStore }) {
   const checkpoint = s.checkpointTick < 0 ? '' : `${s.checkpointTick}:${s.checkpointHash}`;
   const store = props.store;
   return (
-    <section aria-label={t('hud.title')} class="debug-readout" data-open={s.debugOpen}>
+    <section
+      aria-label={t('hud.title')}
+      class="debug-readout"
+      id="debug-readout"
+      data-open={s.debugOpen}
+      hidden={!s.developerPanel}
+    >
       <button
         type="button"
         id="btn-debug-toggle"
@@ -834,6 +721,77 @@ export interface HudExtras {
   blueprint?: { store: BlueprintStore; handlers: BlueprintHandlers };
   /** War slice (ADR-011): the panel, the end banner and the A/B overlay switch. */
   war?: { store: WarStore; onOverlayColony(colony: number): void };
+  /** The theme switch (UX-S1) shown as a row of the "..." menu. */
+  themeToggle?: () => ComponentChildren;
+  /**
+   * The mission tracker slot (docked at the top of the free area, next to the left panel). The
+   * tutorial lane renders its tracker here; the founding banner shares the slot.
+   */
+  mission?: () => ComponentChildren;
+}
+
+/** A store's state as a hook (the war and colony panels subscribe the same way). */
+function useStoreState<T>(store: { get(): T; subscribe(l: (s: T) => void): () => void }): T {
+  const [state, setState] = useState(store.get());
+  useEffect(() => {
+    setState(store.get());
+    return store.subscribe(setState);
+  }, [store]);
+  return state;
+}
+
+/** War score or colony size in the top bar (the panels' own toggles show it when they are folded). */
+function WarStatus(props: { store: WarStore }) {
+  const { panel } = useStoreState(props.store);
+  if (panel === null) return null;
+  return (
+    <span class="hud-status" id="hud-status" data-kind="war" title={t('war.hud.title')}>
+      {t('war.hud.title')}: {aliveSummary(panel)}
+    </span>
+  );
+}
+function ColonyStatus(props: { store: ColonyStore }) {
+  const { panel } = useStoreState(props.store);
+  if (panel === null) return null;
+  return (
+    <span class="hud-status" id="hud-status" data-kind="colony" title={t('colony.title')}>
+      {plural('colony.tabWorkers', panel.workers)}
+    </span>
+  );
+}
+
+/**
+ * The top bar: in normal flow above the panels (nothing floats over them), DOM order = visual
+ * order. Status on the left, the time controls, then the "..." menu on the right.
+ */
+export function TopBar(props: {
+  state: HudState;
+  store: HudStore;
+  handlers: HudHandlers;
+  fatal: boolean;
+  war?: WarStore;
+  colony?: ColonyStore;
+  themeToggle?: () => ComponentChildren;
+}) {
+  const { state, store, handlers, fatal } = props;
+  return (
+    <header class="hud-topbar" id="hud-topbar" aria-label={t('topbar.label')}>
+      <div class="hud-topbar-status">
+        {!fatal && props.war && state.warActive ? (
+          <WarStatus store={props.war} />
+        ) : (
+          !fatal && props.colony && <ColonyStatus store={props.colony} />
+        )}
+      </div>
+      {!fatal && <TimeControls state={state} handlers={handlers} />}
+      <AppMenu
+        state={state}
+        store={store}
+        handlers={handlers}
+        {...(props.themeToggle ? { themeToggle: props.themeToggle } : {})}
+      />
+    </header>
+  );
 }
 
 export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtras) {
@@ -849,9 +807,19 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
     ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
   };
   const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
-  // DOM order is the tab order: tools, colony, debug, messages, then the bottom dock.
+  // DOM order is the tab order and the reading order: top bar, left panel, right column,
+  // messages, then the bottom dock.
   return (
     <div class="hud-layout">
+      <TopBar
+        state={state}
+        store={store}
+        handlers={handlers}
+        fatal={fatal}
+        {...(props.war ? { war: props.war.store } : {})}
+        {...(props.colony ? { colony: props.colony } : {})}
+        {...(props.themeToggle ? { themeToggle: props.themeToggle } : {})}
+      />
       <div class="hud-top">
         <ToolPanel
           state={state}
@@ -859,6 +827,12 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
           handlers={handlers}
           {...(props.blueprint ? { blueprint: props.blueprint } : {})}
         />
+        {!fatal && (
+          <div class="mission-slot" id="mission-slot">
+            {props.mission?.()}
+            <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
+          </div>
+        )}
         <div class="hud-right">
           {props.inspect && !fatal && (
             <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
@@ -900,7 +874,6 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
               />
             </>
           )}
-          <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
           {props.blueprint && (
             <BlueprintBar
               state={state}
@@ -909,9 +882,17 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
             />
           )}
           <ViewBar state={state} store={store} handlers={handlers} />
-          <TimeControls state={state} handlers={handlers} />
         </div>
       )}
+      <WorldDialog state={state} store={store} handlers={handlers} />
+      <HelpDialog
+        state={state}
+        store={store}
+        handlers={{
+          ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
+          ...(handlers.onStartTutorial ? { onStartTutorial: handlers.onStartTutorial } : {}),
+        }}
+      />
       <ConfirmNewWorld state={state} store={store} handlers={handlers} />
       {!fatal && <RunEndDialog state={state} store={store} handlers={foundingHandlers} />}
     </div>

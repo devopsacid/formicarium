@@ -5,10 +5,12 @@ import { sk } from '../i18n/sk.ts';
 import {
   ALL_SLOT_IDS,
   createSavesStore,
+  groupSlots,
   playTimeParts,
   savesKeyFor,
   slotKindOf,
   toast,
+  type SlotView,
 } from './saves-store.ts';
 
 describe('quick keys', () => {
@@ -62,5 +64,40 @@ describe('save messages exist in both languages', () => {
       expect(en).toHaveProperty(`saves.refusal.${r}`);
       expect(sk).toHaveProperty(`saves.refusal.${r}`);
     }
+  });
+});
+
+const slot = (id: string): SlotView => ({
+  id,
+  kind: slotKindOf(id),
+  name: '',
+  savedAtMs: 0,
+  tick: 0,
+  gameDay: 1,
+  season: 0,
+  scenarioOrSetup: 'trail-toy',
+  seed: 1,
+  workers: 1,
+  queenAlive: true,
+  playTimeMs: 0,
+  storedBytes: 1,
+});
+
+describe('groupSlots', () => {
+  it('lists only filled slots and finds the first free named slot', () => {
+    const g = groupSlots([slot('slot-2'), slot('auto-3'), slot('slot-1'), slot('quick')]);
+    expect(g.autos.map((x) => x.id)).toEqual(['auto-3']);
+    expect(g.quick?.id).toBe('quick');
+    expect(g.manual.map((x) => x.id)).toEqual(['slot-1', 'slot-2']);
+    expect(g.firstFree).toBe('slot-3');
+  });
+  it('has no free slot when all eight are used, and none listed when nothing is saved', () => {
+    const all = Array.from({ length: 8 }, (_, i) => slot(`slot-${i + 1}`));
+    expect(groupSlots(all).firstFree).toBeNull();
+    const none = groupSlots([]);
+    expect(none).toEqual({ autos: [], quick: undefined, manual: [], firstFree: 'slot-1' });
+  });
+  it('fills a gap before the end', () => {
+    expect(groupSlots([slot('slot-1'), slot('slot-3')]).firstFree).toBe('slot-2');
   });
 });

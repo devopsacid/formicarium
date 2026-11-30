@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ANTS, DEFAULT_SCENARIO, parseWorldParams, worldSearch } from './world-params.ts';
+import {
+  MAX_ANTS,
+  DEFAULT_SCENARIO,
+  debugRequested,
+  parseWorldParams,
+  worldSearch,
+} from './world-params.ts';
 
 describe('parseWorldParams', () => {
   it('defaults to the trail-toy scenario with seed 1 and the scenario ant count', () => {
@@ -105,5 +111,16 @@ describe('worldSearch', () => {
     expect(new URLSearchParams(search).has('ants')).toBe(false);
     expect(new URLSearchParams(search).has('dots')).toBe(false);
     expect(new URLSearchParams(search).has('replay')).toBe(false);
+  });
+});
+
+describe('debugRequested', () => {
+  it('is true only for debug=1, and a new world keeps it', () => {
+    expect(debugRequested('?debug=1')).toBe(true);
+    expect(debugRequested('?scenario=trail-toy&debug=1')).toBe(true);
+    expect(debugRequested('')).toBe(false);
+    expect(debugRequested('?debug=0')).toBe(false);
+    expect(debugRequested('?debug=true')).toBe(false);
+    expect(worldSearch('?debug=1', { scenario: 'two-sources', seed: 3 })).toContain('debug=1');
   });
 });

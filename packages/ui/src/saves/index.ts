@@ -8,6 +8,7 @@ export {
   QUICKSAVE_KEY,
   QUICK_SLOT_ID,
   createSavesStore,
+  groupSlots,
   initialSavesState,
   playTimeParts,
   savesKeyFor,
@@ -21,6 +22,7 @@ export type {
   SavesState,
   SavesStore,
   SavesToast,
+  SlotGroups,
   SlotKind as SaveSlotKind,
   SlotView,
 } from './saves-store.ts';

@@ -81,3 +81,8 @@ export function worldSearch(current: string, choice: WorldChoice): string {
   if (choice.antCount !== undefined) p.set('ants', String(choice.antCount));
   return `?${p.toString()}`;
 }
+
+/** `?debug=1` opens the developer panel (the same panel as the "..." menu item). */
+export function debugRequested(search: string): boolean {
+  return new URLSearchParams(search).get('debug') === '1';
+}
