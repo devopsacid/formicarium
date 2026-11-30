@@ -12,6 +12,7 @@ import {
   savedLocale,
   setLocale,
   t,
+  tt,
 } from './index.ts';
 
 afterEach(() => setLocale('en'));
@@ -125,5 +126,17 @@ describe('setLocale', () => {
     off();
     setLocale('sk');
     expect(seen).toEqual(['sk', 'en']);
+  });
+});
+
+describe('tt (touch wording)', () => {
+  it('picks the .touch twin on a coarse pointer, the plain text otherwise', () => {
+    expect(tt('intro.step2', undefined, false)).toBe('Press 10× to speed up.');
+    expect(tt('intro.step2', undefined, true)).toBe('Tap 10× to speed up.');
+    setLocale('sk');
+    expect(tt('intro.step2', undefined, true)).toBe('Ťukni na 10× a zrýchli čas.');
+  });
+  it('falls back to the plain key when there is no twin', () => {
+    expect(tt('intro.step1', undefined, true)).toBe(t('intro.step1'));
   });
 });

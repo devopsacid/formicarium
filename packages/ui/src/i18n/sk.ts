@@ -637,6 +637,32 @@ export const sk: Record<MessageKey, string> = {
   'menu.developer': 'Panel pre vývojárov', // TODO(sk-review)
   'topbar.label': 'Čas a ponuka',
   'dialog.close': 'Zavrieť',
+  // --- UX-M: touch wording (picked when the pointer is coarse; see tt() in index.ts) ---
+  'intro.step2.touch': 'Ťukni na 10× a zrýchli čas.',
+  'intro.step3.touch': 'Ťukni na Štetec a potom potiahni stopu z mraveniska k potrave.',
+  'inspect.tool.hint.touch':
+    'Ťukni na mravca, kôpku potravy alebo komoru mraveniska, alebo na ne podrž prst, a uvidíš ich stav.',
+  'founding.hint.0.touch': 'Mladá kráľovná pristála a zhodila krídla. Ťukni na zem, kde má kopať.',
+  'founding.hint.1.touch': 'Kráča na miesto. Ťukni inam, ak si to rozmyslíš.',
+  'blueprint.mode.dig.hint.touch': 'Potiahni jedným prstom obdĺžnik cez pôdu.',
+  'blueprint.mode.room.hint.touch': 'Ťukni do komory, aby sa označila celá.',
+  'blueprint.mode.seal.hint.touch': 'Ťukni na otvorený vchod na línii povrchu.',
+  'saves.import.hint.touch':
+    'Vyber súbor .fmsave. Uložené hry zostávajú v tvojom prehliadači, nič sa nenahráva.',
+  // --- UX-M: phone dock, brush strip, zoom stack, layers sheet ---
+  'layers.button': 'Vrstvy',
+  'layers.title': 'Vrstvy',
+  'dock.tools': 'Nástroje',
+  'brush.mode': 'Maľuješ: {type}',
+  'brush.sizeDown': 'Menší štetec',
+  'brush.sizeUp': 'Väčší štetec',
+  'brush.strengthDown': 'Slabšia farba',
+  'brush.strengthUp': 'Silnejšia farba',
+  'zoom.group': 'Priblíženie',
+  'zoom.in': 'Priblížiť',
+  'zoom.out': 'Oddialiť',
+  'status.open': 'Otvoriť panel {name}',
+  'inspect.holdHint': 'Tip: podrž prst na mravcovi, kope alebo komore a preskúmaš ich.',
   'world.title': 'Vyber si svet',
   'world.menu': 'Svet…',
   'world.advanced': 'Rozšírené',

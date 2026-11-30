@@ -1,6 +1,7 @@
 /* Blueprint tool panel (M2-F-N): inside the tool panel, nest view only. */
 .tool-panel .blueprint .panel-hint,
-.tool-panel .nest-view .panel-hint {
+.tool-panel .nest-view .panel-hint,
+.layers-sheet .nest-view .panel-hint {
   margin: 0;
   color: var(--ink-muted);
   font-size: var(--fs-sm);
@@ -19,7 +20,8 @@
   gap: 4px;
 }
 .tool-panel .blueprint select,
-.tool-panel .nest-view select {
+.tool-panel .nest-view select,
+.layers-sheet .nest-view select {
   min-height: var(--target);
   width: 100%;
   background: var(--surface-raised);

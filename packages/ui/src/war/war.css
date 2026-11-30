@@ -226,34 +226,6 @@
   z-index: 1;
 }
 
-@media (max-width: 599px) {
-  /* Phones: the open war panel is a drill-in above the dock, like the colony drawer. */
-  .hud-top:has(.war-panel[data-open='true']) .tool-panel,
-  .hud-top:has(.war-panel[data-open='true']) .debug-readout {
-    display: none;
-  }
-  .hud-top:has(.tool-panel[data-open='true']) .war-panel,
-  .hud-top:has(.debug-readout[data-open='true']) .war-panel {
-    display: none;
-  }
-  .hud-right:has(.war-panel[data-open='true']) {
-    left: 8px;
-    bottom: 8px;
-  }
-  .war-panel[data-open='true'] {
-    width: 100%;
-    flex: 1 1 auto;
-  }
-  .war-toggle-meta {
-    font-size: var(--fs-xs);
-  }
-}
-@media (max-height: 500px) {
-  .hud-top:has(.war-panel[data-open='true']) .debug-readout {
-    display: none;
-  }
-}
-
 /* In a war the Home field is drawn as the territory of the viewed colony, in that colony's tint:
    the legend dot of that overlay (#overlay-1, PheromoneType.Home) follows the switch. The dot's
    colour is set inline by the HUD, hence !important. */

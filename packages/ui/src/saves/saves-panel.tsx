@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { formatNumber, getLocale, plural, t, type MessageKey } from '../i18n/index.ts';
+import { formatNumber, getLocale, plural, t, tt, type MessageKey } from '../i18n/index.ts';
 import { useLocale } from '../i18n/use-locale.ts';
 import {
   MANUAL_SLOT_IDS,
@@ -170,7 +170,7 @@ function SlotRow(props: {
           </>
         )}
       </div>
-      <div class="saves-actions">
+      <div class="saves-actions" hidden={renaming}>
         {kind !== 'auto' && (
           <button
             type="button"
@@ -497,7 +497,7 @@ export function SavesDialog(props: {
         )}
         <ImportOfferView state={state} handlers={handlers} />
         <div class="saves-foot">
-          <p class="saves-note">{t('saves.import.hint')}</p>
+          <p class="saves-note">{tt('saves.import.hint')}</p>
           <p class="saves-note">{t('saves.keys', { save: QUICKSAVE_KEY, load: QUICKLOAD_KEY })}</p>
           {handlers.onExportLog && (
             <button type="button" id="saves-export-log" onClick={handlers.onExportLog}>

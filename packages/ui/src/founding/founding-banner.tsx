@@ -1,7 +1,7 @@
 import { DeathCause } from '@formicarium/protocol';
 import { useEffect, useRef } from 'preact/hooks';
 import { worldClock } from '../clock.ts';
-import { plural, t, type MessageKey } from '../i18n/index.ts';
+import { plural, t, tt, type MessageKey } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
 import { bannerOf, runEndOf } from './founding-state.ts';
 import { GuideNote } from './guide-note.tsx';
@@ -32,7 +32,7 @@ export function FoundingBanner(props: {
   const hint =
     banner.canPick && banner.siteChosen
       ? t('founding.siteSent')
-      : t(`founding.hint.${phase}` as MessageKey);
+      : tt(`founding.hint.${phase}` as MessageKey);
   return (
     <section
       class="founding-banner mission"

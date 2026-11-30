@@ -230,6 +230,23 @@
   }
 }
 
+/* ---- mobile (UX-M): safe-area insets and the sheet geometry the phone layout reads ----
+   --sa* default to env(); a test overrides them with style.setProperty (the CSP forbids an
+   injected stylesheet). --dock-h, --top-h and --kb-inset are published by the page (main.ts). */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --gutter-t: max(var(--gutter), var(--sat));
+  --gutter-b: max(var(--gutter), var(--sab));
+  --gutter-l: max(var(--gutter), var(--sal));
+  --gutter-r: max(var(--gutter), var(--sar));
+  --dock-h: 120px;
+  --top-h: 54px;
+  --kb-inset: 0px;
+}
+
 /* ---- 4. compatibility aliases (old names; remove once no CSS reads them) ---- */
 :root {
   --bg: var(--surface-page);

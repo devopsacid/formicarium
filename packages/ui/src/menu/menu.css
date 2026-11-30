@@ -120,27 +120,6 @@
 .mission-slot .founding-banner {
   width: 100%;
 }
-@media (max-width: 599px) {
-  .mission-slot {
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-    width: auto;
-    max-width: none;
-    max-height: 40%;
-  }
-  /* the panels' own toggles show the same numbers; the mobile layout takes this row over */
-  .hud-topbar-status {
-    display: none;
-  }
-  .app-menu-label {
-    display: none;
-  }
-  .app-menu {
-    min-width: 0;
-  }
-}
 /* the tracker positions itself (guide.css); inside the slot it just fills it */
 .mission-slot .mission {
   position: static;

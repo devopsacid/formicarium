@@ -5,6 +5,8 @@ import { focusableIn, type FocusHandlers } from '../release-focus.ts';
 import { LanguageSwitch } from './language-switch.tsx';
 import { ThemeSwitch } from '../theme/theme-switch.tsx';
 import { UI_SCALES } from './ui-scale.ts';
+import { useBand } from '../layout/band.ts';
+import { Sheet } from '../layout/phone.tsx';
 import './menu.css';
 
 /** What the menu asks of the app. */
@@ -33,6 +35,7 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const viaKeyboard = useRef(false);
+  const band = useBand();
 
   const close = (refocus: boolean): void => {
     store.set({ menuOpen: false });
@@ -77,6 +80,139 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
     items[next]?.focus();
   };
 
+  const menuItems = (
+    <>
+      <button
+        type="button"
+        id="menu-saves"
+        class="menu-item"
+        aria-haspopup="dialog"
+        onClick={() => act({}, () => handlers.onOpenSaves?.())}
+      >
+        {t('saves.open')}
+      </button>
+      <button
+        type="button"
+        id="menu-world"
+        class="menu-item"
+        aria-haspopup="dialog"
+        onClick={() => act({ worldOpen: true })}
+      >
+        {t('world.menu')}
+      </button>
+      <div class="menu-row">
+        <LanguageSwitch keepFocus />
+      </div>
+      <div class="menu-row menu-theme">
+        <ThemeSwitch />
+      </div>
+      <div class="menu-row">
+        <div class="seg" role="group" aria-labelledby="menu-scale-label">
+          <span id="menu-scale-label" class="seg-label">
+            {t('menu.scale')}
+          </span>
+          <span class="seg-buttons">
+            {UI_SCALES.map((percent) => (
+              <button
+                type="button"
+                key={percent}
+                id={`menu-scale-${percent}`}
+                aria-pressed={state.uiScale === percent}
+                onClick={() => {
+                  store.set({ uiScale: percent });
+                  handlers.onUiScale?.(percent);
+                }}
+              >
+                {t('num.percent', { n: formatNumber(percent) })}
+              </button>
+            ))}
+          </span>
+        </div>
+      </div>
+      {handlers.onStartTutorial && (
+        <div class="menu-row" id="tutorial-menu">
+          {state.tutorialStatus === 'never' || state.tutorialStatus === 'done' ? (
+            <button
+              type="button"
+              id="btn-tutorial-start"
+              class="menu-item"
+              onClick={() => act({}, () => handlers.onStartTutorial?.())}
+            >
+              {t('tutorial.menu.start')}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                id="btn-tutorial-continue"
+                class="menu-item"
+                onClick={() =>
+                  act({}, () => (handlers.onContinueTutorial ?? handlers.onStartTutorial)?.())
+                }
+              >
+                {t('tutorial.menu.continue')}
+              </button>
+              <button
+                type="button"
+                id="btn-tutorial-restart"
+                class="menu-item"
+                onClick={() =>
+                  act({}, () => (handlers.onRestartTutorial ?? handlers.onStartTutorial)?.())
+                }
+              >
+                {t('tutorial.menu.restart')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {handlers.onTips && (
+        <div class="menu-row" id="tips-setting">
+          <label>
+            <input
+              type="checkbox"
+              id="tips-toggle"
+              checked={state.tipsOn}
+              onChange={(e) => handlers.onTips?.(e.currentTarget.checked)}
+            />{' '}
+            {t('hint.settings.toggle')}
+          </label>
+          <button
+            type="button"
+            id="tips-reset"
+            class="menu-item"
+            onClick={() => handlers.onTipsReset?.()}
+          >
+            {t('hint.settings.reset')}
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        id="menu-help"
+        class="menu-item"
+        aria-haspopup="dialog"
+        onClick={() => act({ helpOpen: true })}
+      >
+        {t('menu.help')}
+      </button>
+      <button
+        type="button"
+        id="menu-developer"
+        class="menu-item"
+        aria-pressed={state.developerPanel}
+        onClick={() =>
+          store.set({
+            developerPanel: !state.developerPanel,
+            ...(state.developerPanel ? {} : { debugOpen: true }),
+          })
+        }
+      >
+        {t('menu.developer')}
+      </button>
+    </>
+  );
+
   return (
     <div
       class="app-menu"
@@ -104,137 +240,21 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
         <span aria-hidden="true">⋯</span>
         <span class="app-menu-label">{t('menu.label')}</span>
       </button>
-      {open && (
+      {open && band === 'D' && (
         <div class="app-menu-panel" id="app-menu-panel" role="group" aria-label={t('menu.title')}>
-          <button
-            type="button"
-            id="menu-saves"
-            class="menu-item"
-            aria-haspopup="dialog"
-            onClick={() => act({}, () => handlers.onOpenSaves?.())}
-          >
-            {t('saves.open')}
-          </button>
-          <button
-            type="button"
-            id="menu-world"
-            class="menu-item"
-            aria-haspopup="dialog"
-            onClick={() => act({ worldOpen: true })}
-          >
-            {t('world.menu')}
-          </button>
-          <div class="menu-row">
-            <LanguageSwitch keepFocus />
-          </div>
-          <div class="menu-row menu-theme">
-            <ThemeSwitch />
-          </div>
-          <div class="menu-row">
-            <div class="seg" role="group" aria-labelledby="menu-scale-label">
-              <span id="menu-scale-label" class="seg-label">
-                {t('menu.scale')}
-              </span>
-              <span class="seg-buttons">
-                {UI_SCALES.map((percent) => (
-                  <button
-                    type="button"
-                    key={percent}
-                    id={`menu-scale-${percent}`}
-                    aria-pressed={state.uiScale === percent}
-                    onClick={() => {
-                      store.set({ uiScale: percent });
-                      handlers.onUiScale?.(percent);
-                    }}
-                  >
-                    {t('num.percent', { n: formatNumber(percent) })}
-                  </button>
-                ))}
-              </span>
-            </div>
-          </div>
-          {handlers.onStartTutorial && (
-            <div class="menu-row" id="tutorial-menu">
-              {state.tutorialStatus === 'never' || state.tutorialStatus === 'done' ? (
-                <button
-                  type="button"
-                  id="btn-tutorial-start"
-                  class="menu-item"
-                  onClick={() => act({}, () => handlers.onStartTutorial?.())}
-                >
-                  {t('tutorial.menu.start')}
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    id="btn-tutorial-continue"
-                    class="menu-item"
-                    onClick={() =>
-                      act({}, () => (handlers.onContinueTutorial ?? handlers.onStartTutorial)?.())
-                    }
-                  >
-                    {t('tutorial.menu.continue')}
-                  </button>
-                  <button
-                    type="button"
-                    id="btn-tutorial-restart"
-                    class="menu-item"
-                    onClick={() =>
-                      act({}, () => (handlers.onRestartTutorial ?? handlers.onStartTutorial)?.())
-                    }
-                  >
-                    {t('tutorial.menu.restart')}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-          {handlers.onTips && (
-            <div class="menu-row" id="tips-setting">
-              <label>
-                <input
-                  type="checkbox"
-                  id="tips-toggle"
-                  checked={state.tipsOn}
-                  onChange={(e) => handlers.onTips?.(e.currentTarget.checked)}
-                />{' '}
-                {t('hint.settings.toggle')}
-              </label>
-              <button
-                type="button"
-                id="tips-reset"
-                class="menu-item"
-                onClick={() => handlers.onTipsReset?.()}
-              >
-                {t('hint.settings.reset')}
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            id="menu-help"
-            class="menu-item"
-            aria-haspopup="dialog"
-            onClick={() => act({ helpOpen: true })}
-          >
-            {t('menu.help')}
-          </button>
-          <button
-            type="button"
-            id="menu-developer"
-            class="menu-item"
-            aria-pressed={state.developerPanel}
-            onClick={() =>
-              store.set({
-                developerPanel: !state.developerPanel,
-                ...(state.developerPanel ? {} : { debugOpen: true }),
-              })
-            }
-          >
-            {t('menu.developer')}
-          </button>
+          {menuItems}
         </div>
+      )}
+      {open && band !== 'D' && (
+        <Sheet
+          id="app-menu-panel"
+          side={band === 'L' ? 'right' : 'bottom'}
+          title={t('menu.label')}
+          onClose={() => close(true)}
+          class="app-menu-sheet"
+        >
+          <div class="app-menu-items">{menuItems}</div>
+        </Sheet>
       )}
     </div>
   );

@@ -78,21 +78,3 @@
 .inspect-card[data-alive='false'] .inspect-rows {
   opacity: 0.6;
 }
-@media (max-width: 599px) {
-  /* The folded tools toggle takes the top-left corner, so on a phone the card goes below the
-     toggles of the right-hand column instead of above them. */
-  .inspect-card {
-    order: 1;
-  }
-  .hud-right:has(.colony-drawer[data-open='true']) .inspect-card {
-    width: 100%;
-  }
-  .inspect-btn kbd {
-    display: none;
-  }
-  /* The tools and debug panels take the whole width on a phone: the card waits until they fold. */
-  .hud-top:has(.tool-panel[data-open='true']) .inspect-card,
-  .hud-top:has(.debug-readout[data-open='true']) .inspect-card {
-    display: none;
-  }
-}

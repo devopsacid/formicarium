@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { QUICKLOAD_KEY, QUICKSAVE_KEY } from '../saves/saves-store.ts';
-import { t, type MessageKey } from '../i18n/index.ts';
+import { t, tt, type MessageKey } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
 import { trapTab, type FocusHandlers } from '../release-focus.ts';
 import '../world/world.css';
@@ -76,8 +76,8 @@ export function HelpDialog(props: { state: HudState; store: HudStore; handlers: 
         <p>{t('intro.what')}</p>
         <ul>
           <li>{t('intro.step1')}</li>
-          <li>{t('intro.step2')}</li>
-          <li>{t('intro.step3')}</li>
+          <li>{tt('intro.step2')}</li>
+          <li>{tt('intro.step3')}</li>
         </ul>
         {handlers.onStartTutorial && (
           <p>

@@ -116,6 +116,23 @@ export function t(key: MessageKey, vars?: Vars): string {
   return fill(catalog[key], vars);
 }
 
+/** True when the primary pointer is a finger (phones, tablets): copy that names a click or a key has a `.touch` twin. */
+export function isCoarsePointer(): boolean {
+  return (
+    typeof globalThis.matchMedia === 'function' &&
+    globalThis.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+/**
+ * `t()` for wording that names a mouse action or a key: with a coarse pointer the `<key>.touch`
+ * message is used when the catalog has one, else the plain key.
+ */
+export function tt(key: MessageKey, vars?: Vars, coarse: boolean = isCoarsePointer()): string {
+  const touch = `${key}.touch` as MessageKey;
+  return coarse && touch in catalog ? fill(catalog[touch], vars) : fill(catalog[key], vars);
+}
+
 /**
  * Index of the plural form for a count. English has 2 forms (1 / other); Slovak has 3
  * (1 / 2 to 4 / 0 and 5+, and fractions).

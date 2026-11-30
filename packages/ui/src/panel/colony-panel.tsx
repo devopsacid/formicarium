@@ -94,6 +94,7 @@ export function ColonyDrawer(props: {
             {plural('colony.tabWorkers', panel.workers)}
           </span>
         )}
+        {open && <span class="sheet-close-label">{t('dialog.close')}</span>}
       </button>
       {/* A scroll area: focusable so the keyboard can scroll it (it has no controls inside). */}
       <div

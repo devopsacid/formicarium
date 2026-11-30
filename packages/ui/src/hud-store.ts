@@ -70,6 +70,8 @@ export interface HudState {
   worldOpen: boolean;
   /** The help and keyboard shortcuts dialog is open. */
   helpOpen: boolean;
+  /** The Layers sheet of the phone layout (overlay toggles, colony switch, nest layers) is open. */
+  layersOpen: boolean;
   /** UI scale in percent (80, 100, 125 or 150), applied by the app as `--ui-scale`. */
   uiScale: number;
   /** Intents the worker has acknowledged (stroke feedback). */
@@ -150,6 +152,7 @@ export const initialHudState: HudState = {
   menuOpen: false,
   worldOpen: false,
   helpOpen: false,
+  layersOpen: false,
   uiScale: 100,
   acks: 0,
   carrying: 0,

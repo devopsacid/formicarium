@@ -53,3 +53,21 @@ describe('war texts', () => {
     expect(sk['saves.refusal.version']).toMatch(/staršia verzia/);
   });
 });
+
+describe('touch wording (UX-M M9)', () => {
+  const touchKeys = keys(en).filter((k) => k.endsWith('.touch'));
+  it('has a touch twin for the hints that name a click or a key', () => {
+    expect(touchKeys.length).toBeGreaterThanOrEqual(8);
+  });
+  it('every touch key has a base key with the same placeholders, and no click or key wording', () => {
+    for (const k of touchKeys) {
+      const base = k.slice(0, -'.touch'.length);
+      expect(base in en, `${k} needs ${base}`).toBe(true);
+      expect(placeholders(en[k as keyof typeof en])).toEqual(
+        placeholders(en[base as keyof typeof en]),
+      );
+      expect(en[k as keyof typeof en]).not.toMatch(/\bclick\b|\bpress\b/i);
+      expect(sk[k as keyof typeof sk]).not.toMatch(/klikn|stlač/i);
+    }
+  });
+});

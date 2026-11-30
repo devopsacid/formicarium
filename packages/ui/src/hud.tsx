@@ -2,7 +2,7 @@ import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protoc
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
-import { formatNumber, plural, t, type MessageKey } from './i18n/index.ts';
+import { formatNumber, plural, t, tt, type MessageKey } from './i18n/index.ts';
 import { useLocale } from './i18n/use-locale.ts';
 import { scaleBar, scaleLabel } from './scale-bar.ts';
 import { ColonyDrawer } from './panel/colony-panel.tsx';
@@ -11,6 +11,9 @@ import { AppMenu, type MenuHandlers } from './menu/app-menu.tsx';
 import { HelpDialog } from './help/help-dialog.tsx';
 import { WorldDialog } from './world/world-dialog.tsx';
 import { releaseFocus, type FocusHandlers } from './release-focus.ts';
+import { currentBand, useBand } from './layout/band.ts';
+import { useSheets } from './layout/use-sheets.ts';
+import { LayersButton, LayersSheet, ToolStrip, ToolSwitch, ZoomStack } from './layout/phone.tsx';
 import type { PolicyHandlers } from './policy/policy-panel.tsx';
 import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
 import {
@@ -27,11 +30,11 @@ import {
   OVERLAY_TYPES,
   WAR_OVERLAY_TYPES,
   toggleOverlay,
-  type BrushType,
   type HudState,
   type HudStore,
   type NewWorldChoice,
 } from './hud-store.ts';
+import { BRUSH_TYPES, OVERLAY_VAR, overlayDescKey, overlayLabelKey } from './overlay-meta.ts';
 import { aliveSummary } from './war/war-format.ts';
 import { ViewToggle } from './view-toggle.tsx';
 import { WarBanner, WarDrawer, WarNotice, WarOverlayColony } from './war/war-panel.tsx';
@@ -49,6 +52,8 @@ export interface HudHandlers extends TimeHandlers, MenuHandlers {
   onNewWorld(choice: NewWorldChoice): void;
   /** Fit the whole world in the view. */
   onResetView(): void;
+  /** Zoom about the centre of the free area (the phone's + and - buttons). */
+  onZoom?(factor: number): void;
   /** Switch between the surface and the nest view (the button is shown when a nest exists). */
   onToggleView?(): void;
   /** The intro card was dismissed (the page remembers it). */
@@ -73,37 +78,6 @@ const SPEED_KEYS: readonly { level: SpeedLevel; key: MessageKey }[] = [
   { level: 1, key: 'time.speed1' },
   { level: 3, key: 'time.speed3' },
   { level: 10, key: 'time.speed10' },
-];
-
-const OVERLAY_LABEL: Record<number, MessageKey> = {
-  [PheromoneType.FoodTrail]: 'overlay.food',
-  [PheromoneType.Home]: 'overlay.home',
-  [PheromoneType.NoEntry]: 'overlay.noEntry',
-  [PheromoneType.Alarm]: 'overlay.alarm',
-};
-const OVERLAY_DESC: Record<number, MessageKey> = {
-  [PheromoneType.FoodTrail]: 'overlay.food.desc',
-  [PheromoneType.Home]: 'overlay.home.desc',
-  [PheromoneType.NoEntry]: 'overlay.noEntry.desc',
-  [PheromoneType.Alarm]: 'overlay.alarm.desc',
-};
-const OVERLAY_VAR: Record<number, string> = {
-  [PheromoneType.FoodTrail]: 'var(--ph-food)',
-  [PheromoneType.Home]: 'var(--ph-home)',
-  [PheromoneType.NoEntry]: 'var(--ph-noentry)',
-  [PheromoneType.Alarm]: 'var(--ph-alarm)',
-};
-/** In a war the Home field is drawn as the territory of the colony being viewed. */
-const WAR_OVERLAY_LABEL: Record<number, MessageKey> = {
-  [PheromoneType.Home]: 'overlay.territory',
-};
-const WAR_OVERLAY_DESC: Record<number, MessageKey> = {
-  [PheromoneType.Home]: 'overlay.territory.desc',
-};
-const BRUSH_TYPES: readonly { type: BrushType; key: MessageKey; id: string }[] = [
-  { type: PheromoneType.FoodTrail, key: 'brush.food', id: 'food' },
-  { type: PheromoneType.NoEntry, key: 'brush.noEntry', id: 'noentry' },
-  { type: PheromoneType.Alarm, key: 'brush.alarm', id: 'alarm' },
 ];
 
 export function useHudState(store: HudStore): HudState {
@@ -165,17 +139,28 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
   );
 }
 
+/** The scale bar: part of the dock's view bar, a label on the canvas on a phone. */
+export function ScaleBar(props: { zoom: number }) {
+  const bar = scaleBar(props.zoom);
+  if (bar === null) return null;
+  const label = scaleLabel(bar.cm);
+  const scaleText = t(label.key, { n: formatNumber(label.n) });
+  return (
+    <div class="scale" id="scale-bar" role="img" aria-label={t('scale.aria', { value: scaleText })}>
+      <span class="scale-line" style={{ width: `${bar.px}px` }} />
+      <span class="scale-text" data-cm={bar.cm}>
+        {scaleText}
+      </span>
+    </div>
+  );
+}
+
 /** The overlay toggles double as the legend of the three pheromone colours. */
 export function ViewBar(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
   const { state, store, handlers } = props;
-  const bar = scaleBar(state.zoom);
-  const label = bar === null ? null : scaleLabel(bar.cm);
-  const scaleText = label === null ? '' : t(label.key, { n: formatNumber(label.n) });
   const war = state.warActive;
-  const label_ = (type: number): MessageKey =>
-    (war ? WAR_OVERLAY_LABEL[type] : undefined) ?? (OVERLAY_LABEL[type] as MessageKey);
-  const desc_ = (type: number): MessageKey =>
-    (war ? WAR_OVERLAY_DESC[type] : undefined) ?? (OVERLAY_DESC[type] as MessageKey);
+  const label_ = (type: number): MessageKey => overlayLabelKey(type, war);
+  const desc_ = (type: number): MessageKey => overlayDescKey(type, war);
   return (
     <div class="view-bar">
       <div role="group" aria-label={t('overlay.legend')} class="legend">
@@ -235,19 +220,7 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
       >
         ?
       </button>
-      {bar !== null && (
-        <div
-          class="scale"
-          id="scale-bar"
-          role="img"
-          aria-label={t('scale.aria', { value: scaleText })}
-        >
-          <span class="scale-line" style={{ width: `${bar.px}px` }} />
-          <span class="scale-text" data-cm={bar.cm}>
-            {scaleText}
-          </span>
-        </div>
-      )}
+      <ScaleBar zoom={state.zoom} />
     </div>
   );
 }
@@ -269,8 +242,8 @@ export function IntroCard(props: { handlers: HudHandlers }) {
       <p>{t('intro.what')}</p>
       <ul>
         <li>{t('intro.step1')}</li>
-        <li>{t('intro.step2')}</li>
-        <li>{t('intro.step3')}</li>
+        <li>{tt('intro.step2')}</li>
+        <li>{tt('intro.step3')}</li>
       </ul>
       <div class="row">
         {tutorial && (
@@ -490,7 +463,7 @@ export function ToolPanel(props: {
             type="button"
             id="tool-inspect"
             aria-pressed={inspect}
-            title={t('inspect.tool.hint')}
+            title={tt('inspect.tool.hint')}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ tool: 'inspect' });
@@ -746,23 +719,66 @@ function useStoreState<T>(store: { get(): T; subscribe(l: (s: T) => void): () =>
   return state;
 }
 
-/** War score or colony size in the top bar (the panels' own toggles show it when they are folded). */
-function WarStatus(props: { store: WarStore }) {
-  const { panel } = useStoreState(props.store);
-  if (panel === null) return null;
+/**
+ * War score or colony size in the top bar (the panels' own toggles show it when they are folded).
+ * On a phone it is the button that opens the colony or war drill-in (ux-mobile 2.2).
+ */
+function StatusChip(props: {
+  kind: 'war' | 'colony';
+  title: string;
+  text: string;
+  phone: boolean;
+  open: boolean;
+  onToggle(): void;
+}) {
+  if (!props.phone)
+    return (
+      <span class="hud-status" id="hud-status" data-kind={props.kind} title={props.title}>
+        {props.kind === 'war' ? `${props.title}: ${props.text}` : props.text}
+      </span>
+    );
   return (
-    <span class="hud-status" id="hud-status" data-kind="war" title={t('war.hud.title')}>
-      {t('war.hud.title')}: {aliveSummary(panel)}
-    </span>
+    <button
+      type="button"
+      class="hud-status"
+      id="hud-status"
+      data-kind={props.kind}
+      aria-expanded={props.open}
+      aria-controls={props.kind === 'war' ? 'war-body' : 'colony-body'}
+      aria-label={t('status.open', { name: props.title })}
+      title={props.title}
+      onClick={props.onToggle}
+    >
+      {props.kind === 'war' ? `${props.title}: ${props.text}` : props.text}
+    </button>
   );
 }
-function ColonyStatus(props: { store: ColonyStore }) {
-  const { panel } = useStoreState(props.store);
+function WarStatus(props: { store: WarStore; phone: boolean }) {
+  const { panel, open } = useStoreState(props.store);
   if (panel === null) return null;
   return (
-    <span class="hud-status" id="hud-status" data-kind="colony" title={t('colony.title')}>
-      {plural('colony.tabWorkers', panel.workers)}
-    </span>
+    <StatusChip
+      kind="war"
+      title={t('war.hud.title')}
+      text={aliveSummary(panel)}
+      phone={props.phone}
+      open={open}
+      onToggle={() => props.store.set({ open: !open })}
+    />
+  );
+}
+function ColonyStatus(props: { store: ColonyStore; phone: boolean }) {
+  const { panel, open } = useStoreState(props.store);
+  if (panel === null) return null;
+  return (
+    <StatusChip
+      kind="colony"
+      title={t('colony.title')}
+      text={plural('colony.tabWorkers', panel.workers)}
+      phone={props.phone}
+      open={open}
+      onToggle={() => props.store.set({ open: !open })}
+    />
   );
 }
 
@@ -775,29 +791,62 @@ export function TopBar(props: {
   store: HudStore;
   handlers: HudHandlers;
   fatal: boolean;
+  phone: boolean;
   war?: WarStore;
   colony?: ColonyStore;
 }) {
-  const { state, store, handlers, fatal } = props;
+  const { state, store, handlers, fatal, phone } = props;
+  const menu = <AppMenu state={state} store={store} handlers={handlers} />;
   return (
-    <header class="hud-topbar" id="hud-topbar" aria-label={t('topbar.label')}>
+    <header class="hud-topbar" id="hud-topbar" aria-label={t('topbar.label')} data-phone={phone}>
+      {phone && menu}
       <div class="hud-topbar-status">
         {!fatal && props.war && state.warActive ? (
-          <WarStatus store={props.war} />
+          <WarStatus store={props.war} phone={phone} />
         ) : (
-          !fatal && props.colony && <ColonyStatus store={props.colony} />
+          !fatal && props.colony && <ColonyStatus store={props.colony} phone={phone} />
         )}
       </div>
-      {!fatal && <TimeControls state={state} handlers={handlers} />}
-      <AppMenu state={state} store={store} handlers={handlers} />
+      {!fatal && !phone && <TimeControls state={state} handlers={handlers} />}
+      {!phone && menu}
     </header>
   );
+}
+
+/** Like `useStoreState` for a store that may be absent (toy scenarios have no colony or war). */
+function useOptionalOpen(
+  store:
+    | { get(): { open: boolean }; subscribe(l: (s: { open: boolean }) => void): () => void }
+    | undefined,
+): boolean {
+  const [open, setOpen] = useState(store?.get().open ?? false);
+  useEffect(() => {
+    if (!store) return undefined;
+    setOpen(store.get().open);
+    return store.subscribe((s) => setOpen(s.open));
+  }, [store]);
+  return open;
 }
 
 export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtras) {
   const state = useHudState(props.store);
   useLocale();
+  const band = useBand();
+  const phone = band !== 'D';
+  useEffect(() => {
+    document.documentElement.dataset['band'] = band;
+  }, [band]);
   const { store, handlers } = props;
+  const colonyOpen = useOptionalOpen(props.colony);
+  const warOpen = useOptionalOpen(props.war?.store);
+  useSheets(
+    state,
+    store,
+    { colony: props.colony, war: props.war?.store },
+    phone,
+    colonyOpen,
+    warOpen,
+  );
   if (state.mode === 'replay') return <ReplayPanel state={state} />;
   const foundingHandlers = {
     // the same scenario with the next seed: a founding run that ended starts again from the landing
@@ -807,25 +856,39 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
     ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
   };
   const fatal = state.problem !== null && FATAL_PROBLEMS.includes(state.problem.kind);
+  const sheetOpen = state.menuOpen || state.layersOpen || (phone && (colonyOpen || warOpen));
+  const inspectCard = props.inspect && !fatal && (
+    <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
+  );
+  const warSwitch = props.war && (
+    <WarOverlayColony
+      store={props.war.store}
+      onChange={props.war.onOverlayColony}
+      {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
+    />
+  );
   // DOM order is the tab order and the reading order: top bar, left panel, right column,
   // messages, then the bottom dock.
   return (
-    <div class="hud-layout">
+    <div class="hud-layout" data-band={band} data-sheet={sheetOpen}>
       <TopBar
         state={state}
         store={store}
         handlers={handlers}
         fatal={fatal}
+        phone={phone}
         {...(props.war ? { war: props.war.store } : {})}
         {...(props.colony ? { colony: props.colony } : {})}
       />
       <div class="hud-top">
-        <ToolPanel
-          state={state}
-          store={store}
-          handlers={handlers}
-          {...(props.blueprint ? { blueprint: props.blueprint } : {})}
-        />
+        {!phone && (
+          <ToolPanel
+            state={state}
+            store={store}
+            handlers={handlers}
+            {...(props.blueprint ? { blueprint: props.blueprint } : {})}
+          />
+        )}
         {!fatal && (
           <div class="mission-slot" id="mission-slot">
             {props.mission?.()}
@@ -833,9 +896,7 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
           </div>
         )}
         <div class="hud-right">
-          {props.inspect && !fatal && (
-            <InspectCard store={props.inspect.store} handlers={props.inspect.handlers} />
-          )}
+          {!phone && inspectCard}
           {props.war && !fatal && (
             <WarDrawer
               store={props.war.store}
@@ -851,39 +912,101 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
           )}
           <DebugReadout state={state} store={store} />
         </div>
+        {phone && band === 'L' && !sheetOpen && inspectCard}
+        {phone && !fatal && <ZoomStack state={state} store={store} handlers={handlers} />}
+        {phone && !fatal && <ScaleBar zoom={state.zoom} />}
         <ProblemPanel state={state} store={store} handlers={handlers} />
         {state.introOpen && !fatal && <IntroCard handlers={handlers} />}
+        {phone && !fatal && state.layersOpen && (
+          <LayersSheet
+            state={state}
+            store={store}
+            handlers={handlers}
+            side={band === 'L' ? 'right' : 'bottom'}
+            warSwitch={state.warActive ? warSwitch : undefined}
+          />
+        )}
       </div>
       {!fatal && (
-        <div class="dock">
-          {props.war && (
+        <div class="dock" data-band={band}>
+          {phone ? (
             <>
-              <WarNotice store={props.war.store} />
-              <WarBanner
-                store={props.war.store}
-                handlers={{
-                  onNewBattle: foundingHandlers.onNewWorld,
-                  ...(handlers.onTutorialContinue && state.tutorialActive
-                    ? { onTutorialContinue: handlers.onTutorialContinue }
-                    : {}),
-                  ...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {}),
-                }}
-              />
-              <WarOverlayColony
-                store={props.war.store}
-                onChange={props.war.onOverlayColony}
-                {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
-              />
+              <div class="dock-above">
+                {props.war && (
+                  <>
+                    <WarNotice store={props.war.store} />
+                    <WarBanner
+                      store={props.war.store}
+                      handlers={{
+                        onNewBattle: foundingHandlers.onNewWorld,
+                        ...(handlers.onTutorialContinue && state.tutorialActive
+                          ? { onTutorialContinue: handlers.onTutorialContinue }
+                          : {}),
+                        ...(handlers.onReleaseFocus
+                          ? { onReleaseFocus: handlers.onReleaseFocus }
+                          : {}),
+                      }}
+                    />
+                  </>
+                )}
+                {props.blueprint && (
+                  <BlueprintBar
+                    state={state}
+                    store={props.blueprint.store}
+                    handlers={props.blueprint.handlers}
+                  />
+                )}
+                {band === 'P' && !sheetOpen && inspectCard}
+                <ToolStrip
+                  state={state}
+                  store={store}
+                  handlers={handlers}
+                  {...(props.blueprint ? { blueprint: props.blueprint } : {})}
+                />
+              </div>
+              <div class="dock-row dock-tools-row">
+                <ToolSwitch
+                  state={state}
+                  store={store}
+                  handlers={handlers}
+                  blueprint={props.blueprint !== undefined}
+                />
+                <LayersButton state={state} store={store} handlers={handlers} />
+              </div>
+              <div class="dock-row dock-time-row">
+                <TimeControls state={state} handlers={handlers} />
+              </div>
+            </>
+          ) : (
+            <>
+              {props.war && (
+                <>
+                  <WarNotice store={props.war.store} />
+                  <WarBanner
+                    store={props.war.store}
+                    handlers={{
+                      onNewBattle: foundingHandlers.onNewWorld,
+                      ...(handlers.onTutorialContinue && state.tutorialActive
+                        ? { onTutorialContinue: handlers.onTutorialContinue }
+                        : {}),
+                      ...(handlers.onReleaseFocus
+                        ? { onReleaseFocus: handlers.onReleaseFocus }
+                        : {}),
+                    }}
+                  />
+                  {warSwitch}
+                </>
+              )}
+              {props.blueprint && (
+                <BlueprintBar
+                  state={state}
+                  store={props.blueprint.store}
+                  handlers={props.blueprint.handlers}
+                />
+              )}
+              <ViewBar state={state} store={store} handlers={handlers} />
             </>
           )}
-          {props.blueprint && (
-            <BlueprintBar
-              state={state}
-              store={props.blueprint.store}
-              handlers={props.blueprint.handlers}
-            />
-          )}
-          <ViewBar state={state} store={store} handlers={handlers} />
         </div>
       )}
       <WorldDialog state={state} store={store} handlers={handlers} />
@@ -909,6 +1032,8 @@ export function mountHud(
   colony?: ColonyStore,
   extras: Omit<HudExtras, 'colony'> = {},
 ): () => void {
+  // the phone styles key off `html[data-band]`: set it before the first paint, the hook keeps it current
+  document.documentElement.dataset['band'] = currentBand();
   render(
     <Hud store={store} handlers={handlers} {...(colony ? { colony } : {})} {...extras} />,
     root,

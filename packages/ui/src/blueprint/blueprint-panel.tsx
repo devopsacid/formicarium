@@ -1,7 +1,7 @@
 import { ZoneKind } from '@formicarium/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { GuideNote } from '../founding/guide-note.tsx';
-import { plural, t, type MessageKey } from '../i18n/index.ts';
+import { plural, t, tt, type MessageKey } from '../i18n/index.ts';
 import type { HudState } from '../hud-store.ts';
 import {
   BLUEPRINT_MODES,
@@ -60,6 +60,8 @@ export function BlueprintPanel(props: {
   state: Pick<HudState, 'nestBuild' | 'soilReady'>;
   store: BlueprintStore;
   handlers: BlueprintHandlers;
+  /** Phone strip: modes, the mode's one-line hint and the chamber type (the figures move to Layers). */
+  compact?: boolean;
 }) {
   const bp = useBlueprintState(props.store);
   const { handlers } = props;
@@ -67,7 +69,7 @@ export function BlueprintPanel(props: {
   return (
     <fieldset class="blueprint" id="blueprint-panel">
       <legend>{t('blueprint.group')}</legend>
-      <p class="panel-hint">{t('blueprint.hint')}</p>
+      {!props.compact && <p class="panel-hint">{t('blueprint.hint')}</p>}
       <div role="group" aria-label={t('blueprint.mode.group')} class="row mode-row">
         {BLUEPRINT_MODES.map((m) => (
           <button
@@ -82,7 +84,7 @@ export function BlueprintPanel(props: {
         ))}
       </div>
       <p class="panel-hint" id="blueprint-mode-hint">
-        {t(MODE_KEY[bp.mode].hint)}
+        {tt(MODE_KEY[bp.mode].hint)}
       </p>
       {(bp.mode === 'dig' || bp.mode === 'room') && (
         <label class="field">
@@ -100,9 +102,21 @@ export function BlueprintPanel(props: {
           </select>
         </label>
       )}
-      <p class="panel-hint" id="blueprint-keys">
-        {t('blueprint.keys')}
-      </p>
+      {!props.compact && (
+        <p class="panel-hint" id="blueprint-keys">
+          {t('blueprint.keys')}
+        </p>
+      )}
+      {!props.compact && <NestBuildSummary nestBuild={nb} />}
+    </fieldset>
+  );
+}
+
+/** The nest figures (rooms, entrances, depth) and the field-guide notes they unlock. */
+export function NestBuildSummary(props: { nestBuild: HudState['nestBuild'] }) {
+  const nb = props.nestBuild;
+  return (
+    <>
       {nb !== null && (
         <dl class="nest-build" id="nest-build">
           <div>
@@ -136,7 +150,7 @@ export function BlueprintPanel(props: {
       {nb !== null && nb.grainsOnMound > 0 && <GuideNote id="diggingSoil" />}
       {nb !== null && nb.collapsesCum > 0 && <GuideNote id="collapseRain" />}
       {nb !== null && nb.broodCarried > 0 && <GuideNote id="broodMoving" />}
-    </fieldset>
+    </>
   );
 }
 

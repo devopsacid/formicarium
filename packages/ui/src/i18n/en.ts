@@ -608,6 +608,33 @@ export const en = {
   'menu.developer': 'Developer panel',
   'topbar.label': 'Time and menu',
   'dialog.close': 'Close',
+  // --- UX-M: touch wording (picked when the pointer is coarse; see tt() in index.ts) ---
+  'intro.step2.touch': 'Tap 10× to speed up.',
+  'intro.step3.touch': 'Tap Brush, then drag a trail from the nest to food.',
+  'inspect.tool.hint.touch':
+    'Tap an ant, a food pile or a nest zone, or hold a finger on it, to see its state.',
+  'founding.hint.0.touch':
+    'The young queen has landed and shed her wings. Tap the ground to choose where she digs.',
+  'founding.hint.1.touch': 'She is walking to the spot. Tap somewhere else to change your mind.',
+  'blueprint.mode.dig.hint.touch': 'Drag a rectangle over the soil with one finger.',
+  'blueprint.mode.room.hint.touch': 'Tap inside a room to tag all of it.',
+  'blueprint.mode.seal.hint.touch': 'Tap an open entrance on the ground line.',
+  'saves.import.hint.touch':
+    'Choose a .fmsave file. Saves stay in your browser; nothing is uploaded.',
+  // --- UX-M: phone dock, brush strip, zoom stack, layers sheet ---
+  'layers.button': 'Layers',
+  'layers.title': 'Layers',
+  'dock.tools': 'Tools',
+  'brush.mode': 'Painting: {type}',
+  'brush.sizeDown': 'Smaller brush',
+  'brush.sizeUp': 'Larger brush',
+  'brush.strengthDown': 'Weaker paint',
+  'brush.strengthUp': 'Stronger paint',
+  'zoom.group': 'Zoom',
+  'zoom.in': 'Zoom in',
+  'zoom.out': 'Zoom out',
+  'status.open': 'Open the {name} panel',
+  'inspect.holdHint': 'Tip: hold a finger on an ant, pile or room to inspect it.',
   'world.title': 'Choose a world',
   'world.menu': 'World…',
   'world.advanced': 'Advanced',

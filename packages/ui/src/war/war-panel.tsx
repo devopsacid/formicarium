@@ -91,6 +91,7 @@ export function WarDrawer(props: { store: WarStore; onReleaseFocus?: () => void 
             {aliveSummary(panel)}
           </span>
         )}
+        {open && <span class="sheet-close-label">{t('dialog.close')}</span>}
       </button>
       <div id="war-body" class="war-body" hidden={!open}>
         {isObserver(panel) && (

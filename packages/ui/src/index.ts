@@ -31,6 +31,8 @@ export type {
   ShortcutAction,
   ToolId,
 } from './hud-store.ts';
+export { PHONE_QUERY, SHORT_QUERY, bandOf, currentBand, matchesQuery } from './layout/band.ts';
+export type { Band } from './layout/band.ts';
 export { ViewToggle, viewToggleLabel } from './view-toggle.tsx';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';

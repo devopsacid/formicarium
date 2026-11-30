@@ -38,6 +38,7 @@ import {
   pickZone,
 } from '@formicarium/render';
 import {
+  PHONE_QUERY,
   applyCellAnswer,
   blueprintIntents,
   canPickSite,
@@ -117,6 +118,8 @@ import {
   type SaveInspection,
 } from './storage/index.ts';
 import { STUBS_ENABLED } from './stubs-enabled.ts';
+import { watchKeyboard } from './viewport.ts';
+import { readSafeInputs, safeInsets, safeRect } from './safe-rect.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
 import { debugRequested, parseWorldParams, worldSearch } from './client/world-params.ts';
 import '@formicarium/ui/tokens.css';
@@ -126,7 +129,6 @@ import './style.css';
 
 const FPS_WINDOW_MS = 250;
 const COLONY = 0;
-const NARROW_QUERY = '(max-width: 599px)';
 const CANVAS_HELP_ID = 'canvas-help';
 /** A panel at least this tall is open; the folded ones are one button high. */
 const PANEL_MIN_PX = 80;
@@ -140,6 +142,8 @@ const INSET_GAP_PX = 8;
 const PICK_RADIUS_PX = { mouse: 12, touch: 24, key: 48 } as const;
 /** A press that moves farther than this (px) is a pan, not a click. */
 const CLICK_SLOP_PX = 6;
+/** A touch held this long (ms) without moving inspects what is under it. */
+const LONG_PRESS_MS = 500;
 const AUTOSAVE_KEY = 'formicarium.autosave.v1';
 /** How long "Starting a new world…" shows before the page reloads. */
 const NEW_WORLD_TOAST_MS = 500;
@@ -324,7 +328,7 @@ async function boot(): Promise<void> {
   const debugOpen = debugRequested(location.search);
   const store = createHudStore({
     ...initialHudState,
-    toolsOpen: !window.matchMedia(NARROW_QUERY).matches, // phones start with the panel folded
+    toolsOpen: !window.matchMedia(PHONE_QUERY).matches, // phones start with the panel folded
     introOpen: !introDismissed(storage) && params.tutorial === null,
     warScenarios: WAR_SCENARIOS_ENABLED,
     // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
@@ -447,11 +451,20 @@ async function boot(): Promise<void> {
       root.setProperty(`--hud-${side}`, `${i[side]}px`);
     }
   };
+  // The page's own measurements for the CSS: the exact dock height (sheets end at its top) and
+  // the height of the top strip.
+  const publishedVars = new Map<string, number>();
+  const publishVar = (name: string, px: number): void => {
+    const v = Math.round(px);
+    if (publishedVars.get(name) === v) return;
+    publishedVars.set(name, v);
+    document.documentElement.style.setProperty(name, `${v}px`);
+  };
   const insetWatcher = new ResizeObserver(() => syncInsets());
   const syncInsets = (): void => {
     // (re)observe what is on the page now: the dock and the drawers come and go
     for (const el of hud.querySelectorAll(
-      '#hud-topbar, .dock, .tool-panel, .hud-right, .colony-drawer, .war-panel',
+      '#hud-topbar, .dock, .tool-panel, .hud-right, .colony-drawer, .war-panel, .hud-top > .inspect-card',
     ))
       insetWatcher.observe(el);
     const box = view.getBoundingClientRect();
@@ -461,7 +474,7 @@ async function boot(): Promise<void> {
     let left = 0;
     let right = 0;
     for (const el of hud.querySelectorAll(
-      '.tool-panel, .colony-drawer, .war-panel, .debug-readout',
+      '.tool-panel, .colony-drawer, .war-panel, .debug-readout, .hud-top > .inspect-card',
     )) {
       const b = el.getBoundingClientRect();
       if (b.height < PANEL_MIN_PX || b.width === 0) continue;
@@ -471,6 +484,12 @@ async function boot(): Promise<void> {
     }
     let bottom =
       dock === null ? 0 : Math.max(0, box.bottom - dock.getBoundingClientRect().top + INSET_GAP_PX);
+    publishVar('--dock-h', dock === null ? 0 : dock.getBoundingClientRect().height);
+    publishVar('--top-h', top);
+    // the safe rectangle of floating hints and marks, as distances from each edge
+    const safe = safeInsets(readSafeInputs());
+    for (const side of ['top', 'bottom', 'left', 'right'] as const)
+      publishVar(`--safe-${side}`, safe[side]);
     if (top > 0) top += INSET_GAP_PX;
     if (box.width - left - right < MIN_FREE_PX) left = right = 0;
     if (box.height - top - bottom < MIN_FREE_H_PX) top = bottom = 0;
@@ -484,6 +503,10 @@ async function boot(): Promise<void> {
     renderer?.setViewInsets(insets);
   };
   insetWatcher.observe(hud);
+  watchKeyboard((px) => {
+    publishVar('--kb-inset', px);
+    syncInsets();
+  });
   let afterLayer: () => void = () => undefined;
   const showLayer = (layer: number): void => {
     if (renderer === null || renderer.currentViewLayer === layer) return;
@@ -544,7 +567,7 @@ async function boot(): Promise<void> {
   };
   const colony = createColonyStore();
   // The war panel and the end banner start folded on a phone, like the other panels.
-  const war = createWarStore({ open: !window.matchMedia(NARROW_QUERY).matches });
+  const war = createWarStore({ open: !window.matchMedia(PHONE_QUERY).matches });
   const inspect = createInspectStore();
   const closeInspect = (): void => {
     if (inspect.get().target === null) return;
@@ -677,7 +700,11 @@ async function boot(): Promise<void> {
       onReleaseFocus: focusCanvas,
       onExportLog: exportLog,
       onNewWorld: startNewWorld,
-      onResetView: () => renderer?.resetView(),
+      onResetView: () => renderer?.fitContent(),
+      onZoom: (factor) => {
+        const c = renderer?.viewCentre;
+        if (c) renderer?.zoomAbout(factor, c.x, c.y);
+      },
       onOpenSaves: () => {
         savesStore.set({ open: true });
         saves.onOpen();
@@ -864,6 +891,16 @@ async function boot(): Promise<void> {
     r?.setWorld(world);
     if (r) makeCanvasReachable(view, r.canvas);
     applyNest(world);
+    if (r !== null && window.matchMedia(PHONE_QUERY).matches) {
+      // a portrait phone starts on the nest and the food, not on the whole (square) plot
+      const first = r;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          syncInsets();
+          first.fitContent();
+        }),
+      );
+    }
     r?.canvas.addEventListener('keydown', (e) => {
       const hasNest = store.get().nestLayer !== null;
       // Tab is never taken (it moves focus, WCAG 2.1.2); N switches the view (window handler).
@@ -876,7 +913,9 @@ async function boot(): Promise<void> {
         store.get().tool !== 'blueprint'
       ) {
         // (with an inspect card open, or the inspect or blueprint tool on, Escape is the tool's first)
-        document.getElementById('btn-tools-toggle')?.focus();
+        (
+          document.getElementById('btn-tools-toggle') ?? document.getElementById('btn-menu')
+        )?.focus();
       }
     });
     Object.assign(globalThis, {
@@ -890,6 +929,7 @@ async function boot(): Promise<void> {
         blueprint: bp,
         war,
         theme: themeController(),
+        safeRect,
       },
     });
     // Soil of the viewed nest (protocol 5): streamed while its view is open, drawn by the renderer.
@@ -1199,8 +1239,7 @@ async function boot(): Promise<void> {
       if (target.kind === 'cell') c.inspectCell(target.nest, target.x, target.y);
       else c.stopInspectCell();
       r?.setCellMarker(target.kind === 'cell' ? { x: target.x, y: target.y } : null);
-      if (window.matchMedia(NARROW_QUERY).matches)
-        store.set({ toolsOpen: false, debugOpen: false });
+      if (window.matchMedia(PHONE_QUERY).matches) store.set({ debugOpen: false });
     };
     c.onInspect((res) => {
       let starving = false;
@@ -1219,29 +1258,71 @@ async function boot(): Promise<void> {
     const requestPick = (xCm: number, yCm: number, radiusPx: number): void => {
       pendingPick = { xCm, yCm, radiusCm: radiusPx / (r as Renderer).camera.zoom };
     };
+    // On a phone the inspect card takes the bottom (or the left) of the view: bring the picked
+    // thing into the free area that is left, once the card has been laid out and measured.
+    const keepInView = (xCm: number, yCm: number): void => {
+      if (!window.matchMedia(PHONE_QUERY).matches) return;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const rr = r;
+          if (rr === null) return;
+          syncInsets();
+          const cam = rr.camera;
+          const c = rr.viewCentre;
+          const sx = (xCm - cam.x) * cam.zoom + c.x;
+          const sy = (yCm - cam.y) * cam.zoom + c.y;
+          const i = published;
+          const pad = 24;
+          const inside =
+            sx >= i.left + pad &&
+            sx <= window.innerWidth - i.right - pad &&
+            sy >= i.top + pad &&
+            sy <= window.innerHeight - i.bottom - pad;
+          if (!inside) rr.lookAt(xCm, yCm);
+        }),
+      );
+    };
     const resolvePick = (views: SlotViews): void => {
       const p = pendingPick;
       pendingPick = null;
       if (p === null || r === null) return;
+      const pickTarget = (target: InspectTarget): void => {
+        select(target);
+        keepInView(p.xCm, p.yCm);
+      };
       const layer = r.currentViewLayer;
       const hit = pickEntity(views, layer, p.xCm, p.yCm, p.radiusCm);
-      if (hit !== null) return select({ kind: 'entity', id: hit.id });
+      if (hit !== null) return pickTarget({ kind: 'entity', id: hit.id });
       const world = c.world;
       const pile = pickPile(world?.piles ?? [], layer, p.xCm, p.yCm, p.radiusCm);
-      if (pile !== null) return select({ kind: 'pile', index: pile });
+      if (pile !== null) return pickTarget({ kind: 'pile', index: pile });
       const zone = pickZone(world?.nests ?? [], layer, p.xCm, p.yCm);
-      if (zone !== null) return select({ kind: 'zone', nest: zone.nest, zone: zone.zone });
+      if (zone !== null) return pickTarget({ kind: 'zone', nest: zone.nest, zone: zone.zone });
       const cell = layer === 0 ? null : r.cellOfNestPoint(p.xCm, p.yCm);
-      if (cell !== null) return select({ kind: 'cell', nest: layer - 2, x: cell.x, y: cell.y });
+      if (cell !== null) return pickTarget({ kind: 'cell', nest: layer - 2, x: cell.x, y: cell.y });
       closeInspect();
     };
     pickSink = resolvePick;
     if (r !== null) {
       const canvas = r.canvas;
-      let press: { id: number; x: number; y: number; at: number; moved: boolean } | null = null;
+      let press: {
+        id: number;
+        x: number;
+        y: number;
+        at: number;
+        moved: boolean;
+        fired: boolean;
+      } | null = null;
+      let pressTimer: ReturnType<typeof setTimeout> | undefined;
+      const pickAtClient = (cx: number, cy: number, kind: 'mouse' | 'touch'): void => {
+        const box = canvas.getBoundingClientRect();
+        const w = (r as Renderer).screenToWorld(cx - box.left, cy - box.top);
+        requestPick(w.x, w.y, PICK_RADIUS_PX[kind]);
+      };
       canvas.addEventListener('pointerdown', (e) => {
         if (!e.isPrimary) {
           if (press) press.moved = true; // a second finger: a pinch, not a click
+          clearTimeout(pressTimer);
           return;
         }
         press = {
@@ -1250,26 +1331,45 @@ async function boot(): Promise<void> {
           y: e.clientY,
           at: e.timeStamp,
           moved: e.button !== 0,
+          fired: false,
         };
+        clearTimeout(pressTimer);
+        if (e.pointerType === 'touch') {
+          // Long-press inspects with any tool but the brush and the blueprint (their drags are
+          // strokes); the Inspect tool in the dock is the visible control for the same thing.
+          const id = e.pointerId;
+          pressTimer = setTimeout(() => {
+            const p = press;
+            const tool = store.get().tool;
+            if (p === null || p.id !== id || p.moved || tool === 'brush' || tool === 'blueprint')
+              return;
+            p.fired = true;
+            pickAtClient(p.x, p.y, 'touch');
+            navigator.vibrate?.(10);
+          }, LONG_PRESS_MS);
+        }
       });
       canvas.addEventListener('pointermove', (e) => {
         if (
           press?.id === e.pointerId &&
           Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_SLOP_PX
-        )
+        ) {
           press.moved = true;
+          clearTimeout(pressTimer);
+        }
       });
       canvas.addEventListener('pointercancel', () => {
         press = null;
+        clearTimeout(pressTimer);
       });
       canvas.addEventListener('pointerup', (e) => {
         const p = press;
         press = null;
-        if (p === null || p.id !== e.pointerId || p.moved || e.timeStamp - p.at > 800) return;
+        clearTimeout(pressTimer);
+        if (p === null || p.id !== e.pointerId || p.moved || p.fired) return;
+        if (e.timeStamp - p.at > 800) return;
         if (store.get().tool !== 'inspect') return;
-        const box = canvas.getBoundingClientRect();
-        const w = (r as Renderer).screenToWorld(e.clientX - box.left, e.clientY - box.top);
-        requestPick(w.x, w.y, PICK_RADIUS_PX[e.pointerType === 'touch' ? 'touch' : 'mouse']);
+        pickAtClient(e.clientX, e.clientY, e.pointerType === 'touch' ? 'touch' : 'mouse');
       });
     }
 
@@ -1350,7 +1450,7 @@ async function boot(): Promise<void> {
       if (action.kind === 'overlay') {
         if (action.type === PheromoneType.Alarm && !store.get().warActive) return;
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
-      } else if (action.kind === 'view') r?.resetView();
+      } else if (action.kind === 'view') r?.fitContent();
       else if (action.kind === 'nest')
         toggleView(); // N: the same switch as the button
       else if (action.kind === 'colony') {

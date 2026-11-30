@@ -1,0 +1,628 @@
+/* Phone layout (UX-M, docs/design/ux-mobile.md). Bands come from `html[data-band]`, which the HUD
+   sets from the same media queries as `layout/band.ts` (P: narrow and tall, L: 500 px high or
+   less). Tablets and desktops (band D) keep the drawers; nothing here applies to them.
+   Colours, type and space are tokens. */
+
+/* ---- shared by P and L ---- */
+:root:is([data-band='P'], [data-band='L']) {
+  --phone-gap: 8px;
+}
+
+/* The page is the HUD: buttons keep their own double-tap behaviour off (no page zoom on a fast
+   second tap), pinch-zoom of the page stays allowed. */
+:root:is([data-band='P'], [data-band='L']) #hud :is(button, [role='tab'], summary, a.button) {
+  touch-action: manipulation;
+}
+:root:is([data-band='P'], [data-band='L']) :is(.dock, .zoom-stack, .sheet, .tool-strip) kbd {
+  display: none;
+}
+
+/* ---- sheets: a sticky header with Close, a body that scrolls on its own ---- */
+.sheet {
+  position: fixed;
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  font-size: var(--fs-body);
+}
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--target);
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line);
+}
+.sheet-title {
+  margin: 0;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.sheet-close-label {
+  display: none;
+}
+
+:root[data-band='P'] .sheet {
+  left: 0;
+  right: 0;
+  bottom: var(--dock-h);
+  max-height: calc(100vh - var(--dock-h) - var(--top-h) - 8px);
+  max-height: calc(100dvh - var(--dock-h) - var(--top-h) - 8px);
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-bottom: 0;
+}
+:root[data-band='L'] .sheet {
+  top: var(--gutter-t);
+  right: var(--gutter-r);
+  bottom: calc(var(--dock-h) + 8px);
+  width: min(380px, 55vw);
+  border-radius: var(--r-lg);
+}
+:root[data-band='L'] .sheet[data-side='left'] {
+  right: auto;
+  left: var(--gutter-l);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-band='P'] .sheet {
+    animation: sheet-up 180ms ease-out;
+  }
+  :root[data-band='L'] .sheet {
+    animation: sheet-in 180ms ease-out;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* menu items as full-width rows */
+.app-menu-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+:is(.app-menu-sheet, .layers-sheet) .menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: var(--target);
+}
+.app-menu-sheet .menu-row {
+  padding: 0;
+}
+
+/* ---- top strip (P) and floating corners (L) ---- */
+:root:is([data-band='P'], [data-band='L']) .hud-topbar {
+  padding: var(--gutter-t) var(--gutter-r) 0 var(--gutter-l);
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+:root:is([data-band='P'], [data-band='L']) .app-menu {
+  flex: none;
+  min-width: 0;
+}
+:root:is([data-band='P'], [data-band='L']) .app-menu-label {
+  display: inline;
+}
+:root:is([data-band='P'], [data-band='L']) .hud-topbar-status {
+  flex: 0 1 auto;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+:root:is([data-band='P'], [data-band='L']) .hud-status {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--target);
+  padding: 0 var(--sp-3);
+  background: var(--surface-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  max-width: 100%;
+  font: inherit;
+  font-size: var(--fs-body);
+}
+:root:is([data-band='P'], [data-band='L']) button.hud-status {
+  cursor: pointer;
+}
+:root:is([data-band='P'], [data-band='L']) button.hud-status[aria-expanded='true'] {
+  background: var(--surface-selected);
+}
+/* band L: no strip, the Menu button and the status chip float in the top corners */
+:root[data-band='L'] .hud-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  padding: 0;
+}
+:root[data-band='L'] .hud-topbar > .app-menu {
+  position: absolute;
+  top: var(--gutter-t);
+  left: var(--gutter-l);
+}
+:root[data-band='L'] .hud-topbar > .hud-topbar-status {
+  position: absolute;
+  top: var(--gutter-t);
+  right: var(--gutter-r);
+  margin: 0;
+}
+:root[data-band='L'] .hud-layout[data-sheet='true'] .hud-topbar-status {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- the dock: one opaque surface at the bottom edge ---- */
+:root:is([data-band='P'], [data-band='L']) .dock {
+  box-sizing: border-box;
+  width: 100%;
+  align-items: stretch;
+  gap: var(--phone-gap);
+  padding: var(--phone-gap) var(--gutter-r) var(--gutter-b) var(--gutter-l);
+  background: var(--surface-panel);
+  border-top: 1px solid var(--line-strong);
+}
+.dock-above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--phone-gap);
+  min-width: 0;
+}
+.dock-above:empty {
+  display: none;
+}
+.dock-above > * {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: var(--phone-gap);
+  min-width: 0;
+}
+.tool-switch {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: var(--phone-gap);
+}
+.tool-switch > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--sp-1);
+}
+.layers-button {
+  flex: none;
+}
+:root:is([data-band='P'], [data-band='L']) .dock .time-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: var(--phone-gap);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+:root:is([data-band='P'], [data-band='L']) .dock .time-controls {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--phone-gap);
+}
+:root:is([data-band='P'], [data-band='L']) .dock .time-controls button {
+  flex: 1 1 0;
+  min-width: var(--target);
+  padding: 0 var(--sp-1);
+}
+:root:is([data-band='P'], [data-band='L']) .dock .clock {
+  flex: none;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  font-size: var(--fs-small);
+  line-height: 1.2;
+}
+
+/* band L: one row, tools on the left, time on the right; what sits above the dock floats over it */
+:root[data-band='L'] .dock {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+}
+:root[data-band='L'] .dock-tools-row {
+  flex: 1 1 auto;
+}
+:root[data-band='L'] .dock-time-row {
+  flex: 0 1 auto;
+}
+:root[data-band='L'] .dock .time-bar {
+  width: auto;
+}
+:root[data-band='L'] .dock .time-controls {
+  flex: none;
+}
+:root[data-band='L'] .dock-above {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  padding: 0 var(--gutter-r) var(--phone-gap) var(--gutter-l);
+  box-sizing: border-box;
+  justify-content: flex-end;
+}
+
+/* ---- tool strip: what the active tool needs, above the tool row ---- */
+.tool-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--phone-gap);
+  padding: var(--sp-2);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.brush-mode {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
+}
+:root[data-band='L'] .brush-mode {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.brush-chips {
+  display: flex;
+  gap: var(--phone-gap);
+}
+.brush-chips > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-small);
+}
+.brush-steppers {
+  display: flex;
+  gap: var(--phone-gap);
+}
+.stepper {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.stepper > button {
+  flex: none;
+  padding: 0;
+  font-size: var(--fs-xl);
+}
+.stepper > output {
+  flex: 1 1 auto;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  min-width: 3ch;
+}
+:root[data-band='L'] .tool-strip {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+:root[data-band='L'] .brush-chips {
+  flex: 2 1 200px;
+}
+:root[data-band='L'] .brush-steppers {
+  flex: 3 1 240px;
+}
+/* band L: the status chip floats at the top right and the zoom buttons form a row under it, so
+   the brush strip and the dock keep the whole width */
+:root[data-band='L'] .zoom-stack {
+  top: calc(var(--gutter-t) + var(--target) + var(--phone-gap));
+  bottom: auto;
+  max-height: none;
+  max-width: calc(100% - var(--gutter-l) - var(--gutter-r));
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: flex-end;
+}
+.tool-strip .blueprint {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.tool-strip .blueprint legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tool-strip .blueprint .mode-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--phone-gap);
+}
+.tool-strip .blueprint .mode-row button {
+  min-width: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-small);
+}
+.tool-strip .blueprint .panel-hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-small);
+}
+.tool-strip .blueprint .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--sp-2);
+}
+.tool-strip .blueprint select {
+  width: 100%;
+  min-height: var(--target);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-field);
+}
+
+/* ---- the free area above the dock ---- */
+:root:is([data-band='P'], [data-band='L']) .hud-top {
+  /* nothing in here may reach under the dock or the strip */
+  overflow: visible;
+}
+.zoom-stack {
+  position: absolute;
+  right: var(--gutter-r);
+  bottom: var(--phone-gap);
+  max-height: calc(100% - 16px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  justify-content: flex-end;
+  gap: var(--phone-gap);
+}
+.zoom-stack > button {
+  min-width: var(--target);
+  padding: 0 var(--sp-2);
+  background: var(--surface-panel);
+}
+.hud-top > .scale {
+  position: absolute;
+  left: var(--gutter-l);
+  bottom: var(--phone-gap);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  background: color-mix(in srgb, var(--surface-panel) 82%, transparent);
+  border-radius: var(--r-md);
+  pointer-events: none !important;
+}
+:root[data-band='L'] .hud-top > .scale {
+  bottom: auto;
+  top: var(--gutter-t);
+  left: calc(var(--gutter-l) + 120px);
+}
+
+/* ---- the Colony and War drawers: full-height drill-ins (P), right side sheets (L) ---- */
+:root:is([data-band='P'], [data-band='L']) .hud-right {
+  top: var(--phone-gap);
+  right: var(--gutter-r);
+  left: var(--gutter-l);
+  bottom: var(--phone-gap);
+  max-width: none;
+  max-height: none;
+  align-items: stretch;
+  z-index: 2;
+}
+:root[data-band='L'] .hud-right {
+  left: auto;
+  top: var(--gutter-t);
+  width: min(380px, 55vw);
+}
+:root:is([data-band='P'], [data-band='L']) :is(.colony-drawer, .war-panel)[data-open='false'] {
+  display: none;
+}
+:root:is([data-band='P'], [data-band='L']) :is(.colony-drawer, .war-panel)[data-open='true'] {
+  width: 100%;
+  flex: 1 1 auto;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-float);
+}
+:root:is([data-band='P'], [data-band='L']) :is(.colony-toggle, .war-toggle) {
+  min-height: var(--target);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+:root:is([data-band='P'], [data-band='L']) .sheet-close-label {
+  display: inline;
+  margin-left: auto;
+  padding: 0 var(--sp-2);
+  color: var(--ink-muted);
+}
+/* the developer panel gives way to an open drill-in */
+:root:is([data-band='P'], [data-band='L'])
+  .hud-right:has(:is(.colony-drawer, .war-panel)[data-open='true'])
+  .debug-readout {
+  display: none;
+}
+:root:is([data-band='P'], [data-band='L']) .hud-right > .debug-readout {
+  align-self: flex-end;
+  max-width: 100%;
+}
+
+/* ---- Inspect: a peek above the dock (P), a left side sheet (L) ---- */
+:root[data-band='P'] .dock-above .inspect-card {
+  width: 100%;
+  max-height: calc((100dvh - var(--top-h)) * 0.4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:root[data-band='L'] .hud-top > .inspect-card {
+  position: absolute;
+  top: calc(var(--gutter-t) + var(--target) + 8px);
+  left: var(--gutter-l);
+  bottom: var(--phone-gap);
+  width: min(300px, 45vw);
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 2;
+}
+
+/* ---- the mission slot and the first-run card: out of the middle of the world ---- */
+:root[data-band='P'] .mission-slot {
+  top: var(--phone-gap);
+  left: var(--gutter-l);
+  right: var(--gutter-r);
+  bottom: auto;
+  width: auto;
+  max-width: none;
+  max-height: 30%;
+}
+:root[data-band='L'] .mission-slot {
+  top: calc(var(--gutter-t) + var(--target) + var(--phone-gap));
+  left: var(--gutter-l);
+  width: min(45vw, 360px);
+  max-width: none;
+  max-height: calc(100% - var(--gutter-t) - var(--target) - 16px);
+}
+:root[data-band='P'] .intro {
+  top: auto;
+  bottom: var(--phone-gap);
+  left: var(--gutter-l);
+  right: var(--gutter-r);
+  width: auto;
+  max-height: 60%;
+  transform: none;
+}
+:root[data-band='L'] .intro {
+  top: var(--gutter-t);
+  bottom: var(--phone-gap);
+  left: auto;
+  right: var(--gutter-r);
+  width: min(380px, 55vw);
+  max-height: none;
+  transform: none;
+}
+
+/* ---- the Layers sheet ---- */
+.layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.layer-row {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+}
+.layer-row .swatch {
+  width: 18px;
+  height: 18px;
+}
+.layer-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.layer-name {
+  font-weight: 600;
+}
+.layer-desc {
+  color: var(--ink-muted);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+.layers-sheet .war-overlay-colony {
+  justify-content: flex-start;
+}
+.layers-sheet .nest-view,
+.layers-sheet .nest-build {
+  margin: 0;
+}
+
+/* ---- dialogs and cards on a phone ---- */
+:root:is([data-band='P'], [data-band='L']) .modal {
+  max-height: calc(100vh - 2 * var(--gutter));
+  max-height: calc(100dvh - 2 * var(--gutter) - var(--kb-inset));
+}
+:root:is([data-band='P'], [data-band='L']) .modal-backdrop {
+  padding: var(--gutter-t) var(--gutter-r) calc(var(--gutter-b) + var(--kb-inset)) var(--gutter-l);
+  box-sizing: border-box;
+}
+:root[data-band='P'] .modal .row > button,
+:root[data-band='P'] .modal .panel-actions > button,
+:root[data-band='P'] .war-banner .row > button {
+  flex: 1 1 100%;
+}
+
+/* ---- Saves: a full-screen sheet whose header stays put, clear of the keyboard ---- */
+:root:is([data-band='P'], [data-band='L']) .saves-modal {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding-top: 0;
+}
+:root:is([data-band='P'], [data-band='L']) .saves-modal .saves-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--target);
+  margin: 0 calc(-1 * var(--sp-4)) var(--sp-2);
+  padding: 0 var(--sp-4);
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line);
+}
+:root:is([data-band='P'], [data-band='L']) .saves-modal :is(input, select) {
+  scroll-margin-bottom: 16px;
+}

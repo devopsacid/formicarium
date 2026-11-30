@@ -492,33 +492,3 @@
 .day-net[data-sign='-1'] strong {
   color: var(--warn);
 }
-
-@media (max-width: 599px) {
-  /* Phones: the open panel is a drill-in that fills the area above the dock; the other top
-     panels give way while it is open, and it gives way while one of them is open. */
-  .hud-top:has(.colony-drawer[data-open='true']) .tool-panel,
-  .hud-top:has(.colony-drawer[data-open='true']) .debug-readout {
-    display: none;
-  }
-  .hud-top:has(.tool-panel[data-open='true']) .colony-drawer,
-  .hud-top:has(.debug-readout[data-open='true']) .colony-drawer {
-    display: none;
-  }
-  .hud-right:has(.colony-drawer[data-open='true']) {
-    left: 8px;
-    bottom: 8px;
-  }
-  .colony-drawer[data-open='true'] {
-    width: 100%;
-    flex: 1 1 auto;
-  }
-  .colony-toggle-meta {
-    font-size: var(--fs-xs);
-  }
-}
-@media (max-height: 500px) {
-  /* Short screens (200 % zoom, landscape phones): the open panel gets the debug toggle's room. */
-  .hud-top:has(.colony-drawer[data-open='true']) .debug-readout {
-    display: none;
-  }
-}

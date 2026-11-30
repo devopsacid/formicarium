@@ -16,6 +16,11 @@ body {
 #view canvas {
   display: block;
   touch-action: none;
+  /* a long press inspects: no callout, no text-selection loupe over the world */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 #view canvas:focus-visible {
   outline: 2px solid var(--focus);
@@ -505,33 +510,6 @@ button[aria-pressed='false'] > .swatch {
   box-shadow: var(--shadow-float);
 }
 
-@media (max-width: 599px) {
-  /* Phones: one panel at a time keeps Tools and Debug from covering each other. */
-  .tool-panel[data-open='true'] {
-    width: calc(100% - 2 * var(--gutter));
-  }
-  .hud-top:has(.tool-panel[data-open='true']) .debug-readout {
-    display: none;
-  }
-  .hud-top:has(.debug-readout[data-open='true']) .tool-panel {
-    display: none;
-  }
-  /* Compact bottom bars: no key hints on a phone, the scale takes a row of its own. */
-  .view-bar kbd {
-    display: none;
-  }
-  .view-bar button {
-    padding: 0 8px;
-  }
-  .legend {
-    gap: 4px;
-  }
-  .scale {
-    flex: 1 1 100%;
-    align-items: center;
-    min-width: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
