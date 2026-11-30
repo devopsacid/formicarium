@@ -119,3 +119,38 @@ schema (an event has exactly one trigger); if B2 stays out of reach, switch the 
    background level, and the band is the owner's, so it was left alone.
 4. **B9** needs the harness of S2-D (`troph-bench.ts`) wired into `fm colony`; it is not measured
    here.
+
+
+# M1 colony fix pass (lane M1-COLONY-FIX, main at 8f59abc)
+
+Every change of this pass in the order it was made, with the measured effect. Measurements are
+`fm colony` (one child process per seed, at most 6 jobs) on a host with a load average of 7 to 27, so
+only sim numbers mean anything. Quick checks were 3 seeds with a diagnostic harness that prints the
+colony every 2 game days (workers, tasks, brood by stage, loads, stores, deaths).
+
+## Rule changes (code)
+
+| Step | Change | Why | Measured effect |
+| --- | --- | --- | --- |
+| 1 | Queen feeding: no exclusive claim on the queen. Any number of nurses walk to her while her buffer is under half (`nurse.ts`); the buffer cap comes from the new `queenBufferCapNg` in `queen.ts` (the nurse code no longer repeats the formula). The queen's `taskTarget` is never written. A nurse that arrives when she is full keeps the portion for a larva. | one fetch-walk-bout cycle per queen fed about 45 portions per game day, against 1.2 mg needed at 700 workers | 6 seeds, 24 gd: lay rate 270 eggs per gd at 550 workers (was 133 at 700); brood 340-1,000 (was 250); workers 295-601 (was 497-894). More eggs, fewer workers: the eggs are cheap, the larvae are not, and the nurses went to the queen first. The gain showed only after steps 5-9 |
+| 2 | Forager give-up (a): a forager back from a trip without a load rests with extra probability `colony.forageEmptyQuitProb` (0.5), on top of `forageQuitPerTripProb` | search that finds nothing should not repeat at full strength. There is no per-ant streak counter: a hashed column would change the layout and the golden hash; the draw has the same expected effect (two empty trips in a row rest 75 %) | with step 3, 24 gd: median workers 440 (was 390) |
+| 2 | Forager give-up (b): the FORAGE stimulus of each nutrient is capped by the share of recent trips that delivered it (`forageTripCapQ8`; averages of sugar loads, prey loads and empty returns, Q16, window `forageTripWindowGameDays` 0.25; full at `forageTripProductiveFractionQ8` 128, floor `forageGiveUpFloorQ8` 24) | a shortage that cannot be met (empty patch) must not keep the colony outside | first version averaged in Q8 and never left 0 (the at-least-one-step rule of `emaStep`); fixed in Q16. Effect on its own small: the controller is not what keeps half the colony outside, see step 8 |
+| 2 | A returning forager drinks at the entrance (all trips, not only on leaving) | background starvation of 4 % per game day in a fed colony | in a 300-worker fed colony starvation went from 14-17 per gd to 3-14 (it is dominated by the nurses, see below) |
+| 5 | A nurse seeking a larva with no target is evaluable while it carries a portion; quitting returns the portion (`allocation.ts`) | nurses were 50 % of the colony at 360 hungry larvae: quit only when empty-handed, and a seek lasts a minute | nurses 405 of 740 workers (was 405 of 740: no change alone, the data change in step 7 did the work) |
+| 7 | `forageShareCapQ8`: the forager pool is at most this share of the colony (`forageRoomQ8` fifth argument) | `room` closed at the pool of all old workers, so 45-50 % of the colony was outside (B5) | forager share at 1,000 workers 0.45 to 0.18 |
+| 8 | `colony.forageSearchMaxS` (new, living colonies only): a forager gives up a search after 150 s (the toy keeps `ant.searchMaxS` 900 s) | 134 of 165 foragers were in SEARCH, 6 in FOLLOW, 4 carrying: a trip of up to 15 minutes searching with the crop full (CARRY cost 5x) and 25 % of the trips delivering. Cutting it to 150 s gives 560-790 sugar loads per gd at 1,100 workers (was 250-380) | workers at gd 22: 1,100-1,170 (was 800-960) |
+| 3 | `FAMINE_CLEAR_PORTIONS` and `ORPHAN_AFTER_TICKS` move to tuning: `colony.famineClearPortionsCount` 20, `colony.orphanAfterSec` 300 (validators in the schema; the loader rejects 0 portions and a delay under one tick). No behaviour change | owner request | hash unchanged by the move |
+
+## Data changes
+
+| Parameter | Old to new | Why | Effect |
+| --- | --- | --- | --- |
+| L. niger revision R.1-R.3 (own commit): `freshMassMg` 1 to 1.54, rest 20 to 28 ug/day, crop 100 to 150, reserve 10 to 15, loads 100 to 150, lifespan 500 to 434 d, jitter 0.2 to 0.3, `proteinPerWorker` 1000 to 1540, larva sugar 500 to 770; `larvaFeedPortionUgPrey` 10 to 15, `larvaSugarPortionUgSugar` 5 to 8, `budget.avgMetabolism` 35 to 49; sources `seifert2017`, `kramer2016`, `anage2017`, `bwars2026a`; scenario piles x1.5 (`m1-colony` and the three cut scenarios; `m1-colony-lean` one third of that; the 20k bench unchanged) | docs/design/m1-colony-numbers.md Revision 2026-11-28 | `fm budget`: OK for every scenario (1,000 workers: 72 mg sugar and 48 mg prey per game day needed against 112 and 68 supplied). 24 gd, 3 seeds: 1,100-1,170 workers at gd 22 once steps 7-8 were in; before them the colony still peaked near 800 and crashed |
+| `colony.larvaePerNurseCount` | 4 to 12 | with the threshold model the nurse count settles where the stimulus equals the median threshold, so N is about 5 H / L (H hungry larvae): one nurse per 4 larvae needs L about 16-20. At L = 4 the nurses were 405 of 740 workers | nurses 405 of 740 to 200-350 of 1,000; 3 seeds, 26 gd: 900-1,000 workers at gd 22-26 |
+| `colony.forageShareCapQ8` | (new) 255 (off) to 77 (0.30) | see step 7 | B5 0.18 |
+| `colony.forageSearchMaxS` | (new) 150 | see step 8 | see step 8 |
+| scenario sugar piles, stock / cap / renewal | R.3 values (75 mg, 37.5 mg per gd) to x2 (150 mg, 75 mg per gd) | the colony crashed at 900-1,100 workers in every variant: sugar store 60-110 mg to 0 in 2-4 game days, then 300-500 starvation deaths per gd. Measured at 19 gd (717 workers): the mean activity factor is 3.8 (foragers all 5x because their crop is above 60 %, nurses 5x with a portion, 177 of 717 idle), the budget assumes 1.75; the colony burns about 190 ug per worker per game day, 2.6 times the budget, so the supply the numbers file derives (R15) holds only to about 900 workers. Piles x2.5 over R.3: no crash, 2,750 workers at gd 36 (over the B10 band); x1.8: about 1,700 and oscillating; x1.5: crash at 800 | with x2: median 1,589 workers at gd 40, 5 of 20 seeds still crash (see result) |
+
+Prey supply was not raised: the prey store was 20-80 mg while 1,000-2,500 larvae were hungry, so the
+limit on protein is the nurses and the stalled larvae, not the patches.
+
