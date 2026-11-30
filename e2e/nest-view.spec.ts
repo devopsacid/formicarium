@@ -334,7 +334,7 @@ test.describe('toy scenarios have no nest view', () => {
 
 for (const vp of [
   { name: '1024x600', width: 1024, height: 600 },
-  { name: '390x844', width: 390, height: 844 },
+  // (phones: the nest switch is in the zoom stack, see mobile.spec.ts)
 ]) {
   test(`layout at ${vp.name}: the toggle, the nest view and the bars do not overlap`, async ({
     page,

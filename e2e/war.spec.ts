@@ -71,7 +71,8 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 async function ready(page: Page, url: string): Promise<void> {
   await page.goto(url);
-  await expect(page.locator('#war-panel')).toBeVisible({ timeout: 15_000 });
+  // folded away on a phone until the status chip opens it, so wait for it to exist, not to show
+  await expect(page.locator('#war-panel')).toBeAttached({ timeout: 15_000 });
 }
 const value = (page: Page, id: string): Promise<number> =>
   page
@@ -355,6 +356,12 @@ test.describe('war far view on a phone', () => {
   }) => {
     test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
     await ready(page, WIN);
+    // a portrait phone starts framed on the nests and the food: fit the whole world for the far view
+    await page.evaluate(() => {
+      (
+        globalThis as unknown as { __formicarium: { renderer: { resetView(): void } } }
+      ).__formicarium.renderer.resetView();
+    });
     await runTo(page, 100);
     expect((await info(page)).lod).toBe('far');
     const w = await warInfo(page);
@@ -457,10 +464,10 @@ for (const vp of VIEWPORTS) {
         expect(r.bottom).toBeLessThanOrEqual(vp.height + 0.5);
       };
       const dock = (await rect(page, '.dock')) as Rect;
-      const panel = (await rect(page, '#war-panel')) as Rect;
-      inside(panel);
-      expect(overlaps(panel, dock)).toBe(false);
       if (!vp.phone) {
+        const panel = (await rect(page, '#war-panel')) as Rect;
+        inside(panel);
+        expect(overlaps(panel, dock)).toBe(false);
         // beside the tools, not over them
         const tools = (await rect(page, '.tool-panel')) as Rect;
         expect(overlaps(panel, tools)).toBe(false);
@@ -473,8 +480,8 @@ for (const vp of VIEWPORTS) {
         }));
         if (vp.height >= 700) expect(body.scroll).toBeLessThanOrEqual(body.client + 1);
       } else {
-        // open: a drill-in that fills the area above the dock and hides the other panels
-        await page.locator('#btn-war-toggle').click();
+        // open from the status chip: a drill-in that fills the area above the dock
+        await page.locator('#hud-status').click();
         await expect(page.locator('#war-body')).toBeVisible();
         const open = (await rect(page, '#war-panel')) as Rect;
         inside(open);

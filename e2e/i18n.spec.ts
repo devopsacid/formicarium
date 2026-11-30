@@ -9,7 +9,8 @@ const LOCALE_KEY = 'formicarium.locale.v1';
 
 async function readyV2(page: Page): Promise<void> {
   await page.goto(V2);
-  await expect(page.locator('#btn-colony-toggle')).toBeVisible({ timeout: 15_000 });
+  // on a phone the drawer is folded away until the status chip opens it: wait for it to exist
+  await expect(page.locator('#colony-drawer')).toBeAttached({ timeout: 15_000 });
 }
 
 async function switchTo(page: Page, id: 'en' | 'sk'): Promise<void> {

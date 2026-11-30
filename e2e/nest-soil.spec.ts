@@ -566,7 +566,7 @@ test.describe('layout', () => {
   for (const vp of [
     { w: 1024, h: 600 },
     { w: 1366, h: 768 },
-    { w: 390, h: 844 },
+    // (phones: the blueprint strip and bar are in the dock, see mobile.spec.ts)
   ]) {
     test(`nest view with the blueprint panel and a draft at ${vp.w}x${vp.h}: no overlaps, all in view`, async ({
       page,

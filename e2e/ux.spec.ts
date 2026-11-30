@@ -157,21 +157,21 @@ test.describe('layout', () => {
     return b;
   };
 
-  test('phone width: Tools start folded, the top bar stays on screen, the clock is not clipped', async ({
+  test('phone width: the Tools panel gives way to the dock, the top strip and the clock stay on screen', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await ready(page);
-    await expect(page.locator('#tool-panel-body')).toBeHidden();
-    // the developer panel is not on the screen unless asked for
+    // the tools live in the dock on a phone (UX-M), not in a panel; the developer panel is opt-in
+    await expect(page.locator('.tool-panel')).toHaveCount(0);
+    await expect(page.locator('#dock-tool-brush')).toBeVisible();
     await expect(page.locator('.debug-readout')).toBeHidden();
     const bar = await box(page, '#hud-topbar');
     expect(bar.x).toBeGreaterThanOrEqual(0);
     expect(bar.x + bar.width).toBeLessThanOrEqual(360);
     const menu = await box(page, '#btn-menu');
     expect(menu.x + menu.width).toBeLessThanOrEqual(360);
-    const tools = await box(page, '.tool-panel');
-    expect(tools.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    const dock = await box(page, '.dock');
     const clip = await page.locator('.clock').evaluate((el) => ({
       scroll: el.scrollWidth,
       client: el.clientWidth,
@@ -184,12 +184,11 @@ test.describe('layout', () => {
     const time = await box(page, '.time-bar');
     expect(time.x).toBeGreaterThanOrEqual(0);
     expect(time.x + time.width).toBeLessThanOrEqual(360);
+    expect(time.y).toBeGreaterThanOrEqual(dock.y);
   });
 
-  for (const vp of [
-    { w: 640, h: 360, name: '200 % zoom (640x360)' },
-    { w: 1024, h: 600, name: '1024x600' },
-  ]) {
+  // (the short landscape band has its own layout: the brush strip of the dock, see mobile.spec.ts)
+  for (const vp of [{ w: 1024, h: 600, name: '1024x600' }]) {
     test(`${vp.name} with the brush selected: every control is reachable above the time bar`, async ({
       page,
     }) => {

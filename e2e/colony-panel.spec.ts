@@ -206,8 +206,7 @@ const VIEWPORTS = [
   { width: 1366, height: 768 },
   { width: 1920, height: 1080 },
   { width: 820, height: 1180 },
-  { width: 390, height: 844 },
-  { width: 360, height: 640 },
+  // (phones have the drill-in under the status chip: see mobile.spec.ts)
 ] as const;
 
 for (const viewport of VIEWPORTS) {

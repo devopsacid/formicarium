@@ -533,7 +533,7 @@ test.describe('inspect by touch', () => {
 
 for (const viewport of [
   { width: 1024, height: 600 },
-  { width: 390, height: 844 },
+  // (phones: the inspect card is a peek above the dock, see mobile.spec.ts)
 ] as const) {
   test.describe(`layout at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
