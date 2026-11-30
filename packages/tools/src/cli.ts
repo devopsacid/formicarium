@@ -25,6 +25,8 @@ import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
 import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
+import { formatWar, runWarSeed, warCommand } from './war.ts';
+import { runWarParallel } from './war-parallel.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
@@ -35,15 +37,16 @@ const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
-  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
+  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
+  fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json]   two-colony war win rates and gates (ADR-011)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
 
 class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls']);
+const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls', 'json']);
 
 interface Parsed {
   positional: string[];
@@ -216,6 +219,27 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       );
       return 0;
     }
+    if (command === 'war') {
+      const [scenario] = positional;
+      if (scenario === undefined)
+        throw new UsageError('war needs a watch scenario, e.g. war-symmetric-watch');
+      getScenario(scenario); // fail early on an unknown id
+      const options = { scenario, seeds: intFlag(flags, 'seeds', 20), gate: flags.has('gate') };
+      const jobs = intFlag(flags, 'jobs', 1);
+      const show = (r: ReturnType<typeof warCommand>): number => {
+        io.out(flags.has('json') ? `${JSON.stringify(r.summary)}\n` : formatWar(r.summary, r.gate));
+        return r.code;
+      };
+      if (jobs <= 1) return show(warCommand(options));
+      return runWarParallel(options, jobs).then(show);
+    }
+    if (command === 'war-seed') {
+      // internal: one seed of `war --jobs N`; prints the WarSeedResult as JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('war-seed needs a scenario');
+      io.out(JSON.stringify(runWarSeed(scenario, intFlag(flags, 'seed'))));
+      return 0;
+    }
     if (command === 'budget') {
       const outcome = budgetCommand(positional);
       for (const line of outcome.lines) io.out(`${line}\n`);
@@ -240,7 +264,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         measureTicks: intFlag(flags, 'ticks', 1000),
       });
       io.out(formatBench(r));
-      const big = r.runs.find((x) => x.ants >= BENCH_THRESHOLD_ANTS);
+      const big = r.runs.find((x) => x.ants >= intFlag(flags, 'gate-ants', BENCH_THRESHOLD_ANTS));
       const maxMs = intFlag(flags, 'max-ms', BENCH_THRESHOLD_MS);
       if (flags.has('gate') && big !== undefined && big.meanMs > maxMs) {
         io.out(

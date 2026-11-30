@@ -219,3 +219,10 @@ this addendum wins.
    - workers' `birthTick` is read as a uint32 modular age, `(tick − birthTick) >>> 0`, so founders
      can be "born" before tick 0;
    - brood, queens and corpses reuse existing columns per kind (ADR-008 §c.2).
+10. **War task ids** (2026-11-30, ADR-011 section 3.1, lane WAR-S). The toy task space `Task` 0-3 gets
+    five more ids, defined in `packages/sim/src/war/tasks.ts` and used only by scenarios with a `war`
+    block: `WarTask.RESPOND = 4`, `FIGHT = 5`, `RAID = 6`, `CARRY = 7`, `CORPSE = 8`. The living
+    `TaskId` stays a separate id space. `AntSystem` ignores tasks above 3 (two guards in `ants.ts`),
+    and `LayeredSpatialHash` keeps every non-zero task, so a `CORPSE` slot stays in the hash for
+    pickup queries. No entity column is added; `SIM_ENTITY_LAYOUT_VERSION` stays 2. SystemIds 26-29
+    (`COMBAT`, `WAR_AI`, `WAR`, `WAR_SPAWN`) and hash tag 16 (`WAR`) are taken by the war.

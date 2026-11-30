@@ -21,7 +21,11 @@
     "fm": "tsx packages/tools/src/cli.ts",
     "test:emergence": "tsx packages/tools/src/cli.ts emergence two-sources --seeds 20 --jobs 8",
     "bench": "tsx packages/tools/src/cli.ts bench bench-20k",
-    "golden:update": "tsx packages/tools/src/cli.ts run --scenario trail-toy --seed 7 --ticks 3000 --ants 300 --capacity 1024 --script packages/tools/fixtures/golden/trail-toy.script.json --log packages/tools/fixtures/golden/trail-toy.flg"
+    "bench:war": "tsx packages/tools/src/cli.ts bench war-bench-10k --ants 10000 --warmup 600 --ticks 2400 --gate --gate-ants 10000 --max-ms 10",
+    "test:war": "tsx packages/tools/src/cli.ts war war-symmetric-watch --seeds 10 --jobs 4 --gate",
+    "war:gates": "tsx packages/tools/src/cli.ts war war-symmetric-watch --seeds 40 --jobs 8 --gate",
+    "golden:update": "tsx packages/tools/src/cli.ts run --scenario trail-toy --seed 7 --ticks 3000 --ants 300 --capacity 1024 --script packages/tools/fixtures/golden/trail-toy.script.json --log packages/tools/fixtures/golden/trail-toy.flg",
+    "golden:update:war": "tsx packages/tools/src/cli.ts run --scenario war-duel --seed 7 --ticks 6000 --ants 40 --capacity 128 --log packages/tools/fixtures/golden/war-duel.flg"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

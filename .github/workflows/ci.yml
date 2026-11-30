@@ -172,6 +172,35 @@ jobs:
           pnpm fm bench bench-20k --gate --max-ms 25 | tee bench.txt
           { echo '### Benchmark'; echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+  # War slice gates (ADR-011): the 10-seed fairness gate of war-symmetric-watch (A's decisive win
+  # share inside the band), the war-duel golden replay in Node, and the 2 x 5,000-ant benchmark
+  # (25 ms on shared runners, 10 ms on an idle machine).
+  war:
+    name: War gates (fairness, golden, benchmark)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Fairness gate (10 seeds)
+        run: pnpm test:war
+      - name: War golden replay (Node)
+        run: pnpm fm replay packages/tools/fixtures/golden/war-duel.flg
+      - name: War benchmark (fails when the 10,000-ant mean tick is over 25 ms)
+        run: |
+          set -o pipefail
+          pnpm fm bench war-bench-10k --ants 10000 --warmup 600 --ticks 2400 --gate --gate-ants 10000 --max-ms 25 | tee warbench.txt
+          { echo '### War benchmark'; echo '```'; cat warbench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   # Short living-colony gate (ADR-008 k): 4 seeds, 12 game days, judged on B1 (100 workers in
   # 5.5-12 game days). The full 20-seed, 40-day run is the nightly-style command in the README.
   living-colony:
