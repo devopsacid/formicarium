@@ -1,7 +1,7 @@
 # M1 colony numbers: Lasius niger reference values and balance targets
 
 - Status: Draft for M1.1 (data package) and M1.9 (balance pass). Owner: game-designer.
-- Date: 2026-11-28; revised 2026-11-28 with the species research (worker mass, lifespan, citations; see the Revision section at the end).
+- Date: 2026-11-28; revised 2026-11-28 with the species research (worker mass, lifespan, citations), and 2026-11-30 with the colony rules for the M1 exit gate (activity factor, brood regulation, re-derived Q2, Q3 and S2; see the Revision sections at the end).
 - Read with: `docs/spec.md` §4, §5, §6, §13; `docs/adr/001-time-scales.md`; `docs/design/bibliography.md` (source keys).
 - Consumers: ADR-005 (data schema and units) and ADR-008 (M1 colony model) refer to this file by path. A
   developer transcribes the tables into `packages/data` JSON.
@@ -784,3 +784,486 @@ order works, but make the value change its own commit so the golden-hash change 
 table, supply), §c.4 (`proteinPerWorkerNg` 76,700 → 118,137; larval sugar 38.4 → 59.1 µg), §m W2;
 ADR-001 Addendum point 3 (12 mg per trip at ×120 → 18 mg); ADR-005 §5 (27.8 ng → 38.9 ng).
 
+
+---
+
+## Revision 2026-11-30: colony rules for the M1 exit gate (lane M1-D2)
+
+Input: `docs/design/m1-balance-log.md`, second part (lane M1-COLONY-FIX, main at 6cb59f7), 20 seeds
+over 40 game days. Passing: B1–B5, S3, S4, P2, P4a, Q1, Q4. Failing: B6–B8 (brood bloat), B10
+(5 of 20 seeds crash), S1, S2, P1 (by 0.0015), P3, Q2, Q3. Data tuning has gone as far as it can,
+so this revision proposes **rules**. Nothing in `packages/` or `docs/adr/` is changed here. The ADR
+change request is at the end of the balance log.
+
+Every item is labelled **sourced** (a published finding sets the rule or the value), **derived**
+(follows by arithmetic from this file's values or from the model's own rules), or **game choice**
+(a design value, reason given). New sources: `schilman2005`, `nielsen2001`, `tschinkel1995`,
+`schultner2017`, `dussutour2012`; `dussutour2008` is now `verified` (abstracts opened 2026-11-30, see
+`bibliography.md`).
+
+### D2.1 Activity factor: cost by carried mass, only while moving
+
+**Diagnosis.** `physiology.ts` counts an ant as CARRY (×5) when `carriedType ≠ 0`, standing or
+not, or when it moves with its crop above 60 %. Every forager tops up its crop at LEAVE and drinks
+at the source, so it is at ×5 for the whole trip, including the 30 s FEED_AT_SOURCE pause (its
+`speed` stays above 0, so it counts as moving). Every nurse with a portion is at ×5, including the
+10 s feeding bout. A milling idle ant with a full crop is at ×5. Measured mean: 3.8 at 717 workers,
+against the 1.75 of the budget (§1.3 step 5).
+
+**What the literature says (sourced).**
+
+- A load inside the crop costs less than body mass. *Camponotus rufipes* (a formicine, 25 °C)
+  carrying a full crop load of about 50 % of its body mass runs at 225 J kg⁻¹ m⁻¹ of total mass
+  against 264 unladen: load carriage costs **about 60 % of body carriage per unit mass**
+  (`schilman2005`).
+- An external load costs about as much as body mass: 179 against 166 mJ mg⁻¹ km⁻¹ in
+  *Rhytidoponera aurata* (`nielsen2001`; `lighton1987` is the older *Atta* source, still `to
+  verify`).
+- Both are costs **per distance**. Metabolic power rises with speed above the resting rate, so a
+  standing ant pays rest whatever it holds. A slower walk costs less per second (gen: the papers
+  above report cost per unit mass and distance; `verify` the linear form for *Lasius*).
+
+**Rule (replaces "crop > 60 % = carry ×5").** For a worker at a physiology visit:
+
+```
+moving    = it is not in a stand state (nurse bout, FEED_AT_SOURCE, trophallaxis cooldown, IDLE REST) and speed > 0
+factor    = 1                                                    if not moving
+factor    = 1 + (walk × (1 + cI × rCrop × fill + cE × rLoad) − 1) × speed / speedUnits     if moving
+factor    = min(factor, carryRatio)                              carryRatio (5) becomes the ceiling
+```
+
+- `walk` = 3 (spec §4, unchanged).
+- `cI` = 0.6 (`schilman2005`, sourced).
+- `cE` = 1.0 (`nielsen2001`, sourced).
+- `rCrop` = 0.4, the liquid mass of a full crop as a fraction of body mass (derived: §1.3 gives
+  30–50 %; 150 µg of sugar in 0.62 mg of liquid is a 24 % solution, inside the 20–35 % of §1.3;
+  `schilman2005` measured 50 % in a larger *Camponotus*).
+- `fill` = crop / cropCap. It is 1 while the ant carries a `SUGAR_LOAD`, because a real sugar load
+  is a crop load (derived; the game's separate load is bookkeeping for k).
+- `rLoad` = the real fresh mass of an external load over the worker's fresh mass, 1.54 mg (derived):
+  - prey load: 150 µg dry × 3.33 fresh per dry (the dry fraction 0.3, §1.1) = 0.50 mg, so 0.325;
+  - prey portion: 15 µg dry, so 0.050 mg and 0.0325;
+  - corpse: 1.54 mg, so 1.0 (hits the ceiling, ×5);
+  - sugar load: 0 (counted through `fill`).
+
+  The load multiplier k does not enter: k compresses trips, not the mass an ant lifts (§5.2).
+
+Resulting factors at full speed:
+
+| Ant | Factor (old rule) | Factor (new rule) |
+| --- | --- | --- |
+| standing, anything held | 1 or 5 | 1.00 |
+| walking, empty crop | 3 | 3.00 |
+| walking, full crop or sugar load | 5 | 3.72 |
+| walking, prey load and full crop | 5 | 4.69 |
+| nurse walking, portion and half crop | 5 | 3.46 |
+| milling at 0.4 speed, full crop | 5 | 2.09 |
+| carrying a corpse | 5 | 5.00 (ceiling) |
+
+**Budget arithmetic (derived).** Time budgets per class at 1,000 workers, from the trip of §5.1
+(210 s: 30 s at the source, 90 s out with a topped-up crop, 90 s back with 61 % sugar and 39 % prey
+loads, by the trip counts of §5.3) and a nurse cycle of 32 s per portion with 4-portion trips (D2.2):
+
+| Class | Share (B4, B5, nurses at about 5 H / L) | Time budget | Old factor | New factor |
+| --- | --- | --- | --- | --- |
+| idle | 0.38 | 85 % rest, 15 % mill or feed walk at 0.4 speed, crop high | 1.60 | 1.16 |
+| foragers | 0.22 | 30 s standing, 90 s out at 3.72, 90 s back at 4.10 | 5.00 | 3.49 |
+| nurses | 0.25 | 22 s walking at 3.46, 10 s bout standing | 4.56 | 2.69 |
+| others (undertakers, callows, feed walks) | 0.15 | half walking unloaded, half rest | 2.60 | 2.00 |
+| **colony mean** | | | **3.24** | **2.18** |
+
+Check against the measurement. With the class mix measured at 717 workers (25 % idle, 31 % nurses,
+28 % foragers, 16 % others), the old rule gives 3.63 against the measured 3.8. The time-budget model
+is within 5 %. The new rule on the same mix gives **2.42**. Both mixes land in the 1.75–2.5 window
+the brief asked for.
+
+**Why the budget's 1.75 was too low (derived).** Step 5 of §1.3 counted in-nest workers at ×1.5 on
+average, which is half their time standing. Brood development is life-history compressed (×28/365):
+a larva needs 8 feedings in 1.38 game days instead of 18 real days. So game nurses work nonstop, as
+game foragers do (§5.2), and the nurse share walks nearly all the time. **New
+`colonyAvgMetabolismUgSugarPerRealDay` = 2.2 × 28 = 62 µg** (was 49). Consequences:
+
+- §5.3 sugar at 1,000 workers: 1,000 × 62 + 130 + 506 × 42.8 = **83.8 mg per game day** (was 70.8).
+  Prey is unchanged at 44.9 mg.
+- B8 target value 83.8 / 44.9 = **1.87** (was 1.58). The band 1.2–2.2 still contains it, so the
+  band is unchanged.
+- `allocation.ts` `AVG_ACTIVITY_Q4 = 28` (1.75 × 16) sizes the sugar store buffer. It should be 35
+  (2.2 × 16), read from the budget value and not hard-coded.
+
+**Expected effect.** The adult burn falls from about 3.8 × 28 = 106 to about 2.3 × 28 = 64 µg per
+worker per game day. That is 42 mg per game day saved at 1,000 workers and 67 mg at 1,600, the size
+of the margin the ×2 piles bought. B10 crashes should stop; see D2.4 for the piles. S3 is a risk:
+starvation is slower, so measure it (D2.5).
+
+### D2.2 Brood regulation: nurse throughput, laying brake, triage
+
+**Diagnosis (numbers from the balance log).** At 1,000 workers there are 2,150 brood: 495 eggs,
+1,355 larvae and 300 pupae.
+
+- 495 eggs over the 0.92-game-day egg stage is about 538 eggs laid per game day, the full target
+  of 534.
+- 300 pupae over the 1.38-game-day pupal stage is about 217 pupations per game day.
+- So larvae enter at about 538 per game day and leave at about 217. They pile up for 6.2 game days
+  instead of 1.38 and stall.
+- Famine cannibalism needs a prey store of 0. The store holds 20–80 mg (it is not the bottleneck),
+  so nothing culls the stalled larvae.
+- The queen lays at the full rate because her own buffer is fed first: a nurse's target search
+  tries the queen before any larva.
+
+There are three causes: nurses deliver too few portions, laying ignores the colony's ability to
+raise brood, and stalled larvae are never removed.
+
+**(a) Nurse throughput.**
+
+1. **Random scan start (game choice, a bug fix in effect).** `nurse.ts #findTarget` reads the 3 × 3
+   bucket runs from the start every time, and stops after 16 larvae or 128 entries. In a brood zone
+   of 2,000 items, every nurse checks the same first larvae, which are usually just fed or claimed.
+   The search should start at `rand(seed, TASKS, tick, id, 21) % n` over the concatenated runs and
+   wrap once, as trophallaxis does (ADR-008 §d). The caps stay the same.
+2. **Several portions per trip (sourced mechanism, game value).** Formicine nurses feed larvae by
+   regurgitating crop contents (`holldobler1990`, `wilson1971`). One crop load serves several
+   larvae: a full crop holds 0.62 mg of liquid, against 0.05 mg per portion, so up to about 12.
+   - `nursePortionsPerTripCount` = 4: a nurse takes up to 4 × 15 µg at the store.
+   - Each feeding gives `min(carried, portion)`, never the whole load.
+   - The nurse returns to SEEK while it still carries prey. The code already does this when
+     `left > 0`.
+   - 4 rather than 12: it keeps nurses visiting the store, where they drink (D2.3).
+3. **Constants to tuning (no behaviour change):** `nurseSeekTimeoutS` 60, `nurseWaypointS` 10,
+   `nurseFindPeriodTicks` 5, `nurseFeedRadiusContactCount` 2. These are the `TODO(data)` constants
+   of `nurse.ts`.
+
+Throughput arithmetic (derived). The brood zone centre is about 20 cm from the store centre in the
+`m1-colony` nest, so 7–8 s each way.
+
+- One portion per trip: 8 + 8 s walking, plus the seek, 3 s to reach the larva and a 10 s bout. That
+  is at least 29 s, so at most about 25 portions per nurse per game day.
+- Four portions per trip: (8 + 8) / 4 + 15 (seek) + 3 + 10 = 32 s per portion, so 22 portions per
+  nurse per game day, with the seek counted.
+- Growth at 1,000 workers needs about 226 pupations × 8 portions = 1,810 portions per game day.
+- 250 nurses at 40 % of the 4-portion maximum give 2,200 portions per game day, about 275
+  pupations per game day.
+- **Acceptance for this step:** pupations per game day at 1,000 workers ≥ 226; hungry larvae ≤ 50 %
+  of larvae.
+
+**(b) Laying brake from brood hunger and the sugar store.**
+
+This is sourced in mechanism and derived in its thresholds. In ants the queen's laying is set by
+what workers bring her, and the brood takes part:
+
+- in *Solenopsis* the queen lays 60–170 % faster in the presence of maturing larvae, through
+  workers that carry a factor from them to her (`tschinkel1995`);
+- larvae give the workers the nutritional feedback that regulates intake (`dussutour2008`);
+- workers control brood development (`schultner2017`, `holldobler1990`).
+
+None of this is measured for *L. niger* (`verify`). The game rule: laying follows how well the
+existing larvae are fed, and how much sugar is stored.
+
+```
+hungryShare = hungryLarvae / max(1, larvae)                          // census window, per colony
+brakeP      = 1                                     if hungryShare ≤ h0
+            = (h1 − hungryShare) / (h1 − h0)       if h0 < hungryShare < h1, never below floor
+            = floor                                 if hungryShare ≥ h1
+brakeS      = min(1, storeSugar / (sS × sugarBufferTarget))
+brake       = EMA over queenLayingSatietyWindowGameDays of min(brakeP, brakeS)
+eggsPerGameDay = target × satiety × brake
+```
+
+Thresholds, derived from the larva rules of ADR-008 §c.4:
+
+- A larva is fed about every 1,240 ticks (8 portions over 9,942 ticks).
+- It turns hungry half a portion behind, and stalls 1.5 portions later, which is about 1,860 ticks
+  after turning hungry.
+- With a delivery delay of D ticks, the hungry share is about D / (1,240 + D).
+- **h0 = 0.3** is a delay of about 53 s (larvae well served).
+- **h1 = 0.6** is the delay at which larvae begin to stall: 1,860 / 3,100.
+- **floor = 0.25** (game choice). A founding queen keeps laying while her few nurses fall behind
+  (protects B1). P1 is not affected: the queen's satiety still goes to 0 in a protein famine.
+- **sS = 0.25** (game choice): the brake bites when the sugar store falls under a quarter of its
+  target. Real colonies under carbohydrate shortage stop rearing brood (gen, `dussutour2008`,
+  `verify`). This is the "brake when stores are low" that keeps a colony on the B10 cliff from
+  turning its last sugar into eggs.
+
+**(c) Triage of long-stalled larvae.**
+
+This is sourced in mechanism, with a game-choice limit. Workers eat brood when protein is short
+(`holldobler1990`, §3.3). In the game the shortage nurses face is delivery, not the store, so the
+famine trigger (store = 0) never fires while larvae starve next to a full store.
+
+- **Triage rule:** in the brood visit, a larva whose `taskTimer` (consecutive stall) reaches
+  `larvaTriageStallRealDays` = 6 real days (0.46 game days, 3,314 ticks; twice the stall limit) is
+  eaten. 50 % of its protein goes back to the store (`cannibalismRecoveryFraction`). At most
+  `cannibalPerEvalCount` larvae per colony per period. Death cause CANNIBALISED.
+  - 6 real days is a game choice: real larvae survive much longer unfed (§3.2 note).
+  - The brood visit touches every larva every 10 ticks anyway, so the rule costs nothing extra.
+- **Famine trigger** at less than one portion: `cannibalismStartStoreUgPrey` 0 → 15 (derived). At
+  0 the 50 % protein that cannibalism returns lifts the store above 0 and stops the next eval, so
+  the famine eats a few items per nurse trip instead of 4 per 10 ticks (this is why P3 stays at 0.7,
+  see D2.3).
+
+**Prey need: no formula change (derived).** The brief asked whether the prey need should count
+stalled larvae. It already counts every hungry larva (`preyNeedQ8`). Its store damping (3 portions
+per hungry larva) is correct: with 1,500 hungry larvae the buffer is 67 mg, and the store held
+20–80 mg because nurses could not move it, not because foragers failed to bring it. Counting stalled
+larvae against the store would send more foragers for prey that then sits in the store. B8 is
+3.5 : 1 because larvae could not absorb prey. Once (a) moves it, the store drains and the existing
+need rises.
+
+**Expected effect on B6–B8 (derived).** In a colony growing at r = 0.19 per game day with no
+stalls, the brood is the laying rate × the stage durations weighted by e^(−r·age):
+
+| Stage | Weight (game days of laying) |
+| --- | --- |
+| egg | 0.85 |
+| larva | 1.02 |
+| pupa | 0.79 |
+| total | 2.65 |
+
+- **B7:** the shares are 0.32 / 0.39 / 0.30, inside the ±0.06 band of the target 0.34 / 0.38 /
+  0.27. The target stands.
+- **B6** = (eggs per worker per game day) × 2.65.
+  - At the full target (0.534 per worker): 1.41.
+  - If throughput reaches only 250 pupations per game day, the brake holds laying near 280 and B6
+    falls to about 0.8–0.9 (wide band only). B3 would slow, which is a throughput shortfall to
+    report, not a band issue.
+- **B8:**
+  - prey intake = 275 pupations × 118 µg + eggs 1.6 mg = about 34 mg (52 mg at the full 430
+    pupations);
+  - sugar = 1,000 × 2.3 × 28 + 275 × 59 µg + losses (about 5 %) = about 85 mg;
+  - so 1.6–2.5, centred near the new 1.87 target.
+
+### D2.3 Bands re-derived, and the S1/S2 nurse question
+
+| Band | Old | New | Why (label) |
+| --- | --- | --- | --- |
+| B1–B11 | as §10 | unchanged; B8 target value 1.58 → 1.87, band unchanged | D2.1 budget (derived) |
+| S1 | t = 0.5–2.5 | unchanged | The derivation holds once nurses drink (below) |
+| S2 | ≥ 50 % of starvation deaths in the 2 gd after the first are foragers or on the surface | **≥ 50 % of the first starvation deaths, up to 2 % of the workers at the cut, are foragers or on the surface** | Derived; see below. Owner question |
+| P1 | ≤ 20 % of pre-cut laying within t = 1 | unchanged | The derivation (one satiety window, N§2) is sound. 0.2015 is the as-built two-window queen buffer; brakeP drops to its floor within about 0.15 gd of the cut (every larva hungry), so laying falls with a margin |
+| P3 | brood −50 % by t = 2 | unchanged | Derivation sound: without cannibalism 72 % of the brood (eggs plus larvae) would still be there at t = 2 as stalled larvae, so the band tests cannibalism. It failed on the store = 0 trigger (D2.2 c), not on the band |
+| Q2 | last eclosion t ≤ 4.05 | **t ≤ 4.5** | Derived: 3.68 × 1.1 assumed no stall, but the model's protein gating lets a larva lag, and triage bounds a consecutive stall at 0.46 gd: 4.05 + 0.46 = 4.51. After queen removal the nurses per larva rise, so longer intermittent stalls point to a throughput fault, not to the band |
+| Q3 | workers at t = 10: 50–80 % of the peak | **80–95 % of the peak** (peak = the maximum in t = 0–10) | Derived below |
+
+**Q3 derivation.** The old band assumed `foragerHazardPerRealDay` 0.02 (0.26 per game day). The
+balance pass set 0.005 (0.065 per game day, balance log first part).
+
+- With the brood regulated, the peak comes at the last eclosion, t ≈ 4.
+- From t = 4 to t = 10 the colony loses foragers only: 0.065 × a share of 0.18–0.30, which is
+  1.2–2.0 % per game day, or e^(−6 × 0.012 … 0.020) = 0.89–0.93 over 6 game days.
+- Age deaths at t = 10 (about game day 31) hit only workers eclosed before game day 7.7. The
+  lifespan is 23.3–43.3 game days with jitter, and about 100 workers eclosed that early, so at most
+  3 % of the peak.
+- **0.86–0.90 expected; band 0.80–0.95.**
+- The measured 1.00 was not a lifespan effect: the 6,000 stalled brood were still eclosing at
+  t = 10, so t = 10 was the peak.
+- If the owner wants a visibly shrinking orphan colony within 10 game days (spec: "slowly
+  shrinks"), that is a game choice of a higher outside hazard, which costs B2. It is not proposed.
+
+**S2 derivation.** ADR-008 §a.4 argues that "foragers outside walk at ×3–5 with no access to the
+store, so they die first". That argument supports the first deaths, not the 2 game days after them.
+
+- Once the store and crops run out inside, the wave is 75–80 % inside ants, by headcount.
+- The forager give-up rules of the fix pass (empty-trip rest, delivered-share cap with floor 24)
+  bring most foragers inside within a few trips after a cut. Real foragers also stop when sources
+  fail, so that part is right.
+- The re-derived band tests what the model claims: the first ants to run dry are the
+  highest-burning ants without store access. Those are foragers (3.5) ahead of nurses (2.7) ahead of
+  idle ants (1.16), because inside crops are evened out by trophallaxis.
+- 2 % of 1,000 workers is the first 20 deaths.
+- This narrows the window to what the derivation supports. It is not a lowered threshold.
+
+**Nurses and the store (S1, S2).** Nurses die first today because:
+
+- ADR-008 §a.6 says a nurse at the store "takes a portion **and tops up its own crop**", and the code
+  never did the top-up;
+- nurses spend crop sugar on every larva (8 µg per feeding, up to about 176 µg per game day);
+- the self-drink needs a physiology visit inside the 12 cm store reach, which a nurse crosses in a
+  few ticks.
+
+Answer: **direct from the store, no relay.** The relay already exists as trophallaxis, but a nurse
+with a full crop would only get crops back from other workers.
+
+- **Top-up at FETCH (the ADR rule, derived):** `crop += min(cropCap − crop, storeSugar)`.
+- **Larval sugar only from a crop above `nurseLarvaSugarAboveFillFraction` = 0.6** (game choice,
+  the same 0.6 as the trophallaxis donor threshold). A 4-portion trip spends 32 µg, so a full crop
+  never reaches the floor in a fed colony. After a cut a nurse stops giving sugar at 90 µg and keeps
+  (90 + 15) / (2.69 × 28) = 1.4 game days for itself.
+
+S1 then follows from the stores (D2.5 risk note). The band stays.
+
+### D2.4 Data decisions
+
+1. **Sugar piles: go down from ×2 to ×1.5 over R.3, after D2.1–D2.2 land (derived, then
+   measured).**
+   - §5.3 sets supply at about 1.6 × demand at 1,000 workers: 1.6 × 83.8 = 134 mg per game day,
+     which is ×1.19 over R.3. Losses (crops of the dead, partly harvested piles; about 20 %) bring
+     it to ×1.5.
+   - Plateau estimate: a non-growing colony needs about 62 + 0.25 larvae × 42.8 = 73 µg per worker.
+     ×1.5 supplies 168.75 mg per game day, so 2,320 workers at full delivery and about 1,860 at
+     80 % delivery: mid-band B10.
+   - ×2 gives about 2,480 (over the band; wide band only). ×1.25 gives about 1,550.
+   - Keep ×2 only if the measured median plateau with the new rules is under 1,300.
+   - `m1-colony` and the three cut scenarios: sugar `stockUg` and `capUg` 112,500,
+     `renewUgPerGameDay` 56,250. `m1-colony-lean` stays one third of `m1-colony`. Prey unchanged
+     (67.5 mg supplied against 44.9 mg needed at 1,000 workers).
+2. **Cut events stay at `whenWorkersAtLeastCount: 1000`; no move to `atGameDays: 25`.**
+   - B2 is met by 20 of 20 seeds.
+   - Every S, P and Q band is derived for a 1,000-worker colony. At game day 25 the colonies would
+     hold 1,300–2,000 workers with seed-dependent stores, which adds spread to S1 and Q3 without
+     testing anything new.
+   - Fall back to the fixed day only if B2 drops below 18 of 20 after these rules.
+
+### D2.5 Implementation recipe (one developer lane, sim plus data plus tools)
+
+Integers only (ADR-002), no allocation in the tick path. Each step is its own commit with its own
+test, and the golden hash is checked after each (the toy scenario does not run physiology or nurses,
+so it should not move; regenerate with `pnpm golden:update` and report if it does). Measure each
+step with the diagnostic harness on 3 seeds over 26 game days before the next step, then the full
+gate.
+
+**Step 1: activity factor (D2.1).**
+
+New data:
+
+- species `activityFactor.internalLoadCostRatio` 0.6 (`schilman2005`, `rel`, verify);
+- species `activityFactor.externalLoadCostRatio` 1.0 (`nielsen2001`, `gen`, verify);
+- species `castes.worker.cropFullLiquidMassFraction` 0.4 (derived, verify);
+- tuning `colony.preyFreshPerDryRatio` 3.33 (derived from the dry fraction 0.3, `chown2004`, gen);
+- `activityFactor.carryRatio` 5 is now documented as the ceiling;
+- tuning `colony.budget.avgMetabolismUgSugarPerRealDay` 49 → 62.
+
+At load, in Q8 (256 = ×1):
+
+```
+walkQ8         = round(256 × walkRatio)                                       // 768
+cropExtraQ8    = round(walkQ8 × internalLoadCostRatio × cropFullLiquidMassFraction)  // 184
+loadExtraQ8[t] = round(walkQ8 × externalLoadCostRatio × loadFreshMg[t] / workerFreshMassMg)
+                 // PREY_LOAD 249 (0.5 mg), PREY_PORTION 25 (0.05 mg), CORPSE 768, SUGAR_LOAD 0
+capQ8          = round(256 × carryRatio)                                       // 1280
+```
+
+Per visit (workers):
+
+```
+if (!moving) factorQ8 = 256
+else {
+  fillQ8   = carried === SUGAR_LOAD ? 256 : floor(crop × 256 / cropCap)        // crop ≤ cap
+  locoQ8   = walkQ8 + ((cropExtraQ8 × fillQ8) >> 8) + loadExtraQ8[carried]
+  factorQ8 = 256 + floor((locoQ8 − 256) × speed / speedUnits)
+  if (factorQ8 > capQ8) factorQ8 = capQ8
+}
+costQ12 = (restQ8 × factorQ8 × period) >> 4        // 996 × 1280 × 10 = 12.7 M < 2^31; rest visit = 38.9 ng as before
+```
+
+The stochastic rounding of ADR-008 §a.2 stays. FIGHT keeps its own ratio (M4).
+
+- `moving` uses the existing stand states: `walker.standing`, FEED_AT_SOURCE, IDLE REST,
+  trophallaxis cooldown.
+- `allocation.ts` `AVG_ACTIVITY_Q4` becomes `round(16 × avgMetabolism / restRate)` = 35.
+- Tests: a factor table test (the 7 rows of D2.1); a standing nurse with a portion pays rest; the
+  mill at 0.4 speed; a conservation probe.
+- **Expect:** mean factor 2.2–2.5 at 700–1,000 workers; the B10 crashes gone at ×2.
+
+**Step 2: nurse drinks at FETCH (D2.3).**
+
+- New tuning `colony.nurseLarvaSugarAboveFillFraction` 0.6 (Q8 at load).
+- At FETCH in the store zone: `crop += min(cropCap − crop, storeSugar)` (`stores.withdraw`).
+- At a feeding: `sugar = crop > aboveQ8 × cap >> 8 ? min(crop − floorNg, larvaSugarPortionNg) : 0`.
+- **Expect:** no starvation deaths in a fed colony from nurses; S1 first death from the cut;
+  S2 (new form) ≥ 0.5.
+
+**Step 3: nurse throughput (D2.2 a).**
+
+- Move the four `TODO(data)` constants to tuning: `nurseSeekTimeoutS` 60, `nurseWaypointS` 10,
+  `nurseFindPeriodTicks` 5, `nurseFeedRadiusContactCount` 2. Hash unchanged by the move.
+- Random scan start: `rand(seed, TASKS, tick, id, 21) % n` over the total entries of the 3 × 3 runs,
+  then wrap.
+- `colony.nursePortionsPerTripCount` 4: withdraw `min(4 × portion, storePrey)`. `#feed` passes
+  `min(carriedAmount, portion)`; the leftover keeps SEEK. RETURN_PORTION deposits the rest.
+- Report:
+  - portions delivered per nurse per game day;
+  - pupations per game day;
+  - hungry share.
+- **Expect:**
+  - pupations ≥ 226 per game day at 1,000 workers;
+  - hungry share ≤ 0.5;
+  - the prey store falls under 20 mg;
+  - B8 toward 2.
+
+**Step 4: laying brake (D2.2 b).**
+
+New tuning:
+
+- `colony.layBrakeHungryShareStartFraction` 0.3;
+- `colony.layBrakeHungryShareFullFraction` 0.6;
+- `colony.layBrakeFloorFraction` 0.25;
+- `colony.layBrakeSugarStoreFraction` 0.25.
+
+All are Q16 at load. In the queen's colony-phase evaluation (every 10 ticks):
+
+```
+hs     = larvae > 0 ? floor(hungry × 65536 / larvae) : 0
+bP     = hs ≤ h0 ? 65536 : hs ≥ h1 ? floorQ16 : max(floorQ16, floor((h1 − hs) × 65536 / (h1 − h0)))
+sb     = (sugarBufferNg × sSQ16) >> 16
+bS     = sb === 0 || storeSugar ≥ sb ? 65536 : floor(storeSugar × 65536 / sb)
+brake  = emaStep(brake, min(bP, bS), period, window)          // ledger word, hashed in COLONY
+layRateQ24 = floor(floor(target × satiety / 65536) × brake / 65536)
+```
+
+- The larva count comes from the census (add `A_LARVAE` next to `A_HUNGRY` if it is missing).
+- Aggregates: publish the brake (one word) only if the panel needs it. The protocol change is
+  optional and goes through the architect.
+- **Expect:**
+  - B6 1.3–1.55;
+  - B7 within ±0.06;
+  - P1 well under 0.2;
+  - B2 and B3 unchanged (stop and report if B3 > 4.6).
+
+**Step 5: triage and the famine trigger (D2.2 c).**
+
+- New species `brood.larvaTriageStallRealDays` 6, lifeHistory class: 3,314 ticks.
+- Tuning `cannibalismStartStoreUgPrey` 0 → 15.
+- In `#larva`: if stalled and `taskTimer ≥ triageTicks` and the colony's triage count this period
+  < `cannibalPerEval`, then `killBrood` with `(broodFed × recoveryQ8) >> 8` back to the store.
+- The per-period counter is a ledger word, reset in the colony phase.
+- **Expect:**
+  - no larva stalled longer than 0.46 game days;
+  - P3 ≤ 0.5;
+  - Q2 ≤ 4.5.
+
+**Step 6: data (D2.4).** Sugar piles ×1.5 over R.3 (values above). Re-run `fm budget` (it must pass
+at 62 µg).
+
+**Step 7: tools and the gate.**
+
+- In `packages/tools/src/colony.ts`:
+  - Q2 bound 4.05 → 4.5;
+  - Q3 band 0.5–0.8 → 0.8–0.95;
+  - S2 → the share of foragers or surface ants among the first `ceil(0.02 × workersAtCut)`
+    starvation deaths after the cut.
+- Then 20 seeds × 40 game days on `m1-colony` and 8 seeds on each cut scenario, results appended to
+  the balance log.
+- If B10 is over 2,300, try ×1.25; if under 1,300, ×2.
+
+**Expected band status after step 7:** B1–B8 and B10 pass; B9 still unmeasured; S1–S4, P1–P4 and
+Q1–Q4 pass. The two judgment calls are S2 (new form) and Q3 (new band), owner questions 1–2 below.
+
+### D2.6 Owner questions
+
+1. **S2**: accept the re-derived form ("most of the first 2 % of starvation deaths are foragers"),
+   or keep the 2-game-day window? Keeping it means a rule that keeps hungry foragers outside after a
+   cut, against the give-up rules that fixed B5.
+2. **Q3**: accept 80–95 % at t = 10 (follows from the 0.005 outside hazard), or raise the hazard for
+   a visible decline and accept slower growth?
+3. **Nurse portions per trip**: 4 (proposed) up to the crop limit of about 12. More is faster but
+   shows fewer visits to the store in the nest view.
+
+### D2.7 Review list additions (§12.2)
+
+20. Internal and external load costs for a small formicine (`schilman2005` is *Camponotus*,
+    `nielsen2001` *Rhytidoponera*); whether metabolic power rises linearly with walking speed in
+    *Lasius*.
+21. Full-crop liquid mass of *L. niger* as a fraction of body mass (0.4 assumed).
+22. Whether *L. niger* queen laying responds to larval hunger or to stored carbohydrate, as
+    `tschinkel1995` shows for *Solenopsis* brood; time scale of the response.
+23. How long unfed *L. niger* larvae survive before workers eat them (triage limit, 6 days
+    assumed).

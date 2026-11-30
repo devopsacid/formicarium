@@ -1,7 +1,7 @@
 # Bibliography (source keys for data files and the field guide)
 
 - Status: Draft, started for M1. Owner: game-designer.
-- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29)
+- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30)
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
   `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
@@ -42,7 +42,7 @@
 | `portha2002` | Portha, S., Deneubourg, J. L. & Detrain, C. (2002). Self-organized asymmetries in ant foraging: a functional response to food type and colony needs. *Behavioral Ecology* 13, 776–781. | to verify | *L. niger* recruitment depending on food type and colony need (two forage stimuli, section 8). |
 | `mailleux2000` | Mailleux, A.-C., Deneubourg, J. L. & Detrain, C. (2000). How do ants assess food volume? *Animal Behaviour* 59, 1061–1069. | to verify | Crop loads of *L. niger* foragers in relation to food drop size. No figure taken; reviewer to supply crop volume. |
 | `dussutour2009` | Dussutour, A. & Simpson, S. J. (2009). Communal nutrition in ants. *Current Biology* 19, 740–744. | to verify | Colony-level regulation of protein and carbohydrate intake; costs of excess protein to workers. |
-| `dussutour2008` | Dussutour, A. & Simpson, S. J. (2008). Carbohydrate regulation in relation to colony growth in ants. *Journal of Experimental Biology* 211, 2224–2232. | to verify | Background for carbohydrate regulation and colony growth; not yet cited for a value. |
+| `dussutour2008` | Dussutour, A. & Simpson, S. J. (2008). Carbohydrate regulation in relation to colony growth in ants. *Journal of Experimental Biology* 211, 2224–2232. doi:10.1242/jeb.017509 (abstract, accessed 2026-11-30) | verified | Colony-level carbohydrate regulation; larvae give workers nutritional feedback (regulation more accurate with doubled larvae than doubled workers). Cited qualitatively for the prey need and the laying brake (M1-D2). |
 | `cook2010` | Cook, S. C., Eubanks, M. D., Gold, R. E. & Behmer, S. T. (2010). Colony-level macronutrient regulation in ants: mechanisms, hoarding and associated costs. *Animal Behaviour* 79, 429–437. | to verify | Macronutrient regulation in fire ants (field guide, two nutrients). |
 | `csata2019` | Csata, E. & Dussutour, A. (2019). Nutrient regulation in ants (Hymenoptera: Formicidae): a review. *Myrmecological News* 29, 111–124. | to verify | Review of protein : carbohydrate regulation; place to look for a *Lasius* intake target. |
 | `bonabeau1996` | Bonabeau, E., Theraulaz, G. & Deneubourg, J.-L. (1996). Quantitative study of the fixed threshold model for the regulation of division of labour in insect societies. *Proceedings of the Royal Society of London B* 263, 1565–1569. | to verify | Fixed response-threshold model, response function s²/(s²+θ²). |
@@ -255,6 +255,25 @@ seconds to tens of minutes, artificially started battles 25–88 min (mean 44, n
 tens to a hundred dead among thousands, restraining and stinging of other species, home-range marking
 that is species- but not colony-specific (citing Cammaerts & Cammaerts 2000), group-to-mass recruitment,
 and colonies "easily overrun by neighbouring *Lasius niger* colonies" after a poor winter.
+
+## Entries added by the M1-D2 colony rules lane (2026-11-30)
+
+Abstracts opened with web access through Europe PMC on 2026-11-30 (`docs/design/m1-colony-numbers.md`,
+Revision 2026-11-30). The figures quoted below are from the abstracts; the full texts were not read, so
+check the methods (temperature, load type, species) before a value ships.
+
+| key | reference | status | used for |
+| --- | --- | --- | --- |
+| `schilman2005` | Schilman, P. E. & Roces, F. (2005). Energetics of locomotion and load carriage in the nectar feeding ant, *Camponotus rufipes*. *Physiological Entomology* 30, 332–337. doi:10.1111/j.1365-3032.2005.00464.x (abstract, accessed 2026-11-30) | verified | Cost of an internal (crop) load: a full load of 6 µl of 30 % sucrose is about 50 % of the ant's mass; gross cost of laden running 225 J kg⁻¹ m⁻¹ (body plus load) against 264 unladen; load carriage costs about 60 % as much as body carriage per unit mass, at 25 °C. Basis of `internalLoadCostRatio` 0.6. A formicine, like *Lasius*. |
+| `nielsen2001` | Nielsen, M. G. (2001). Energetic cost of foraging in the ant *Rhytidoponera aurata* in tropical Australia. *Physiological Entomology* 26, 248–253. doi:10.1046/j.0307-6962.2001.00242.x (abstract, accessed 2026-11-30) | verified | Cost of an external load: 166 mJ mg⁻¹ km⁻¹ for running and 179 mJ mg⁻¹ km⁻¹ for load carriage (loads of 1–2 body masses glued to the thorax), so an external load costs about as much per unit mass as the body. Basis of `externalLoadCostRatio` 1.0. |
+| `tschinkel1995` | Tschinkel, W. R. (1995). Stimulation of fire ant queen fecundity by a highly specific brood stage. *Annals of the Entomological Society of America* 88, 876–882. doi:10.1093/aesa/88.6.876 (abstract, accessed 2026-11-30) | verified | Queen egg-laying in *Solenopsis invicta* depends on the brood: last-instar larvae at meconium formation made queens lay 60–170 % faster than other stages, through workers that carry a factor from the brood to the queen. Basis (qualitative, another subfamily) of the brood-driven laying brake. |
+| `schultner2017` | Schultner, E., Oettler, J. & Helanterä, H. (2017). The role of brood in eusocial Hymenoptera. *The Quarterly Review of Biology* 92, 39–78. doi:10.1086/690840 (abstract, accessed 2026-11-30) | verified | Review: development in social Hymenoptera is modulated by a social regulatory network (workers, queen, brood). Cited qualitatively for worker control of brood development; no figure taken. |
+| `dussutour2012` | Dussutour, A. & Simpson, S. J. (2012). Ant workers die young and colonies collapse when fed a high-protein diet. *Proceedings of the Royal Society B* 279, 2402–2408. doi:10.1098/rspb.2012.0051 (abstract, accessed 2026-11-30) | verified | *L. niger*: high-protein, low-carbohydrate diets cut worker lifespan up to 10-fold, mainly through the protein eaten. Reason the game must not let prey pile up as a substitute for sugar; not used for a value in M1. |
+
+**Status check of an earlier entry** (2026-11-30): `dussutour2008` abstract opened (Europe PMC,
+doi:10.1242/jeb.017509). Colonies regulated carbohydrate intake collectively and individually, and
+regulated it more accurately when larvae were doubled than when workers were doubled: larvae give the
+workers nutritional feedback. Status `to verify` → `verified` for that qualitative use.
 
 ## Leads (not cited for any value; for the reviewer)
 

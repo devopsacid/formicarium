@@ -229,3 +229,46 @@ decision 12.2, movement 6.7, interactions 9.3, physiology 5.3, colony 1.0, hash 
 `--cpu-prof` of the same run found no single hot spot in decision: `#move` 8 %, forager and nest steering
 (`#forageDecide`, `#steerInNest`) 4-5 % each, the allocation census 5 %, the nurse target search is no
 longer in the top 30. No safe optimisation was obvious, so none was made.
+
+
+# ADR-008 change request (lane M1-D2, 2026-11-30)
+
+For the architect. The rules, sources and arithmetic are in `docs/design/m1-colony-numbers.md`,
+Revision 2026-11-30 (D2.1–D2.7). This section lists what ADR-008 has to say once they land, and the
+text that is already stale. Nothing in `docs/adr/` was edited by this lane.
+
+## New rules (addendum, after the developer lane lands them)
+
+| ADR section | Change | Numbers file |
+| --- | --- | --- |
+| §a.2 activity class | Replace the class list with the load-mass rule. An ant that is not moving (stand states: nurse bout, FEED_AT_SOURCE, IDLE REST, trophallaxis cooldown) pays rest, whatever it holds. A moving ant pays `1 + (walk × (1 + 0.6 × 0.4 × fill + 1.0 × rLoad) − 1) × speed / speedUnits`, capped at `carryRatio` 5. Cost in Q8: `costQ12 = (restQ8 × factorQ8 × period) >> 4` | D2.1, D2.5 step 1 |
+| §a.4 | Colony average 1.75 → 2.2 × rest = 62 µg; the reason (nurses work nonstop under brood compression) | D2.1 |
+| §a.6 nurse row | A nurse takes up to `nursePortionsPerTripCount` (4) portions and tops up its crop at FETCH. It gives larval sugar only from a crop above 0.6 of capacity | D2.2 a, D2.3 |
+| §c.3 laying | `eggsPerGameDay = target × satiety × brake`, where the brake is an EMA of `min(brakeP(hungry share; 0.3, 0.6, floor 0.25), brakeS(sugar store against 0.25 × target))`. One more ledger word in COLONY | D2.2 b |
+| §c.5 | Famine trigger at a prey store under one portion (`cannibalismStartStoreUgPrey` 15). Triage: a larva stalled for 6 real days (3,314 ticks) is eaten, at most `cannibalPerEval` per colony per period, with 50 % of its protein recovered | D2.2 c |
+| §e (nurse) | Random scan start over the 3 × 3 runs; nurse constants in tuning | D2.2 a |
+| §k | Q2 ≤ 4.5; Q3 0.80–0.95 of the peak in t = 0–10; S2 = the share of foragers or surface ants among the first 2 % (of the workers at the cut) starvation deaths, ≥ 0.5 (S2 and Q3 pending the owner); B8 target value 1.87 (band unchanged) | D2.3 |
+
+## Stale text to replace now (as built by M1-COLONY-FIX and the L. niger revision)
+
+| Where | Now says | Replace with |
+| --- | --- | --- |
+| §a.1 table | crop cap 100 µg; reserve cap 10 µg | crop 150 µg; reserve 15 µg (`seifert2017` mass, N R7–R8) |
+| §a.2 | rest 20 µg; `restQ8 = round(20 × 1000 × 256 / 7200) = 711` (2.78 ng per tick); 27.8 ng per visit | rest 28 µg; `restQ8 = 996` (3.89 ng per tick); 38.9 ng per visit |
+| §a.2 | full crop lasts (100 + 10) / 20 = 5.5 game days; forager with an empty crop at ×3 lasts 0.17 game days | (150 + 15) / 28 = 5.9 game days; 15 / (28 × 3) = 0.18 game days |
+| §a.2 activity class | "CARRY: `carriedType ≠ 0`, or moving with crop above offerAbove × cap" | the load-mass rule above (D2.1); until it lands the as-built rule is the old text, except that `moving` is `speed > 0` and task or idle state ≠ REST, not "moved this tick" |
+| §a.3 | `realLoadUg` 100 µg for sugar and prey; ×120 = 12 mg per trip; one worker costs 76.7 µg of prey (1,000 × 28/365) | 150 µg each; ×120 = 18 mg; 118.1 µg (1,540 × 28/365). As built `loadMultiplier.sugarRatio` 2 and `preyRatio` 3 (game loads 300 and 450 µg; balance log first part) |
+| §a.4 demand | sugar = workers × 35 + queen 130 + larvae × 27.8 µg; prey = larvae × 55.6 + eggs × 3.07 µg | sugar = workers × 49 (62 after D2) + 130 + larvae × 42.8; prey = larvae × 85.6 + eggs × 3.07 |
+| §a.4 table (k = 1, 150 µg loads) | 10: 0.76 / 0.61 mg, 39 %; 100: 5.35 / 3.63 mg, 26 %; 1,000: 49.2 / 29.8 mg, 492 + 298 trips, 23 %; ×120: 4.1 + 2.5 trips | at 49 µg (N§5.3 revised): 10: 1.05 / 0.91 mg, 37 %; 100: 7.68 / 5.50 mg, 25 %; 1,000: 70.8 / 44.9 mg, 472 + 300 trips, 22 %; ×120: 3.9 + 2.5 trips. At 62 µg (D2): 10: 1.18 / 0.91 mg, 40 %; 100: 8.98 / 5.50 mg, 28 %; 1,000: 83.8 / 44.9 mg, 559 + 300 trips, 25 %. As built k (300 / 450 µg) at 62 µg, 1,000 workers: 279 + 100 trips, 108 foragers, 11 % |
+| §a.4 after a sugar cut | drains at 35 µg per worker; store target 1 game day = 49 mg; crops 60 µg | drains at 49 µg (62 after D2); `storeBufferGameDays` 2 (addendum item 5); crops 60 % = 90 µg |
+| §a.4 supply | 3 × 25 mg per game day, cap 50; prey 3 × 15 | R.3: 3 × 37.5, cap 75; prey 3 × 22.5, cap 45. As built ×2 sugar (75, cap 150); after D2 ×1.5 (56.25, cap 112.5) |
+| §a.6 nurse row | portion 10 µg; "and top up its own crop" | 15 µg (N R13). The top-up was never built; D2 builds it |
+| §c.2 table, queen `taskTarget` | "claiming nurse" | unused: no claim on the queen; any number of nurses feed her while her buffer is under half (`nurse.ts`, fix-pass step 1). A nurse's target search tries the queen before any larva |
+| §c.3 protein | nurses feed her when `broodFed < 2 × proteinPerEgg × eggsPerWindow` | buffer cap = two satiety windows of laying at the target rate (`queenBufferCapNg`); hungry below half the cap and never during a famine |
+| §c.4 | `proteinPerWorkerNg` = 76,700; larval sugar total 38.4 µg; eclosion lifespan jitter 0.2 | 118,137; 59.1 µg; `lifespanJitterFraction` 0.3 (lifespan 434 real days = 33.3 game days, `kramer2016`) |
+| §d queen priority | "an eligible queen hungrier than the initiator beats the first worker found" | unchanged in trophallaxis; note that the nurse priority above is a separate, as-built rule |
+| §e.2 / addendum item 2 | `forageShareFloorQ8` 153 | 89, plus the pool cap `forageShareCapQ8` 77 (0.30); the delivered-share cap of each nutrient (`forageTripCapQ8`); `forageEmptyQuitProb` 0.5; `forageSearchMaxS` 150 for living foragers |
+| §m W2 | rest 20, colony average 35; 76.7 µg prey per worker | rest 28, average 49 (62 after D2); 118.1 µg |
+| Addendum, trophallaxis item 5 | the living installer leaves `storeAccess` null | the store reach gate is on in living colonies (`storeReachCm` 12; queen exempt) |
+| Addendum, queen and brood items 3 and 5 | `FAMINE_CLEAR_PORTIONS` 20 and `ORPHAN_AFTER_TICKS` 3,000 are code constants | tuning `famineClearPortionsCount` 20 and `orphanAfterSec` 300 |
+| Outside ADR-008 | ADR-001 addendum point 3: 12 mg per trip at ×120; ADR-005 §5: 27.8 ng per visit | 18 mg; 38.9 ng |

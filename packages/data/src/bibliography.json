@@ -111,9 +111,9 @@
     },
     "dussutour2008": {
       "type": "article",
-      "reference": "Dussutour, A. & Simpson, S. J. (2008). Carbohydrate regulation in relation to colony growth in ants. *Journal of Experimental Biology* 211, 2224–2232.",
-      "status": "to-verify",
-      "usedFor": "Background for carbohydrate regulation and colony growth; not yet cited for a value."
+      "reference": "Dussutour, A. & Simpson, S. J. (2008). Carbohydrate regulation in relation to colony growth in ants. *Journal of Experimental Biology* 211, 2224–2232. doi:10.1242/jeb.017509 (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "Colony-level carbohydrate regulation; larvae give workers nutritional feedback (regulation more accurate with doubled larvae than doubled workers). Cited qualitatively for the prey need and the laying brake (M1-D2)."
     },
     "cook2010": {
       "type": "article",
@@ -996,6 +996,36 @@
       "reference": "Wilson, E. O. (1965). Chemical communication in the social insects. *Science* 149, 1064–1071. doi:10.1126/science.149.3688.1064 (Crossref record, accessed 2026-11-30)",
       "status": "to-verify",
       "usedFor": "Original of the *Pogonomyrmex* alarm figures quoted by `kannan2022`; not opened."
+    },
+    "schilman2005": {
+      "type": "article",
+      "reference": "Schilman, P. E. & Roces, F. (2005). Energetics of locomotion and load carriage in the nectar feeding ant, *Camponotus rufipes*. *Physiological Entomology* 30, 332–337. doi:10.1111/j.1365-3032.2005.00464.x (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "Cost of an internal (crop) load: a full load of 6 µl of 30 % sucrose is about 50 % of the ant's mass; gross cost of laden running 225 J kg⁻¹ m⁻¹ (body plus load) against 264 unladen; load carriage costs about 60 % as much as body carriage per unit mass, at 25 °C. Basis of `internalLoadCostRatio` 0.6. A formicine, like *Lasius*."
+    },
+    "nielsen2001": {
+      "type": "article",
+      "reference": "Nielsen, M. G. (2001). Energetic cost of foraging in the ant *Rhytidoponera aurata* in tropical Australia. *Physiological Entomology* 26, 248–253. doi:10.1046/j.0307-6962.2001.00242.x (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "Cost of an external load: 166 mJ mg⁻¹ km⁻¹ for running and 179 mJ mg⁻¹ km⁻¹ for load carriage (loads of 1–2 body masses glued to the thorax), so an external load costs about as much per unit mass as the body. Basis of `externalLoadCostRatio` 1.0."
+    },
+    "tschinkel1995": {
+      "type": "article",
+      "reference": "Tschinkel, W. R. (1995). Stimulation of fire ant queen fecundity by a highly specific brood stage. *Annals of the Entomological Society of America* 88, 876–882. doi:10.1093/aesa/88.6.876 (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "Queen egg-laying in *Solenopsis invicta* depends on the brood: last-instar larvae at meconium formation made queens lay 60–170 % faster than other stages, through workers that carry a factor from the brood to the queen. Basis (qualitative, another subfamily) of the brood-driven laying brake."
+    },
+    "schultner2017": {
+      "type": "article",
+      "reference": "Schultner, E., Oettler, J. & Helanterä, H. (2017). The role of brood in eusocial Hymenoptera. *The Quarterly Review of Biology* 92, 39–78. doi:10.1086/690840 (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "Review: development in social Hymenoptera is modulated by a social regulatory network (workers, queen, brood). Cited qualitatively for worker control of brood development; no figure taken."
+    },
+    "dussutour2012": {
+      "type": "article",
+      "reference": "Dussutour, A. & Simpson, S. J. (2012). Ant workers die young and colonies collapse when fed a high-protein diet. *Proceedings of the Royal Society B* 279, 2402–2408. doi:10.1098/rspb.2012.0051 (abstract, accessed 2026-11-30)",
+      "status": "verified",
+      "usedFor": "*L. niger*: high-protein, low-carbohydrate diets cut worker lifespan up to 10-fold, mainly through the protein eaten. Reason the game must not let prey pile up as a substitute for sugar; not used for a value in M1."
     }
   }
 }
