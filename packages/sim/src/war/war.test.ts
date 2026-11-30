@@ -229,6 +229,71 @@ describe('combat', () => {
   });
 });
 
+describe('WAR-B balance logic', () => {
+  it('an alarm responder leaves enemy corpses alone, a free explorer takes them', () => {
+    for (const [task, taken] of [
+      [WarTask.RESPOND, 0],
+      [Task.EXPLORE, 1],
+    ] as const) {
+      const c = make(1, 1);
+      const cols = c.sim.world.ants.cols;
+      cols.kind[1] = Kind.CORPSE;
+      cols.task[1] = WarTask.CORPSE;
+      cols.speed[1] = 0;
+      place(c, 1, 62, 60, WarTask.CORPSE);
+      place(c, 0, 62.2, 60, task);
+      cols.homeX[0] = -2 * CM;
+      cols.homeY[0] = 0;
+      for (let t = 0; t < 30; t++) c.sim.step();
+      expect(
+        c.war?.state.get(0, WarCol.CORPSES_RETRIEVED) + (cols.task[0] === WarTask.CARRY ? 1 : 0),
+      ).toBe(taken);
+    }
+  });
+
+  it('a nest is raided out although a few defenders are still near it, when the raiders dominate', () => {
+    const data = warData((w) => {
+      w.raid.radiusCm = 200;
+      w.raid.minAttackersCount = 3;
+      w.raid.dominanceRatio = 2;
+      w.raid.breachUnits = 20;
+      w.raid.holdS = 5;
+    });
+    const c = make(2, 8, data);
+    const cols = c.sim.world.ants.cols;
+    let defenders = 0;
+    for (let i = 0; i < 10; i++) {
+      if (colonyOf(c, i) === 0) {
+        // one stands 22 cm from its entrance (a defender), the other is far away
+        place(c, i, defenders === 0 ? 82 : 190, defenders === 0 ? 60 : 110);
+        cols.speed[i] = 0;
+        defenders++;
+      } else {
+        place(c, i, 60 + (i % 3), 62, WarTask.RAID);
+        cols.taskTarget[i] = 1;
+        cols.speed[i] = 0;
+      }
+    }
+    for (let t = 0; t < 600 && c.war?.state.phase !== WarPhase.ENDED; t++) c.sim.step();
+    expect(c.war?.state.get(0, WarCol.NEST_STATE)).toBe(NestWar.RAIDED_OUT);
+    expect(c.war?.state.reason).toBe(WarEnd.RAIDED_OUT);
+    expect(c.war?.state.winner).toBe(1);
+  });
+
+  it('the AI raid path leaves from its own nest, not from the fight site', () => {
+    const c = make(10, 10, warData());
+    const s = c.war?.state;
+    // a fight 72 cm from nest 0 (outside the defend radius), at tick 90
+    s?.recordSite(0, 100 * CM, 120 * CM, 90);
+    for (let t = c.sim.nextTick; t <= 101; t++) c.sim.step();
+    expect(s?.get(0, WarCol.FRONT_SET)).toBeGreaterThan(0);
+    const x = (s?.get(0, WarCol.FRONT_X) ?? 0) / CM;
+    const y = (s?.get(0, WarCol.FRONT_Y) ?? 0) / CM;
+    expect(Math.abs(x - 60 - 25)).toBeLessThan(1);
+    expect(Math.abs(y - 60)).toBeLessThan(1);
+  });
+});
+
 describe('brush policy', () => {
   const brush = (colony: number, seq: number, tick: number) =>
     ({
