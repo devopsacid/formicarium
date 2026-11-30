@@ -1,33 +1,7 @@
 /* Colony panel (M1-F2): right-hand drawer above the dock; a full-height drill-in on phones.
    Series colours are the Okabe-Ito colour-blind-safe set; sugar and prey match the pile colours
-   the renderer draws, so a store bar and its pile in the world read as the same thing. */
-:root {
-  --colony-w: clamp(296px, 26vw, 360px);
-  --colony-bg: #17130e; /* opaque: dense numbers over a moving canvas */
-  --colony-rule: #3a3020;
-  --colony-track: #2e2619;
-  --food-sugar: #56b4e9;
-  --food-prey: #d55e00;
-  --series-idle: #8a8170;
-  --series-forage: #e69f00;
-  --series-nurse: #56b4e9;
-  --series-undertake: #cc79a7;
-  --series-guard: #d55e00;
-  --series-dig: #0072b2;
-  --series-store: #f0e442;
-  --series-scout: #009e73;
-  --cause-starvation: #e69f00;
-  --cause-age: #8a8170;
-  --cause-outside: #56b4e9;
-  --cause-cannibalised: #cc79a7;
-  --cause-predation: #d55e00;
-  --cause-disease: #009e73;
-  --cause-other: #c8bfae;
-  --queen-ok: #009e73;
-  --queen-warn: #e69f00;
-  --queen-off: #a8997a;
-  --colony-warn-text: #ffc66b;
-}
+   the renderer draws, so a store bar and its pile in the world read as the same thing. All
+   colours are tokens (tokens.css), with light-theme values that keep 3:1 on the paper panel. */
 
 /* Right column: the colony drawer on top, the debug readout under it. Both stay in the area above
    the dock (the column is inside .hud-top), so neither can reach the time bar. */
@@ -60,9 +34,9 @@
   display: flex;
   flex-direction: column;
   padding: 4px;
-  background: var(--colony-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   font-variant-numeric: tabular-nums;
 }
 .colony-drawer[data-open='true'] {
@@ -70,7 +44,7 @@
 }
 .colony-toggle {
   flex: none;
-  min-height: max(32px, var(--target));
+  min-height: var(--target-dense);
   border: 0;
   background: none;
   justify-content: flex-start;
@@ -79,11 +53,11 @@
 }
 .colony-toggle-meta {
   margin-left: auto;
-  color: var(--dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
 }
 .colony-toggle-title {
-  font-weight: 600;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
 }
 .colony-dot {
   width: 10px;
@@ -119,7 +93,7 @@
 }
 .colony-section {
   padding: 10px 0;
-  border-top: 1px solid var(--colony-rule);
+  border-top: 1px solid var(--line);
   display: grid;
   gap: 8px;
 }
@@ -129,25 +103,29 @@
   justify-content: space-between;
   gap: 8px;
 }
+/* section label (ux-direction 2.4): small caps-style, muted, so the numbers lead */
 .colony-section h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
 }
 .colony-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.35;
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .colony-alert {
   margin: 4px 0 8px;
   padding: 6px 8px;
   border: 1px solid var(--queen-warn);
-  border-radius: 6px;
-  color: var(--colony-warn-text);
-  font-size: 13px;
+  border-left-width: 4px;
+  border-radius: var(--r-md);
+  color: var(--warn);
+  font-size: var(--fs-sm);
 }
 .colony-figure {
   margin: 0;
@@ -155,8 +133,8 @@
   gap: 6px;
 }
 .colony-figure figcaption {
-  font-size: 12px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 
 /* stats: label over a large number */
@@ -176,13 +154,13 @@
   min-width: 0;
 }
 .colony-stat dt {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.25;
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .colony-stat dd {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 1.2;
   font-weight: 600;
 }
@@ -193,7 +171,8 @@
   display: block;
   height: 8px;
   border-radius: 4px;
-  background: var(--colony-track);
+  background: var(--surface-track);
+  box-shadow: inset 0 0 0 1px var(--bar-edge);
   overflow: hidden;
 }
 .colony-bar-fill {
@@ -201,17 +180,17 @@
   inset: 0 auto 0 0;
   width: var(--fill, 0%);
   border-radius: 4px;
-  background: var(--bar, var(--text));
+  background: var(--bar, var(--ink));
 }
 .colony-meter {
   display: grid;
   grid-template-columns: 64px 1fr 44px;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .colony-meter-label {
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .colony-meter-value {
   text-align: right;
@@ -228,7 +207,7 @@
   padding: 2px 10px;
   border: 1px solid var(--queen-dot, var(--queen-off));
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 .queen-badge::before {
@@ -251,13 +230,13 @@
   gap: 0 6px;
 }
 .queen-rate strong {
-  font-size: 24px;
+  font-size: var(--fs-2xl);
   line-height: 1.1;
 }
 .queen-age {
   margin-left: auto;
-  font-size: 12px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 
 /* population pyramid: one centred bar per tenth of the lifespan, old at the top */
@@ -270,11 +249,11 @@
   grid-template-columns: 40px 1fr 32px;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1;
 }
 .pyramid-axis {
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .pyramid-track {
   display: flex;
@@ -307,12 +286,13 @@
   gap: 2px;
   border-radius: 3px;
   overflow: hidden;
-  background: var(--colony-track);
+  background: var(--surface-track);
+  box-shadow: inset 0 0 0 1px var(--bar-edge);
 }
 .colony-stack-part {
   flex: var(--share, 0) 1 0;
   min-width: 3px;
-  background: var(--series, var(--text));
+  background: var(--series, var(--ink));
 }
 .colony-legend {
   margin: 0;
@@ -321,7 +301,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 2px 12px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .colony-legend li {
   display: flex;
@@ -342,7 +322,8 @@
   height: 10px;
   border-radius: 2px;
   flex: none;
-  background: var(--series, var(--text));
+  background: var(--series, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--bar-edge);
 }
 [data-series='task-0'] {
   --series: var(--series-idle);
@@ -417,12 +398,12 @@
 }
 .food-kind {
   font-weight: 400;
-  font-size: 12px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 .food-mass {
   margin-left: auto;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 .food-sub {
@@ -431,15 +412,15 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 8px;
-  font-size: 12px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 .food-carried,
 .colony-total,
 .colony-empty {
   margin: 0;
-  font-size: 12px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 
 /* brood pipeline: eggs → larvae → pupae → new workers */
@@ -458,8 +439,8 @@
   align-items: center;
   text-align: center;
   padding: 6px 2px;
-  border: 1px solid var(--colony-rule);
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   min-width: 0;
 }
 .brood-stage + .brood-stage::before {
@@ -469,44 +450,44 @@
   top: 50%;
   width: 6px;
   height: 6px;
-  border-top: 2px solid var(--dim);
-  border-right: 2px solid var(--dim);
+  border-top: 2px solid var(--ink-muted);
+  border-right: 2px solid var(--ink-muted);
   transform: translateY(-50%) rotate(45deg);
 }
 .brood-stage[data-stage='eclosed'] {
   border-color: var(--queen-ok);
 }
 .brood-n {
-  font-size: 20px;
+  font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1.2;
 }
 .brood-label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.2;
-  color: var(--dim);
+  color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
 .brood-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.2;
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .brood-warn {
-  color: var(--colony-warn-text);
+  color: var(--warn);
 }
 
 /* births and deaths */
 .day-net {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .day-net strong {
-  font-size: 16px;
+  font-size: var(--fs-lg);
 }
 .day-net[data-sign='-1'] strong {
-  color: var(--colony-warn-text);
+  color: var(--warn);
 }
 
 @media (max-width: 599px) {
@@ -529,7 +510,7 @@
     flex: 1 1 auto;
   }
   .colony-toggle-meta {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 }
 @media (max-height: 500px) {

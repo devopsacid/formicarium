@@ -1,16 +1,6 @@
 /* War slice (ADR-011): the per-colony panel, the battle-end banner, the A/B overlay switch.
-   Tints are the render palette (`colony-palette.ts`), set as --war-a..d by the page; the mark
-   shape differs per colony (circle, diamond, hexagon, triangle) so it reads without colour. */
-:root {
-  --war-a: #2b8fd6;
-  --war-b: #d55e00;
-  --war-c: #009e73;
-  --war-d: #cc79a7;
-  --war-bg: #17130e;
-  --war-rule: #3a3020;
-  --war-track: #2e2619;
-  --war-pressure: #fff2a8;
-}
+   Tints are palette P2 (--war-a..d in tokens.css, equal to render/src/tokens.ts per theme); the
+   mark shape differs per colony (circle, triangle, hexagon, square) so it reads without colour. */
 
 .war-mark {
   display: inline-block;
@@ -18,7 +8,7 @@
   height: 12px;
   flex: none;
   background: var(--war-c-tint, var(--war-a));
-  border: 1px solid #000;
+  border: 1px solid var(--swatch-edge);
   box-sizing: border-box;
   vertical-align: -1px;
   margin-right: 6px;
@@ -29,7 +19,7 @@
 }
 .war-mark[data-colony='1'] {
   --war-c-tint: var(--war-b);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
   border: 0;
 }
 .war-mark[data-colony='2'] {
@@ -39,8 +29,7 @@
 }
 .war-mark[data-colony='3'] {
   --war-c-tint: var(--war-d);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  border: 0;
+  border-radius: 1px;
 }
 
 .war-panel {
@@ -51,9 +40,9 @@
   display: flex;
   flex-direction: column;
   padding: 4px;
-  background: var(--war-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   font-variant-numeric: tabular-nums;
 }
 .war-panel[data-open='true'] {
@@ -61,7 +50,7 @@
 }
 .war-toggle {
   flex: none;
-  min-height: max(32px, var(--target));
+  min-height: var(--target-dense);
   border: 0;
   background: none;
   justify-content: flex-start;
@@ -69,12 +58,12 @@
   white-space: nowrap;
 }
 .war-toggle-title {
-  font-weight: 600;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
 }
 .war-toggle-meta {
   margin-left: auto;
-  color: var(--dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
 }
 .war-body {
   overflow-y: auto;
@@ -85,20 +74,20 @@
 .war-observer {
   margin: 0 0 8px;
   padding: 6px 8px;
-  font-size: 12px;
-  border: 1px solid var(--war-rule);
-  border-radius: 6px;
+  font-size: var(--fs-xs);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
 }
 .war-table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .war-table th,
 .war-table td {
   padding: 4px 4px;
-  border-top: 1px solid var(--war-rule);
+  border-top: 1px solid var(--line);
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -109,7 +98,7 @@
 .war-table tbody th {
   text-align: left;
   font-weight: 400;
-  color: var(--dim);
+  color: var(--ink-muted);
   width: 34%;
 }
 .war-table td {
@@ -125,26 +114,26 @@
 .war-col-sub {
   display: block;
   font-weight: 400;
-  font-size: 11px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 .war-nest {
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .war-nest[data-state='1'] {
-  color: #ffc66b;
+  color: var(--warn);
 }
 .war-nest[data-state='2'],
 .war-nest[data-state='3'] {
-  color: #ffc66b;
+  color: var(--warn);
   font-weight: 600;
 }
 .war-bar {
   display: block;
   height: 8px;
   border-radius: 4px;
-  background: var(--war-track);
-  border: 1px solid var(--war-rule);
+  background: var(--surface-track);
+  border: 1px solid var(--line-strong);
   overflow: hidden;
 }
 .war-bar-fill {
@@ -154,17 +143,18 @@
   background: var(--war-pressure);
 }
 .war-bar-text {
-  font-size: 11px;
-  color: var(--dim);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
 }
 
 .war-banner {
   box-sizing: border-box;
   width: min(520px, 100%);
-  padding: 10px 14px;
-  background: var(--war-bg);
-  border: 2px solid var(--panel-border);
-  border-radius: 10px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-panel);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float);
   display: grid;
   gap: 4px;
 }
@@ -182,11 +172,11 @@
 }
 .war-banner h2 {
   margin: 0;
-  font-size: 18px;
+  font: 600 var(--fs-xl) / var(--lh-tight) var(--font-label);
 }
 .war-banner p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 .war-banner .row {
   margin-top: 6px;
@@ -195,22 +185,45 @@
 .war-notice {
   margin: 0;
   padding: 6px 10px;
-  font-size: 13px;
-  background: var(--war-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
+  font-size: var(--fs-sm);
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 
+/* Overlay colony switch (finding 9): a labelled segmented group on its own panel surface, so
+   it never sits as loose text on the world. */
 .war-overlay-colony {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   flex-wrap: wrap;
   justify-content: center;
+  padding: 4px 6px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 .war-overlay-label {
-  font-size: 12px;
-  color: var(--dim);
+  margin-right: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+}
+.war-overlay-colony > button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.war-overlay-colony > .war-overlay-label + button {
+  margin-left: 0;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+.war-overlay-colony > button:last-child {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.war-overlay-colony > button[aria-pressed='true'],
+.war-overlay-colony > button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 @media (max-width: 599px) {
@@ -232,11 +245,27 @@
     flex: 1 1 auto;
   }
   .war-toggle-meta {
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 }
 @media (max-height: 500px) {
   .hud-top:has(.war-panel[data-open='true']) .debug-readout {
     display: none;
   }
+}
+
+/* In a war the Home field is drawn as the territory of the viewed colony, in that colony's tint:
+   the legend dot of that overlay (#overlay-1, PheromoneType.Home) follows the switch. The dot's
+   colour is set inline by the HUD, hence !important. */
+#hud:has(#war-overlay-colony-0[aria-pressed='true']) #overlay-1 > .swatch {
+  background: var(--war-a) !important;
+}
+#hud:has(#war-overlay-colony-1[aria-pressed='true']) #overlay-1 > .swatch {
+  background: var(--war-b) !important;
+}
+#hud:has(#war-overlay-colony-2[aria-pressed='true']) #overlay-1 > .swatch {
+  background: var(--war-c) !important;
+}
+#hud:has(#war-overlay-colony-3[aria-pressed='true']) #overlay-1 > .swatch {
+  background: var(--war-d) !important;
 }

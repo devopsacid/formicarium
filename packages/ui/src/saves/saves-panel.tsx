@@ -369,7 +369,7 @@ export function SavesDialog(props: {
           <h2 id="saves-title" ref={title} tabIndex={-1}>
             {t('saves.title')}
           </h2>
-          <button type="button" id="saves-close" onClick={close}>
+          <button type="button" id="saves-close" class="btn-quiet" onClick={close}>
             {t('saves.close')}
           </button>
         </div>
@@ -472,7 +472,7 @@ export function SavesToastView(props: {
           )}
           <button
             type="button"
-            class="saves-toast-close"
+            class="saves-toast-close btn-quiet"
             aria-label={t('saves.toast.dismiss')}
             onClick={() => store.set({ toast: null })}
           >

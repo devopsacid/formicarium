@@ -138,6 +138,7 @@ export function RunEndDialog(props: {
           <button
             type="button"
             id="runend-new"
+            class="btn-primary"
             ref={first}
             onClick={() => props.handlers.onNewWorld()}
           >
@@ -146,7 +147,7 @@ export function RunEndDialog(props: {
           <button type="button" id="runend-export" onClick={() => props.handlers.onExportLog()}>
             {t('log.export')}
           </button>
-          <button type="button" id="runend-keep" onClick={close}>
+          <button type="button" id="runend-keep" class="btn-quiet" onClick={close}>
             {t('runend.keep')}
           </button>
         </div>

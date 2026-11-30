@@ -295,6 +295,7 @@ export function IntroCard(props: { handlers: HudHandlers }) {
       <button
         type="button"
         id="btn-intro-dismiss"
+        class="btn-primary"
         onClick={() => {
           props.handlers.onDismissIntro();
           props.handlers.onReleaseFocus?.();

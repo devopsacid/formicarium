@@ -230,12 +230,13 @@ export function WarBanner(props: { store: WarStore; handlers: WarBannerHandlers 
         <button
           type="button"
           id="war-new-battle"
+          class="btn-primary"
           ref={first}
           onClick={() => handlers.onNewBattle()}
         >
           {t('war.banner.newBattle')}
         </button>
-        <button type="button" id="war-keep-watching" onClick={close}>
+        <button type="button" id="war-keep-watching" class="btn-quiet" onClick={close}>
           {t('war.banner.keepWatching')}
         </button>
       </div>

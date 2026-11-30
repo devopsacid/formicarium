@@ -4,9 +4,10 @@
   box-sizing: border-box;
   width: min(560px, calc(100vw - 16px));
   padding: 6px 12px 8px;
-  background: var(--panel);
-  border: 1px solid var(--ph-food, #f0e442);
-  border-radius: 10px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--accent-line);
+  border-radius: var(--r-lg);
 }
 .founding-head {
   display: flex;
@@ -17,30 +18,31 @@
 .founding-head h2 {
   flex: 1 1 auto;
   margin: 0;
-  font-size: 15px;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
 }
 .founding-count {
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
 }
 .founding-banner p {
   margin: 2px 0 0;
 }
 .guide-note {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .guide-note summary {
   cursor: pointer;
-  color: var(--dim);
+  color: var(--ink-muted);
   min-height: 24px;
 }
+/* the field-guide tag (ux-direction 2.4) */
 .guide-note .guide-tag {
   margin-right: 6px;
   padding: 0 6px;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  font-size: 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  font: 600 var(--fs-xs) / 1.5 var(--font-label);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }

@@ -2,8 +2,8 @@
 .tool-panel .blueprint .hint,
 .tool-panel .nest-view .hint {
   margin: 0;
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
 }
 .tool-panel .blueprint .mode-row {
   display: grid;
@@ -22,10 +22,11 @@
 .tool-panel .nest-view select {
   min-height: var(--target);
   width: 100%;
-  background: var(--btn);
-  border: 1px solid var(--btn-border);
-  border-radius: 6px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
   padding: 0 6px;
+  font-size: var(--fs-field);
 }
 .blueprint-bar .draft[data-active='false'] {
   display: none;
@@ -47,20 +48,20 @@
 .blueprint-bar .status {
   margin: 0;
   min-height: 1.4em;
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
 }
 .blueprint-bar .status[data-kind='sent'] {
-  color: var(--text);
+  color: var(--ink);
 }
 .blueprint-bar .status[data-kind='rejected'] {
-  color: #ff9d8a;
+  color: var(--danger);
 }
 .nest-build {
   margin: 0;
   display: grid;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
 .nest-build div {
@@ -69,7 +70,7 @@
   gap: 8px;
 }
 .nest-build dt {
-  color: var(--dim);
+  color: var(--ink-muted);
 }
 .nest-build dd {
   margin: 0;
@@ -89,7 +90,7 @@
   padding: 0;
   display: grid;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .nest-view .legend-list li {
   display: flex;
@@ -100,13 +101,13 @@
   flex: none;
   width: 16px;
   height: 12px;
-  border: 1px solid #000;
+  border: 1px solid var(--swatch-edge);
   border-radius: 2px;
 }
 .nest-view .climate-scale {
   height: 10px;
   border-radius: 3px;
-  border: 1px solid #000;
+  border: 1px solid var(--swatch-edge);
 }
 .tool-panel #tool-blueprint {
   min-width: 0;
@@ -119,14 +120,15 @@
   box-sizing: border-box;
   width: min(560px, calc(100vw - 16px));
   padding: 6px 12px 8px;
-  background: var(--panel);
-  border: 1px solid var(--ph-noentry, #cc79a7);
-  border-radius: 10px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--accent-line);
+  border-radius: var(--r-lg);
 }
 .blueprint-bar .hint {
   margin: 0;
-  color: var(--dim);
-  font-size: 13px;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
 }
 .blueprint-bar .draft p {
   margin: 0 0 2px;
@@ -143,7 +145,7 @@
 }
 .blueprint-bar .status {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .blueprint-bar .status:empty {
   display: none;
