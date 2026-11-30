@@ -7,6 +7,7 @@ import {
   formatColony,
   judge,
   measureSeed,
+  impliedBurn,
   netIntakeRatio,
   PileTakeCounter,
   type Band,
@@ -166,5 +167,14 @@ describe('B8 by net intake at the piles (D3.1)', () => {
     c.after(12, true);
     expect(c.taken[0]).toBe(390);
     expect(c.taken[1]).toBe(120);
+  });
+});
+
+describe('implied burn per worker (D3.1 side finding)', () => {
+  it('is the net sugar intake minus the larval and queen shares, per mean worker and game day', () => {
+    // 2 gd: net sugar 200,000 ug, 600 eclosions x 59.1 ug, queen 130 ug a day, 1,000 workers
+    const burn = impliedBurn(200_000, 600, 1000, 2, 59.1, 130);
+    expect(burn).toBeCloseTo((200_000 / 2 - (600 * 59.1) / 2 - 130) / 1000, 6);
+    expect(impliedBurn(1, 1, 0, 2, 59.1, 130)).toBeNull();
   });
 });
