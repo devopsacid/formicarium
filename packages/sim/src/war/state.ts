@@ -55,6 +55,10 @@ export const WarCol = {
   START_ANTS: 25,
   RING_HEAD: 26,
   OUT_TICK: 27,
+  /** The AI raid front: where its alarm path has got to (x, y), and whether it is set. */
+  FRONT_X: 56,
+  FRONT_Y: 57,
+  FRONT_SET: 58,
   /** `RING_SITES` entries of (x, y, tick). */
   RING: 28,
 } as const;

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "combat": {
-    "contactRadiusCm": 0.6,
-    "contactCheckPeriodTicks": 10,
+    "contactRadiusCm": 1.5,
+    "contactCheckPeriodTicks": 5,
     "holdersMaxCount": 6,
     "heldNoFleeCount": 2,
     "heldOutputFraction": 0.5,
@@ -10,7 +10,7 @@
     "localAdvantageMaxRatio": 3,
     "localAdvantageMinRatio": 0.5,
     "localAdvantageScanMaxCount": 16,
-    "damagePerMnPerSecondUnits": 22,
+    "damagePerMnPerSecondUnits": 44,
     "injuredBelowFraction": 0.5,
     "injuredSpeedFraction": 0.6,
     "fleeProb": 0.01,
@@ -57,8 +57,8 @@
     "reinforceMaxCount": 0
   },
   "outcome": {
-    "maxDurationS": 1800,
-    "timeoutWinRatio": 1.5
+    "maxDurationS": 600,
+    "timeoutWinRatio": 1.0
   },
   "ai": {
     "periodS": 10,

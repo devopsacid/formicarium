@@ -1,8 +1,8 @@
 [
   {
     "id": "war-symmetric",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 600,
     "capacityAnts": 1024,
@@ -12,51 +12,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {
@@ -76,8 +62,8 @@
   },
   {
     "id": "war-symmetric-watch",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 600,
     "capacityAnts": 1024,
@@ -87,51 +73,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {
@@ -151,8 +123,8 @@
   },
   {
     "id": "war-outnumbered",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 600,
     "capacityAnts": 1024,
@@ -162,51 +134,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {
@@ -226,8 +184,8 @@
   },
   {
     "id": "war-outnumbered-watch",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 600,
     "capacityAnts": 1024,
@@ -237,51 +195,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {
@@ -301,8 +245,8 @@
   },
   {
     "id": "war-pavement",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 700,
     "capacityAnts": 1024,
@@ -312,51 +256,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {
@@ -376,8 +306,8 @@
   },
   {
     "id": "war-pavement-watch",
-    "worldWidthCm": 1000,
-    "worldHeightCm": 600,
+    "worldWidthCm": 600,
+    "worldHeightCm": 360,
     "colonyCount": 2,
     "antCount": 700,
     "capacityAnts": 1024,
@@ -387,51 +317,37 @@
     },
     "entrances": [
       {
-        "xCm": 180,
-        "yCm": 300,
+        "xCm": 200,
+        "yCm": 180,
         "colony": 0
       },
       {
-        "xCm": 820,
-        "yCm": 300,
+        "xCm": 400,
+        "yCm": 180,
         "colony": 1
       }
     ],
     "foodPiles": [
       {
-        "xCm": 500,
-        "yCm": 300,
+        "xCm": 300,
+        "yCm": 180,
         "radiusCm": 14,
         "amountUnits": 6000,
         "qualityQ8": 255
       },
       {
-        "xCm": 500,
-        "yCm": 110,
+        "xCm": 300,
+        "yCm": 70,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
       },
       {
-        "xCm": 500,
-        "yCm": 490,
+        "xCm": 300,
+        "yCm": 290,
         "radiusCm": 10,
         "amountUnits": 2500,
         "qualityQ8": 220
-      },
-      {
-        "xCm": 260,
-        "yCm": 170,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
-      },
-      {
-        "xCm": 740,
-        "yCm": 430,
-        "radiusCm": 10,
-        "amountUnits": 1500,
-        "qualityQ8": 200
       }
     ],
     "war": {

@@ -6,9 +6,13 @@
  * player's brush does, with strength and radius inside the player's limits.
  */
 import { PheromoneType, type BrushIntent } from '@formicarium/protocol';
+import { isqrt } from '../detmath/fixed.ts';
 import type { WarEnv } from './env.ts';
 import { NestWar, WarControlCode } from './tasks.ts';
 import { WarCol } from './state.ts';
+
+/** Length of one raid path segment: 60 cm in pu. */
+const SEGMENT_PU = 60 * 256;
 
 export class WarAi {
   readonly #env: WarEnv;
@@ -101,7 +105,7 @@ export class WarAi {
     const prof = rt.colonyProfile[c] as number;
     const winning = kills * 256 >= ai.raidKillQ8 * (deaths > 1 ? deaths : 1) && alive >= ai.raidMin;
     const grown = start > 0 && alive * 256 >= (rt.profile.raidSizeQ8[prof] as number) * start;
-    if (winning || grown) {
+    if (site >= 0 && (winning || grown)) {
       let best = -1;
       let bestD = 0;
       for (let e = 0; e < tables.entranceCount; e++) {
@@ -115,18 +119,29 @@ export class WarAi {
         }
       }
       if (best >= 0) {
-        this.#stroke(
-          c,
-          PheromoneType.Alarm,
-          site < 0 ? ox : sx,
-          site < 0 ? oy : sy,
-          tables.entranceX[best] as number,
-          tables.entranceY[best] as number,
-          tick,
-        );
+        // The alarm path advances in segments from the fight site toward the enemy entrance: a
+        // uniform plateau has no direction, a fresh segment ahead of the old paint has one.
+        const ex = tables.entranceX[best] as number;
+        const ey = tables.entranceY[best] as number;
+        if (state.get(c, WarCol.FRONT_SET) === 0) {
+          state.set(c, WarCol.FRONT_X, sx);
+          state.set(c, WarCol.FRONT_Y, sy);
+          state.set(c, WarCol.FRONT_SET, 1);
+        }
+        const fx = state.get(c, WarCol.FRONT_X);
+        const fy = state.get(c, WarCol.FRONT_Y);
+        const dx = ex - fx;
+        const dy = ey - fy;
+        const dist = isqrt(dx * dx + dy * dy);
+        const seg = SEGMENT_PU < dist ? SEGMENT_PU : dist;
+        const nx = dist === 0 ? ex : fx + Math.trunc((dx * seg) / dist);
+        const ny = dist === 0 ? ey : fy + Math.trunc((dy * seg) / dist);
+        this.#stroke(c, PheromoneType.Alarm, fx, fy, nx, ny, tick);
+        state.set(c, WarCol.FRONT_X, nx);
+        state.set(c, WarCol.FRONT_Y, ny);
         return;
       }
-    }
+    } else state.set(c, WarCol.FRONT_SET, 0);
     if (site < 0) return;
     // 3. contest: a fight at a pile that we are not losing
     if (kills >= deaths) {
