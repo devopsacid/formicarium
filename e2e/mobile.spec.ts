@@ -76,6 +76,10 @@ interface Box {
   h: number;
 }
 const boxOf = async (page: Page, sel: string): Promise<Box | null> => {
+  // a sheet slides in over 180 ms: measure where it comes to rest
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
   const loc = page.locator(sel).first();
   if (!(await loc.isVisible())) return null;
   const b = await loc.boundingBox();
