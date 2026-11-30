@@ -50,6 +50,7 @@ describe('D2.2 b: the brake in the colony', () => {
     const c = colonyOf(variant());
     const L = handles(c).ledger;
     run(c, 20);
+    c.allocation!.state.bufferNg[0] = 1_000_000; // allocation is off in these tests: a store target by hand
     c.nests.storeSugar[0] = 0;
     for (let t = 0; t < DAY; t++) {
       c.nests.storeSugar[0] = 0;

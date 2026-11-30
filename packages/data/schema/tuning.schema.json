@@ -588,6 +588,38 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "layBrakeHungryShareStartFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Hungry share of the larvae up to which the queen lays at the full rate (D2.2 b; larvae well served, a delivery delay of about 53 s).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "layBrakeHungryShareFullFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Hungry share of the larvae from which the laying brake is at its floor (D2.2 b; the delay at which larvae begin to stall).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "layBrakeFloorFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Least laying brake from hungry larvae (D2.2 b): a young colony whose few nurses fall behind keeps laying.",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "layBrakeSugarStoreFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The laying brake bites when the sugar store falls under this fraction of its target (D2.2 b).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
         "nurseSeekTimeoutS": {
           "type": "number",
           "minimum": 1,

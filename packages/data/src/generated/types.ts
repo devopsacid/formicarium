@@ -327,6 +327,14 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** Hungry share of the larvae up to which the queen lays at the full rate (D2.2 b; larvae well served, a delivery delay of about 53 s). Unit Fraction. */
+  layBrakeHungryShareStartFraction: number;
+  /** Hungry share of the larvae from which the laying brake is at its floor (D2.2 b; the delay at which larvae begin to stall). Unit Fraction. */
+  layBrakeHungryShareFullFraction: number;
+  /** Least laying brake from hungry larvae (D2.2 b): a young colony whose few nurses fall behind keeps laying. Unit Fraction. */
+  layBrakeFloorFraction: number;
+  /** The laying brake bites when the sugar store falls under this fraction of its target (D2.2 b). Unit Fraction. */
+  layBrakeSugarStoreFraction: number;
   /** A nurse with a portion gives up looking for a hungry larva after this long and returns the portion to the store (ADR-008 e.1). Unit S, class behaviour. */
   nurseSeekTimeoutS: number;
   /** A searching nurse picks a new waypoint in the brood zone this often. Unit S, class behaviour. */

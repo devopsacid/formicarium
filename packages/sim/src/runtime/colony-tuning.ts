@@ -84,6 +84,11 @@ export interface RuntimeColonyTuning {
   nestCrowdSlowdown: boolean;
   queryScanMax: number;
   spawnReserve: number;
+  /** Laying brake (D2.2 b), Q16: full up to h0, the floor from h1; the sugar store fraction. */
+  layBrakeHungryStartQ16: number;
+  layBrakeHungryFullQ16: number;
+  layBrakeFloorQ16: number;
+  layBrakeSugarStoreQ16: number;
   nurseSeekTimeoutTicks: number;
   nurseWaypointTicks: number;
   nurseFindPeriodTicks: number;
@@ -213,6 +218,10 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     nestCrowdSlowdown: c.nestCrowdSlowdown,
     queryScanMax: c.queryScanMaxCount,
     spawnReserve: c.spawnReserveCount,
+    layBrakeHungryStartQ16: q16(c.layBrakeHungryShareStartFraction),
+    layBrakeHungryFullQ16: q16(c.layBrakeHungryShareFullFraction),
+    layBrakeFloorQ16: q16(c.layBrakeFloorFraction),
+    layBrakeSugarStoreQ16: q16(c.layBrakeSugarStoreFraction),
     nurseSeekTimeoutTicks: behaviourTicksOf(p('nurseSeekTimeoutS'), c.nurseSeekTimeoutS),
     nurseWaypointTicks: behaviourTicksOf(p('nurseWaypointS'), c.nurseWaypointS),
     nurseFindPeriodTicks: toTicks(p('nurseFindPeriodTicks'), c.nurseFindPeriodTicks),

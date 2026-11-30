@@ -36,7 +36,14 @@ import type { NestStores } from './stores.ts';
 import { Carried } from './tasks.ts';
 import { amount64Words } from './world.ts';
 import type { ColonyLedger } from './queen.ts';
-import { writeLedger } from './queen.ts';
+import {
+  LEDGER_WORDS_PER_COLONY,
+  emaStep,
+  layBrakeQ16,
+  sugarBrakeQ16,
+  writeLedger,
+} from './queen.ts';
+import { Nutrient } from './runtime/foods.ts';
 import type { ColonyStats } from './world.ts';
 
 /** The colony phase closes a window every this many ticks. */
@@ -177,6 +184,8 @@ export interface AllocationView {
   };
   /** Effective threshold of ant slot `i` for a lane, Q8. */
   theta(i: number, lane: number, tick: number): number;
+  /** The sugar store level at which the forage need is 0, ng (the store target). */
+  sugarBufferNg(colony: number): number;
 }
 
 /**
@@ -285,6 +294,7 @@ export class ColonySystem implements System<World> {
     }
     this.#count(tick, o.book.fallback !== null);
     this.#queenAndOrphan(tick);
+    this.#layBrake();
     if (tick % TICKS_PER_GAME_DAY === TICKS_PER_GAME_DAY - 1) this.#rollDay();
   };
 
@@ -295,6 +305,38 @@ export class ColonySystem implements System<World> {
   recount(tick: number): void {
     this.#count(tick, false);
     this.#queenAndOrphan(tick);
+  }
+
+  /**
+   * D2.2 b: the laying brake of each colony, one EMA step per window close, from the census of
+   * hungry larvae just taken and the sugar store against its target. The queen reads it at her
+   * next evaluation. Also opens the next triage period.
+   */
+  #layBrake(): void {
+    const { book, ledger, rt, nests, stores } = this.#o;
+    const ct = rt.tuning.colony;
+    for (let c = 0; c < this.#rows; c++) {
+      ledger.triagePeriod[c] = 0;
+      const nest = nests.nestOfColony(c);
+      const bP = layBrakeQ16(
+        book.get(c, Census.LARVAE_HUNGRY),
+        book.get(c, Census.LARVAE),
+        ct.layBrakeHungryStartQ16,
+        ct.layBrakeHungryFullQ16,
+        ct.layBrakeFloorQ16,
+      );
+      const buffer = book.allocation === null ? 0 : book.allocation.sugarBufferNg(c);
+      const bS =
+        nest < 0
+          ? 65_536
+          : sugarBrakeQ16(stores.amount(nest, Nutrient.SUGAR), buffer, ct.layBrakeSugarStoreQ16);
+      ledger.brakeQ16[c] = emaStep(
+        ledger.brakeQ16[c] as number,
+        bP < bS ? bP : bS,
+        WINDOW_TICKS,
+        ct.queenLayingSatietyWindowTicks,
+      );
+    }
   }
 
   #rollDay(): void {
@@ -440,7 +482,7 @@ export function livingColonySection(
     wordCount: () =>
       1 +
       stats.colonyCount +
-      13 * ledger.colonyCount +
+      LEDGER_WORDS_PER_COLONY * ledger.colonyCount +
       2 * book.census.length +
       5 * book.colonyCount +
       stores.loads.length +

@@ -79,6 +79,10 @@ export class ColonyLedger {
   readonly eggsLaid: Uint32Array;
   readonly eclosed: Uint32Array;
   readonly cannibalised: Uint32Array;
+  /** Laying brake, an EMA of min(hungry-larvae brake, sugar-store brake), Q16 (colony phase). */
+  readonly brakeQ16: Uint32Array;
+  /** Larvae eaten by triage in the current period (reset by the colony phase). */
+  readonly triagePeriod: Uint32Array;
 
   constructor(colonyCount: number) {
     this.colonyCount = colonyCount;
@@ -96,6 +100,8 @@ export class ColonyLedger {
     this.eggsLaid = u32();
     this.eclosed = u32();
     this.cannibalised = u32();
+    this.brakeQ16 = u32().fill(ONE_Q16);
+    this.triagePeriod = u32();
   }
 
   /** `min(protein, sugar)` satiety, Q16. */
@@ -112,7 +118,36 @@ export class ColonyLedger {
 }
 
 /** Hash words per colony of `writeLedger`. */
-export const LEDGER_WORDS_PER_COLONY = 13;
+export const LEDGER_WORDS_PER_COLONY = 15;
+
+/**
+ * Laying brake from the hungry share of the larvae (D2.2 b), Q16: 1 up to `h0`, `floor` from
+ * `h1`, linear between (never below the floor). No larvae: no brake.
+ */
+export function layBrakeQ16(
+  hungry: number,
+  larvae: number,
+  h0: number,
+  h1: number,
+  floor: number,
+): number {
+  if (larvae <= 0) return ONE_Q16;
+  const hs = Math.floor((hungry * ONE_Q16) / larvae);
+  if (hs <= h0) return ONE_Q16;
+  if (hs >= h1) return floor;
+  const b = Math.floor(((h1 - hs) * ONE_Q16) / (h1 - h0));
+  return b > floor ? b : floor;
+}
+
+/**
+ * Laying brake from the sugar store (D2.2 b), Q16: the store against `fraction` of the store
+ * target (the allocation system's sugar buffer); no target, no brake.
+ */
+export function sugarBrakeQ16(storeSugar: number, bufferNg: number, fractionQ16: number): number {
+  const sb = Math.floor((bufferNg * fractionQ16) / ONE_Q16);
+  if (sb <= 0 || storeSugar >= sb) return ONE_Q16;
+  return Math.floor((storeSugar * ONE_Q16) / sb);
+}
 
 /** Hash the ledger of every colony, in the order of the former section 8. */
 export function writeLedger(l: ColonyLedger, h: StateHasher): void {
@@ -130,6 +165,8 @@ export function writeLedger(l: ColonyLedger, h: StateHasher): void {
     h.word(l.eggsLaid[c] as number);
     h.word(l.eclosed[c] as number);
     h.word(l.cannibalised[c] as number);
+    h.word(l.brakeQ16[c] as number);
+    h.word(l.triagePeriod[c] as number);
   }
 }
 
@@ -245,7 +282,10 @@ export class QueenSystem implements System<World> {
         needWindow > 0 ? Math.min(ONE_Q16, Math.floor((stock * ONE_Q16) / needWindow)) : ONE_Q16;
       L.sugarSatQ16[c] = emaStep(L.sugarSatQ16[c] as number, fillS, period, window);
 
-      L.layRateQ24[c] = Math.floor((target * L.satietyQ16(c)) / ONE_Q16);
+      // D2.2 b: laying follows how well the larvae are fed and how much sugar is stored
+      L.layRateQ24[c] = Math.floor(
+        (Math.floor((target * L.satietyQ16(c)) / ONE_Q16) * (L.brakeQ16[c] as number)) / ONE_Q16,
+      );
     }
   }
 
