@@ -174,9 +174,9 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(sugar).toMatchObject({
       food: SUGAR,
       nutrient: Nutrient.SUGAR,
-      stockNg: 112_500_000,
-      capNg: 112_500_000,
-      renewNgPerTickQ8: 2_000_000,
+      stockNg: 93_750_000,
+      capNg: 93_750_000,
+      renewNgPerTickQ8: 1_666_667,
     });
     expect(s.piles[3]).toMatchObject({
       food: PREY,
@@ -202,7 +202,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(ev[0]).toMatchObject({ atTick: 14_400, nutrient: Nutrient.SUGAR });
     expect(ev[1]).toMatchObject({ atTick: -1, whenWorkersAtLeast: 1000 });
     expect(ev[2]?.atTick).toBe(3600);
-    expect(ev[2]?.pile?.stockNg).toBe(112_500_000);
+    expect(ev[2]?.pile?.stockNg).toBe(93_750_000);
   });
 });
 
