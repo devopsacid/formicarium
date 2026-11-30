@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { main } from './cli.ts';
-import { gateFor, quantile, runWarSeed, summariseWar, wilson, type WarSeedResult } from './war.ts';
+import {
+  finishWar,
+  gateFor,
+  gatesFor,
+  quantile, runWarSeed, summariseWar,
+  wilson,
+  type WarSeedResult,
+} from './war.ts';
 
 const row = (seed: number, winner: number, alive: number[], start = [20, 20]): WarSeedResult => ({
   seed,
@@ -13,6 +20,34 @@ const row = (seed: number, winner: number, alive: number[], start = [20, 20]): W
   deaths: [1, 2],
   kills: [2, 1],
   corpses: [0, 1],
+});
+
+const ended = (seed: number, reason: number, winner = 0): WarSeedResult => ({
+  ...row(seed, winner, [5, 5]),
+  reason,
+  endTick: 3000,
+  firstContactTick: 1000,
+});
+
+describe('fm war end reasons and decisive gates', () => {
+  it('counts the end reasons and the decisive share', () => {
+    const rows = [ended(1, 1), ended(2, 2), ended(3, 2, 1), ended(4, 3)];
+    const s = summariseWar('war-symmetric-watch', rows);
+    expect(s.reasons).toEqual({ elimination: 1, raidedOut: 2, timeout: 1 });
+    expect(s.decisiveShare).toBeCloseTo(0.75, 5);
+  });
+
+  it('gates the decisive share, the battle length and the raid mix of a symmetric scenario', () => {
+    const fair = (k: number, reason: number): WarSeedResult => ended(k + 1, reason, k % 2);
+    const good = Array.from({ length: 10 }, (_, k) => fair(k, k < 7 ? (k % 2 ? 1 : 2) : 3));
+    const gates = gatesFor(summariseWar('war-symmetric-watch', good));
+    expect(gates.map((g) => g.ok)).toEqual([true, true, true, true]);
+    const slow = Array.from({ length: 10 }, (_, k) => fair(k, 3));
+    const bad = gatesFor(summariseWar('war-symmetric-watch', slow));
+    expect(bad.filter((g) => !g.ok).length).toBeGreaterThanOrEqual(2);
+    expect(gatesFor(summariseWar('war-duel', good))).toEqual([]);
+    expect(finishWar({ scenario: 'war-symmetric-watch', seeds: 10, gate: true }, slow).code).toBe(1);
+  });
 });
 
 describe('fm war statistics', () => {
