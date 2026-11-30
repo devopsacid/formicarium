@@ -7,6 +7,7 @@ import { Flag, Kind } from './store.ts';
 import { Carried, IdleState, TaskId } from './tasks.ts';
 import { colonyOf, run, slotsOf, variant, workersOf, type Variant } from './nest-test-util.ts';
 import type { Colony } from './scenario.ts';
+import { handles } from './colony-test-util.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -238,5 +239,47 @@ describe('nurses and the brood system', () => {
     expect(c.nests.zoneIndexOfKind(0, ZoneKind.BROOD)).toBeGreaterThanOrEqual(0);
     expect(((c.sim.world.ants.cols.flags[0] as number) & Flag.ALIVE) !== 0).toBe(true);
     expect(Nutrient.PREY).toBeDefined();
+  });
+});
+
+describe('D3.3: in a famine a nurse feeds only larvae near pupation', () => {
+  /** One nurse, one stalled larva at `progress` (of 65,536), the famine flag as given. */
+  function famineNest(progress: number, famine: boolean): { c: Colony; w: number; larva: number } {
+    const c = nest({ workers: 1, queens: 0, eggs: 0, larvae: 1, pupae: 0 });
+    nurseStim(c);
+    const [w] = workersOf(c);
+    const [larva] = slotsOf(c, Kind.BROOD);
+    const cols = c.sim.world.ants.cols;
+    // past its stage length and unfed: stalled, so the brood system leaves `broodProgress` alone
+    cols.birthTick[larva!] = c.sim.nextTick - 30_000;
+    cols.broodFed[larva!] = 0;
+    cols.taskTimer[larva!] = 0;
+    cols.broodProgress[larva!] = progress;
+    handles(c).ledger.famine[0] = famine ? 1 : 0;
+    startNurse(c, w!);
+    return { c, w: w!, larva: larva! };
+  }
+  const Q = 65_536;
+
+  it('skips a hungry larva at progress 0.5 and feeds one at 0.8', () => {
+    const early = famineNest(Q / 2, true);
+    run(early.c, 2000);
+    expect(early.c.sim.world.ants.cols.broodFed[early.larva]).toBe(0);
+    expect(handles(early.c).ledger.famine[0]).toBe(1);
+    const late = famineNest(Math.floor(0.8 * Q), true);
+    run(late.c, 2000);
+    expect(late.c.sim.world.ants.cols.broodFed[late.larva]).toBeGreaterThan(0);
+  });
+
+  it('outside a famine the nurse takes the larva at progress 0.5', () => {
+    const f = famineNest(Q / 2, false);
+    run(f.c, 2000);
+    expect(f.c.sim.world.ants.cols.broodFed[f.larva]).toBeGreaterThan(0);
+  });
+
+  it('the census still counts the skipped larva as hungry', () => {
+    const f = famineNest(Q / 2, true);
+    run(f.c, 200);
+    expect(f.c.living!.brood.hungry(f.larva)).toBe(true);
   });
 });
