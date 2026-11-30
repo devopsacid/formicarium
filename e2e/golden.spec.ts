@@ -68,3 +68,48 @@ test.describe('golden replay @golden', () => {
     await expect(page.locator('#replay-diverged')).toHaveAttribute('data-value', '3000');
   });
 });
+
+// ADR-011 G4, browser half: the committed war-duel log (two AI colonies, seed 7) replays in the
+// worker of every browser to the final hash of its sidecar, which is what Node computed.
+const warLog = readFileSync(new URL('war-duel.flg', dir));
+const warMeta = JSON.parse(readFileSync(new URL('war-duel.flg.json', dir), 'utf8')) as {
+  finalHash: string;
+  ticks: number;
+  seed: number;
+  scenario: string;
+};
+
+test.describe('war golden replay @golden', () => {
+  test.setTimeout(240_000);
+
+  test('replays the committed war-duel log to the Node final hash', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.route(
+      (u) => u.pathname === '/fixtures/war-duel.flg',
+      (route) =>
+        route.fulfill({ status: 200, contentType: 'application/octet-stream', body: warLog }),
+    );
+    await page.goto('/?replay=/fixtures/war-duel.flg');
+    await expect(page.locator('#replay-status')).toHaveAttribute('data-value', /ok|failed/, {
+      timeout: 200_000,
+    });
+    const report = await page.evaluate(
+      () => (globalThis as unknown as { __formicariumReplay: unknown }).__formicariumReplay,
+    );
+    const line = `war golden replay ${browserName}: ${JSON.stringify(report)}`;
+    console.log(line);
+    testInfo.annotations.push({ type: 'golden-replay', description: line });
+    expect(report).toMatchObject({
+      ok: true,
+      endTick: warMeta.ticks,
+      finalHash: warMeta.finalHash,
+      scenario: warMeta.scenario,
+      seed: warMeta.seed,
+    });
+    await expect(page.locator('#replay-hash')).toHaveAttribute('data-value', warMeta.finalHash);
+    expect(errors).toEqual([]);
+  });
+});

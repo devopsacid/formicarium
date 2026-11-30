@@ -10,7 +10,7 @@ import {
   decodeFieldKey,
   FIELD_CHUNK_BYTES,
   type Intent,
-  type PheromoneType,
+  PheromoneType,
   type SlotViews,
   type WorldObjects,
 } from '@formicarium/protocol';
@@ -25,6 +25,8 @@ import {
   applyAndLogIntent,
   createScenarioSim,
   writeAggregates,
+  writeWarEntityBits,
+  brushColonyAllowed,
   type Colony,
 } from '@formicarium/sim';
 import type { SimBackend, SimInitOptions } from './backend.ts';
@@ -35,7 +37,7 @@ import type { SimBackend, SimInitOptions } from './backend.ts';
  * against that scale one ant's deposit (1 unit) or the nest's home trail (0.05 to 1 unit)
  * came out as 1.1:1 against the ground. Display bytes are `255 * sqrt(v / scale)`.
  */
-export const DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6 } as const;
+export const DISPLAY_MAX_UNITS = { foodTrail: 6, home: 3, noEntry: 6, alarm: 6 } as const;
 
 /** Sim `flags` column bit 4, `STARVING_FLAG` of the sim package. */
 export const SIM_STARVING_FLAG: number = STARVING_FLAG;
@@ -97,6 +99,8 @@ export class SimBackendReal implements SimBackend {
     this.displayMax[types.foodTrail.typeId] = DISPLAY_MAX_UNITS.foodTrail;
     this.displayMax[types.home.typeId] = DISPLAY_MAX_UNITS.home;
     this.displayMax[types.noEntry.typeId] = DISPLAY_MAX_UNITS.noEntry;
+    // war alarm field (ADR-011): protocol type id 2; no toy scenario has such a field
+    this.displayMax[PheromoneType.Alarm] = DISPLAY_MAX_UNITS.alarm;
     this.log = new InputLogWriter({
       seed,
       dataHash: dataHashFor(colony.scenario.id),
@@ -116,6 +120,9 @@ export class SimBackendReal implements SimBackend {
   applyIntent(intent: Intent): boolean {
     // The sim validates, logs and queues as one step: an intent is never applied unlogged and a
     // refused one changes neither the log nor the sim (the host has already validated it).
+    // A brush for a colony the player does not lead never reaches the sim or the log: the host
+    // answers with bad_intent (ADR-011 section 3.7 and 6).
+    if (intent.kind === 'brush' && !brushColonyAllowed(this.c, intent.colony)) return false;
     const t = this.c.tables;
     const why = applyAndLogIntent(this.c.sim, this.log, intent, {
       widthPu: t.widthPu,
@@ -175,6 +182,8 @@ export class SimBackendReal implements SimBackend {
             ((f & SIM_STARVING_FLAG) !== 0 ? EntityFlag.STARVING : 0);
       visual[i] = carries ? carrying : outbound;
     }
+    // war scenarios: fighting and injured bits, guard and carry visuals, carried corpses
+    writeWarEntityBits(this.c, out, visual, slot.carried, n);
     const h = slot.header;
     h[Hdr.TICK] = sim.nextTick;
     h[Hdr.HWM] = n;

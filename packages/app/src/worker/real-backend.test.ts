@@ -14,6 +14,9 @@ import {
   WorkerVisual,
   createSlotViews,
   readColonyPanel,
+  readWarPanel,
+  WAR_NONE_COLONY,
+  WarState,
   decodeFieldKey,
   packVisual,
   slotByteLength,
@@ -396,5 +399,75 @@ describe('living colony through the backend', () => {
     expect(b.readInspect?.(ants.idOf(w), words)).toBe(true);
     expect(words[InspectWord.KIND]).toBe(1);
     expect(b.readInspect?.(0, words)).toBe(false);
+  });
+});
+
+describe('SimBackendReal on a war (ADR-011)', () => {
+  const WCAP = 128;
+  function duel(): { b: SimBackendReal; slot: SlotViews } {
+    const b = new SimBackendReal();
+    b.init({ seed: 7, scenario: 'war-duel', data: new ArrayBuffer(0), capacity: WCAP });
+    return { b, slot: createSlotViews(new ArrayBuffer(slotByteLength(WCAP)), 0, WCAP) };
+  }
+  const panelOf = (b: SimBackendReal) => {
+    const agg = new Int32Array(768);
+    b.writeAggregates(agg);
+    return readWarPanel(agg);
+  };
+
+  it('writes the war panel and tints entities by colony; ants come to blows', () => {
+    const { b, slot } = duel();
+    expect(panelOf(b)).toMatchObject({ state: WarState.RUNNING, colonyCount: 2 });
+    expect(panelOf(b).playerColony).toBe(WAR_NONE_COLONY);
+    let fighting = 0;
+    for (let i = 0; i < 1500 && fighting === 0; i++) {
+      b.step();
+      if (i % 10 !== 0) continue;
+      b.writeSnapshot(slot);
+      const n = slot.header[Hdr.HWM] as number;
+      for (let k = 0; k < n; k++)
+        if (((slot.flags[k] as number) & EntityFlag.FIGHTING) !== 0) fighting++;
+    }
+    expect(fighting).toBeGreaterThan(0);
+    const n = slot.header[Hdr.HWM] as number;
+    const colonies = new Set(Array.from(slot.colony.subarray(0, n)));
+    expect([...colonies].sort()).toEqual([0, 1]);
+    const p = panelOf(b);
+    expect(p.colonies[0]!.alive + p.colonies[1]!.alive).toBeGreaterThan(0);
+  });
+
+  it('refuses every brush in an observer war and logs nothing for it', () => {
+    const { b } = duel();
+    const stroke = (colony: number): Intent => ({
+      kind: 'brush',
+      pheromone: PheromoneType.Alarm,
+      colony,
+      layer: 0,
+      strength: 100,
+      radiusCells: 2,
+      points: Int32Array.of(256 * 100, 256 * 60),
+      tick: b.nextTick,
+      seq: colony + 1,
+    });
+    expect(b.applyIntent(stroke(0))).toBe(false);
+    expect(b.applyIntent(stroke(1))).toBe(false);
+  });
+
+  it('accepts a brush for the player colony of a played war', () => {
+    const b = new SimBackendReal();
+    b.init({ seed: 7, scenario: 'war-symmetric', data: new ArrayBuffer(0), capacity: 1024 });
+    const brush = (colony: number, seq: number): Intent => ({
+      kind: 'brush',
+      pheromone: PheromoneType.Alarm,
+      colony,
+      layer: 0,
+      strength: 100,
+      radiusCells: 2,
+      points: Int32Array.of(256 * 100, 256 * 100),
+      tick: b.nextTick,
+      seq,
+    });
+    expect(b.applyIntent(brush(0, 1))).toBe(true);
+    expect(b.applyIntent(brush(1, 2))).toBe(false);
   });
 });

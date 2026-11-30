@@ -1121,13 +1121,12 @@ export class Renderer {
       const warState = war && cls === SpriteClass.WORKER ? warAntState(f) : null;
       let pool = this.classPools[cls] as Pool;
       let c = counts[cls] as number;
-      let warIdx = -1;
       if (warState !== null) {
         const col = Math.min(colony[i] as number, this.warColonies - 1);
-        warIdx = col * 2 + (warState.injured ? 1 : 0);
-        pool = this.warPools[warIdx] as Pool;
-        c = warCounts[warIdx] as number;
-        warCounts[warIdx] = c + 1;
+        const idx = col * 2 + (warState.injured ? 1 : 0);
+        pool = this.warPools[idx] as Pool;
+        c = warCounts[idx] as number;
+        warCounts[idx] = c + 1;
         this.warDrawn[col] = (this.warDrawn[col] as number) + 1;
         if (warState.injured) this.warInjured++;
       }

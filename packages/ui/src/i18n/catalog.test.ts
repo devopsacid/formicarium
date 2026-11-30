@@ -46,3 +46,10 @@ describe('Slovak catalog parity with English', () => {
     for (const k of keys(sk)) expect(sk[k as keyof typeof sk].trim(), k).not.toBe('');
   });
 });
+
+describe('war texts', () => {
+  it('tells the owner of a layout 4 save that it was made with an older version', () => {
+    expect(en['saves.refusal.version']).toMatch(/older version/);
+    expect(sk['saves.refusal.version']).toMatch(/staršia verzia/);
+  });
+});

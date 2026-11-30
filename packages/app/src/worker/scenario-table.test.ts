@@ -1,4 +1,4 @@
-import { ALL_SCENARIOS, LIVING_SCENARIOS, SCENARIOS } from '@formicarium/data';
+import { ALL_SCENARIOS, LIVING_SCENARIOS, SCENARIOS, WAR_SCENARIOS } from '@formicarium/data';
 import { describe, expect, it } from 'vitest';
 import {
   FALLBACK_CAPACITY,
@@ -18,7 +18,10 @@ describe('scenario table (main thread copy of data facts)', () => {
     for (const s of SCENARIOS) {
       expect(SCENARIO_TABLE.find((t) => t.id === s.id)?.capacity, s.id).toBe(s.capacityAnts);
     }
-    expect(KNOWN_SCENARIOS).toEqual(SCENARIOS.map((s) => s.id));
+    expect(KNOWN_SCENARIOS).toEqual([
+      ...SCENARIOS.map((s) => s.id),
+      ...WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
+    ]);
   });
 
   it('knows the living scenarios of the data package, but does not offer them yet', () => {
@@ -29,12 +32,25 @@ describe('scenario table (main thread copy of data facts)', () => {
       expect(capacityFor(s.id, undefined)).toBe(s.capacityAnts);
     }
     expect([...SCENARIO_TABLE, ...LIVING_SCENARIO_TABLE].map((s) => s.id)).toEqual(
-      // war scenarios get their own table (ADR-011 section 6, lane WAR-C2)
       ALL_SCENARIOS.filter((s) => s.war === undefined).map((s) => s.id),
+    );
+    // war scenarios have their own table, checked against the data right below
+    expect(ALL_SCENARIOS.filter((s) => s.war !== undefined).map((s) => s.id)).toEqual(
+      WAR_SCENARIO_TABLE.map((s) => s.id),
     );
   });
 
-  it('does not offer the war scenarios until the war sim is wired, but knows their capacity', () => {
+  it('matches the war scenarios of the data package: capacity, colonies and who plays', () => {
+    expect(WAR_SCENARIO_TABLE.map((s) => s.id)).toEqual(WAR_SCENARIOS.map((s) => s.id));
+    for (const s of WAR_SCENARIOS) {
+      const row = WAR_SCENARIO_TABLE.find((t) => t.id === s.id);
+      expect(row?.capacity, s.id).toBe(s.capacityAnts);
+      expect(row?.colonyCount, s.id).toBe(s.colonyCount);
+      expect(row?.observer, s.id).toBe(!(s.war?.control ?? []).includes('player'));
+    }
+  });
+
+  it('offers the app war scenarios and not the tools-only ones', () => {
     for (const s of WAR_SCENARIO_TABLE) {
       expect(capacityFor(s.id, undefined)).toBe(s.capacity);
       expect(KNOWN_SCENARIOS.includes(s.id)).toBe(WAR_SCENARIOS_ENABLED && s.app);

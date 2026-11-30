@@ -48,10 +48,10 @@ export const WAR_SCENARIO_TABLE = [
 ] as const;
 
 /**
- * Flip when the war sim is merged and wired (ADR-011): the war scenarios then count as known
+ * The war sim is merged and wired (ADR-011): the app war scenarios count as known
  * (`?scenario=`) and the menu offers them. The `stub:war*` scenarios do not depend on it.
  */
-export const WAR_SCENARIOS_ENABLED = false;
+export const WAR_SCENARIOS_ENABLED = true;
 
 /** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
 export const LIVING_SCENARIOS_ENABLED = false;

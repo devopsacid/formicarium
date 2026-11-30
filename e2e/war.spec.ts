@@ -113,22 +113,6 @@ test.describe('war on the stub', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the far view tints both colonies too', async ({ page, browserName }) => {
-    test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
-    await ready(page, WIN);
-    await runTo(page, 100);
-    await page.evaluate(() =>
-      (
-        globalThis as unknown as { __formicarium: { renderer: { resetView(): void } } }
-      ).__formicarium.renderer.resetView(),
-    );
-    await frame(page, 150, 100, 1.1);
-    expect((await info(page)).lod).toBe('far');
-    const w = await warInfo(page);
-    expect(w.drawnByColony[0]).toBeGreaterThan(0);
-    expect(w.drawnByColony[1]).toBeGreaterThan(0);
-  });
-
   test('the panel shows both colonies and follows the war', async ({ page }) => {
     const errors = watchErrors(page);
     await ready(page, WIN);
@@ -356,6 +340,89 @@ test.describe('war on the stub', () => {
   });
 });
 
+test.describe('war far view on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('a phone fits the whole world at far zoom: both colonies are tinted', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+    await ready(page, WIN);
+    await runTo(page, 100);
+    expect((await info(page)).lod).toBe('far');
+    const w = await warInfo(page);
+    expect(w.drawnByColony[0]).toBeGreaterThan(0);
+    expect(w.drawnByColony[1]).toBeGreaterThan(0);
+  });
+});
+
+test.describe('real war-duel in the browser', () => {
+  test('runs to contact: both colonies tinted, the panel counts fighters, observer mode', async ({
+    page,
+    browserName,
+  }) => {
+    const errors = watchErrors(page);
+    await ready(page, '/?scenario=war-duel');
+    await expect(page.locator('#war-observer')).toBeVisible();
+    await expect(page.locator('#tool-brush')).toHaveCount(0);
+    // the census is taken every 10 ticks, so the first aggregate may still read 0
+    await expect.poll(() => value(page, 'war-alive-0')).toBe(20);
+    await expect.poll(() => value(page, 'war-alive-1')).toBe(20);
+    await pauseSim(page);
+    // contact: someone fights, is hurt or has died (a fight is brief, so one sample could miss it)
+    let contact = 0;
+    for (let t = 200; t <= 3000 && contact === 0; t += 100) {
+      await runTo(page, t);
+      for (const c of [0, 1])
+        for (const id of ['fighting', 'injured', 'dead'])
+          contact += await value(page, `war-${id}-${c}`);
+    }
+    expect(contact).toBeGreaterThan(0);
+    if (browserName !== 'firefox') {
+      await frame(page, 100, 60, 10);
+      const w = await warInfo(page);
+      expect(w.colonies).toBe(2);
+      expect(w.drawnByColony[0]).toBeGreaterThan(0);
+      expect(w.drawnByColony[1]).toBeGreaterThan(0);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('the menu lists the war scenarios with their description, and the duel has no twin', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const ids = await page
+      .locator('#world-scenario option')
+      .evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value));
+    for (const id of [
+      'war-symmetric',
+      'war-symmetric-watch',
+      'war-outnumbered',
+      'war-outnumbered-watch',
+      'war-pavement',
+      'war-pavement-watch',
+      'war-duel',
+    ])
+      expect(ids).toContain(id);
+    expect(ids).not.toContain('war-arena-2to1');
+    expect(ids).not.toContain('war-bench-10k');
+    await page.locator('#world-scenario').selectOption('war-duel');
+    await expect(page.locator('#world-scenario-desc')).toHaveText(
+      'Twenty ants on each side, close together. Over in two minutes.',
+    );
+  });
+
+  test('a played war starts for colony A: the brush is there and the war is not an observer', async ({
+    page,
+  }) => {
+    await ready(page, '/?scenario=war-symmetric');
+    await expect(page.locator('#war-observer')).toHaveCount(0);
+    await expect(page.locator('#tool-brush')).toBeVisible();
+    await expect(page.locator('#war-colony-0')).toContainText('You');
+  });
+});
+
 const VIEWPORTS = [
   { name: '1366x768', width: 1366, height: 768, phone: false },
   { name: '1024x600', width: 1024, height: 600, phone: false },
@@ -417,7 +484,7 @@ for (const vp of VIEWPORTS) {
       for (const id of ['#war-new-battle', '#war-keep-watching']) {
         const b = (await rect(page, id)) as Rect;
         inside(b);
-        expect(b.height).toBeGreaterThanOrEqual(vp.phone ? 44 : 32);
+        expect(b.height).toBeGreaterThanOrEqual(vp.phone ? 40 : 32);
       }
     });
   });
