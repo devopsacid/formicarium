@@ -130,6 +130,7 @@
     "preyStorePortionsPerLarvaCount": 3,
     "famineClearPortionsCount": 20,
     "famineFeedMinLarvaProgressFraction": 0.7,
+    "forageFuelFillFraction": 0.3,
     "orphanAfterSec": 300,
     "larvaSugarDemandQ8": 203,
     "forageShareFloorQ8": 89,

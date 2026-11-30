@@ -92,6 +92,8 @@ export interface LivingOptions {
   species: readonly RuntimeSpecies[];
   /** The colony ledger: a prey load unloaded during a famine counts as income (D3.2). */
   ledger: ColonyLedger;
+  /** Fuel level of a forager at the store, Q8 of its crop capacity (D3.4). */
+  forageFuelFillQ8: number;
 }
 
 export class AntSystem {
@@ -135,6 +137,7 @@ export class AntSystem {
   readonly #scoutIgnoreTicks: number;
   /** Per species index: worker crop capacity, ng. */
   readonly #cropCap: number[] = [];
+  readonly #fuelFillQ8: number = 256;
 
   constructor(
     sim: Sim,
@@ -185,6 +188,7 @@ export class AntSystem {
       );
 
     if (living !== undefined) {
+      this.#fuelFillQ8 = living.forageFuelFillQ8;
       for (const sp of living.species) {
         this.#loadNg[sp.index] = sp.worker.loadNg;
         this.#cropCap[sp.index] = sp.worker.cropCapNg;
@@ -762,8 +766,8 @@ export class AntSystem {
       if (nest >= 0 && nests.nearPortal(nest, x, y, a.entranceRadiusPu)) {
         // drink before going out (the store is in the same chamber): a forager that never meets a
         // sugar pile, or only prey, would otherwise run dry outside and starve
-        const cap = this.#cropCap[c.species[i] as number] as number;
-        const room = cap - (c.crop[i] as number);
+        // D3.4: only up to the fuel level (a full crop is filled at a sugar pile)
+        const room = this.#fuelLevel(c.species[i] as number) - (c.crop[i] as number);
         if (room > 0)
           c.crop[i] = (c.crop[i] as number) + store.withdraw(nest, Nutrient.SUGAR, room);
         nests.crossToSurface(nest, c, i);
@@ -816,6 +820,11 @@ export class AntSystem {
     }
   }
 
+  /** Crop level to which a forager drinks at the store, ng (D3.4: `forageFuelFillFraction`). */
+  #fuelLevel(species: number): number {
+    return ((this.#cropCap[species] as number) * this.#fuelFillQ8) >> 8;
+  }
+
   /** Surface to nest at the entrance; a carrier goes on to UNLOAD, an empty ant ends its trip. */
   #crossHome(i: number, ctx: TickContext): void {
     const c = this.#cols;
@@ -826,8 +835,7 @@ export class AntSystem {
     c.lastTrail[i] = 0;
     // drink at the entrance on return (the store is in the same chamber): a forager that ran dry
     // outside, or rests at the entrance after the trip, would otherwise starve beyond the store reach
-    const cap = this.#cropCap[c.species[i] as number] as number;
-    const room = cap - (c.crop[i] as number);
+    const room = this.#fuelLevel(c.species[i] as number) - (c.crop[i] as number);
     if (room > 0)
       c.crop[i] =
         (c.crop[i] as number) +
