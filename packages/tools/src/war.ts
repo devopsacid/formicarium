@@ -370,7 +370,7 @@ export function warCommand(o: WarOptions): {
 export function finishWar(
   o: WarOptions,
   rows: WarSeedResult[],
-): { code: number; summary: WarSummary; gate: WarGateResult | null } {
+): { code: number; summary: WarSummary; gate: WarGateResult | null; gates: WarGateResult[] } {
   rows.sort((a, b) => a.seed - b.seed);
   const summary = summariseWar(o.scenario, rows);
   const gate = gateFor(summary);
