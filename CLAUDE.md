@@ -107,7 +107,7 @@ The README has the URL parameters, the input-log format and what each gate prove
 - The Pages project is `formicarium`, created 2026-11-28. Its subdomain is
   **`formicarium-11i.pages.dev`**, because `formicarium.pages.dev` belongs to someone else.
   - The M0 preview is on branch `m0-preview`: https://m0-preview.formicarium-11i.pages.dev
-  - Production (branch `main`): https://formicarium-11i.pages.dev/ — first deployed 2026-11-29 from `cfd1fc0` (M0 trail toy plus the saves UI; living colony not yet enabled).
+  - Production (branch `main`): https://formicarium-11i.pages.dev/ — first deployed 2026-11-29 from `cfd1fc0`; redeployed 2026-11-30 from `7e4842b` (adds the war scenarios, nest view on stubs, saves; living colony not yet enabled).
 - Use `wrangler@4.40.0`, the version the other Pages projects use. In 4.169 `pages project
 create` goes to the Workers-based backend and fails. `pages deploy` with 4.40.0 works.
 - Each deploy needs approval. Preview and production are separate approvals, and so are
