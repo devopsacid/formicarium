@@ -94,7 +94,17 @@ export const BANDS: readonly Band[] = [
     ...g('B8cum', 'info: sugar : prey deliveries, cumulative to 1,000 (old B8)', 0, INF),
     info: true,
   },
-  { ...g('B9', 'info: trophallaxis spread (proved by the sim test trophallaxis.test.ts, B9 mechanism)', 0.5, INF, 0.4, INF), info: true },
+  {
+    ...g(
+      'B9',
+      'info: trophallaxis spread (proved by the sim test trophallaxis.test.ts, B9 mechanism)',
+      0.5,
+      INF,
+      0.4,
+      INF,
+    ),
+    info: true,
+  },
   g('B10', 'workers, last game day mean (run >= 40 gd)', 1300, 2300, 1100, 2600),
   { ...g('S1', 'sugar cut: first starvation death (t)', 0.5, 2.5), group: 'sugar' as const },
   {
