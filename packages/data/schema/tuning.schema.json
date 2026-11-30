@@ -754,7 +754,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "Prey store, in larval feeding portions, at which a famine ends (hysteresis; the start rule is cannibalismStartStoreUgPrey).",
+          "description": "Larval feeding portions of prey that foragers must deliver from outside, since the famine began, to end it (cannibalism and triage returns do not count; the start rule is cannibalismStartStoreUgPrey).",
           "x-unit": "Count",
           "x-verify": true
         },

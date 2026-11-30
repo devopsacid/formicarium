@@ -75,6 +75,12 @@ export class ColonyLedger {
    * that cannibalism returns to the store does not restart her laying (N10 P1).
    */
   readonly famine: Uint8Array;
+  /**
+   * Prey delivered by foragers since the famine began, ng (D3.2). Reset when the flag goes 0 to 1;
+   * the flag clears when it reaches `famineClearPortionsCount` portions. Cannibalism and triage
+   * deposits never add to it: recycled brood is not income.
+   */
+  readonly famineIncomeNg: Uint32Array;
   /** Cumulative counts. */
   readonly eggsLaid: Uint32Array;
   readonly eclosed: Uint32Array;
@@ -97,6 +103,7 @@ export class ColonyLedger {
     this.queenLostTick = u32();
     this.workers = u32();
     this.famine = new Uint8Array(colonyCount);
+    this.famineIncomeNg = new Uint32Array(colonyCount);
     this.eggsLaid = u32();
     this.eclosed = u32();
     this.cannibalised = u32();
@@ -118,7 +125,7 @@ export class ColonyLedger {
 }
 
 /** Hash words per colony of `writeLedger`. */
-export const LEDGER_WORDS_PER_COLONY = 15;
+export const LEDGER_WORDS_PER_COLONY = 16;
 
 /**
  * Laying brake from the hungry share of the larvae (D2.2 b), Q16: 1 up to `h0`, `floor` from
@@ -162,6 +169,7 @@ export function writeLedger(l: ColonyLedger, h: StateHasher): void {
     h.word(l.queenLostTick[c] as number);
     h.word(l.workers[c] as number);
     h.word(l.famine[c] as number);
+    h.word(l.famineIncomeNg[c] as number);
     h.word(l.eggsLaid[c] as number);
     h.word(l.eclosed[c] as number);
     h.word(l.cannibalised[c] as number);

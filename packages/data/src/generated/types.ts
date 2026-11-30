@@ -369,7 +369,7 @@ export interface ColonyTuning {
   preyNeedHungryPerWorkerQ8: number;
   /** Larva portions of prey per hungry larva that the prey store must hold for the prey need to reach 0 (forage-need lane; M1.9 tunes it). Unit Count. */
   preyStorePortionsPerLarvaCount: number;
-  /** Prey store, in larval feeding portions, at which a famine ends (hysteresis; the start rule is cannibalismStartStoreUgPrey). Unit Count. */
+  /** Larval feeding portions of prey that foragers must deliver from outside, since the famine began, to end it (cannibalism and triage returns do not count; the start rule is cannibalismStartStoreUgPrey). Unit Count. */
   famineClearPortionsCount: number;
   /** A colony whose queen has been gone this long is an orphan colony (the queen-signal half-life of 5 minutes, numbers file Q4); a design value, not converted. Unit Sec, class design. */
   orphanAfterSec: number;

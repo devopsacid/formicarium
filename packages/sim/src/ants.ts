@@ -30,6 +30,7 @@ import { ANTENNA_BAM, atan2Bam, dispX, dispY, headingDiff } from './detmath/angl
 import { SIGMOID_Q16 } from './generated/tables.ts';
 import type { FieldSet } from './fields.ts';
 import { PheromoneType, WorkerVisual, ZoneKind } from '@formicarium/protocol';
+import type { ColonyLedger } from './queen.ts';
 import { fmix32, mixH } from './murmur.ts';
 import { systemKey, SystemId } from './rng.ts';
 import { due, type TickContext } from './scheduler.ts';
@@ -89,6 +90,8 @@ export interface LivingOptions {
   store: StoreApi;
   foods: RuntimeFoods;
   species: readonly RuntimeSpecies[];
+  /** The colony ledger: a prey load unloaded during a famine counts as income (D3.2). */
+  ledger: ColonyLedger;
 }
 
 export class AntSystem {
@@ -749,7 +752,7 @@ export class AntSystem {
   #forageInteract(i: number, ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
-    const { nests, registry, store } = this.#living as LivingOptions;
+    const { nests, registry, store, ledger } = this.#living as LivingOptions;
     const rad2 = a.entranceRadiusPu * a.entranceRadiusPu;
     const st = c.taskState[i] as number;
     const x = c.posX[i] as number;
@@ -799,6 +802,13 @@ export class AntSystem {
             ? PREY_FOOD
             : SUGAR_FOOD;
       store.deposit(nest, food, amount);
+      if (c.carriedType[i] === Carried.PREY_LOAD) {
+        const col = c.colony[i] as number;
+        if (ledger.famine[col] !== 0) {
+          const sum = (ledger.famineIncomeNg[col] as number) + amount;
+          ledger.famineIncomeNg[col] = sum < 2_147_483_647 ? sum : 2_147_483_647;
+        }
+      }
       registry.tripNutrient = c.carriedType[i] === Carried.PREY_LOAD ? 1 : 0;
       c.carriedType[i] = Carried.NONE;
       c.carriedAmount[i] = 0;

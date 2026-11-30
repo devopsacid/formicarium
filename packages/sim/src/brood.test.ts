@@ -182,20 +182,18 @@ describe('famine cannibalism (ADR-008 c.5)', () => {
     expect(g.brood.famineCannibalism(0, g.c.sim.nextTick)).toBe(0);
   });
 
-  it('ends when no brood is left and the store holds a portion, so the queen is fed again', () => {
+  it('does not end on its own protein: store returns and an empty brood leave it set (D3.2)', () => {
     const f = famine();
     const L = handles(f.c).ledger;
     L.famine[0] = 1;
     for (const i of [...f.larvae, ...f.eggs, ...f.pupae]) f.cols.flags[i] = 0; // no brood alive
-    f.stores.depositNutrient(0, Nutrient.PREY, 30_000);
+    f.stores.depositNutrient(0, Nutrient.PREY, 400_000); // over 20 portions, from cannibalism
+    f.brood.updateFamine(0);
+    expect(L.famine[0]).toBe(1);
+    // income from outside of 20 portions ends it
+    L.famineIncomeNg[0] = 15_000 * 20;
     f.brood.updateFamine(0);
     expect(L.famine[0]).toBe(0);
-    // with brood alive the old rule stands: 30 ug is less than 20 portions
-    const g = famine();
-    handles(g.c).ledger.famine[0] = 1;
-    g.stores.depositNutrient(0, Nutrient.PREY, 30_000);
-    g.brood.updateFamine(0);
-    expect(handles(g.c).ledger.famine[0]).toBe(1);
   });
 
   it('runs by itself in the brood system under a protein famine, and the ledger counts it', () => {

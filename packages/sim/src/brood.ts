@@ -389,9 +389,10 @@ export class BroodSystem implements System<World> {
   }
 
   /**
-   * Famine flag of a colony: set when the cannibalism trigger holds (prey store at or below the
-   * start level with a stalled larva), cleared only once the store holds `famineClearPortionsCount` (tuning)
-   * larval portions, so the little protein that cannibalism returns does not end it.
+   * Famine flag of a colony (D3.2): set when the cannibalism trigger holds (prey store at or below
+   * the start level with a stalled larva), cleared only once foragers have delivered
+   * `famineClearPortionsCount` larval portions since it was set (`famineIncomeNg`). The protein
+   * that cannibalism and triage return to the store is the colony's own brood and does not count.
    */
   updateFamine(colony: number): void {
     const nest = this.#nests.nestOfColony(colony);
@@ -399,34 +400,13 @@ export class BroodSystem implements System<World> {
     const store = this.#stores.amount(nest, Nutrient.PREY);
     const ct = this.#rt.tuning.colony;
     const L = this.#ledger;
-    if (store <= ct.cannibalismStartStoreNg) {
-      if (L.famine[colony] === 0 && this.#anyStalled(colony)) L.famine[colony] = 1;
-    } else if (store >= ct.larvaFeedPortionNg * ct.famineClearPortions) {
-      L.famine[colony] = 0;
-    } else if (
-      L.famine[colony] !== 0 &&
-      store >= ct.larvaFeedPortionNg &&
-      !this.#anyBrood(colony)
-    ) {
-      // no brood is left, so nothing starves and nothing is eaten: the queen (who is fed only
-      // outside a famine) comes first. While brood remains (a protein cut) the famine stands, as
-      // the protein that cannibalism returns must not restart the laying (N10 P1)
-      L.famine[colony] = 0;
+    if (L.famine[colony] !== 0) {
+      if ((L.famineIncomeNg[colony] as number) >= ct.larvaFeedPortionNg * ct.famineClearPortions)
+        L.famine[colony] = 0;
+    } else if (store <= ct.cannibalismStartStoreNg && this.#anyStalled(colony)) {
+      L.famine[colony] = 1;
+      L.famineIncomeNg[colony] = 0;
     }
-  }
-
-  /** True when a living egg, larva or pupa of the colony exists. */
-  #anyBrood(colony: number): boolean {
-    const ants = this.#ants;
-    const { flags, kind } = ants.cols;
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++)
-      if (
-        kind[i] === Kind.BROOD &&
-        ants.cols.colony[i] === colony &&
-        ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE
-      )
-        return true;
-    return false;
   }
 
   /** True when a living larva of the colony has been stalled for the stall limit. */

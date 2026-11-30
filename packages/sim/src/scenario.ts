@@ -510,6 +510,7 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     store: stores,
     foods: rt.foods,
     species: rt.species,
+    ledger: living.ledger,
   });
   // S2-D: trophallaxis follows the store interactions in the same phase
   sim.register('interactions', living.trophallaxis);
