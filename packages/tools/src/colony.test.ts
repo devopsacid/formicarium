@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BANDS,
+  earlyStarvationSurfaceShare,
   buildColonyReport,
   colonyCommand,
   formatColony,
@@ -53,6 +54,23 @@ describe('the band table', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B10', 'S1', 'S3a', 'P1', 'Q1', 'Q4'])
       expect(ids).toContain(id);
+  });
+});
+
+describe('the re-derived bands of the D2 revision', () => {
+  const band = (id: string): Band => BANDS.find((x) => x.id === id) as Band;
+  it('Q2 is at most 4.5 and Q3 is 0.8 to 0.95 of the peak', () => {
+    expect(band('Q2').hi).toBe(4.5);
+    expect(band('Q3').lo).toBe(0.8);
+    expect(band('Q3').hi).toBe(0.95);
+  });
+  it('S2 reads the foragers or surface ants among the first 2 % of starvation deaths', () => {
+    // 1,000 workers at the cut: the first 20 deaths. Cumulative counts per sample, cut at index 1
+    const starve = [0, 0, 5, 12, 25, 300];
+    const surface = [0, 0, 4, 9, 14, 100];
+    // sample 4 is the first with 25 >= 20 deaths since the cut: 14 of 25 on the surface
+    expect(earlyStarvationSurfaceShare(starve, surface, 1, 1000)).toBe(0.56);
+    expect(earlyStarvationSurfaceShare([0, 0, 5], [0, 0, 5], 1, 1000)).toBeNull();
   });
 });
 
