@@ -7,8 +7,11 @@ import {
   formatColony,
   judge,
   measureSeed,
+  netIntakeRatio,
+  PileTakeCounter,
   type Band,
 } from './colony.ts';
+import { WorldTables } from '@formicarium/sim';
 import { main } from './cli.ts';
 
 vi.setConfig({ testTimeout: 240_000 });
@@ -113,5 +116,55 @@ describe('fm colony', () => {
     expect(main(['colony', 'trail-toy', '--seeds', '1', '--days', '1'], io)).toBe(2);
     expect(err).toContain('living');
     expect(main(['colony'], io)).toBe(2);
+  });
+});
+
+describe('B8 by net intake at the piles (D3.1)', () => {
+  it('netIntakeRatio subtracts the growth of the holdings (intake alone gives 3.11)', () => {
+    // 72 samples per game day; intake 140 / 45 mg per gd (ng cumulative), holdings +50 mg per gd (ug)
+    const n = 400;
+    const takenS = Array.from({ length: n }, (_, i) => (i * 140_000_000) / 72);
+    const takenP = Array.from({ length: n }, (_, i) => (i * 45_000_000) / 72);
+    const heldS = Array.from({ length: n }, (_, i) => (i * 50_000) / 72);
+    const heldP = Array.from({ length: n }, () => 0);
+    expect(netIntakeRatio(takenS, takenP, heldS, heldP, 300, 144)).toBeCloseTo(2.0, 3);
+  });
+  it('is null when the window starts before the run, or when the net prey is not positive', () => {
+    const z = [0, 0, 0];
+    expect(netIntakeRatio(z, z, z, z, 2, 144)).toBeNull();
+    expect(netIntakeRatio([0, 5000, 9000], [0, 0, 0], z, z, 2, 1)).toBeNull();
+  });
+  it('B8 band is 1.8-2.8 with the wide band 1.5-3.3, and B8cum is an info row', () => {
+    const b = BANDS.find((x) => x.id === 'B8') as Band;
+    expect([b.lo, b.hi, b.wideLo, b.wideHi]).toEqual([1.8, 2.8, 1.5, 3.3]);
+    const cum = BANDS.find((x) => x.id === 'B8cum') as Band;
+    expect(cum.info).toBe(true);
+  });
+  it('PileTakeCounter counts every ng that leaves a pile, renewal excluded', () => {
+    const t = new WorldTables(100_000, 100_000, 2);
+    t.addPile(0, 0, 0, 10, 1000, 255, { nutrient: 0, cap: 2000, renewQ8: 2560 }); // +100 per period
+    t.addPile(0, 0, 0, 10, 500, 255, { nutrient: 1, cap: 500, renewQ8: 0 });
+    t.addPile(0, 0, 0, 10, 2000, 255, { nutrient: 0, cap: 2000, renewQ8: 2560 }); // at the cap
+    const c = new PileTakeCounter(t);
+    // a renewal tick: the env phase renews, then a forager takes a load and another drinks
+    c.before();
+    t.renewPiles();
+    t.takeFromPile(0, 300);
+    t.takeFromPile(1, 120);
+    t.takeFromPile(2, 40);
+    c.after(10, false);
+    expect(c.taken[0]).toBe(340);
+    expect(c.taken[1]).toBe(120);
+    // a tick that is not a renewal tick
+    c.before();
+    t.takeFromPile(0, 50);
+    c.after(11, false);
+    expect(c.taken[0]).toBe(390);
+    // a tick on which an event zeroed a pile is skipped
+    c.before();
+    t.cutNutrient(0);
+    c.after(12, true);
+    expect(c.taken[0]).toBe(390);
+    expect(c.taken[1]).toBe(120);
   });
 });
