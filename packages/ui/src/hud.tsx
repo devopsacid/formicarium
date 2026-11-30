@@ -319,7 +319,7 @@ export function ProblemPanel(props: { state: HudState; store: HudStore; handlers
       <p>{t(`problem.${p.kind}.body` as MessageKey, vars)}</p>
       <div class="row">
         {p.kind === 'unknownScenario' && (
-          <a class="button" id="problem-default" href="./">
+          <a class="button btn-primary" id="problem-default" href="./">
             {t('problem.unknownScenario.action')}
           </a>
         )}
