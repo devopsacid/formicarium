@@ -23,7 +23,7 @@ describe('fm data-report', () => {
     expect(
       r.counts.byConf.Ln + r.counts.byConf.rel + r.counts.byConf.gen + r.counts.byConf.des,
     ).toBe(sourced);
-    expect(r.counts.byConf.Ln).toBe(3); // worker and queen body length, queen lifespan
+    expect(r.counts.byConf.Ln).toBe(5); // body lengths, queen lifespan, worker mass and lifespan (R.1)
     expect(r.counts.byConf.des).toBeGreaterThan(30);
   });
 

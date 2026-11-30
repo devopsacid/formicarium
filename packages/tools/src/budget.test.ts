@@ -50,14 +50,14 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
   });
 
   it('sugar and prey demand are within 10 % of the N5.3 table at 100 and 1,000 workers', () => {
-    expect(mg(row(100).sugarUgPerGameDay)).toBeGreaterThan(5.35 * 0.9);
-    expect(mg(row(100).sugarUgPerGameDay)).toBeLessThan(5.35 * 1.1);
-    expect(mg(row(1000).sugarUgPerGameDay)).toBeGreaterThan(49.2 * 0.9);
-    expect(mg(row(1000).sugarUgPerGameDay)).toBeLessThan(49.2 * 1.1);
-    expect(mg(row(100).preyUgPerGameDay)).toBeGreaterThan(3.63 * 0.9);
-    expect(mg(row(100).preyUgPerGameDay)).toBeLessThan(3.63 * 1.1);
-    expect(mg(row(1000).preyUgPerGameDay)).toBeGreaterThan(29.8 * 0.9);
-    expect(mg(row(1000).preyUgPerGameDay)).toBeLessThan(29.8 * 1.1);
+    expect(mg(row(100).sugarUgPerGameDay)).toBeGreaterThan(7.68 * 0.9);
+    expect(mg(row(100).sugarUgPerGameDay)).toBeLessThan(7.68 * 1.1);
+    expect(mg(row(1000).sugarUgPerGameDay)).toBeGreaterThan(70.8 * 0.9);
+    expect(mg(row(1000).sugarUgPerGameDay)).toBeLessThan(70.8 * 1.1);
+    expect(mg(row(100).preyUgPerGameDay)).toBeGreaterThan(5.5 * 0.9);
+    expect(mg(row(100).preyUgPerGameDay)).toBeLessThan(5.5 * 1.1);
+    expect(mg(row(1000).preyUgPerGameDay)).toBeGreaterThan(44.9 * 0.9);
+    expect(mg(row(1000).preyUgPerGameDay)).toBeLessThan(44.9 * 1.1);
   });
 
   it('a trip at the shipped geometry (piles 35-65 cm out, M1.9) is shorter than the 200 s of N5.1', () => {
@@ -77,12 +77,12 @@ describe('fm budget: demand per game day against docs/design/m1-colony-numbers.m
   it('reports k = 1 for both nutrients on the reference loads, and k = 2 and 3 on the shipped data', () => {
     expect(r.sugar.k).toBe(1);
     expect(r.prey.k).toBe(1);
-    expect(r.sugar.loadUg).toBe(100);
+    expect(r.sugar.loadUg).toBe(150);
     const shipped = computeBudget(DATA_FILES, 'm1-colony');
     expect(shipped.sugar.k).toBe(2);
     expect(shipped.prey.k).toBe(3);
-    expect(shipped.sugar.loadUg).toBe(200);
-    expect(shipped.prey.loadUg).toBe(300);
+    expect(shipped.sugar.loadUg).toBe(300);
+    expect(shipped.prey.loadUg).toBe(450);
     expect(shipped.ok).toBe(true);
   });
 

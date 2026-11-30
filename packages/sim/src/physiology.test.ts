@@ -11,7 +11,12 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const rt0 = loadDefaultRuntime('m1-colony');
 // no piles: a forager that left the nest in these tests must not find food (the shipped piles are near)
-const rt: Runtime = { ...rt0, scenario: { ...rt0.scenario, piles: [] } };
+const rt: Runtime = {
+  ...rt0,
+  // a pinned forager must keep searching for the whole day (the shipped limit is 150 s)
+  tuning: { ...rt0.tuning, colony: { ...rt0.tuning.colony, forageSearchMaxTicks: 65_000 } },
+  scenario: { ...rt0.scenario, piles: [] },
+};
 const sp = rt.species[0]!;
 const DAY = 7200;
 const hashOf = (c: Colony): string => {
