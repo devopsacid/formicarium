@@ -231,6 +231,146 @@ decision 12.2, movement 6.7, interactions 9.3, physiology 5.3, colony 1.0, hash 
 longer in the top 30. No safe optimisation was obvious, so none was made.
 
 
+# Pass 3: D2 rules (lane M1-COLONY-FIX2, main at 0a0e6fe)
+
+Implements `m1-colony-numbers.md` Revision 2026-11-30, D2.1-D2.7, in the order of D2.5. Each step
+is its own commit with a failing-test commit before it. Measurements are
+`fm colony m1-colony --seeds 6 --days 26|40 --jobs 6` (one wave, 6 seeds, seeds 1-6) on a host with
+load average 25-45 (8 cores), so only sim numbers mean anything. Both goldens stayed at
+`62dd5d6171510ed3` (trail-toy) and `5c5b41aa8cca2385` (war-duel) after every step: the living rules
+live in `PhysiologySystem`, the nurse task, the brood/queen/colony systems and `loadSpecies`, which
+toy and war scenarios never load.
+
+## Steps and measurements
+
+| Step | Change | Measured (6 seeds) |
+| --- | --- | --- |
+| 1 activity factor (D2.1) | `workerFactorQ8`: factor 1 when standing (IDLE REST, FEED_AT_SOURCE, nurse bout), else `1 + (walk x (1 + 0.6 x 0.4 x fill + 1.0 x rLoad) - 1) x speed / speedUnits`, ceiling 5; new data `activityFactor.internalLoadCostRatio` 0.6, `externalLoadCostRatio` 1, `castes.worker.cropFullLiquidMassFraction` 0.4, `colony.preyFreshPerDryRatio` 3.33; `avgMetabolismUgSugarPerRealDay` 49 to 62; `AVG_ACTIVITY_Q4` is `round(16 x avg / rest)` = 35 from tuning; Q8 constants 768 / 184 / 249 / 25 / 768 / 1280 as the recipe | 26 gd: workers 1,870-1,960 at gd 26 and no crash (before: crashes at 900-1,100 workers); B4 0.462, B5 0.156, B6 1.91, B7 0.24 / 0.63 / 0.14, B8 3.33 (all unchanged by this step, as expected: it only fixes the sugar burn). S3 (known risk): see the cut table below |
+| 2 nurse drinks at FETCH (D2.3) | `crop += withdraw(sugar, cap - crop)` at the store; larval sugar only from the part of the crop above `nurseLarvaSugarAboveFillFraction` 0.6 | measured together with step 3 |
+| 3 nurse throughput (D2.2 a) | `nurseSeekTimeoutS` 60, `nurseWaypointS` 10, `nurseFindPeriodTicks` 5, `nurseFeedRadiusContactCount` 2 now tuning; `nursePortionsPerTripCount` 4 (withdraw up to 4 portions, one portion per larva, the rest keeps SEEK); larva scan starts at `rand(seed, TASKS, tick, id, 21) % n` over the 3 x 3 runs and wraps once | 26 gd, steps 1-3: workers 2,630-2,750 at gd 26 (piles still x2), B1 8.1, B2 20.0, B3 3.6, B4 0.42 (now in band), B5 0.162, B6 1.88, B7 0.24 / 0.60 / 0.16, B8 3.33. The bloat did not go down: larvae are still 60 % of the brood, because nothing yet stops the laying |
+| 4 laying brake (D2.2 b) | `ledger.brakeQ16` (one hashed word, with `triagePeriod`: 15 words per colony), EMA over the satiety window of `min(layBrakeQ16(hungry share), sugarBrakeQ16(store))`, updated at each window close in the colony phase; `eggsPerGameDay = target x satiety x brake` | see the finding below |
+| 5 triage and famine (D2.2 c) | `brood.larvaTriageStallRealDays` 6 (3,314 ticks): in `#larva` a stalled larva whose `taskTimer` reaches it is eaten, at most `cannibalPerEvalCount` per colony per period, 50 % of its protein back to the store; `cannibalismStartStoreUgPrey` 0 to 15 | see the finding below |
+| 6 sugar piles (D2.4) | x1.5 over R.3 (112.5 mg, renew 56.25 mg per gd) for `m1-colony` and the three cut scenarios | 40 gd with steps 1-7 and the nurse/brake data below: median B10 2,326 (over the band by 26) so x1.25 as the lane rule says (stock and cap 93.75 mg, renew 46.875 mg per gd); `m1-colony-lean` stays one third of the old values |
+| 7 bands in `tools/colony.ts` | Q2 4.05 to 4.5, Q3 0.5-0.8 to 0.8-0.95, S2 = surface share of the first `ceil(0.02 x workersAtCut)` starvation deaths (`earlyStarvationSurfaceShare`, read at the first 100-tick sample that holds that many deaths); B8 target value 1.87 is documentation only (the band 1.2-2.2 is unchanged) | |
+
+## Finding: with the recipe's numbers a young colony deadlocks (steps 4-5)
+
+Steps 1-7 as written, 6 seeds, 40 gd: **214, 283, 118, 164, 191, 212 workers at gd 40**, B1 28.9
+gd, B2 never. Diagnosis (one seed, daily census):
+
+- A young colony has few hungry larvae (5-12). The nurse stimulus is `hungry / ((nurses + 1) x
+  larvaePerNurse)` with `larvaePerNurseCount` 12, so 5-12 hungry larvae give a stimulus of at most
+  0.4-1 x the median threshold and nobody becomes a nurse (nurses 0, idle 23-30, with 4 of 9 larvae
+  hungry for days). Before D2 the bloat of hungry larvae hid this.
+- The hungry share is then 0.6-0.8, the brake sits at its floor 0.25 (laying 5-9 eggs per game day
+  against a target of 20-30) and triage eats 40 larvae by gd 8. The colony stops growing.
+
+Data fixes (tuning, no code), measured on one seed to gd 17 (workers, brood : worker, hungry share):
+
+| `larvaePerNurseCount` | brake h0 / h1 | workers at gd 17 | note |
+| --- | --- | --- | --- |
+| 12 | 0.3 / 0.6 | 34 at gd 10 | deadlock |
+| 12 | 0.5 / 0.8 | 35 at gd 10 | still deadlocked: no nurses |
+| 4 | 0.3 / 0.6 | 186 | brake 0.3-0.8, nurses swing 0 to 180 |
+| 2 | 0.3 / 0.6 | about 500 | brake 0.3-0.5, growth slow |
+| 3 | 0.5 / 0.8 | 656 | |
+| 2 | 0.5 / 0.8 | 789 | brood 1.3 per worker |
+| 2 | 0.45 / 0.75 | 836 | chosen; brood 1,037 : 836 workers, shares 0.35 / 0.41 / 0.25 |
+| 2 | brake off, no triage | 76 at gd 7, larvae 92, hungry 65 | the old bloat |
+
+Chosen: `larvaePerNurseCount` 12 to 2 (a nurse keeps about 2.7 larvae fed at the 4-portion throughput,
+so 12 was never a capacity number), `layBrakeHungryShareStartFraction` 0.3 to 0.45,
+`layBrakeHungryShareFullFraction` 0.6 to 0.75. The numbers file derived h0 and h1 from a feeding
+delay of 53 s to 1,860 ticks, which assumes nurses are present; the measured hungry share of a
+healthy colony is 0.3-0.45 (cohort feeding, nurse count swinging), so the band moved up by 0.15.
+
+## Result: gate on `m1-colony` (20 seeds, 40 game days, `fm colony m1-colony --seeds 20 --days 40 --jobs 6 --gate`)
+
+Final data: `larvaePerNurseCount` 2, laying brake 0.45 / 0.75 / floor 0.25, sugar piles x1.25 (stock and
+cap 93.75 mg, renew 46.875 mg per gd), prey unchanged. Before is the "After" column of the M1-COLONY-FIX
+result above (main at 0a0e6fe, same 20 seeds).
+
+| Id | Band | Before (median) | After (median) | After, in wide band |
+| --- | --- | --- | --- | --- |
+| B1 100 workers (gd) | 6.5-10.5 | 8.8 | 7.07 | 20/20 pass |
+| B2 1,000 workers (gd) | 17-25 | 21.0 | 17.72 | 20/20 pass |
+| B3 doubling (gd) | 3.0-4.6 | 3.65 | 3.20 | 20/20 pass |
+| B4 idle share | 0.30-0.45 | 0.43 | 0.414 | 19/20 pass |
+| B5 forager share | 0.15-0.30 | 0.18 | 0.286 | 20/20 pass |
+| B6 brood : worker | 1.0-1.6 | 1.94 | 1.286 | 20/20 pass |
+| B7 egg / larva / pupa | 0.34 / 0.38 / 0.27 | 0.23 / 0.63 / 0.14 | 0.342 / 0.406 / 0.253 | 20/20 each, pass |
+| B8 sugar : prey intake | 1.2-2.2 | 3.5 | 2.91 | 0/20 FAIL |
+| B10 workers, last gd | 1,300-2,300 | 1,589 (5 of 20 crash) | 1,595 | 20/20 pass (workers 1,364-1,666, no crash) |
+
+x1.5 piles gave a median B10 of 2,326 (6 seeds, 40 gd), over the band, so the lane rule took x1.25.
+B9 is still not measured by `fm colony`.
+
+## Result: cut scenarios (8 seeds, 32 game days, event at 1,000 workers)
+
+| Id | Band | Before | After | |
+| --- | --- | --- | --- | --- |
+| S1 first starvation death | t 0.5-2.5 | 0.11 | 1.42 | pass 8/8 |
+| S2 foragers or surface among the first 2 % of starvation deaths | >= 0.5 | 0.014 | 0.077 | FAIL 0/8, see below |
+| S3 workers alive t = 5 / t = 9 | <= 0.5 / <= 0.1 | 0.009 / 0.004 | 0.02 / 0 | pass (the known risk did not materialise: with nurses drinking and the x1.25 store they last 1.4 gd to the first death, then fall fast) |
+| S4 eclosions t = 0-2 | >= 0.7 | 1.18 | 1.55 | pass |
+| P1 lay rate at t = 1 | <= 0.2 | 0.2015 | 0.563 | FAIL 0/8 |
+| P2a / P2b eclosions | <= 0.1 / <= 0.02 | 0.018 / 0 | 0.287 / 0.09 | FAIL (1/8, 2/8) |
+| P3 brood at t = 2 | <= 0.5 | 0.71 | 0.378 | pass 8/8 |
+| P4a starvation deaths / workers t = 0-5 | < 0.01 | 0 | 0 | pass |
+| Q1 eggs after the removal | 0 | 0 | 0 | pass |
+| Q2 last eclosion | <= 4.5 | 10.5 | 3.79 | pass 8/8 |
+| Q3 workers at t = 10 vs peak | 0.8-0.95 | 1.00 | 0.889 | pass 8/8 |
+| Q4 orphan flag | <= 0.5 | 0.425 | 0.426 | pass |
+
+(S2: the first run counted surface ants only, 0.0769; the re-run counts foragers by the task they had at
+the previous sample, same value. B-rows of the cut runs are read at the event and are not the gate.)
+
+## Bands not met, and why
+
+1. **B8 (2.91 against 1.2-2.2).** Not a supply effect: prey patches x1.5 (6 seeds, 22 gd) left it at
+   2.91. B8 is the cumulative sugar : prey intake by mass up to the 1,000-worker mark. The sugar store
+   target is two game days of demand (`storeBufferGameDays` 2) and the store is built up while the
+   colony grows (100-150 mg at gd 17-20), so intake runs ahead of the 1.87 that demand gives. A fix is
+   a smaller store buffer or a B8 measured over a window with the store flat, not a data change.
+2. **S2 (0.077).** The first 100 starvation deaths after the cut, by the task they had one sample
+   earlier: 31 resting idle ants, 64 nurses, 5 foragers (first 400: 31 % idle, 49 % nurses, 16 %
+   foragers in the nest or outside). The numbers file's derivation (foragers burn at 3.7 times rest and
+   have no store) does not hold in the model: a forager has topped up its crop at the pile, while an
+   idle ant drinks only below 0.2 fill and a nurse spends crop on larvae. Owner decision (D2.6 question
+   1): accept "the first deaths are inside ants, nurses and idle" as the model's answer, or change
+   `idleFeedBelowFillFraction` / the nurse keep-back so that outside ants starve first.
+3. **P1, P2a, P2b (0.563, 0.287, 0.09).** One cause, seen in a one-seed census (every half game day
+   after the cut): the cut empties the prey store, famine cannibalism and triage eat all 1,300 larvae
+   in 0.5 gd and return 50 % of their protein (about 76 mg) to the store. With no larva left the brake
+   term (larvae = 0) is 1, the famine flag clears at 20 portions, and nurses refill the queen from the
+   recovered protein: her protein buffer goes from 254 ug to 950 ug in 0.4 gd and she lays at 0.94 of
+   the old rate at t = 1.0. The new eggs hatch and are fed from the same store, so eclosions return at
+   t = 2-3. Before D2 the same path existed but the stalled brood was eaten more slowly, which is why
+   P1 was 0.2015. Candidate fixes (not built, each needs a gate re-run): hold the famine flag for
+   `queenLayingSatietyWindow` after the last cannibalised item; or send the recovered protein to the
+   larvae only, never to the queen; or count "no larvae" as a full brake when eggs exist.
+4. **B4** has 1 of 20 seeds outside the wide band, still a pass; **B9** unmeasured.
+
+## Other findings
+
+- With `larvaePerNurseCount` 12 a colony with fewer than 6 hungry larvae never recruits a nurse
+  (stimulus under the median threshold), so the laying brake and nurse recruitment deadlock in a young
+  colony. The old value only worked because of the bloat. 2 is also about what a nurse can keep fed
+  (2.7 larvae at 4 portions per trip).
+- Nurse count still swings (0 to 400 of 1,500 within a game day): all nurses switch together when the
+  stimulus crosses the median threshold, and the 4-portion trip empties a 5 mg prey store. It no longer
+  hurts a band but a damping rule (rate-limited recruitment) would be better than data tuning.
+- Triage and famine eat 30-60 larvae per game day at 400-1,000 workers (ledger `cannibalised`).
+
+
+## Benchmark (`fm bench bench-20k-living --ants 20000 --ticks 200 --warmup 100`)
+
+Load average 36-40 on 8 cores (the fix pass measured 16-18, tick mean 40.4 ms): tick mean 68.5 ms.
+Per phase, mean ms: intents 2.5, fields 2.3, sensing 4.4, decision 20.6, movement 10.9,
+interactions 16.2, physiology 9.6, colony 1.6, hash and other 0.3. Every phase is about 1.7 times
+its value in the fix pass, which matches the 2.2 times higher load, so no phase got dearer in
+proportion (physiology now evaluates the factor by mass: 5.3 to 9.6 ms, the same 1.8 times).
+
 # ADR-008 change request (lane M1-D2, 2026-11-30)
 
 For the architect. The rules, sources and arithmetic are in `docs/design/m1-colony-numbers.md`,
