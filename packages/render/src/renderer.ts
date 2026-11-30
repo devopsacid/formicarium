@@ -648,21 +648,34 @@ export class Renderer {
   }
 
   /**
-   * Debug and test hook: put a point of the viewed layer (cm, its own frame) at the centre of
-   * the canvas, clamped to the world. In the nest view the camera's own centre is not the
-   * canvas centre (panels and the dock take room), so the shift is compensated here.
+   * Put a point of the viewed layer (cm, its own frame) at the centre of the free area (the middle
+   * of the camera view, which is where keyboard picks and zoom are anchored), clamped to the
+   * world. Used by the inspect card's Locate button and by tests.
    */
   lookAt(xCm: number, yCm: number): void {
-    const s = this.app.screen;
-    const z = this.cam.zoom;
-    const dx = (s.width / 2 - this.originX - this.cam.viewW / 2) / z;
-    const dy = (s.height / 2 - this.originY - this.cam.viewH / 2) / z;
-    this.cam = clampCamera({ ...this.cam, x: xCm + this.offX - dx, y: yCm + this.offY - dy });
+    this.cam = clampCamera({ ...this.cam, x: xCm + this.offX, y: yCm + this.offY });
   }
 
   /** Debug and test hook: jump to an exact zoom (px per cm) about the view centre. */
   setZoom(zoom: number): void {
     this.cam = zoomAbout(this.cam, zoom / this.cam.zoom, this.cam.viewW / 2, this.cam.viewH / 2);
+  }
+
+  /**
+   * The part of the viewed layer that shows anywhere on the canvas, panels and top bar included
+   * (cm, the layer's own frame). Drawing and field streaming cull against this, not against the
+   * free area: the world shows through the gaps of the HUD.
+   */
+  get canvasRect(): RectCm {
+    const s = this.app.screen;
+    const a = screenToWorld(this.cam, -this.originX, -this.originY);
+    const b = screenToWorld(this.cam, s.width - this.originX, s.height - this.originY);
+    return {
+      x0: Math.max(0, a.x) - this.offX,
+      y0: Math.max(0, a.y) - this.offY,
+      x1: Math.min(this.cam.worldW, b.x) - this.offX,
+      y1: Math.min(this.cam.worldH, b.y) - this.offY,
+    };
   }
 
   /** The part of the viewed layer in view, cm in that layer's own frame. */
@@ -1020,7 +1033,7 @@ export class Renderer {
       };
     }
     const band = this.lod;
-    const rect = band === 'far' ? null : padRect(this.visibleRect, 1);
+    const rect = band === 'far' ? null : padRect(this.canvasRect, 1);
     const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
     for (const p of [...this.dotPools, ...this.warDotPools]) p.container.visible = band === 'mid';
     for (const p of [

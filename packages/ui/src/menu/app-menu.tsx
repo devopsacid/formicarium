@@ -69,7 +69,7 @@ export function AppMenu(props: {
     const items = focusableIn(panel);
     if (items.length === 0) return;
     const at = items.indexOf(document.activeElement as HTMLElement);
-    let next = at;
+    let next: number;
     if (e.key === 'ArrowDown') next = (at + 1) % items.length;
     else if (e.key === 'ArrowUp') next = at <= 0 ? items.length - 1 : at - 1;
     else next = e.key === 'Home' ? 0 : items.length - 1;

@@ -36,7 +36,6 @@ import {
   pickEntity,
   pickPile,
   pickZone,
-  visibleRectCm,
 } from '@formicarium/render';
 import {
   applyCellAnswer,
@@ -1268,7 +1267,7 @@ async function boot(): Promise<void> {
     const sendFocus = (now: number): void => {
       if (r === null || r.currentViewLayer !== 0) return; // fields are streamed for the surface only
       const cam = r.camera;
-      const rect = visibleRectCm(cam);
+      const rect = r.canvasRect; // all of the canvas: the world shows through the gaps of the HUD
       const fr = focusRectForViewCm(rect.x0, rect.y0, rect.x1, rect.y1, cam.worldW, cam.worldH);
       const next = focus.update(now, fr);
       if (next !== null) {
