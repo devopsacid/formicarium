@@ -127,6 +127,48 @@ describe('finalHash and finishWithEnd', () => {
   });
 });
 
+describe('a log exported while paused at its last intent', () => {
+  it('accepts an intent stamped at the end tick (queued, not yet applied) and replays ok', () => {
+    const live = make();
+    const w = new InputLogWriter({
+      seed: 5,
+      dataHash: 0,
+      capacity: 256,
+      antCount: 120,
+      scenario: '',
+    });
+    for (let i = 0; i < 50; i++) live.step();
+    const intent: Intent = {
+      kind: 'focus',
+      layer: 0,
+      cx0: 0,
+      cy0: 0,
+      cx1: 0,
+      cy1: 0,
+      tick: live.nextTick,
+      seq: 1,
+    };
+    expect(live.applyIntent(intent)).toBe(true);
+    w.appendIntent(intent);
+    const lanes = live.hash();
+    const bytes = w.finishWithEnd(live.nextTick, lanes[0] as number, lanes[1] as number);
+    const result = replayLog(bytes, () => make());
+    expect(result).toMatchObject({ ok: true, endTick: 50 });
+  });
+
+  it('still rejects an intent stamped after the end tick', () => {
+    const w = new InputLogWriter({
+      seed: 5,
+      dataHash: 0,
+      capacity: 256,
+      antCount: 120,
+      scenario: '',
+    });
+    w.appendIntent({ kind: 'speed', level: 3, tick: 51, seq: 1 });
+    expect(() => readInputLog(w.finishWithEnd(50, 1, 2))).toThrow(/after the end tick/);
+  });
+});
+
 describe('replay hardening', () => {
   it('a recording cut short fails to replay instead of reporting ok', () => {
     const bytes = recordRun(make(), { ticks: 350, intents: script });

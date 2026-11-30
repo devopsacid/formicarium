@@ -345,7 +345,7 @@ world objects format 2).
    - exactly one End record, and it comes last; data after it is an error;
    - checkpoints are implied by the end tick: one after every multiple of 100 ticks the run
      passed, in order, with none missing and none extra;
-   - every intent is stamped before the end tick;
+   - every intent is stamped at or before the end tick (an intent stamped at the end tick was queued for the next tick, which had not run: a log exported while paused; the replayer queues it and compares the hash before it applies);
    - end tick ≤ `MAX_END_TICK` = 10,000,000;
    - capacity is 1..262,144 and `antCount ≤ capacity`;
    - the protocol and entity layout versions must match the build;
@@ -481,3 +481,7 @@ log record or entity column.
   refuse a layout 4 peer. A save container records the snapshot layout version in its header
   (`checkSaveHeader`), so **saves written by a layout 4 build report `version` and are refused**
   by a layout 5 build, as for every earlier layout bump.
+
+### Addendum 2026-11-30: intents stamped at the end tick
+
+The strict reader refused `intent stamped N is not before the end tick N`, so a log exported right after pausing and painting could not be replayed. The worker stamps an intent with the next tick and the live state at export has not applied it yet, so the end tick equals the stamp. The invariant is now: every intent is stamped at or before the end tick (`tick > end` is the error). The replayer already handles this order (intent queued, then the end hash is compared at N ticks). No byte of the format changed: `INPUT_LOG_VERSION` stays, golden hashes are unchanged.

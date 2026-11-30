@@ -338,8 +338,9 @@ function checkEnd(header: InputLogHeader, records: LogRecord[], end: EndRecord):
           `checkpoint at tick ${r.tick} is not expected (end tick ${end.tick}, next ${want})`,
         );
       k++;
-    } else if (r.kind !== LogKind.End && r.tick >= end.tick) {
-      throw new InputLogError(`intent stamped ${r.tick} is not before the end tick ${end.tick}`);
+    } else if (r.kind !== LogKind.End && r.tick > end.tick) {
+      // An intent stamped AT the end tick was queued for the next, never-run tick (export while paused).
+      throw new InputLogError(`intent stamped ${r.tick} is after the end tick ${end.tick}`);
     }
   }
   if (k !== expected)
