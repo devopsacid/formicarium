@@ -436,3 +436,127 @@ the trips the prey store can fill) is recorded in D3.4.
 
 ADR-008 items for the architect once Pass 4 lands: §c.5 famine clear rule and the feeding clause; one more
 COLONY ledger word (16 per colony); §a.5 forager refills to the fuel level; §k B8 definition and band.
+
+# Pass 4 (lane M1-COLONY-FIX3, 2026-11-30)
+
+Recipe: `m1-colony-numbers.md`, Revision 2026-11-30 (b), D3.6. Built in recipe order, one failing-test
+commit before each step: D3.1 B8 by net intake at the piles (tools), D3.2 famine income clause
+(sim, ledger word `famineIncomeNg`, COLONY section 15 to 16 words per colony, both old clear branches
+deleted), D3.3 famine feeding clause (`colony.famineFeedMinLarvaProgressFraction`), D3.4 forager fuel
+rule (`colony.forageFuelFillFraction` 0.3, own commits, owner has not confirmed it). Goldens unchanged
+(trail-toy `62dd5d6171510ed3`, war-duel `5c5b41aa8cca2385`; `pnpm check` runs both), `pnpm check` passes,
+`pnpm test:emergence` PASS, `fm budget` OK on all five scenarios. Load average during the runs below
+was 20-39 on 8 cores, so the runs took 1-2 hours each; a number never depends on the load.
+
+## Data and rule changes
+
+| What | Value |
+| --- | --- |
+| `colony.famineFeedMinLarvaProgressFraction` (new) | **0.8** (Q16 52,429). The recipe's 0.7 left P2a at 0.2007 (8 seeds), so the recipe's data-only fallback to 0.8 was taken; both are reported below |
+| `colony.forageFuelFillFraction` (new) | 0.3 (Q8 77). 1.0 switches it off |
+| `colony.famineClearPortionsCount` | 20, now counts portions delivered from outside since the famine began (schema description changed) |
+| Ledger | `famineIncomeNg` (hashed, after `famine`); reset on the 0 to 1 transition; added to at a forager UNLOAD of a prey load while the flag is set; the flag clears at 300 ug (15 ug x 20) |
+| Nurse | in a famine only larvae with `broodProgress` at or above the fraction are accepted as targets; the census (hungry share) still counts them |
+| Forager | at LEAVE and at the entrance on return drinks only to `(cropCap x 77) >> 8` (45,117 ng); a sugar pile still fills the crop |
+| Tools | B8 = net intake at the piles over the 2 gd ending at the 1,000-worker sample (`netIntakeRatio`, `PileTakeCounter`), band 1.8-2.8, wide 1.5-3.3; info rows `B8cum` (old rule) and `Wburn` (implied sugar burn per worker per gd) |
+
+## Result: `fm colony m1-colony --seeds 20 --days 40 --jobs 4` (final data, main at the lane head)
+
+| Id | Band | Pass 3 (median) | Pass 4 (median) | Pass 4, in wide band |
+| --- | --- | --- | --- | --- |
+| B1 100 workers (gd) | 6.5-10.5 | 7.07 | 7.08 | 20/20 pass |
+| B2 1,000 workers (gd) | 17-25 | 17.72 | 18.15 | 20/20 pass |
+| B3 doubling (gd) | 3.0-4.6 | 3.20 | 3.34 | 20/20 pass |
+| B4 idle share | 0.30-0.45 | 0.414 | 0.401 | 19/20 pass |
+| B5 forager share | 0.15-0.30 | 0.286 | 0.285 | 20/20 pass |
+| B6 brood : worker | 1.0-1.6 | 1.286 | 1.242 | 20/20 pass |
+| B7 egg / larva / pupa | 0.34 / 0.38 / 0.27 | 0.342 / 0.406 / 0.253 | 0.341 / 0.407 / 0.253 | 20/20 each, pass |
+| **B8 sugar : prey** | **1.8-2.8 (was 1.2-2.2)** | **2.91 (cumulative), FAIL 0/20** | **2.292 (net at the piles)** | **20/20 pass** |
+| B8cum (info, old rule) | - | 2.91 | 2.913 | - |
+| B10 workers, last gd | 1,300-2,300 | 1,595 | 1,714 | 20/20 pass (workers 1,513-1,882) |
+| Wburn (info) | - | - | 76.6 ug per worker per gd | - |
+
+B6 and B7 moved by under 0.05 (the "stop and report" level of D3.2), B8cum is unchanged within 0.01, so the famine
+and fuel rules do not touch a fed colony. B8 came out at 2.29, under the 2.5-2.7 the recipe expected (the
+probe's net value 2.52-2.62 was at main aa95a96, 3 seeds, before the pile drink was counted, which should have
+added about 0.1); it sits 0.5 inside the lower edge of the band, so the median band is met with room on the
+low side only. The 8-seed runs of the cut scenarios give 2.29-2.37 for the same number, so it is not seed luck.
+
+**Activity factor (D3.1 finding).** The sugar the colony takes from the piles, minus its growth in holdings,
+the larval share (59.1 ug per eclosion) and the queen (130 ug per gd), divided by the mean workers of the
+last 2 gd before the 1,000 mark, is **76.6 ug per worker per gd** (20 seeds; 76.3-77.7 in the 8-seed runs). The
+budget was 62 ug; the rest burn is 28 ug, so the mean factor is **about 2.7** (budget 2.2). It is an implied
+value (it also carries sugar lost to trophallaxis hand-offs that die, and the queen figure is the
+numbers-file one), not a per-ant reading. The cause is not found; candidates are the nurses at 2.7 x rest
+working non-stop and foragers at 3.5 x rest being 28 % of the workers (B5 0.285; D2.1 assumed about 20 %).
+
+## Result: cut scenarios (8 seeds, 32 game days, event at 1,000 workers; final data unless noted)
+
+| Id | Band | Pass 3 | Pass 4 | |
+| --- | --- | --- | --- | --- |
+| S1 first starvation death (t) | 0.5-2.5 | 1.42 | 1.486 | pass 8/8 |
+| S2 foragers or surface among the first 2 % | >= 0.5 | 0.077 | **0.0476** | **FAIL 0/8** |
+| S3 workers alive t = 5 / t = 9 | <= 0.5 / <= 0.1 | 0.02 / 0 | 0.038 / 0 | pass |
+| S4 eclosions t = 0-2 | >= 0.7 | 1.55 | 1.579 | pass |
+| P1 lay rate at t = 1 | <= 0.2 | 0.563 | **0.119** | pass 8/8 |
+| P2a eclosions t = 2-3 | <= 0.1 | 0.287 | **0.035** (0.7: 0.2007 FAIL) | pass (median; 6/8 seeds under 0.1) |
+| P2b eclosions t = 4.5-5.5 | <= 0.02 | 0.09 | **0** | pass 8/8 |
+| P3 brood at t = 2 | <= 0.5 | 0.378 | **0.037** (0.7: 0.0495) | pass 8/8 |
+| P4a starvation deaths / workers t = 0-5 | < 0.01 | 0 | 0 | pass |
+| P4b workers t = 5 vs the cut (info) | - | - | 1.359 | info |
+| Q1 / Q2 / Q3 / Q4 | 0 / <= 4.5 / 0.8-0.95 / <= 0.5 | 0 / 3.79 / 0.889 / 0.426 | 0 / 3.514 / 0.945 / 0.431 | pass 8/8 (Q3 inside the band, 0.005 under its top) |
+
+Protein cut at the fraction 0.7 (8 seeds; code D3.1-D3.3, started before the fuel commit, so most likely without
+the fuel rule): P1 0.1043, P2a **0.2007 (FAIL, 1/8 seeds)**, P2b 0, P3 0.0495, P4a 0. At 0.8 with the fuel rule:
+P1 0.1191, P2a 0.0352, P2b 0, P3 0.0368, P4a 0. The famine clause works as designed for P1, P2b and P3; P2a needs
+the last fifth of the larval stage, not the last third (the recipe's `s` of 1.2-1.6 is a little higher in the model,
+and the larvae the clause admits finish later than the nominal t = 1.8-1.9).
+
+### S2 with and without the fuel rule (m1-sugar-cut, 8 seeds, same seeds)
+
+| Variant | S1 | S2 | S3a | B4 |
+| --- | --- | --- | --- | --- |
+| fuel 1.0 (off), famine fraction 0.7 | 1.432 | 0.05 | 0.032 | 0.426 |
+| fuel 0.3, famine fraction 0.7 | 1.468 | 0.05 | 0.035 | 0.469 (FAIL, median over the 0.45 band; seed noise, see below) |
+| fuel 0.3, famine fraction 0.8 (final) | 1.486 | 0.0476 | 0.038 | 0.392 |
+
+**The fuel rule does not fix S2.** One-seed census of the first 40 starvation deaths after the cut (a throwaway script,
+task one sample earlier): without the rule 22 nurses, 16 idle, 1 forager, 1 undertaker; with it 22 nurses, 15 idle,
+3 foragers. The first death moves from t = 1.47 to 1.56. Every one of them had an **empty crop** at the previous sample:
+the whole colony runs its crop to zero within a tenth of a game day once the store is empty, and the order of death among
+the empty ones is by reserve burn, and the foragers still hold 45 ug of fuel from their last drink at the entrance while
+the inside ants (nurses that spent their crop on larvae, idle ants that drink only under 0.2) were already empty. A forager
+leaving on 0.3 of a crop does not change who holds the last sugar, because every forager drinks at the entrance on return
+as long as the store has any. Over the first 4 gd, 4,000-odd deaths were: nurses 490, idle 367, foragers 544 + 14,
+undertakers 661 (no-fuel run, 1 seed; the fuel run is within 10 % of it).
+
+Recommendation (the owner's call, D3.7 Q1): take the D3.3 fallback, **S2 becomes info-only**, and revert the fuel
+rule (commit "feat(sim): forager fuel rule ...", plus its test commit) because it costs a rule and a tunable and moves
+nothing the gate measures: B4, B5, B8, B10 and S1 are the same with it and without it within seed noise. If the owner
+wants forager deaths first, the lever is who holds the last sugar, not the size of the foragers' crop (for example
+foragers do not drink at the entrance when the store is under one game day of demand, so they leave with what they had).
+
+B4 in the 8-seed runs moves between 0.39 and 0.47 with the data and the seeds (the median band is 0.30-0.45), and
+is 0.401 over 20 seeds; the 8-seed cut scenarios do not judge it.
+
+## ADR-008 section k exit gate
+
+Every judged row passes on all four scenarios **except S2** (0.0476, 0/8; info-only if the owner accepts the D3.3 fallback).
+B9 (trophallaxis spread) is still not measured by `fm colony`. So the gate does **not** pass in full: it passes with
+S2 info-only and B9 still open. `LIVING_SCENARIOS_ENABLED` was not touched.
+
+## Benchmark (`fm bench bench-20k-living --ants 20000 --ticks 200 --warmup 100`)
+
+Load average 16-18 on 8 cores: tick mean **44.2 ms** (p95 63.5, max 110.5). Per phase, mean ms: intents 1.4, fields 1.4,
+sensing 3.2, decision 13.6, movement 7.3, interactions 10.1, physiology 5.8, colony 1.1, hash and other 0.3. The fix pass
+measured 40.4 ms at load 16-18, so the extra ledger word, the nurse comparison and the fuel level cost under 10 %,
+within the run to run spread on this host.
+
+## Open points for the next pass
+
+1. S2: owner answer to D3.7 Q1 (this pass recommends info-only, and reverting the fuel rule).
+2. Mean activity factor 2.7 against the 2.2 budget: not explained. A per-ant reading (mean factor by task, from the
+   physiology system) would show whether it is the nurses, the foragers or the idle ants.
+3. B8 is 2.29 against an expected 2.5-2.7: the band holds, but the prey side of the model takes a larger share than the
+   D3.1 probe suggested. Not investigated.
+4. Nurse swing and B9 are still out of scope.
