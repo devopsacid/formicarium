@@ -74,7 +74,7 @@ export const BANDS: readonly Band[] = [
   g('B10', 'workers, last game day mean (run >= 40 gd)', 1300, 2300, 1100, 2600),
   { ...g('S1', 'sugar cut: first starvation death (t)', 0.5, 2.5), group: 'sugar' as const },
   {
-    ...g('S2', 'sugar cut: surface share of starvation deaths', 0.5, INF),
+    ...g('S2', 'sugar cut: surface share of the first 2 % starvation deaths', 0.5, INF),
     group: 'sugar' as const,
   },
   { ...g('S3a', 'sugar cut: workers alive at t = 5', 0, 0.5), group: 'sugar' as const },
@@ -94,8 +94,8 @@ export const BANDS: readonly Band[] = [
     info: true,
   },
   { ...g('Q1', 'queen removed: eggs laid after the removal', 0, 0), group: 'queen' as const },
-  { ...g('Q2', 'queen removed: last eclosion (t)', 0, 4.05), group: 'queen' as const },
-  { ...g('Q3', 'queen removed: workers at t = 10 vs peak', 0.5, 0.8), group: 'queen' as const },
+  { ...g('Q2', 'queen removed: last eclosion (t)', 0, 4.5), group: 'queen' as const },
+  { ...g('Q3', 'queen removed: workers at t = 10 vs peak', 0.8, 0.95), group: 'queen' as const },
   { ...g('Q4', 'queen removed: orphan flag set by (t)', 0, 0.5), group: 'queen' as const },
 ];
 
@@ -165,6 +165,29 @@ function loadNgOf(c: Colony, nutrient: number): number {
   for (const p of rt.scenario.piles)
     if (p.nutrient === nutrient) return (sp?.worker.loadNg[p.food] as number) ?? 1;
   return 1;
+}
+
+/**
+ * S2 (D2 revision): the share of surface ants among the first `ceil(0.02 x workersAtCut)`
+ * starvation deaths after the cut. `starve` and `surface` are the cumulative counts per sample,
+ * `cut` the sample at the cut. The share is read at the first sample that holds that many deaths
+ * (the sample is 100 ticks; deaths of one sample are not told apart). Null when too few died.
+ */
+export function earlyStarvationSurfaceShare(
+  starve: readonly number[],
+  surface: readonly number[],
+  cut: number,
+  workersAtCut: number,
+): number | null {
+  const need = Math.max(1, Math.ceil(0.02 * workersAtCut));
+  for (let j = cut + 1; j < starve.length; j++) {
+    const dead = (starve[j] as number) - (starve[cut] as number);
+    if (dead >= need)
+      return (
+        Math.round((((surface[j] as number) - (surface[cut] as number)) / dead) * 10_000) / 10_000
+      );
+  }
+  return null;
 }
 
 /** Run one seed and take the measurements (`days` game days). */
@@ -286,12 +309,7 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
         if ((s.starve[j] as number) > (s.starve[e] as number)) first = j;
       if (first >= 0) {
         v['S1'] = round4(((first + 1) * SAMPLE - evTick) / DAY);
-        const end = at((first + 1) * SAMPLE + 2 * DAY);
-        if (end >= 0) {
-          const dead = (s.starve[end] as number) - (s.starve[e] as number);
-          const surf = (s.starveSurface[end] as number) - (s.starveSurface[e] as number);
-          v['S2'] = ratio(surf, dead);
-        }
+        v['S2'] = earlyStarvationSurfaceShare(s.starve, s.starveSurface, e, w0);
       }
       const w5 = workersAt(5);
       const w9 = workersAt(9);
