@@ -7,6 +7,7 @@ import {
   focusRectForViewCm,
   PheromoneType,
   readNestBuildPanel,
+  readWarPanel,
   type IntentPayload,
   type NestBuildPanel,
   type WorldObjects,
@@ -14,6 +15,7 @@ import {
 } from '@formicarium/protocol';
 import {
   CLIMATE_RANGE,
+  COLONY_STYLES,
   DIG_MARK_COLOR,
   FILL_MARK_COLOR,
   FocusThrottle,
@@ -26,6 +28,7 @@ import {
   climateValue,
   type ClimateMode,
   type RendererOptions,
+  type WarNestView,
   attachControls,
   cssColor,
   nestLayerOf,
@@ -66,6 +69,11 @@ import {
   getLocale,
   isViewToggleKey,
   createInspectStore,
+  createWarStore,
+  isWar,
+  playerColonyOf,
+  samePanel,
+  isObserver,
   mountHud,
   mountSaves,
   savesKeyFor,
@@ -86,7 +94,7 @@ import {
 } from '@formicarium/ui';
 import { createFrameLoop } from './client/frame-loop.ts';
 import { replayInWorker } from './client/replay-client.ts';
-import { capacityFor } from './client/scenario-table.ts';
+import { WAR_SCENARIOS_ENABLED, capacityFor } from './client/scenario-table.ts';
 import type { ColonyPanelData } from './client/colony-panel.ts';
 import { LoadRefusedError, SimClient, type WorkerLike } from './client/sim-client.ts';
 import {
@@ -172,6 +180,9 @@ function applyPaletteTokens(): void {
   root.setProperty('--ph-food', cssColor(PHEROMONE_COLORS[PheromoneType.FoodTrail] as number));
   root.setProperty('--ph-home', cssColor(PHEROMONE_COLORS[PheromoneType.Home] as number));
   root.setProperty('--ph-noentry', cssColor(PHEROMONE_COLORS[PheromoneType.NoEntry] as number));
+  root.setProperty('--ph-alarm', cssColor(PHEROMONE_COLORS[PheromoneType.Alarm] as number));
+  // colony tints of a war (ADR-011): the panel and the banner use the same colours as the canvas
+  for (const style of COLONY_STYLES) root.setProperty(style.cssVar, cssColor(style.tint));
 }
 
 /** Colours of the soil key and the climate scales, from the tables the renderer draws with. */
@@ -295,6 +306,7 @@ async function boot(): Promise<void> {
     ...initialHudState,
     toolsOpen: !window.matchMedia(NARROW_QUERY).matches, // phones start with the panel folded
     introOpen: !introDismissed(storage),
+    warScenarios: WAR_SCENARIOS_ENABLED,
   });
   const view = document.getElementById('view');
   const hud = document.getElementById('hud');
@@ -455,6 +467,8 @@ async function boot(): Promise<void> {
     });
   };
   const colony = createColonyStore();
+  // The war panel and the end banner start folded on a phone, like the other panels.
+  const war = createWarStore({ open: !window.matchMedia(NARROW_QUERY).matches });
   const inspect = createInspectStore();
   const closeInspect = (): void => {
     if (inspect.get().target === null) return;
@@ -572,6 +586,7 @@ async function boot(): Promise<void> {
     },
     colony,
     {
+      war: { store: war, onOverlayColony: (c) => war.set({ overlayColony: c }) },
       policy: { onPolicy: (key, value) => client?.setPolicy(key, value) },
       inspect: {
         store: inspect,
@@ -727,7 +742,7 @@ async function boot(): Promise<void> {
       }
     });
     Object.assign(globalThis, {
-      __formicarium: { client: c, renderer: r, stats, store, colony, inspect, blueprint: bp },
+      __formicarium: { client: c, renderer: r, stats, store, colony, inspect, blueprint: bp, war },
     });
     // Soil of the viewed nest (protocol 5): streamed while its view is open, drawn by the renderer.
     let soilNest = -1;
@@ -806,6 +821,36 @@ async function boot(): Promise<void> {
     c.onStatus((s) =>
       store.set({ speed: s.speed, paused: s.paused, lagTicks: s.lagTicks, tickMs: s.tickMsAvg }),
     );
+    // War (layout 5): the panel words drive the war UI, the tint and the nest markers. In a normal
+    // scenario every war word is 0, so nothing of this shows.
+    let warSeen = false;
+    const syncWar = (a: Int32Array): void => {
+      const panel = readWarPanel(a);
+      const active = isWar(panel);
+      if (!active && !warSeen) return;
+      if (!samePanel(war.get().panel, panel)) war.set({ panel: active ? panel : null });
+      if (!active) return;
+      const observer = isObserver(panel);
+      const hud = store.get();
+      if (!warSeen) {
+        warSeen = true;
+        // a war starts with the two fields that matter in it: territory and alarm
+        store.set({
+          warActive: true,
+          warObserver: observer,
+          overlays: [PheromoneType.Home, PheromoneType.Alarm],
+          ...(observer ? {} : { brushType: PheromoneType.Alarm }),
+        });
+        r?.setWar(panel.colonyCount);
+      } else if (hud.warObserver !== observer) store.set({ warObserver: observer });
+      if (observer && store.get().tool === 'brush') store.set({ tool: 'pan' });
+      const nests: WarNestView[] = panel.colonies.map((row, i) => ({
+        colony: i,
+        pressureQ8: row.raidPressureQ8,
+        nestState: row.nestState,
+      }));
+      r?.setWarNests(nests);
+    };
     c.onAggregates((a) => {
       const none =
         (a[Agg.CHECKPOINT_TICK] as number) < 0 ||
@@ -822,6 +867,7 @@ async function boot(): Promise<void> {
           : formatHash(a[Agg.CHECKPOINT_HASH_A] as number, a[Agg.CHECKPOINT_HASH_B] as number),
         phaseUs: Array.from(a.subarray(Agg.PHASE_US_FIRST, Agg.PHASE_US_LAST + 1)),
       });
+      syncWar(a);
       const nb: NestBuildPanel = readNestBuildPanel(a);
       if (!shallowEqual(nb, store.get().nestBuild)) {
         store.set({ nestBuild: nb });
@@ -831,7 +877,13 @@ async function boot(): Promise<void> {
     c.onError((code, message) => {
       store.set({ error: `${code}: ${message}` });
       if (code === 'bad_intent') {
-        if (message.startsWith('brush:')) r?.rejectStrokePreview();
+        if (message.startsWith('brush:')) {
+          r?.rejectStrokePreview();
+          if (isWar(war.get().panel)) {
+            war.set({ notice: 'brushRefused' });
+            setTimeout(() => war.set({ notice: null }), 5000);
+          }
+        }
         if (message.startsWith('blueprint:')) {
           bpCounts.pending = Math.max(0, bpCounts.pending - 1);
           bp.set({
@@ -883,14 +935,26 @@ async function boot(): Promise<void> {
 
     // Overlay types: the renderer draws them, the worker streams them.
     let overlays: number[] = [];
-    const syncOverlays = (next: number[]): void => {
-      if (next.length === overlays.length && next.every((t, i) => t === overlays[i])) return;
+    let overlayColony = -1;
+    const syncOverlays = (all: number[]): void => {
+      // the alarm field exists only in a war
+      const next = store.get().warActive ? all : all.filter((t) => t !== PheromoneType.Alarm);
+      const viewed = store.get().warActive ? war.get().overlayColony : COLONY;
+      if (
+        viewed === overlayColony &&
+        next.length === overlays.length &&
+        next.every((t, i) => t === overlays[i])
+      )
+        return;
       overlays = next;
+      overlayColony = viewed;
+      r?.setOverlayColony(viewed);
       r?.setOverlayTypes(next);
-      c.setOverlay(COLONY, next as PheromoneType[]);
+      c.setOverlay(viewed, next as PheromoneType[]);
     };
     syncOverlays(store.get().overlays);
     store.subscribe((s) => syncOverlays(s.overlays));
+    war.subscribe(() => syncOverlays(store.get().overlays));
 
     const controls =
       r === null
@@ -924,10 +988,11 @@ async function boot(): Promise<void> {
             getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
             onStroke: (points) => {
               const s = store.get();
+              if (s.warObserver) return; // watching: there is no colony of yours to paint for
               const intent: IntentPayload = {
                 kind: 'brush',
                 pheromone: s.brushType,
-                colony: COLONY,
+                colony: playerColonyOf(war.get().panel) ?? COLONY,
                 layer: 0,
                 strength: s.brushStrength,
                 radiusCells: s.brushRadius,
@@ -1112,6 +1177,7 @@ async function boot(): Promise<void> {
       const action = shortcutFor(e.key);
       if (action === null) return;
       if (action.kind === 'overlay') {
+        if (action.type === PheromoneType.Alarm && !store.get().warActive) return;
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
       } else if (action.kind === 'view') r?.resetView();
       else if (action.kind === 'nest')
@@ -1121,6 +1187,8 @@ async function boot(): Promise<void> {
       } else if (action.tool === 'blueprint') {
         const st = store.get();
         if (st.viewLayer !== 0 && st.soilReady) store.set({ tool: 'blueprint' });
+      } else if (action.tool === 'brush' && store.get().warObserver) {
+        // watching a war: no brush
       } else store.set({ tool: action.tool });
     });
 

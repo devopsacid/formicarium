@@ -145,6 +145,7 @@ describe('SimBackendReal heading convention', () => {
       y: new Float32Array(CAP),
       rot: new Float32Array(CAP),
       carrying: new Uint8Array(CAP),
+      colony: new Uint8Array(CAP),
       visual: new Uint8Array(CAP),
       flags: new Uint8Array(CAP),
     };
@@ -190,6 +191,7 @@ describe('SimBackendReal heading convention', () => {
       y: new Float32Array(8),
       rot: new Float32Array(8),
       carrying: new Uint8Array(8),
+      colony: new Uint8Array(8),
       visual: new Uint8Array(8),
       flags: new Uint8Array(8),
     };

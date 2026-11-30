@@ -32,7 +32,10 @@ export function isSafeReplayPath(path: string): boolean {
   return path.split('/').every((segment) => segment !== '.' && segment !== '..');
 }
 
-const SCENARIO_RE = /^(?:[a-z0-9][a-z0-9-]{0,40}|stub:(?:\d{1,6}|v[234]|v4-founding|v4-ended))$/;
+/** Stub scenarios (dev and e2e builds): N dots, the v2 to v4 fixtures, the scripted wars. */
+const STUB_ID = 'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw)';
+const SCENARIO_RE = new RegExp(`^(?:[a-z0-9][a-z0-9-]{0,40}|${STUB_ID})$`);
+const STUB_RE = new RegExp(`^${STUB_ID}$`);
 
 function uint(raw: string | null): number | null {
   if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
@@ -48,8 +51,7 @@ export function parseWorldParams(search: string, stubs: boolean = STUBS_ENABLED)
   if (!SCENARIO_RE.test(scenario)) scenario = DEFAULT_SCENARIO;
   const known =
     requested !== null &&
-    (KNOWN_SCENARIOS.includes(requested) ||
-      (stubs && /^stub:(?:\d{1,6}|v[234]|v4-founding|v4-ended)$/.test(requested)));
+    (KNOWN_SCENARIOS.includes(requested) || (stubs && STUB_RE.test(requested)));
   const unknownScenario =
     requested !== null && requested !== '' && !known ? requested.slice(0, 60) : null;
   if (unknownScenario !== null) scenario = DEFAULT_SCENARIO;

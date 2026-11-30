@@ -13,9 +13,15 @@ import { COLORS } from './tokens.ts';
 
 /** Machado et al. (2009) colour-vision deficiency matrices at severity 1, on linear-ish sRGB. */
 const CVD = {
-  protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
-  deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
-  tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
+  protan: [
+    0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998,
+  ],
+  deutan: [
+    0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881,
+  ],
+  tritan: [
+    1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039,
+  ],
 } as const;
 
 function lin(v: number): number {
@@ -25,7 +31,15 @@ function lin(v: number): number {
 function simulate(rgb: number, m: readonly number[]): [number, number, number] {
   const c = [lin((rgb >> 16) & 255), lin((rgb >> 8) & 255), lin(rgb & 255)];
   const row = (i: number): number =>
-    Math.min(1, Math.max(0, (m[i * 3] as number) * (c[0] as number) + (m[i * 3 + 1] as number) * (c[1] as number) + (m[i * 3 + 2] as number) * (c[2] as number)));
+    Math.min(
+      1,
+      Math.max(
+        0,
+        (m[i * 3] as number) * (c[0] as number) +
+          (m[i * 3 + 1] as number) * (c[1] as number) +
+          (m[i * 3 + 2] as number) * (c[2] as number),
+      ),
+    );
   return [row(0), row(1), row(2)];
 }
 const dist = (a: number[], b: number[]): number =>

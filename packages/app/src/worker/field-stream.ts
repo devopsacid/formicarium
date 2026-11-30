@@ -54,7 +54,11 @@ export class FieldStreamer {
       next.every((t, i) => t === this.types[i]);
     if (same) return;
     const added = next.some((t) => !this.types.includes(t));
-    if (colony !== this.colony) this.sent.clear();
+    if (colony !== this.colony) {
+      // another colony's fields (the war overlay switch): everything is new to the page, now
+      this.sent.clear();
+      this.forceAll = true;
+    }
     // Forget chunks of types that are no longer streamed: if they come back they are re-sent.
     for (const key of [...this.sent.keys()]) {
       if (!next.includes(decodeFieldKey(key).type as PheromoneType)) this.sent.delete(key);

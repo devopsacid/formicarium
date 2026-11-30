@@ -153,7 +153,16 @@ export interface RenderInfo {
   soil: SoilInfo | null;
   climate: ClimateMode;
   /** War (layout 5): colonies tinted (0 = no war), ants drawn per colony, fighting and injured ants drawn. */
-  war: { colonies: number; drawnByColony: number[]; fighting: number; injured: number; nests: number };
+  war: {
+    colonies: number;
+    drawnByColony: number[];
+    fighting: number;
+    injured: number;
+    nests: number;
+    /** Colony whose fields the overlays show, and the colonies of the overlay chunks held. */
+    overlayColony: number;
+    chunkColonies: number[];
+  };
 }
 
 const TEX_ANT_W = 64;
@@ -886,6 +895,10 @@ export class Renderer {
         fighting: this.warFighting,
         injured: this.warInjured,
         nests: this.warColonies === 0 ? 0 : this.warNestCount(),
+        overlayColony: this.overlayColony,
+        chunkColonies: [
+          ...new Set([...this.chunks.keys()].map((k) => decodeFieldKey(k).colony)),
+        ].sort((a, b) => a - b),
       },
     };
   }
@@ -1082,7 +1095,8 @@ export class Renderer {
       const used = k === SpriteClass.WORKER && war ? 0 : (counts[k] as number);
       (this.dotPools[k] as Pool).use(used);
     }
-    for (let k = 0; k < WAR_COLONY_MAX; k++) (this.warDotPools[k] as Pool).use(warCounts[k] as number);
+    for (let k = 0; k < WAR_COLONY_MAX; k++)
+      (this.warDotPools[k] as Pool).use(warCounts[k] as number);
   }
   private readonly warDotCounts = new Array<number>(WAR_COLONY_MAX).fill(0);
   private readonly warPoolCounts = new Array<number>(WAR_COLONY_MAX * 2).fill(0);

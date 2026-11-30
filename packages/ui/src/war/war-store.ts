@@ -59,6 +59,8 @@ export function samePanel(a: WarPanel | null, b: WarPanel | null): boolean {
     return false;
   return a.colonies.every((row, i) => {
     const o = b.colonies[i];
-    return o !== undefined && (Object.keys(row) as (keyof typeof row)[]).every((k) => row[k] === o[k]);
+    return (
+      o !== undefined && (Object.keys(row) as (keyof typeof row)[]).every((k) => row[k] === o[k])
+    );
   });
 }

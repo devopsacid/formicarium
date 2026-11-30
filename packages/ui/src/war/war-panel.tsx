@@ -219,7 +219,12 @@ export function WarBanner(props: { store: WarStore; handlers: WarBannerHandlers 
       </h2>
       {rk !== null && <p id="war-banner-reason">{t(rk)}</p>}
       <p id="war-banner-duration" data-value={panel.endTick}>
-        {t('war.banner.duration', { minutes: formatNumber(durationMinutes(panel.endTick), Number.isInteger(durationMinutes(panel.endTick)) ? 0 : 1) })}
+        {t('war.banner.duration', {
+          minutes: formatNumber(
+            durationMinutes(panel.endTick),
+            Number.isInteger(durationMinutes(panel.endTick)) ? 0 : 1,
+          ),
+        })}
       </p>
       <div class="row">
         <button
@@ -263,7 +268,12 @@ export function WarOverlayColony(props: {
   useLocale();
   if (!isWar(panel)) return null;
   return (
-    <div role="group" aria-label={t('war.overlayColony')} class="war-overlay-colony" id="war-overlay-colony">
+    <div
+      role="group"
+      aria-label={t('war.overlayColony')}
+      class="war-overlay-colony"
+      id="war-overlay-colony"
+    >
       <span class="war-overlay-label" aria-hidden="true">
         {t('war.overlayColony')}
       </span>

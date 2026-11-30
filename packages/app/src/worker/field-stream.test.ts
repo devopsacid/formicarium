@@ -43,6 +43,20 @@ function keysOf(buf: ArrayBuffer | null): { key: number; op: number }[] {
 }
 
 describe('FieldStreamer', () => {
+  it('sends the chunks of another colony at once when the overlay colony changes', () => {
+    const s = new FieldStreamer();
+    const f = new Fake();
+    const A = fieldKey(0, 0, PheromoneType.Alarm, 0, 0);
+    const B = fieldKey(0, 1, PheromoneType.Alarm, 2, 0);
+    f.chunks.set(A, 90);
+    f.chunks.set(B, 90);
+    s.setOverlay(0, [PheromoneType.Alarm]);
+    expect(keysOf(s.poll(0, f.nextTick, f))).toEqual([{ key: A, op: FIELD_OP_DATA }]);
+    s.setOverlay(1, [PheromoneType.Alarm]);
+    // inside the 200 ms window, and nothing was written: still sent, because the colony changed
+    expect(keysOf(s.poll(50, f.nextTick, f))).toEqual([{ key: B, op: FIELD_OP_DATA }]);
+  });
+
   it('streams nothing until an overlay is requested', () => {
     const s = new FieldStreamer();
     const f = new Fake();

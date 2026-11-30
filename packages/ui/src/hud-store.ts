@@ -28,9 +28,7 @@ export interface Problem {
 export const FATAL_PROBLEMS: readonly ProblemKind[] = ['unknownScenario'];
 /** Brush types: food trail and no entry (ADR-004 section 7), and alarm in a war (ADR-011). */
 export type BrushType =
-  | typeof PheromoneType.FoodTrail
-  | typeof PheromoneType.NoEntry
-  | typeof PheromoneType.Alarm;
+  typeof PheromoneType.FoodTrail | typeof PheromoneType.NoEntry | typeof PheromoneType.Alarm;
 /** Overlay types the toggles control, in key order 1, 2, 3. */
 export const OVERLAY_TYPES = [
   PheromoneType.FoodTrail,

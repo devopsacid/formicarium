@@ -7,6 +7,8 @@ import {
   LIVING_SCENARIO_TABLE,
   MAX_CAPACITY,
   SCENARIO_TABLE,
+  WAR_SCENARIOS_ENABLED,
+  WAR_SCENARIO_TABLE,
   capacityFor,
 } from '../client/scenario-table.ts';
 
@@ -30,6 +32,21 @@ describe('scenario table (main thread copy of data facts)', () => {
       // war scenarios get their own table (ADR-011 section 6, lane WAR-C2)
       ALL_SCENARIOS.filter((s) => s.war === undefined).map((s) => s.id),
     );
+  });
+
+  it('does not offer the war scenarios until the war sim is wired, but knows their capacity', () => {
+    for (const s of WAR_SCENARIO_TABLE) {
+      expect(capacityFor(s.id, undefined)).toBe(s.capacity);
+      expect(KNOWN_SCENARIOS.includes(s.id)).toBe(WAR_SCENARIOS_ENABLED && s.app);
+    }
+    expect(WAR_SCENARIO_TABLE.filter((s) => s.observer).map((s) => s.id)).toEqual([
+      'war-symmetric-watch',
+      'war-outnumbered-watch',
+      'war-pavement-watch',
+      'war-duel',
+      'war-arena-2to1',
+      'war-bench-10k',
+    ]);
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {

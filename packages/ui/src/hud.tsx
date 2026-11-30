@@ -70,7 +70,11 @@ const WAR_SCENARIO_CHOICES: readonly { id: string; key: MessageKey; desc: Messag
     key: 'world.scenario.war-symmetric-watch',
     desc: 'war.desc.war-symmetric',
   },
-  { id: 'war-outnumbered', key: 'world.scenario.war-outnumbered', desc: 'war.desc.war-outnumbered' },
+  {
+    id: 'war-outnumbered',
+    key: 'world.scenario.war-outnumbered',
+    desc: 'war.desc.war-outnumbered',
+  },
   {
     id: 'war-outnumbered-watch',
     key: 'world.scenario.war-outnumbered-watch',
@@ -523,22 +527,22 @@ export function ToolPanel(props: {
           <div class="row">
             {BRUSH_TYPES.filter((b) => b.type !== PheromoneType.Alarm || state.warActive).map(
               ({ type, key, id }) => (
-              <button
-                type="button"
-                id={`brush-${id}`}
-                key={id}
-                aria-pressed={state.brushType === type}
-                onClick={(e) => {
-                  releaseFocus(e, handlers);
-                  const overlays = state.overlays.includes(type)
-                    ? state.overlays
-                    : toggleOverlay(state.overlays, type);
-                  store.set({ brushType: type, overlays });
-                }}
-              >
-                <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
-                {t(key)}
-              </button>
+                <button
+                  type="button"
+                  id={`brush-${id}`}
+                  key={id}
+                  aria-pressed={state.brushType === type}
+                  onClick={(e) => {
+                    releaseFocus(e, handlers);
+                    const overlays = state.overlays.includes(type)
+                      ? state.overlays
+                      : toggleOverlay(state.overlays, type);
+                    store.set({ brushType: type, overlays });
+                  }}
+                >
+                  <span class="swatch" style={{ background: OVERLAY_VAR[type] ?? '' }} />
+                  {t(key)}
+                </button>
               ),
             )}
           </div>
@@ -607,10 +611,9 @@ export function LanguageSwitch(props: { handlers?: Pick<TimeHandlers, 'onRelease
 export function WorldControls(props: { state: HudState; store: HudStore; handlers: HudHandlers }) {
   const { state, store, handlers } = props;
   const choice = parseNewWorld(state.draftScenario, state.draftSeed, state.draftAnts);
-  const warDesc =
-    state.warScenarios
-      ? (WAR_SCENARIO_CHOICES.find((w) => w.id === state.draftScenario)?.desc ?? null)
-      : null;
+  const warDesc = state.warScenarios
+    ? (WAR_SCENARIO_CHOICES.find((w) => w.id === state.draftScenario)?.desc ?? null)
+    : null;
   return (
     <fieldset class="world" aria-label={t('world.group')}>
       <legend>{t('world.group')}</legend>

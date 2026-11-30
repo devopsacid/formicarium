@@ -35,6 +35,12 @@ describe('parseWorldParams', () => {
     expect(parseWorldParams('?scenario=stub:v2', true).scenario).toBe('stub:v2');
     expect(parseWorldParams('?scenario=stub:v2', false).unknownScenario).toBe('stub:v2');
   });
+  it('allows the scripted war stubs in stub builds only', () => {
+    for (const id of ['stub:war', 'stub:war-watch', 'stub:war-draw']) {
+      expect(parseWorldParams(`?scenario=${id}`, true).scenario).toBe(id);
+      expect(parseWorldParams(`?scenario=${id}`, false).unknownScenario).toBe(id);
+    }
+  });
   it('keeps stub:N selectable, also through ?dots=N', () => {
     expect(parseWorldParams('?scenario=stub:300').scenario).toBe('stub:300');
     expect(parseWorldParams('?dots=20000').scenario).toBe('stub:20000');

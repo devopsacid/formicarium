@@ -29,6 +29,30 @@ export const LIVING_SCENARIO_TABLE = [
   { id: 'bench-20k-living', capacity: 65_536 },
 ] as const;
 
+/**
+ * War scenarios (`scenarios-war.json`, ADR-011 section 2.2). `app` ones are offered in the menu;
+ * the arena and bench ones are for the tools. `observer` scenarios (the `-watch` ids and the
+ * duel) have no player colony, so the UI hides the brush. The scenario-table test keeps ids,
+ * capacities, colony counts and control equal to the data package's `WAR_SCENARIOS`.
+ */
+export const WAR_SCENARIO_TABLE = [
+  { id: 'war-symmetric', capacity: 1024, colonyCount: 2, observer: false, app: true },
+  { id: 'war-symmetric-watch', capacity: 1024, colonyCount: 2, observer: true, app: true },
+  { id: 'war-outnumbered', capacity: 1024, colonyCount: 2, observer: false, app: true },
+  { id: 'war-outnumbered-watch', capacity: 1024, colonyCount: 2, observer: true, app: true },
+  { id: 'war-pavement', capacity: 1024, colonyCount: 2, observer: false, app: true },
+  { id: 'war-pavement-watch', capacity: 1024, colonyCount: 2, observer: true, app: true },
+  { id: 'war-duel', capacity: 128, colonyCount: 2, observer: true, app: true },
+  { id: 'war-arena-2to1', capacity: 512, colonyCount: 2, observer: true, app: false },
+  { id: 'war-bench-10k', capacity: 16_384, colonyCount: 2, observer: true, app: false },
+] as const;
+
+/**
+ * Flip when the war sim is merged and wired (ADR-011): the war scenarios then count as known
+ * (`?scenario=`) and the menu offers them. The `stub:war*` scenarios do not depend on it.
+ */
+export const WAR_SCENARIOS_ENABLED = false;
+
 /** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
 export const LIVING_SCENARIOS_ENABLED = false;
 
@@ -36,6 +60,7 @@ export const LIVING_SCENARIOS_ENABLED = false;
 export const KNOWN_SCENARIOS: readonly string[] = [
   ...SCENARIO_TABLE.map((s) => s.id),
   ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIO_TABLE.map((s) => s.id) : []),
+  ...(WAR_SCENARIOS_ENABLED ? WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
 ];
 
 /** Capacity used when the scenario is not in the table (stub scenarios). */
@@ -50,7 +75,8 @@ export const MAX_CAPACITY = 65_536;
 export function capacityFor(scenario: string, antCount: number | undefined): number {
   const row =
     SCENARIO_TABLE.find((s) => s.id === scenario) ??
-    LIVING_SCENARIO_TABLE.find((s) => s.id === scenario);
+    LIVING_SCENARIO_TABLE.find((s) => s.id === scenario) ??
+    WAR_SCENARIO_TABLE.find((s) => s.id === scenario);
   const own = row?.capacity ?? FALLBACK_CAPACITY;
   const wanted = antCount === undefined ? 0 : Math.ceil(antCount * 1.25);
   return Math.min(MAX_CAPACITY, Math.max(own, wanted));
