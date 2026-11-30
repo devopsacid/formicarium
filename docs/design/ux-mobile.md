@@ -854,3 +854,55 @@ first.
 6. **Portrait world framing.** The trail-toy world is about square. In portrait, Fit leaves large
    empty bands above and below it, which today the HUD fills. Should Fit on portrait phones zoom
    to the nest-and-food area instead of the whole plot?
+
+## 6. As built: lane MOBILE (2026-11-30)
+
+Implements section 4.2 on top of UX-F's top bar and menu, with the owner decisions fixed by the
+lead: tools in the bottom dock, one Menu (the "..." menu, shown as a sheet), long-press = inspect
+with a visible Inspect button, the developer panel only behind `?debug=1` or the menu, Fit on a
+portrait phone frames the nest and the food. Both themes (palette P2) and both languages.
+
+**Bands.** `html[data-band]` is `P`, `L` or `D`, set by `ui/src/layout/band.ts` from the media
+queries of section 2.1 (`bandOf` is the pure form, unit-tested). The phone styles live in
+`ui/src/layout/phone.css` and read only that attribute, so markup and CSS cannot disagree. The old
+`max-width: 599px` blocks of `style.css`, the colony, war, inspect and menu CSS are gone; band D
+is unchanged.
+
+**What is where (bands P and L).**
+
+| Piece | Where |
+| --- | --- |
+| Menu (`#btn-menu`) | top strip, left (L: floating corner); its panel is a `Sheet` (`#app-menu-panel`, bottom in P, right in L) |
+| Colony / war status | top strip, right: `#hud-status` is a button on a phone and opens the drill-in |
+| Tools (`#dock-tool-pan/brush/inspect/blueprint`) | dock row 1 with **Layers** (`#btn-layers`) |
+| Time (`#btn-pause`, `#btn-speed-*`, clock) | dock row 2 (L: one row with the tools) |
+| Brush settings | `ToolStrip` above the tool row while Brush is active: "Painting: Food trail", pheromone chips, size and strength steppers. Blueprint modes use the same strip |
+| Overlays, colony A/B switch, nest layers | Layers sheet (`#layers-sheet`), each overlay a 48 px row with its description as visible text |
+| Zoom | `#zoom-stack`: `+`, `-`, Fit, nest/surface switch, `?` (P: right edge above the dock; L: a row under the chip) |
+| Scale bar | label on the canvas (P bottom left, L top left), `pointer-events: none` |
+| Colony, War | `.colony-drawer` and `.war-panel` become full-height drill-ins above the dock (P) or right side sheets (L); their header is the sticky Close |
+| Inspect card | in the dock above the tool row, at most 40 % of the height (P); left side sheet (L); the camera keeps the picked thing in the free area |
+| Saves | full-screen sheet with a sticky header (`--kb-inset` padding) |
+| Founding banner, welcome card | under the top strip / bottom sheet (P); left / right of the canvas (L) |
+
+**Behaviour.**
+
+- One sheet at a time: `layout/use-sheets.ts` (rule in `sheets.ts`) closes the others when one
+  opens; Escape closes the open one from anywhere; one history entry is pushed while a sheet is
+  open so the Back gesture closes it and focus returns to the opener.
+- `--dock-h`, `--top-h` (exact, from a ResizeObserver) and `--kb-inset` (visualViewport, iOS) are
+  published on `:root` with `--hud-*`. `--sat/--sab/--sal/--sar` default to `env(safe-area-inset-*)`
+  and can be overridden with `style.setProperty` (tests do). `index.html` has
+  `viewport-fit=cover, interactive-widget=resizes-content`.
+- Touch strokes wait for a second finger (`render/gestures.ts`: 6 px or 80 ms) so a pinch in Brush
+  mode paints nothing. A 500 ms hold with any tool but Brush and Blueprint inspects.
+- Touch wording: `tt(key)` uses `<key>.touch` on a coarse pointer when the catalog has it (intro
+  steps, inspect hint, founding hints, blueprint hints, import hint).
+- World labels hide while the top bar, a panel or the dock covers them (`overlapsInsets`).
+
+**For the tutorial lane.** Controls move on a phone: the tool buttons are `#dock-tool-*`, the
+overlay toggles are inside the Layers sheet (closed by default: coach `#btn-layers` first),
+`#btn-tools-toggle` and the Saves/World buttons exist only in the Menu sheet (`#btn-menu`), Fit,
+`+`, `-` and `?` are in `#zoom-stack`. The safe rectangle is the free area between `--top-h` and
+`--dock-h` (and `--hud-left/right`); the dock grows with the brush strip and the inspect card, so
+read it live.
