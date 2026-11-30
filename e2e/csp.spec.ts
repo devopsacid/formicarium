@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { hud, setZoom, stats, tickOf, watchErrors } from './helpers.ts';
+import { hud, openSaves, setZoom, startWorld, stats, tickOf, watchErrors } from './helpers.ts';
 
 // The page is served with the headers of packages/app/public/_headers (vite preview reads that
 // file). A session that paints, exports a log and starts a new world must not trip the
@@ -38,15 +38,15 @@ test('a session that paints, exports a log and starts a new world has no CSP vio
   await page.mouse.move(700, 340, { steps: 8 });
   await page.mouse.up();
   await expect.poll(async () => (await stats(page)).brushAcks).toBeGreaterThan(0);
-  await page.locator('#btn-debug-toggle').click();
   await expect.poll(() => hud(page, 'chunks')).not.toBe('0');
+  await openSaves(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.locator('#btn-export-log').click(),
+    page.locator('#saves-export-log').click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/\.flg$/);
-  await page.locator('#world-seed').fill('9');
-  await page.locator('#btn-new-world').click();
+  await page.keyboard.press('Escape');
+  await startWorld(page, { seed: '9' });
   await expect(page).toHaveURL(/seed=9/);
   await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(1);
   expect(violations).toEqual([]);

@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { pauseSim, stepTicks, watchErrors, workerTick } from './helpers.ts';
+import {
+  openMenu,
+  openSaves,
+  pauseSim,
+  startWorld,
+  stepTicks,
+  watchErrors,
+  workerTick,
+} from './helpers.ts';
 
 // Saves UI and storage (ADR-007 section 7, "UI" row), against the stub backend's fake save:
 // slots in IndexedDB, load through a fresh worker, export and import, refusals, autosave,
@@ -22,11 +30,6 @@ async function start(page: Page, url = URL_STUB): Promise<void> {
   await expect.poll(() => workerTick(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(0);
 }
 
-async function openSaves(page: Page): Promise<void> {
-  await page.locator('#btn-saves').click();
-  await expect(page.locator('#saves-dialog')).toBeVisible();
-}
-
 const row = (page: Page, id: string) => page.locator(`.saves-row[data-slot="${id}"]`);
 
 /** Run `ticks` while paused, then save into `slot` with the panel and wait for the toast. */
@@ -34,7 +37,11 @@ async function saveAt(page: Page, ticks: number, slot = 'slot-1'): Promise<numbe
   await stepTicks(page, ticks);
   const tick = await workerTick(page);
   await openSaves(page);
-  await row(page, slot).locator('[data-action="save"]').click();
+  // an empty named slot is not listed: "Save to a new slot" fills the first free one
+  if ((await row(page, slot).count()) === 0) {
+    await expect(page.locator('#saves-new-slot')).toHaveAttribute('data-slot', slot);
+    await page.locator('#saves-new-slot').click();
+  } else await row(page, slot).locator('[data-action="save"]').click();
   await expect(row(page, slot)).toHaveAttribute('data-filled', 'true');
   await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'info');
   return tick;
@@ -114,10 +121,10 @@ test.describe('saves', () => {
 
   test('rename, overwrite needs a second click, delete needs a second click', async ({ page }) => {
     await start(page);
-    await saveAt(page, 10, 'slot-2');
-    const r = row(page, 'slot-2');
+    await saveAt(page, 10, 'slot-1');
+    const r = row(page, 'slot-1');
     await r.locator('[data-action="rename"]').click();
-    await page.locator('#saves-name-slot-2').fill('Spring colony');
+    await page.locator('#saves-name-slot-1').fill('Spring colony');
     await page.keyboard.press('Enter');
     await expect(r.locator('.saves-name')).toHaveText('Spring colony');
     await r.locator('[data-action="save"]').click();
@@ -129,7 +136,8 @@ test.describe('saves', () => {
     await expect(r).toHaveAttribute('data-filled', 'true');
     await expect(r.locator('[data-action="delete"]')).toHaveText('Delete for good?');
     await r.locator('[data-action="delete"]').click();
-    await expect(r).toHaveAttribute('data-filled', 'false');
+    await expect(r).toHaveCount(0); // an empty slot is not listed
+    await expect(page.locator('#saves-new-slot')).toHaveAttribute('data-slot', 'slot-1');
   });
 
   test('export a save, import the same file, load it now', async ({ page }, info) => {
@@ -220,8 +228,7 @@ test.describe('saves', () => {
   }) => {
     await start(page);
     await stepTicks(page, 700); // a run older than a minute normally asks first
-    await page.locator('#world-seed').fill('9');
-    await page.locator('#btn-new-world').click();
+    await startWorld(page, { seed: '9' });
     await expect(page.locator('#confirm-new-world')).toBeHidden();
     await page.waitForURL(/seed=9/);
     await start(page, page.url());
@@ -236,7 +243,8 @@ test.describe('saves', () => {
     await pauseSim(page);
     await page.waitForTimeout(3500);
     await openSaves(page);
-    await expect(row(page, 'auto-1')).toHaveAttribute('data-filled', 'false');
+    await expect(row(page, 'auto-1')).toHaveCount(0); // an empty autosave is not listed
+    await expect(page.locator('#saves-autosave-last')).toContainText('No autosave yet');
     await page.keyboard.press('Escape');
     await page.evaluate(() =>
       (
@@ -281,8 +289,11 @@ test.describe('saves', () => {
     page,
   }) => {
     await start(page);
-    await page.locator('#btn-saves').focus();
+    await page.locator('#btn-menu').focus();
     await page.keyboard.press('Enter');
+    await expect(page.locator('#menu-saves')).toBeFocused(); // opened by key: focus is inside
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#app-menu-panel')).toHaveCount(0);
     await expect(page.locator('#saves-dialog')).toBeVisible();
     await expect(page.locator('#saves-title')).toBeFocused();
     for (let i = 0; i < 60; i++) {
@@ -297,7 +308,7 @@ test.describe('saves', () => {
     );
     await page.keyboard.press('Escape');
     await expect(page.locator('#saves-dialog')).toBeHidden();
-    await expect(page.locator('#btn-saves')).toBeFocused();
+    await expect(page.locator('#btn-menu')).toBeFocused();
   });
 });
 
@@ -319,15 +330,17 @@ test.describe('saves in Slovak', () => {
 
   test('panel, toasts and refusals speak Slovak', async ({ page }) => {
     await start(page);
-    await expect(page.locator('#btn-saves')).toHaveText('Uloženia');
+    await openMenu(page);
+    await expect(page.locator('#menu-saves')).toHaveText('Uloženia');
+    await page.keyboard.press('Escape');
     await stepTicks(page, 20);
     await openSaves(page);
     await expect(page.locator('#saves-title')).toHaveText('Uložené hry');
-    await expect(row(page, 'auto-1').locator('.saves-name')).toHaveText('Automatické uloženie 1');
-    await row(page, 'slot-3').locator('[data-action="save"]').click();
-    await expect(page.locator('#saves-toast-text')).toHaveText('Uložené do: Pozícia 3.');
-    await expect(row(page, 'slot-3')).toContainText('Deň 1');
-    await expect(row(page, 'slot-3')).toContainText('300 robotníc');
+    await expect(page.locator('#saves-h-auto')).toHaveText('Automatické uloženia');
+    await page.locator('#saves-new-slot').click();
+    await expect(page.locator('#saves-toast-text')).toHaveText('Uložené do: Pozícia 1.');
+    await expect(row(page, 'slot-1')).toContainText('Deň 1');
+    await expect(row(page, 'slot-1')).toContainText('300 robotníc');
     await page.locator('#saves-file').setInputFiles({
       name: 'x.fmsave',
       mimeType: 'application/octet-stream',

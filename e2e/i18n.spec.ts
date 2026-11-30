@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { STUB_V2_MODES, info, watchErrors } from './helpers.ts';
+import { STUB_V2_MODES, info, openMenu, setLang, watchErrors } from './helpers.ts';
 
 // Slovak language version: the switcher, live re-rendering (HUD, canvas labels, <html lang>,
 // <title>), persistence, browser-language detection and layout of the longer Slovak strings.
@@ -12,16 +12,11 @@ async function readyV2(page: Page): Promise<void> {
   await expect(page.locator('#btn-colony-toggle')).toBeVisible({ timeout: 15_000 });
 }
 
-async function openTools(page: Page): Promise<void> {
-  if (await page.locator('#tool-panel-body').isHidden()) {
-    await page.locator('#btn-tools-toggle').click();
-  }
-}
-
 async function switchTo(page: Page, id: 'en' | 'sk'): Promise<void> {
-  await openTools(page);
-  await page.locator(`#lang-${id}`).click();
+  await setLang(page, id);
+  await openMenu(page);
   await expect(page.locator(`#lang-${id}`)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
 }
 
 test.describe('Slovak version', () => {
@@ -32,7 +27,9 @@ test.describe('Slovak version', () => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#btn-pause')).toHaveText('Pause');
+    await openMenu(page);
     await expect(page.locator('#lang-en')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
 
     await switchTo(page, 'sk');
     await expect(page.locator('html')).toHaveAttribute('lang', 'sk');
@@ -48,14 +45,17 @@ test.describe('Slovak version', () => {
     await expect(page.locator('#canvas-help')).toContainText('Ťahaním posúvaš');
 
     await page.locator('#btn-help').click();
-    await expect(page.locator('#intro-card')).toContainText('Vitaj v kolónii');
-    await expect(page.locator('#intro-card')).toContainText('Stlač B a nakresli stopu');
+    await expect(page.locator('#help-dialog')).toContainText('Klávesové skratky');
+    await expect(page.locator('#help-dialog')).toContainText('Stlač B a nakresli stopu');
+    await page.keyboard.press('Escape');
 
     expect(await page.evaluate((k) => localStorage.getItem(k), LOCALE_KEY)).toBe('sk');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'sk');
     await expect(page.locator('#btn-pause')).toHaveText('Pauza');
+    await openMenu(page);
     await expect(page.locator('#lang-sk')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
 
     await switchTo(page, 'en');
     await expect(page.locator('#btn-pause')).toHaveText('Pause');
@@ -67,7 +67,7 @@ test.describe('Slovak version', () => {
 
   test('the language buttons work from the keyboard', async ({ page }) => {
     await page.goto('/');
-    await openTools(page);
+    await openMenu(page);
     await page.locator('#lang-sk').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#btn-pause')).toHaveText('Pauza');
@@ -147,7 +147,7 @@ test.describe('Slovak layout', () => {
       await readyV2(page);
       await switchTo(page, 'sk');
       await page.locator('#btn-help').click();
-      await expect(page.locator('#intro-card')).toBeVisible();
+      await expect(page.locator('#help-dialog')).toBeVisible();
       const report = async (): Promise<string[]> =>
         page.evaluate(() => {
           const bad: string[] = [];
@@ -165,6 +165,11 @@ test.describe('Slovak layout', () => {
           return bad;
         });
       expect(await report()).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#help-dialog')).toHaveCount(0);
+      await openMenu(page);
+      expect(await report()).toEqual([]);
+      await page.keyboard.press('Escape');
       // the same with the colony panel open (on phones it replaces the other panels)
       if (vp.width >= 600) {
         await page.locator('#btn-colony-toggle').click();

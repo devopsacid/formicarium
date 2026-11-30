@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { STUB_V2_MODES, pauseSim, watchErrors } from './helpers.ts';
+import { STUB_V2_MODES, focusSeedField, pauseSim, watchErrors } from './helpers.ts';
 
 // Policy sliders and the inspect tool (M1-F4) on the v2 stub: sliders send throttled policy
 // intents and show target against effective, the inspect card shows the right fields for a
@@ -447,10 +447,12 @@ test.describe('inspect', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#tool-inspect')).toHaveAttribute('aria-pressed', 'false');
     // the shortcuts do not fire while typing in a field
-    await page.locator('#world-seed').focus();
+    await focusSeedField(page);
     await page.keyboard.type('ci');
     await expect(page.locator('#btn-colony-toggle')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#tool-inspect')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#world-dialog')).toHaveCount(0);
     // Escape inside the card closes it and hands focus back to the view
     await page.locator('#view canvas').focus();
     await page.keyboard.press('i');
@@ -481,9 +483,10 @@ test.describe('inspect', () => {
     await page.keyboard.press('N');
     await expect(toggle).toHaveAttribute('data-layer', '0');
     // not while typing
-    await page.locator('#world-seed').focus();
+    await focusSeedField(page);
     await page.keyboard.type('n');
     await expect(toggle).toHaveAttribute('data-layer', '0');
+    await page.keyboard.press('Escape');
   });
 
   test('the toolbar button selects the tool and a drag still pans', async ({ page }) => {
@@ -541,13 +544,13 @@ for (const viewport of [
       await inspectEntity(page, IDX.forager);
       const phone = viewport.width < 600;
       const viewBar = (await rect(page, '.view-bar')) as Rect;
-      const timeBar = (await rect(page, '.time-bar')) as Rect;
+      const topBar = (await rect(page, '#hud-topbar')) as Rect;
       const card = (await rect(page, '#inspect-card')) as Rect;
       expect(card.left).toBeGreaterThanOrEqual(0);
       expect(card.right).toBeLessThanOrEqual(viewport.width);
       expect(card.top).toBeGreaterThanOrEqual(0);
       expect(card.bottom).toBeLessThanOrEqual(viewBar.top);
-      expect(card.bottom).toBeLessThanOrEqual(timeBar.top);
+      expect(card.top).toBeGreaterThanOrEqual(topBar.bottom - 1);
       for (const sel of ['.tool-panel', '#btn-colony-toggle', '.debug-readout']) {
         const r = await rect(page, sel);
         if (r !== null) expect(overlaps(card, r), `card over ${sel}`).toBe(false);

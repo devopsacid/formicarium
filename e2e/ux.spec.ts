@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   countPixels,
+  fillWorld,
   info,
   pauseSim,
   setZoom,
+  startWorld,
   stats,
   stepTicks,
   tickOf,
@@ -37,9 +39,13 @@ test.describe('first-run guidance', () => {
     await page.reload();
     await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
     await expect(page.locator('#intro-card')).toBeHidden();
-    // the ? button brings it back
+    // the ? button opens the help dialog: the same welcome text plus every shortcut
     await page.locator('#btn-help').click();
-    await expect(page.locator('#intro-card')).toBeVisible();
+    await expect(page.locator('#help-dialog')).toBeVisible();
+    await expect(page.locator('#help-dialog')).toContainText('find food and lay trails');
+    await expect(page.locator('#help-keys')).toContainText('Pause or resume');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#help-dialog')).toHaveCount(0);
   });
 
   test('still works and does not crash when localStorage is unavailable', async ({ page }) => {
@@ -150,20 +156,21 @@ test.describe('layout', () => {
     return b;
   };
 
-  test('phone width: Tools start folded, never cover the Debug toggle, clock not clipped', async ({
+  test('phone width: Tools start folded, the top bar stays on screen, the clock is not clipped', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await ready(page);
     await expect(page.locator('#tool-panel-body')).toBeHidden();
-    const tools = await box(page, '.tool-panel');
-    const debug = await box(page, '.debug-readout');
-    expect(tools.x + tools.width).toBeLessThanOrEqual(debug.x);
-    // opening Tools hides the Debug panel instead of stacking on it
-    await page.locator('#btn-tools-toggle').click();
+    // the developer panel is not on the screen unless asked for
     await expect(page.locator('.debug-readout')).toBeHidden();
-    await page.locator('#btn-tools-toggle').click();
-    await expect(page.locator('.debug-readout')).toBeVisible();
+    const bar = await box(page, '#hud-topbar');
+    expect(bar.x).toBeGreaterThanOrEqual(0);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(360);
+    const menu = await box(page, '#btn-menu');
+    expect(menu.x + menu.width).toBeLessThanOrEqual(360);
+    const tools = await box(page, '.tool-panel');
+    expect(tools.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
     const clip = await page.locator('.clock').evaluate((el) => ({
       scroll: el.scrollWidth,
       client: el.clientWidth,
@@ -199,7 +206,7 @@ test.describe('layout', () => {
           '.tool-panel button:visible, .tool-panel input:visible, .tool-panel select:visible',
         )
         .evaluateAll((els) => els.map((e) => e.id));
-      expect(ids.length).toBeGreaterThan(8);
+      expect(ids.length).toBeGreaterThan(5); // the three tools, the brush types and both sliders
       for (const id of ids) {
         const loc = page.locator(`#${id}`);
         await loc.scrollIntoViewIfNeeded();
@@ -241,13 +248,14 @@ test.describe('layout', () => {
     await expect(page.locator('.clock')).not.toContainText(/\d,\d{3}|tick/i);
   });
 
-  test('form controls use the dark theme (select included)', async ({ page }) => {
+  test('form controls use the dark theme (World dialog fields included)', async ({ page }) => {
     await ready(page);
+    await fillWorld(page, { seed: '3', ants: '50' });
     const lum = (rgb: string): number => {
       const m = rgb.match(/\d+(\.\d+)?/g)?.map(Number) ?? [255, 255, 255];
       return 0.2126 * (m[0] ?? 0) + 0.7152 * (m[1] ?? 0) + 0.0722 * (m[2] ?? 0);
     };
-    for (const sel of ['#world-scenario', '#world-seed', '#world-ants']) {
+    for (const sel of ['#world-seed', '#world-ants']) {
       const s = await page.locator(sel).evaluate((el) => {
         const c = getComputedStyle(el);
         return { bg: c.backgroundColor, fg: c.color, scheme: c.colorScheme };
@@ -260,7 +268,7 @@ test.describe('layout', () => {
 });
 
 test.describe('keyboard', () => {
-  test('Tab reaches the canvas, then Tools before Debug; the canvas has a name and help', async ({
+  test('Tab follows the screen: canvas, top bar, Tools, then the dock; the canvas has a name and help', async ({
     page,
   }) => {
     await ready(page);
@@ -270,7 +278,7 @@ test.describe('keyboard', () => {
     const help = await canvas.getAttribute('aria-describedby');
     await expect(page.locator(`#${help}`)).toContainText(/pan|zoom/i);
     const order: string[] = [];
-    for (let i = 0; i < 25 && !order.includes('btn-debug-toggle'); i++) {
+    for (let i = 0; i < 30 && !order.includes('btn-reset-view'); i++) {
       await page.keyboard.press('Tab');
       order.push(
         await page.evaluate(() => {
@@ -280,8 +288,15 @@ test.describe('keyboard', () => {
       );
     }
     expect(order[0]).toBe('canvas');
-    expect(order.indexOf('btn-tools-toggle')).toBeGreaterThan(-1);
-    expect(order.indexOf('btn-debug-toggle')).toBeGreaterThan(order.indexOf('btn-tools-toggle'));
+    const at = (id: string): number => order.indexOf(id);
+    expect(at('btn-pause')).toBeGreaterThan(0);
+    expect(at('btn-speed-10')).toBeGreaterThan(at('btn-pause'));
+    expect(at('btn-menu')).toBeGreaterThan(at('btn-speed-10'));
+    expect(at('btn-tools-toggle')).toBeGreaterThan(at('btn-menu'));
+    expect(at('overlay-0')).toBeGreaterThan(at('btn-tools-toggle'));
+    expect(at('btn-reset-view')).toBeGreaterThan(at('overlay-0'));
+    // the developer panel is hidden, so it is not in the order
+    expect(order).not.toContain('btn-debug-toggle');
   });
 
   test('after a mouse click on a speed button focus is on the canvas, not BODY, and Space pauses', async ({
@@ -329,7 +344,14 @@ test.describe('failure states', () => {
     const problem = page.locator('#problem');
     await expect(problem).toHaveAttribute('data-kind', 'unknownScenario');
     await expect(problem).toContainText('nope');
+    await expect(problem).not.toContainText('below'); // nothing is "below": the card has the actions
     await expect(page.locator('#hud-error')).toHaveCount(0);
+    // a second action opens the World dialog, the list of worlds to start instead
+    await page.locator('#problem-choose').click();
+    await expect(page.locator('#world-dialog')).toBeVisible();
+    await expect(page.locator('#world-dialog input[name="world-scenario"]').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#world-dialog')).toHaveCount(0);
     await page.locator('#problem-default').click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator('#problem')).toHaveCount(0);
@@ -357,6 +379,8 @@ test.describe('failure states', () => {
     const problem = page.locator('#problem');
     await expect(problem).toHaveAttribute('data-kind', 'worker');
     await expect(problem).toContainText('boom');
+    await expect(page.locator('#problem-reload')).toBeVisible();
+    await expect(page.locator('#problem-export')).toBeVisible(); // the text offers the log
     await page.locator('#problem-dismiss').click();
     await expect(problem).toHaveCount(0);
   });
@@ -378,13 +402,13 @@ test.describe('new world confirmation', () => {
     page,
   }) => {
     await ready(page);
-    await page.locator('#world-seed').fill('5');
-    await page.locator('#btn-new-world').click();
+    await startWorld(page, { seed: '5' });
+    // the player is told before the page reloads
+    await expect(page.locator('#saves-toast-text')).toHaveText('Starting a new world…');
     await expect(page).toHaveURL(/seed=5/); // young run: no question
     await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
     await stepTicks(page, 700); // 70 s of world time
-    await page.locator('#world-seed').fill('6');
-    await page.locator('#btn-new-world').click();
+    await startWorld(page, { seed: '6' });
     const dialog = page.locator('#confirm-new-world');
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('minute');
@@ -395,7 +419,7 @@ test.describe('new world confirmation', () => {
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(/seed=5/);
     // export first, then go
-    await page.locator('#btn-new-world').click();
+    await startWorld(page, { seed: '6' });
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#confirm-export').click(),

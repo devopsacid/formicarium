@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FIXTURE_TICK_A, fixtureSoilCell0 } from '../packages/protocol/src/index.ts';
 import { soilTexelColor } from '../packages/render/src/soil-colors.ts';
-import { SHOT, info, pauseSim, pixelsAt, tickOf, watchErrors } from './helpers.ts';
+import { SHOT, info, pauseSim, pixelsAt, setLang, tickOf, watchErrors } from './helpers.ts';
 
 // Nest soil view, blueprint tool, founding story, run-end screen and cell inspect (lane M2-F-N),
 // against the scripted stubs: stub:v4 (soil-v1 fixtures, a founding queen digging then sealed in),
@@ -462,7 +462,7 @@ test.describe('founding story', () => {
     await page.locator('#btn-tools-toggle').isVisible();
     if (await page.locator('#tool-panel-body').isHidden())
       await page.locator('#btn-tools-toggle').click();
-    await page.locator('#lang-sk').click();
+    await setLang(page, 'sk');
     await expect(page.locator('#founding-banner')).toHaveAttribute(
       'aria-label',
       'Zakladanie kolónie',
@@ -517,7 +517,7 @@ test.describe('founding story', () => {
     await expect(page.locator('#founding-state')).toBeVisible({ timeout: 15_000 });
     if (await page.locator('#tool-panel-body').isHidden())
       await page.locator('#btn-tools-toggle').click();
-    await page.locator('#lang-sk').click();
+    await setLang(page, 'sk');
     await expect(page.locator('#founding-state')).toHaveText('Pristála');
     const b = (await page.locator('#view canvas').boundingBox()) as Rect;
     await page.mouse.click(b.x + b.width * 0.6, b.y + b.height * 0.5);
@@ -533,7 +533,7 @@ test.describe('Slovak nest UI', () => {
     await readyNest(page);
     await pauseSim(page);
     await chooseBlueprint(page);
-    await page.locator('#lang-sk').click();
+    await setLang(page, 'sk');
     await expect(page.locator('#tool-blueprint')).toContainText('Plán');
     await expect(page.locator('#blueprint-mode-dig')).toHaveText('Kopať');
     await expect(page.locator('#blueprint-mode-room')).toHaveText('Označiť komoru');
@@ -556,7 +556,7 @@ test.describe('Slovak nest UI', () => {
     await clickCell(page, 75, 26);
     await expect(page.locator('#inspect-tag')).toContainText('Komora plodu');
     await expect(page.locator('#inspect-material')).toContainText('Vykopaný priestor');
-    await page.locator('#lang-en').click();
+    await setLang(page, 'en');
     await expect(page.locator('#inspect-material')).toContainText('Dug air');
   });
 });

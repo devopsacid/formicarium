@@ -4,7 +4,9 @@ import {
   countPixels,
   expectTickStill,
   settledTick,
+  closeMenu,
   info,
+  openMenu,
   screenToWorld,
   setZoom,
   stats,
@@ -205,14 +207,22 @@ for (const { mode, url } of STUB_MODES) {
       await expect.poll(() => tickOf(page), { timeout: 5000 }).toBeGreaterThan(t + 2);
     });
 
-    test('debug HUD collapses and expands; tool panel collapses', async ({ page }) => {
+    test('the developer panel is hidden until the menu shows it; it collapses; tools collapse', async ({
+      page,
+    }) => {
       const body = page.locator('#debug-body');
-      await expect(body).toBeHidden();
-      await page.locator('#btn-debug-toggle').click();
-      await expect(body).toBeVisible();
+      await expect(page.locator('#debug-readout')).toBeHidden();
+      await openMenu(page);
+      await page.locator('#menu-developer').click();
+      await expect(page.locator('#menu-developer')).toHaveAttribute('aria-pressed', 'true');
+      await closeMenu(page);
+      await expect(page.locator('#debug-readout')).toBeVisible();
+      await expect(body).toBeVisible(); // switching it on expands it
       await expect(page.locator('#hud-skipped')).toBeVisible();
       await page.locator('#btn-debug-toggle').click();
       await expect(body).toBeHidden();
+      await page.locator('#btn-debug-toggle').click();
+      await expect(body).toBeVisible();
       await page.locator('#btn-tools-toggle').click();
       await expect(page.locator('#tool-panel-body')).toBeHidden();
     });
@@ -230,24 +240,30 @@ test.describe('layout', () => {
       await page.goto('/');
       await expect(page.locator('#hud-bridge')).not.toHaveAttribute('data-value', '-');
       await page.locator('#tool-brush').click();
-      await page.locator('#btn-debug-toggle').click();
+      await openMenu(page);
+      await page.locator('#menu-developer').click(); // shows the panel, expanded
+      await closeMenu(page);
       const box = async (sel: string) => {
         const b = await page.locator(sel).boundingBox();
         if (!b) throw new Error(`no box for ${sel}`);
         return b;
       };
-      const time = await box('.time-bar');
+      const bar = await box('#hud-topbar');
+      const dock = await box('.dock');
       const tools = await box('.tool-panel');
       const debug = await box('.debug-readout');
-      for (const b of [time, tools, debug]) {
+      for (const b of [bar, dock, tools, debug]) {
         expect(b.x).toBeGreaterThanOrEqual(0);
         expect(b.y).toBeGreaterThanOrEqual(0);
         expect(b.x + b.width).toBeLessThanOrEqual(vp.w);
         expect(b.y + b.height).toBeLessThanOrEqual(vp.h);
       }
       expect(tools.x + tools.width).toBeLessThanOrEqual(debug.x + 1);
-      expect(tools.y + tools.height).toBeLessThanOrEqual(time.y + 1);
-      expect(debug.y + debug.height).toBeLessThanOrEqual(time.y + 1);
+      // nothing floats over the top bar, and the panels end above the dock
+      expect(tools.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+      expect(debug.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+      expect(tools.y + tools.height).toBeLessThanOrEqual(dock.y + 1);
+      expect(debug.y + debug.height).toBeLessThanOrEqual(dock.y + 1);
     });
   }
 

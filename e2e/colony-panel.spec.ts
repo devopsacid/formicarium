@@ -121,8 +121,8 @@ test.describe('colony panel on the v2 stub', () => {
   }) => {
     await ready(page);
     const toggle = page.locator('#btn-colony-toggle');
-    // Reach it with Tab from the tool panel's last control (the language switch): DOM order is tools, colony, debug.
-    await page.locator('#lang-sk').focus();
+    // Reach it with Tab from the tool panel's last control (Inspect): DOM order is top bar, tools, colony, dock.
+    await page.locator('#tool-inspect').focus();
     await page.keyboard.press('Tab');
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Enter');
@@ -133,14 +133,14 @@ test.describe('colony panel on the v2 stub', () => {
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Space');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    // next the panel's scroll area (arrow keys scroll it), then the debug toggle
+    // next the panel's scroll area (arrow keys scroll it), then the dock (the developer panel is hidden)
     await page.keyboard.press('Tab');
     await expect(page.locator('#colony-body')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('#btn-debug-toggle')).toBeFocused();
+    await expect(page.locator('#overlay-0')).toBeFocused();
   });
 
   test('queen states, famine and a day without deaths render from the data', async ({ page }) => {
@@ -198,7 +198,7 @@ test('no colony panel without a living colony (toy stub)', async ({ page }) => {
     )
     .not.toBeNull();
   await expect(page.locator('#colony-drawer')).toHaveCount(0);
-  await expect(page.locator('#btn-debug-toggle')).toBeVisible();
+  await expect(page.locator('#btn-debug-toggle')).toBeHidden(); // the developer panel is opt-in
 });
 
 const VIEWPORTS = [
@@ -222,14 +222,14 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator('#colony-body')).toBeVisible();
       const drawer = (await rect(page, '#colony-drawer')) as Rect;
       const viewBar = (await rect(page, '.view-bar')) as Rect;
-      const timeBar = (await rect(page, '.time-bar')) as Rect;
+      const topBar = (await rect(page, '#hud-topbar')) as Rect;
       const tools = await rect(page, '.tool-panel');
       const debug = await rect(page, '.debug-readout');
       expect(drawer.left).toBeGreaterThanOrEqual(0);
       expect(drawer.right).toBeLessThanOrEqual(viewport.width);
       expect(drawer.top).toBeGreaterThanOrEqual(0);
       expect(drawer.bottom).toBeLessThanOrEqual(viewBar.top);
-      expect(drawer.bottom).toBeLessThanOrEqual(timeBar.top);
+      expect(drawer.top).toBeGreaterThanOrEqual(topBar.bottom - 1); // nothing over the top bar
       if (tools !== null) expect(overlaps(drawer, tools)).toBe(false);
       if (debug !== null) expect(overlaps(drawer, debug)).toBe(false);
       if (viewport.width < 600) {

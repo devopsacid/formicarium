@@ -560,3 +560,74 @@ mirrored in `tokens.css`; `packages/app/src/tokens-parity.test.ts` keeps them eq
 4. Render the war colony switch inside the view bar's row (it is styled as a segmented group on
    its own surface and already sits above the view bar).
 5. The founding banner becomes `.mission` (guide.css) when the tutorial lane lands.
+
+- **D1:** add a light "field notebook" theme (tokens are specified) or stay dark-only.
+- **D2:** colour fix P1 (sugar becomes green, colony B becomes an orange triangle; recommended)
+  or P2 (colony B becomes purple).
+- **D3:** Saves in the top-right cluster (recommended) or kept at the top centre.
+- **D4:** look regression through Playwright screenshot specs (recommended, no new dependency) or
+  add Storybook.
+- **D5:** the debug panel only behind `?debug=1` and the ⋯ menu (recommended) or still visible by
+  default in preview builds.
+
+## 9. As built: UX-F structure (2026-11-30)
+
+Lane UX-F implemented section 4.2 with the owner's decisions (Saves, language, theme, scale,
+help and the developer panel live in the ⋯ menu; the time controls moved into the top bar).
+Facts other lanes build on:
+
+- **DOM order** inside `.hud-layout`: `#hud-topbar` (status chip, `.time-bar`, `#btn-menu`),
+  then `.hud-top` (tool panel, `#mission-slot`, `.hud-right`, problem and intro cards), then
+  `.dock` (war banners, blueprint bar, `.view-bar`), then the dialogs (World, Help, confirm,
+  run end). The Saves dialog and the toast live in `#saves-root`.
+- **Menu:** `AppMenu` (`ui/src/menu/app-menu.tsx`). Ids: `#btn-menu`, `#app-menu-panel`,
+  `#menu-saves`, `#menu-world`, `#menu-scale-<percent>`, `#menu-help`, `#menu-developer`, and the
+  language group `#language-switch`. Disclosure pattern, not `role="menu"`: Escape closes and
+  refocuses the button, arrows/Home/End move, a click or focus outside closes. State is
+  `HudState.menuOpen`.
+- **Theme (UX-S1):** pass `themeToggle: () => ComponentChildren` in `HudExtras`; the menu shows
+  it as a row (`.menu-theme`).
+- **UI scale:** `HudState.uiScale` (80, 100, 125, 150). The app sets `--ui-scale` (1, 1.25, ...) on
+  `:root` and keeps it in `localStorage` `formicarium.uiScale.v1`. UX-S1's tokens multiply by it.
+- **Developer panel:** the old debug readout, `#debug-readout`, rendered but `hidden` unless
+  `HudState.developerPanel`. `?debug=1` or the menu item shows it expanded; the `#hud-*` values
+  stay in the DOM for the e2e tests either way.
+- **World dialog:** `HudState.worldOpen`, ids `#world-dialog`, `.world-card[data-scenario]`,
+  radio `#world-scenario-<id>`, `details.world-advanced` with `#world-seed` and `#world-ants`,
+  `#btn-new-world` (Start). The Tools panel no longer has World, Export log or Language.
+  **Export log** is in the Saves dialog footer (`#saves-export-log`), the run-end card and the
+  confirm dialog. The unknown-scenario card opens the dialog with `#problem-choose`.
+- **Help dialog:** `HudState.helpOpen`, `#help-dialog`, shortcut list `#help-keys`; the `?` button
+  in the view bar opens it. The welcome text is the old intro card text.
+- **Insets:** `main.ts` measures the top bar, the open left and right panels (a folded one is
+  ignored) and the dock, publishes `--hud-top/left/right/bottom` (px) on `:root`, and calls
+  `Renderer.setViewInsets({left,right,top,bottom})`. The camera view is the free rectangle: Fit and
+  the zoom floor use it, a fitted view stays fitted when a panel opens, a zoomed view keeps its
+  content where it was. `Renderer.viewCentre` is the middle of the free rectangle in canvas px.
+  If the free rectangle would be under 240 px wide or 160 px high, the panels float over the view as
+  before. The inspect card is not counted (it comes and goes).
+- **Toast anchor:** `.saves-toast-area` sits at `bottom: calc(var(--hud-bottom) + 8px)`.
+- **Tab:** `isViewToggleKey` is gone. N switches the view; Tab only moves focus. Game shortcuts
+  are ignored while the World or Help dialog, the Saves dialog or the confirm dialog is open.
+
+### Hooks for the tutorial lane (TUT)
+
+- `HudHandlers.onStartTutorial?(): void`. When set, the welcome card shows **Play the tutorial**
+  (`#btn-intro-tutorial`, primary) and **Just explore** (`#btn-intro-dismiss`); without it the card
+  keeps its single **Got it**. The Help dialog shows `#help-tutorial` when it is set. `main.ts`
+  does not pass it yet: TUT wires it when the `tutorial-*` scenarios exist.
+- `HudExtras.mission?: () => ComponentChildren` renders into `#mission-slot` (top of the free
+  area, left-aligned next to the left panel; bottom above the dock under 600 px), above the
+  founding banner, which lives in the same slot.
+- The polite live region and `--hud-*` variables are there for the hint placement; hints should
+  place themselves inside `--hud-left/top/right/bottom`.
+
+### Hooks for the mobile lane
+
+- Everything the phone layout needs is state, not markup: `menuOpen`, `worldOpen`, `helpOpen`,
+  the Saves store `open`. A sheet primitive can render `AppMenu`'s panel, `WorldDialog` and
+  `HelpDialog` as sheets without changing their stores or ids.
+- The top bar is one wrapping flex row (`.hud-topbar`). The time controls are in it, not in the
+  dock: the mobile dock can take them back by moving `<TimeControls>`.
+- `--hud-*` are published for every width; below 600 px the panels cover the whole width and the
+  240 px rule zeroes the side insets, so only top and bottom remain.

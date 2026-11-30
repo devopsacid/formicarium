@@ -10,9 +10,12 @@ import {
   settledTick,
   hud,
   info,
+  fillWorld,
   num,
+  openSaves,
   scenarioFacts,
   setZoom,
+  startWorld,
   stats,
   stepTicks,
   tickOf,
@@ -163,10 +166,10 @@ for (const { mode, url } of MODES) {
       await expect.poll(async () => (await stats(page)).brushAcks).toBeGreaterThan(0);
       await page.locator('#btn-speed-3').click();
       await stepTicks(page, 250); // pauses; two checkpoints at ticks 99 and 199
-      await page.locator('#btn-export-log').scrollIntoViewIfNeeded();
+      await openSaves(page);
       const [download] = await Promise.all([
         page.waitForEvent('download'),
-        page.locator('#btn-export-log').click(),
+        page.locator('#saves-export-log').click(),
       ]);
       expect(download.suggestedFilename()).toMatch(/^formicarium-two-sources-seed5-t\d+\.flg$/);
       const dir = mkdtempSync(join(tmpdir(), `fm-export-${testInfo.workerIndex}-`));
@@ -196,10 +199,7 @@ for (const { mode, url } of MODES) {
         'data-value',
         String(scenarioFacts('trail-toy').antCount),
       );
-      await page.locator('#world-scenario').selectOption('two-sources');
-      await page.locator('#world-seed').fill('42');
-      await page.locator('#world-ants').fill('1200');
-      await page.locator('#btn-new-world').click();
+      await startWorld(page, { scenario: 'two-sources', seed: '42', ants: '1200' });
       await expect(page).toHaveURL(/scenario=two-sources/);
       await expect(page).toHaveURL(/seed=42/);
       await expect(page).toHaveURL(/ants=1200/);
@@ -211,7 +211,7 @@ for (const { mode, url } of MODES) {
         .poll(async () => (await info(page)).piles)
         .toBe(scenarioFacts('two-sources').foodPiles.length);
       // out of range values disable the button
-      await page.locator('#world-ants').fill('20001');
+      await fillWorld(page, { ants: '20001' });
       await expect(page.locator('#btn-new-world')).toBeDisabled();
       await expect(page.locator('#world-invalid')).toBeVisible();
       expect(errors).toEqual([]);

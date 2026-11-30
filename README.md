@@ -52,13 +52,15 @@ pnpm --filter @formicarium/app dev        # http://localhost:5173
 
 The default page runs the real simulation (`packages/sim`) in a worker: the `trail-toy`
 scenario with 300 ants, pheromone overlays (food, home, no entry; keys 1 to 3), a brush (key B)
-that deposits real pheromone, pause and 1x/3x/10x (keyboard: Space pauses), a debug panel with
-live ants, carriers, food delivered and remaining, field chunks, tick time per phase and the last
-checkpoint hash, **Export log** and **New world**.
+that deposits real pheromone, pause and 1x/3x/10x (keyboard: Space pauses) in the top bar, and a **⋯ menu** with Saves,
+**World** (scenario cards, seed and ants), language, UI scale, help and shortcuts, and the
+**Developer panel** (live ants, carriers, food delivered and remaining, field chunks, tick time per
+phase and the last checkpoint hash; hidden unless `?debug=1` or switched on in the menu).
+**Export log** is in the Saves dialog.
 
 ### Languages
 
-English and Slovak (`EN` / `SK` in the Tools panel). The first visit follows the browser language (Czech and other languages fall back to English); the choice is saved in `localStorage`. Strings live in `packages/ui/src/i18n/` (`en.ts`, `sk.ts` with the glossary).
+English and Slovak (`EN` / `SK` in the ⋯ menu). The first visit follows the browser language (Czech and other languages fall back to English); the choice is saved in `localStorage`. Strings live in `packages/ui/src/i18n/` (`en.ts`, `sk.ts` with the glossary).
 
 ### URL parameters
 
@@ -71,13 +73,14 @@ English and Slovak (`EN` / `SK` in the Tools panel). The first visit follows the
 | `dots=N`           | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                      |
 | `replay=/path.flg` | Replay a same-origin FLG1 log headless in the worker and show the result           |
 | `load=SLOT`        | Start from a saved run (`auto-1..3`, `quick`, `slot-1..8`); set by the Saves panel |
+| `debug=1`          | Show the developer panel (expanded); the ⋯ menu has the same switch                |
 
-"New world" sets these parameters and reloads the page. Export the log first if you want to keep
+"Start" in the World dialog sets these parameters and reloads the page. Export the log first if you want to keep
 the current run: the log lives in the worker's memory.
 
 ### Saves
 
-The **Saves** button opens the saved-games panel (ADR-007): 3 rotating autosaves, 1 quicksave and 8
+**Saves** in the ⋯ menu opens the saved-games panel (ADR-007): 3 rotating autosaves, 1 quicksave and 8
 named slots in IndexedDB (database `formicarium-saves`, stores `slots` and `files`, written in one
 transaction). Per slot: save, load, rename, delete, export (a `.fmsave` download) and import (file
 picker or drop; the header is checked on the main thread, the worker checks the rest).

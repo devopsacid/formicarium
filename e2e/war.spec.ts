@@ -6,7 +6,9 @@ import {
   countColors,
   frame,
   info,
+  openWorld,
   pauseSim,
+  setLang,
   stepTicks,
   viewShot,
   watchErrors,
@@ -314,7 +316,7 @@ test.describe('war on the stub', () => {
     page,
   }) => {
     await ready(page, WIN);
-    await page.locator('#lang-sk').click();
+    await setLang(page, 'sk');
     await expect(page.locator('#war-colony-0')).toContainText('Kolónia A');
     await expect(page.locator('#war-colony-0')).toContainText('Ty');
     await expect(page.locator('#war-colony-1')).toContainText('Počítač');
@@ -332,11 +334,16 @@ test.describe('war on the stub', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'sk');
   });
 
-  test('the menu offers the war scenarios only when the real sim has them', async ({ page }) => {
+  test('the World dialog offers the war scenarios only when the real sim has them', async ({
+    page,
+  }) => {
     await page.goto('/?scenario=stub:war');
-    await expect(page.locator('#world-scenario')).toBeAttached();
-    const options = await page.locator('#world-scenario option').allTextContents();
-    expect(options.some((o) => /^War:/.test(o) || /^Duel:/.test(o))).toBe(options.length > 3);
+    await openWorld(page);
+    const ids = await page
+      .locator('#world-dialog input[name="world-scenario"]')
+      .evaluateAll((o) => o.map((e) => (e as HTMLInputElement).value));
+    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(ids.some((id) => id.startsWith('war-'))).toBe(ids.length > 3);
   });
 });
 
@@ -388,13 +395,14 @@ test.describe('real war-duel in the browser', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the menu lists the war scenarios with their description, and the duel has no twin', async ({
+  test('the World dialog lists the war scenarios with their description, and the duel has no twin', async ({
     page,
   }) => {
     await page.goto('/');
+    await openWorld(page);
     const ids = await page
-      .locator('#world-scenario option')
-      .evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value));
+      .locator('#world-dialog input[name="world-scenario"]')
+      .evaluateAll((o) => o.map((e) => (e as HTMLInputElement).value));
     for (const id of [
       'war-symmetric',
       'war-symmetric-watch',
@@ -407,9 +415,11 @@ test.describe('real war-duel in the browser', () => {
       expect(ids).toContain(id);
     expect(ids).not.toContain('war-arena-2to1');
     expect(ids).not.toContain('war-bench-10k');
-    await page.locator('#world-scenario').selectOption('war-duel');
-    await expect(page.locator('#world-scenario-desc')).toHaveText(
+    await expect(page.locator('.world-card[data-scenario="war-duel"]')).toContainText(
       'Twenty ants on each side, close together. Over in two minutes.',
+    );
+    await expect(page.locator('.world-card[data-scenario="war-duel"] .world-tag')).toHaveText(
+      'Watch',
     );
   });
 

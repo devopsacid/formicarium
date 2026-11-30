@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FIXTURE_TICK_A, fixtureColonyPanel } from '../packages/protocol/src/index.ts';
-import { STUB_V2_MODES, frame, info, pauseSim, pixelsAt, tickOf, watchErrors } from './helpers.ts';
+import {
+  STUB_V2_MODES,
+  closeMenu,
+  frame,
+  info,
+  openMenu,
+  pauseSim,
+  pixelsAt,
+  tickOf,
+  watchErrors,
+} from './helpers.ts';
 
 // The nest view (ADR-008 b, spec 11): a Tab, button or entrance-click switch of the main viewport
 // between the surface (layer 0) and the colony's nest cross-section (layer 2 on the v2 stub).
@@ -91,26 +101,26 @@ for (const { mode, url } of STUB_V2_MODES) {
       expect(errors).toEqual([]);
     });
 
-    test('Tab on the focused canvas toggles; Shift+Tab and Tab elsewhere move focus instead', async ({
+    test('N toggles the view; Tab never does, it moves focus (no keyboard trap)', async ({
       page,
     }) => {
       const canvas = page.locator('#view canvas');
       await canvas.focus();
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('n');
       await expect.poll(() => viewLayer(page)).toBe(2);
-      // the canvas keeps focus: Tab again is a toggle again
-      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press('N');
       await expect.poll(() => viewLayer(page)).toBe(0);
-      // Shift+Tab leaves the canvas and does not toggle
-      await page.keyboard.press('Shift+Tab');
+      // Tab leaves the canvas and does not toggle; Shift+Tab goes back to it
+      await page.keyboard.press('Tab');
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('CANVAS');
+      expect(await viewLayer(page)).toBe(0);
+      await page.keyboard.press('Shift+Tab');
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
       expect(await viewLayer(page)).toBe(0);
       // with focus on a HUD button Tab is plain traversal
       await page.locator('#btn-tools-toggle').focus();
       await page.keyboard.press('Tab');
       expect(await viewLayer(page)).toBe(0);
-      expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('CANVAS');
     });
 
     test('Escape leaves the canvas for the controls, so Tab is no keyboard trap', async ({
@@ -122,10 +132,11 @@ for (const { mode, url } of STUB_V2_MODES) {
       expect(await viewLayer(page)).toBe(0);
     });
 
-    test('the canvas help and the button title mention the Tab shortcut', async ({ page }) => {
+    test('the canvas help and the button title name the N shortcut, not Tab', async ({ page }) => {
       const help = await page.locator('#view canvas').getAttribute('aria-describedby');
-      await expect(page.locator(`#${help}`)).toContainText(/Tab/);
-      await expect(page.locator('#btn-view-toggle')).toHaveAttribute('title', /Tab/);
+      await expect(page.locator(`#${help}`)).toContainText(/\bN\b/);
+      await expect(page.locator('#btn-view-toggle')).toHaveAttribute('title', /\bN\b/);
+      await expect(page.locator('#btn-view-toggle')).not.toHaveAttribute('title', /Tab/);
     });
 
     test('clicking the entrance on the surface enters the nest, the portal returns', async ({
@@ -372,8 +383,10 @@ for (const vp of [
             const c = (await nest(page)).chamberPx as [number, number, number, number];
             const box = { x: c[0], y: c[1], width: c[2] - c[0], height: c[3] - c[1] };
             const bar = (await rect(page, '.view-bar')) as Rect;
+            const top = (await rect(page, '#hud-topbar')) as Rect;
             const bad: string[] = [];
             if (box.x < 0 || box.x + box.width > vp.width || box.y < 0) bad.push('outside canvas');
+            if (box.y < top.y + top.height - 1) bad.push('under the top bar');
             if (box.y + box.height > bar.y) bad.push('under the view bar');
             for (const sel of ['.colony-drawer', '.tool-panel', '.debug-readout']) {
               const b = await rect(page, sel);
@@ -391,8 +404,10 @@ for (const vp of [
       await page.locator('#btn-colony-toggle').click();
       await expect(page.locator('#colony-drawer')).toBeVisible();
       await chamberClear('with the colony drawer open');
-      await page.locator('#btn-debug-toggle').click();
-      await chamberClear('with the colony and debug panels open');
+      await openMenu(page);
+      await page.locator('#menu-developer').click();
+      await closeMenu(page);
+      await chamberClear('with the colony and developer panels open');
     }
   });
 }

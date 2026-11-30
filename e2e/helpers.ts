@@ -266,18 +266,20 @@ export const worldToScreen = (
 ): Promise<{ x: number; y: number }> =>
   page.evaluate(
     ([wx, wy]) => {
-      const cam = (
+      const r = (
         globalThis as unknown as {
           __formicarium: {
             renderer: {
-              camera: { x: number; y: number; zoom: number; viewW: number; viewH: number };
+              camera: { x: number; y: number; zoom: number };
+              // the middle of the free area: the camera view is the canvas minus the HUD insets
+              viewCentre: { x: number; y: number };
             };
           };
         }
-      ).__formicarium.renderer.camera;
+      ).__formicarium.renderer;
       return {
-        x: ((wx as number) - cam.x) * cam.zoom + cam.viewW / 2,
-        y: ((wy as number) - cam.y) * cam.zoom + cam.viewH / 2,
+        x: ((wx as number) - r.camera.x) * r.camera.zoom + r.viewCentre.x,
+        y: ((wy as number) - r.camera.y) * r.camera.zoom + r.viewCentre.y,
       };
     },
     [x, y],
@@ -427,3 +429,86 @@ export const setViewLayer = (page: Page, layer: number): Promise<void> =>
       globalThis as unknown as { __formicarium: { renderer: RendererHook } }
     ).__formicarium.renderer.setViewLayer(l);
   }, layer);
+
+// ---------------------------------------------------------------------------- top bar menu
+
+/** Open the "..." menu (a no-op when it is open). */
+export async function openMenu(page: Page): Promise<void> {
+  if (await page.locator('#app-menu-panel').isVisible()) return;
+  await page.locator('#btn-menu').click();
+  await expect(page.locator('#app-menu-panel')).toBeVisible();
+}
+
+/** Close the menu with Escape (focus returns to the menu button). */
+export async function closeMenu(page: Page): Promise<void> {
+  if (!(await page.locator('#app-menu-panel').isVisible())) return;
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#app-menu-panel')).toHaveCount(0);
+}
+
+/** Saves dialog from the menu. */
+export async function openSaves(page: Page): Promise<void> {
+  await openMenu(page);
+  await page.locator('#menu-saves').click();
+  await expect(page.locator('#saves-dialog')).toBeVisible();
+}
+
+/** World dialog from the menu. */
+export async function openWorld(page: Page): Promise<void> {
+  await openMenu(page);
+  await page.locator('#menu-world').click();
+  await expect(page.locator('#world-dialog')).toBeVisible();
+}
+
+/** Switch the language through the menu and close it again. */
+export async function setLang(page: Page, lang: 'en' | 'sk'): Promise<void> {
+  await openMenu(page);
+  await page.locator(`#lang-${lang}`).click();
+  await closeMenu(page);
+}
+
+/** Fill the World dialog (scenario card, Advanced seed and ants). It stays open. */
+export async function fillWorld(
+  page: Page,
+  w: { scenario?: string; seed?: string; ants?: string },
+): Promise<void> {
+  if (!(await page.locator('#world-dialog').isVisible())) await openWorld(page);
+  if (w.scenario !== undefined)
+    await page.locator(`#world-scenario-${w.scenario}`).check({ force: true });
+  if (w.seed !== undefined || w.ants !== undefined) {
+    const details = page.locator('.world-advanced');
+    if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+    if (w.seed !== undefined) await page.locator('#world-seed').fill(w.seed);
+    if (w.ants !== undefined) await page.locator('#world-ants').fill(w.ants);
+  }
+}
+
+/** Open the World dialog, fill it and press Start. */
+export async function startWorld(
+  page: Page,
+  w: { scenario?: string; seed?: string; ants?: string },
+): Promise<void> {
+  await fillWorld(page, w);
+  await page.locator('#btn-new-world').click();
+}
+
+/** The free rectangle the page publishes (`--hud-*` insets) in viewport px. */
+export const freeRect = (page: Page): Promise<{ x0: number; y0: number; x1: number; y1: number }> =>
+  page.evaluate(() => {
+    const s = getComputedStyle(document.documentElement);
+    const n = (k: string): number => parseFloat(s.getPropertyValue(`--hud-${k}`)) || 0;
+    return {
+      x0: n('left'),
+      y0: n('top'),
+      x1: window.innerWidth - n('right'),
+      y1: window.innerHeight - n('bottom'),
+    };
+  });
+
+/** Open the World dialog and put the cursor in its Seed field (the page's only typing field). */
+export async function focusSeedField(page: Page): Promise<void> {
+  await fillWorld(page, {});
+  const details = page.locator('.world-advanced');
+  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+  await page.locator('#world-seed').focus();
+}
