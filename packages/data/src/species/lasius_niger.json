@@ -63,6 +63,7 @@
     "proteinPerWorkerRaisedRealUgPrey": 1540,
     "larvaSugarPerWorkerRaisedRealUgSugar": 770,
     "larvaStallLimitRealDays": 3,
+    "larvaTriageStallRealDays": 6,
     "cannibalismRecoveryFraction": 0.5,
     "cannibalismOrder": ["egg", "larvaYoung", "larvaOld"]
   },
@@ -310,6 +311,11 @@
     },
     "/brood/larvaSugarPerWorkerRaisedRealUgSugar": {
       "keys": ["design-m1-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/brood/larvaTriageStallRealDays": {
+      "keys": ["holldobler1990", "design-m1-numbers"],
       "conf": "des",
       "verify": true
     },

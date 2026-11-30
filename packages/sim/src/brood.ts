@@ -196,6 +196,7 @@ export class BroodSystem implements System<World> {
     if (tick % period === period - 1) {
       if (this.selfCannibalism)
         for (let c = 0; c < this.#ledger.colonyCount; c++) {
+          this.#ledger.triagePeriod[c] = 0;
           this.updateFamine(c);
           this.famineCannibalism(c, tick);
         }
@@ -308,6 +309,24 @@ export class BroodSystem implements System<World> {
       cols.birthTick[i] = (start + period) >>> 0;
       const t = (cols.taskTimer[i] as number) + period;
       cols.taskTimer[i] = t > 65_535 ? 65_535 : t;
+      // D2.2 c: triage. A larva stalled for `larvaTriageStallTicks` is eaten, at most
+      // `cannibalPerEval` per colony per period, and half its protein goes back to the store
+      if (t >= sp.brood.larvaTriageStallTicks) {
+        const colony = cols.colony[i] as number;
+        const L = this.#ledger;
+        if ((L.triagePeriod[colony] as number) < ct.cannibalPerEval) {
+          const nest = this.#nests.nestOfColony(colony);
+          if (nest >= 0)
+            this.#stores.depositNutrient(
+              nest,
+              Nutrient.PREY,
+              ((cols.broodFed[i] as number) * sp.brood.cannibalismRecoveryQ8) >> 8,
+            );
+          L.triagePeriod[colony]!++;
+          L.cannibalised[colony]!++;
+          this.killBrood(i, colony, tick);
+        }
+      }
     } else {
       cols.taskTimer[i] = 0;
     }

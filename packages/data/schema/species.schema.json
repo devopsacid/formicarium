@@ -456,6 +456,15 @@
           "x-sourced": true,
           "x-class": "lifeHistoryTotal"
         },
+        "larvaTriageStallRealDays": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 60,
+          "description": "A larva stalled this long is eaten by the workers whatever the prey store holds (triage, D2.2 c); twice the stall limit.",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
         "larvaStallLimitRealDays": {
           "type": "number",
           "minimum": 0.1,

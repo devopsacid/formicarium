@@ -92,6 +92,8 @@ export interface RuntimeBrood {
   /** Sugar a larva receives over its growth, ng (lifeHistoryTotal): 38,356. */
   larvaSugarPerWorkerNg: number;
   larvaStallLimitTicks: number;
+  /** A larva stalled this long is eaten whatever the store holds (triage, D2.2 c). */
+  larvaTriageStallTicks: number;
   cannibalismRecoveryQ8: number;
   /** `CannibalStage` ids in eating order. */
   cannibalismOrder: Uint8Array;
@@ -318,6 +320,10 @@ export function loadSpecies(
       larvaStallLimitTicks: toTicks(
         where('brood.larvaStallLimitRealDays'),
         lifeHistoryTicksOf(b.larvaStallLimitRealDays, basis),
+      ),
+      larvaTriageStallTicks: toTicks(
+        where('brood.larvaTriageStallRealDays'),
+        lifeHistoryTicksOf(b.larvaTriageStallRealDays, basis),
       ),
       cannibalismRecoveryQ8: q8(b.cannibalismRecoveryFraction),
       cannibalismOrder: order,

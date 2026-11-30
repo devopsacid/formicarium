@@ -111,6 +111,8 @@ export interface BroodDef {
   proteinPerWorkerRaisedRealUgPrey: number;
   /** Sugar a larva receives while it grows, real total (N3.2). Does not gate progress. Unit UgSugar, class lifeHistoryTotal, needs a sources entry. */
   larvaSugarPerWorkerRaisedRealUgSugar: number;
+  /** A larva stalled this long is eaten by the workers whatever the prey store holds (triage, D2.2 c); twice the stall limit. Unit RealDays, class lifeHistory, needs a sources entry. */
+  larvaTriageStallRealDays: number;
   /** A larva stalled this long becomes a cannibalism candidate (N3.2). Unit RealDays, class lifeHistory, needs a sources entry. */
   larvaStallLimitRealDays: number;
   /** Share of invested protein returned when brood is eaten (N3.3). Unit Fraction, needs a sources entry. */

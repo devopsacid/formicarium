@@ -175,7 +175,7 @@ describe('famine cannibalism (ADR-008 c.5)', () => {
   it('does not start while the store holds protein or while no larva is stalled', () => {
     const f = famine();
     const tick = f.c.sim.nextTick;
-    f.stores.depositNutrient(0, Nutrient.PREY, 1);
+    f.stores.depositNutrient(0, Nutrient.PREY, 15_001); // one portion and a little: no famine (D2.2 c)
     expect(f.brood.famineCannibalism(0, tick)).toBe(0);
     const g = famine();
     for (const i of g.larvae) g.cols.taskTimer[i] = 0;

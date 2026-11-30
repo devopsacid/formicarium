@@ -80,7 +80,7 @@
     "larvaSugarPortionUgSugar": 8,
     "larvaFeedBoutS": 10,
     "sourceFeedS": 30,
-    "cannibalismStartStoreUgPrey": 0,
+    "cannibalismStartStoreUgPrey": 15,
     "cannibalPerEvalCount": 4,
     "trophallaxisBoutS": 10,
     "trophallaxisTransferFraction": 0.5,

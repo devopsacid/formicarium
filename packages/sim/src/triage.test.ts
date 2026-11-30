@@ -36,11 +36,10 @@ describe('D2.2 c: triage and the famine trigger', () => {
 
   it('eats a larva stalled for the triage limit even though the store is full, and returns 50 %', () => {
     const { c, larvae } = stalled(3, 3300, 1_000_000_000);
-    const cols = c.sim.world.ants.cols;
     const prey0 = c.nests.storePrey[0] as number;
     run(c, 40);
     expect(handles(c).ledger.cannibalised[0]).toBe(3);
-    for (const l of larvae) expect(cols.deathCause[l]).toBe(DeathCause.CANNIBALISED);
+    expect(handles(c).book.deaths.broodCum[DeathCause.CANNIBALISED]).toBe(larvae.length);
     expect((c.nests.storePrey[0] as number) - prey0).toBe(3 * 10_000);
   });
 
@@ -59,7 +58,7 @@ describe('D2.2 c: triage and the famine trigger', () => {
   });
 
   it('famine starts only when the store holds less than one portion', () => {
-    const low = stalled(2, 1_700, 10_000);
+    const low = stalled(8, 1_700, 10_000);
     run(low.c, 20);
     expect(handles(low.c).ledger.famine[0]).toBe(1);
     const ok = stalled(2, 1_700, 20_000);
