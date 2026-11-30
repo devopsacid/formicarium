@@ -57,12 +57,12 @@ describe('fm war end reasons and decisive gates', () => {
 });
 
 describe('fm war --mirror', () => {
-  it('swaps the colony ids of the entrances and runs the same map', () => {
+  it('swaps the places of the nests and runs the same map', () => {
     const base = getScenario('war-symmetric-watch');
     const m = mirrorScenario(base);
     expect(base.entrances.map((e) => e.colony)).toEqual([0, 1]);
-    expect(m.entrances.map((e) => e.colony)).toEqual([1, 0]);
-    expect(m.entrances.map((e) => e.xCm)).toEqual(base.entrances.map((e) => e.xCm));
+    expect(m.entrances.map((e) => e.colony)).toEqual([0, 1]);
+    expect(m.entrances.map((e) => e.xCm)).toEqual(base.entrances.map((e) => e.xCm).reverse());
     const a = runWarSeed('war-duel', 4, 300, undefined, true);
     expect(runWarSeed('war-duel', 4, 300, undefined, true)).toEqual(a);
     expect(a.start).toEqual([20, 20]);

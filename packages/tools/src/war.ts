@@ -35,15 +35,18 @@ export interface WarSeedResult {
 }
 
 /**
- * The scenario with the colony ids of the entrances swapped (colony 0 takes the second entrance,
- * and so on): the same map with A and B changed over. A result that follows the colony id
- * (slot order, spawn order, RNG streams) stays with it; one that follows the side is the map.
+ * The scenario with the nests changed over: colony 0 takes the place of the last entrance, and so
+ * on, while the entrance order (index = colony) stays. A result that follows the colony id (slot
+ * order, spawn order, RNG streams, AI phase) stays with it; one that follows the side is the map.
  */
 export function mirrorScenario(s: ScenarioDef): ScenarioDef {
-  const n = s.colonyCount;
+  const n = s.entrances.length;
   return {
     ...s,
-    entrances: s.entrances.map((e) => ({ ...e, colony: n - 1 - e.colony })),
+    entrances: s.entrances.map((e, i) => {
+      const o = s.entrances[n - 1 - i] as (typeof s.entrances)[number];
+      return { ...e, xCm: o.xCm, yCm: o.yCm };
+    }),
   };
 }
 
@@ -347,7 +350,7 @@ export interface WarOptions {
   scenario: string;
   seeds: number;
   gate: boolean;
-  /** Run the mirrored map (colony ids of the entrances swapped); see `mirrorScenario`. */
+  /** Run the mirrored map (the nests changed over); see `mirrorScenario`. */
   mirror?: boolean;
 }
 
