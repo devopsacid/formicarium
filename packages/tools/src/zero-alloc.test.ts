@@ -12,8 +12,10 @@ function allocatedPerTick(
   windowTicks: number,
   windows: number,
   leak = 0,
+  scenario = 'bench-20k',
+  antCount = 5000,
 ): { median: number; p90: number } {
-  const c = createScenarioSim({ seed: 1, scenario: 'bench-20k', antCount: 5000 });
+  const c = createScenarioSim({ seed: 1, scenario, antCount });
   if (reduced) {
     c.sim.applyIntent({
       kind: 'focus',
@@ -75,6 +77,22 @@ describe('zero allocation in the agent tick path', () => {
 
   it('the probe catches a per-entity allocation (mutant)', () => {
     const r = allocatedPerTick(false, 150, 3, 5000);
+    expect(r.median).toBeGreaterThan(300);
+  }, 120_000);
+
+  it('combat allocates (almost) nothing: war-duel and a 2,000-ant melee (ADR-011 G7)', () => {
+    for (const [scenario, ants] of [
+      ['war-duel', 40],
+      ['war-bench-10k', 2000],
+    ] as const) {
+      const r = allocatedPerTick(false, 150, 5, 0, scenario, ants);
+      expect(r.median, scenario).toBeLessThan(300);
+      expect(r.p90, scenario).toBeLessThan(3000);
+    }
+  }, 240_000);
+
+  it('the probe catches a per-entity allocation in a war (mutant)', () => {
+    const r = allocatedPerTick(false, 150, 3, 2000, 'war-bench-10k', 2000);
     expect(r.median).toBeGreaterThan(300);
   }, 120_000);
 });
