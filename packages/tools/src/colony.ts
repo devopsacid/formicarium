@@ -15,7 +15,7 @@
  */
 import { getScenario } from '@formicarium/data';
 import { DeathCause, readColonyPanel, TaskId, type ColonyPanel } from '@formicarium/protocol';
-import { EventKind, createScenarioSim, writeAggregates, type Colony } from '@formicarium/sim';
+import { EventKind, Kind, createScenarioSim, writeAggregates, type Colony } from '@formicarium/sim';
 
 const DAY = 7200;
 const SAMPLE = 100;
@@ -152,6 +152,8 @@ interface Series {
   layRate: number[];
   starve: number[];
   starveSurface: number[];
+  /** Cumulative starvation deaths of ants that were foragers at the previous sample or on the surface. */
+  starveForager: number[];
   orphan: number[];
   loadsSugar: number[];
   loadsPrey: number[];
@@ -168,8 +170,8 @@ function loadNgOf(c: Colony, nutrient: number): number {
 }
 
 /**
- * S2 (D2 revision): the share of surface ants among the first `ceil(0.02 x workersAtCut)`
- * starvation deaths after the cut. `starve` and `surface` are the cumulative counts per sample,
+ * S2 (D2 revision): the share of foragers or surface ants among the first `ceil(0.02 x workersAtCut)`
+ * starvation deaths after the cut. `starve` and `surface` (foragers or on the surface) are the cumulative counts per sample,
  * `cut` the sample at the cut. The share is read at the first sample that holds that many deaths
  * (the sample is 100 ticks; deaths of one sample are not told apart). Null when too few died.
  */
@@ -208,10 +210,13 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     layRate: [],
     starve: [],
     starveSurface: [],
+    starveForager: [],
     orphan: [],
     loadsSugar: [],
     loadsPrey: [],
   };
+  const prevTask = new Uint8Array(c.sim.world.ants.capacity);
+  let forager = 0;
   let evTick = -1;
   let last: ColonyPanel | null = null;
   const total = days * DAY;
@@ -234,6 +239,21 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
     s.layRate.push(p.queen.layRatePerGameDay);
     s.starve.push(p.deathsCum[DeathCause.STARVATION] as number);
     s.starveSurface.push(p.starveDeathsSurfaceCum);
+    // S2 needs the task of the ants that starve: the corpse has none, so read the task each ant
+    // had at the previous sample (D2: foragers, wherever they die, and anything on the surface)
+    const ants = c.sim.world.ants;
+    const cols = ants.cols;
+    for (let i = 0; i < ants.hwm; i++) {
+      if (
+        cols.kind[i] === Kind.CORPSE &&
+        cols.deathCause[i] === DeathCause.STARVATION &&
+        ((cols.deathTick[i] as number) - (t + 1 - SAMPLE)) >>> 0 < SAMPLE &&
+        (cols.layer[i] === 0 || prevTask[i] === TaskId.FORAGE)
+      )
+        forager++;
+    }
+    for (let i = 0; i < ants.hwm; i++) prevTask[i] = cols.task[i] as number;
+    s.starveForager.push(forager);
     s.orphan.push((p.flags & 8) !== 0 ? 1 : 0);
     s.loadsSugar.push(p.loadsSugarCum);
     s.loadsPrey.push(p.loadsPreyCum);
@@ -309,7 +329,7 @@ export function measureSeed(scenario: string, seed: number, days: number): SeedM
         if ((s.starve[j] as number) > (s.starve[e] as number)) first = j;
       if (first >= 0) {
         v['S1'] = round4(((first + 1) * SAMPLE - evTick) / DAY);
-        v['S2'] = earlyStarvationSurfaceShare(s.starve, s.starveSurface, e, w0);
+        v['S2'] = earlyStarvationSurfaceShare(s.starve, s.starveForager, e, w0);
       }
       const w5 = workersAt(5);
       const w9 = workersAt(9);
