@@ -223,12 +223,18 @@ test.describe('soil in the nest view', () => {
     await page.locator('#climate-temperature').click();
     await expect(page.locator('#climate-temperature')).toHaveAttribute('aria-pressed', 'true');
     expect((await nest(page)).climate).toBe('temperature');
+    // the room is filled with the scale colour now
+    await expect.poll(async () => close(await colorAtCell(page, 76, 27), off, 6)).toBe(false);
+    await expect(page.locator('#climate-scale')).toBeVisible();
+    // zoomed in on the rooms: a label is drawn only where it fits, and fonts differ per machine
+    await page.evaluate(() => {
+      const r = (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer;
+      r.setZoom(14);
+      r.lookAt(70, 27);
+    });
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /°C/.test(l)))
       .toBe(true);
-    // the room is filled with the scale colour now
-    expect(close(await colorAtCell(page, 76, 27), off, 6)).toBe(false);
-    await expect(page.locator('#climate-scale')).toBeVisible();
     await page.locator('#climate-co2').click();
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /CO₂ /.test(l)))
@@ -594,7 +600,9 @@ test.describe('layout', () => {
       const confirm = (await box(page, '#blueprint-confirm')) as Rect;
       expect(inView(confirm)).toBe(true);
       expect(confirm.height).toBeGreaterThanOrEqual(32);
-      // the view is fitted to the free part: the soil frame is not under the panel
+      // the view is fitted to the free part: the soil frame is not under the panel (the dock grew
+      // with the bar, so the camera refits first)
+      await settle(page);
       const c0 = await cellPx(page, 0, 0);
       const c1 = await cellPx(page, 127, 95);
       expect(c0.x).toBeGreaterThanOrEqual(0);
