@@ -28,6 +28,7 @@ import { Census, DEATH_CAUSES, TICKS_PER_GAME_DAY } from './colony.ts';
 import type { Colony, LivingHandles } from './scenario.ts';
 import { Carried } from './tasks.ts';
 import { Flag } from './store.ts';
+import { writeWarAggregates } from './war/aggregates.ts';
 
 const INT32_MAX = 2_147_483_647;
 /** ng to whole micrograms, saturating at Int32. */
@@ -68,6 +69,7 @@ export function writeAggregates(c: Colony, out: Int32Array, offset = 0): void {
   out[offset + Agg.CHECKPOINT_HASH_A] = last.hashA | 0;
   out[offset + Agg.CHECKPOINT_HASH_B] = last.hashB | 0;
   out[offset + Agg.CHECKPOINT_TICK] = last.tick;
+  if (c.war !== null) writeWarAggregates(c.war, c.stats, out, offset);
 }
 
 /** Food index of the first pile of a nutrient (else the first food of it), for the k words. */
