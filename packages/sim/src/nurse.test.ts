@@ -260,21 +260,26 @@ describe('D3.3: in a famine a nurse feeds only larvae near pupation', () => {
     return { c, w: w!, larva: larva! };
   }
   const Q = 65_536;
+  /** Fed at all: a larva at the end of its stage is fed through and ecloses within the run. */
+  const wasFed = (f: { c: Colony; larva: number }): boolean => {
+    const cols = f.c.sim.world.ants.cols;
+    return cols.kind[f.larva] !== Kind.BROOD || (cols.broodFed[f.larva] as number) > 0;
+  };
 
-  it('skips a hungry larva at progress 0.5 and feeds one at 0.8', () => {
+  it('skips a hungry larva at progress 0.5 and feeds one at 0.9 (the fraction is 0.8)', () => {
     const early = famineNest(Q / 2, true);
     run(early.c, 2000);
-    expect(early.c.sim.world.ants.cols.broodFed[early.larva]).toBe(0);
+    expect(wasFed(early)).toBe(false);
     expect(handles(early.c).ledger.famine[0]).toBe(1);
-    const late = famineNest(Math.floor(0.8 * Q), true);
+    const late = famineNest(Math.floor(0.9 * Q), true);
     run(late.c, 2000);
-    expect(late.c.sim.world.ants.cols.broodFed[late.larva]).toBeGreaterThan(0);
+    expect(wasFed(late)).toBe(true);
   });
 
   it('outside a famine the nurse takes the larva at progress 0.5', () => {
     const f = famineNest(Q / 2, false);
     run(f.c, 2000);
-    expect(f.c.sim.world.ants.cols.broodFed[f.larva]).toBeGreaterThan(0);
+    expect(wasFed(f)).toBe(true);
   });
 
   it('the census still counts the skipped larva as hungry', () => {

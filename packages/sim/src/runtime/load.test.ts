@@ -149,7 +149,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(c.forageQuitQ16).toBe(6554);
     expect(c.orphanAfterTicks).toBe(3000);
     expect(c.famineClearPortions).toBe(20);
-    expect(c.famineFeedMinProgressQ16).toBe(45_875); // 0.7 of the larval stage (D3.3)
+    expect(c.famineFeedMinProgressQ16).toBe(52_429); // 0.8 of the larval stage (D3.3, 0.7 left P2a at 0.20)
     expect(c.contactRadiusPu).toBe(154);
     expect(c.middenMinDistancePu).toBe(7680);
     // working decision of the forage-need lane: 2 game days (ADR a.4 default 1 let a brood-heavy start run dry)
