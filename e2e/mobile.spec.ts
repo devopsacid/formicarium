@@ -42,26 +42,21 @@ async function device(
   d: { w: number; h: number },
   opts: { scheme?: 'dark' | 'light'; lang?: 'en' | 'sk'; intro?: boolean } = {},
 ): Promise<{ ctx: BrowserContext; page: Page }> {
-  const origin = `http://localhost:${process.env['E2E_PORT'] ?? 4173}`;
   const ctx = await browser.newContext({
     viewport: { width: d.w, height: d.h },
     hasTouch: browserName !== 'firefox',
     isMobile: browserName !== 'firefox',
     deviceScaleFactor: 1,
     colorScheme: opts.scheme ?? 'dark',
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin,
-          localStorage: [
-            ...(opts.intro ? [] : [{ name: 'formicarium.intro.dismissed.v1', value: '1' }]),
-            ...(opts.lang ? [{ name: 'formicarium.locale.v1', value: opts.lang }] : []),
-          ],
-        },
-      ],
-    },
   });
+  // (not storageState: Firefox races its own navigation to the origin) seed the keys once per context
+  const seed: [string, string][] = [
+    ...(opts.intro ? [] : ([['formicarium.intro.dismissed.v1', '1']] as [string, string][])),
+    ...(opts.lang ? ([['formicarium.locale.v1', opts.lang]] as [string, string][]) : []),
+  ];
+  await ctx.addInitScript((pairs: [string, string][]) => {
+    for (const [k, v] of pairs) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+  }, seed);
   return { ctx, page: await ctx.newPage() };
 }
 

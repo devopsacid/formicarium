@@ -100,6 +100,9 @@ export function watchErrors(page: Page): string[] {
     // WebKit's page.screenshot injects a stylesheet that our CSP refuses; the page's own CSP
     // behaviour is covered by csp.spec.ts, which never takes screenshots.
     if (/^Refused to apply a stylesheet/.test(m.text())) return;
+    // WebKit logs the viewport meta key it does not know (iOS ignores `interactive-widget`: the page
+    // sets --kb-inset from visualViewport instead)
+    if (/Viewport argument key "interactive-widget"/.test(m.text())) return;
     errors.push(`console: ${m.text()}`);
   });
   return errors;

@@ -10,6 +10,9 @@ import {
   type SheetId,
 } from './sheets.ts';
 
+/** How long a closed sheet keeps its history entry, so that switching sheets does not pop and push in a race. */
+export const HISTORY_POP_DELAY_MS = 300;
+
 interface OpenStore {
   get(): { open: boolean };
   set(patch: { open: boolean }): void;
@@ -71,17 +74,24 @@ export function useSheets(
 
   const any = phone && openIds(open).length > 0;
 
-  // history: one entry for "a sheet is open"
+  // history: one entry for "a sheet is open". Closing waits a moment before it pops the entry:
+  // switching sheets closes one and opens the next a few tens of ms later, and a `history.back()`
+  // that is still in flight when the next `pushState` runs would eat the new entry.
+  const popTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
+    clearTimeout(popTimer.current);
     if (any && !pushed.current) {
       history.pushState({ fmSheet: true }, '');
       pushed.current = true;
     } else if (!any && pushed.current) {
-      pushed.current = false;
-      if ((history.state as { fmSheet?: boolean } | null)?.fmSheet) {
-        ignorePop.current = true;
-        history.back();
-      }
+      popTimer.current = setTimeout(() => {
+        if (!pushed.current) return;
+        pushed.current = false;
+        if ((history.state as { fmSheet?: boolean } | null)?.fmSheet) {
+          ignorePop.current = true;
+          history.back();
+        }
+      }, HISTORY_POP_DELAY_MS);
     }
   }, [any]);
 
@@ -108,6 +118,7 @@ export function useSheets(
         return;
       }
       if (!pushed.current) return;
+      clearTimeout(popTimer.current);
       pushed.current = false;
       const opener = lastOpen.current === null ? null : OPENER_ID[lastOpen.current];
       closeAll();
