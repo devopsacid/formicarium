@@ -344,13 +344,25 @@ export class SimHost {
       this.lastFocus = payload;
       this.fields.setFocus(payload);
     }
+    const prevSeq = this.seq;
     const intent: Intent = {
       ...payload,
       tick: backend.nextTick,
       seq: (this.seq = (this.seq + 1) >>> 0),
     };
     // The backend logs the intent and queues it together or not at all (see its applyIntent).
-    if (backend.applyIntent(intent)) this.intentsApplied++;
+    // A refusal (the sim rejected it, for example a brush for a colony the player does not
+    // control) is reported as bad_intent: no ack, no sequence number, no pacer change.
+    if (!backend.applyIntent(intent)) {
+      this.seq = prevSeq;
+      this.io.post({
+        type: 'error',
+        code: 'bad_intent',
+        message: `${intent.kind}: refused by the simulation`,
+      });
+      return;
+    }
+    this.intentsApplied++;
     if (intent.kind === 'speed') this.pacer.setLevel(intent.level);
     else if (intent.kind === 'pause') {
       this.pacer.setPaused(intent.paused, this.io.now());

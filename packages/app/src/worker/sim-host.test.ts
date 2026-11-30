@@ -143,6 +143,38 @@ describe('SimHost', () => {
     ]);
   });
 
+  it('acks only an intent the backend accepted; a refused one gets bad_intent and no seq', () => {
+    class Refusing extends StubBackend {
+      override applyIntent(intent: Parameters<StubBackend['applyIntent']>[0]): boolean {
+        return intent.kind === 'brush' ? false : super.applyIntent(intent);
+      }
+    }
+    const r = rig(() => new Refusing());
+    initShared(r);
+    r.out.length = 0;
+    r.host.handle({
+      type: 'intent',
+      intent: {
+        kind: 'brush',
+        pheromone: 2,
+        colony: 1,
+        layer: 0,
+        strength: 100,
+        radiusCells: 3,
+        points: Int32Array.of(STUB_WORLD_PU / 2, STUB_WORLD_PU / 2),
+      },
+    });
+    const m = r.out.map((o) => o.message);
+    expect(m.some((x) => x.type === 'intentAck')).toBe(false);
+    expect(m.filter((x) => x.type === 'error')).toEqual([
+      expect.objectContaining({ code: 'bad_intent' }),
+    ]);
+    r.host.handle({ type: 'intent', intent: { kind: 'speed', level: 3 } });
+    expect(r.out.map((o) => o.message).find((x) => x.type === 'intentAck')).toMatchObject({
+      seq: 1,
+    });
+  });
+
   it('drops a focus equal to the current one before stamping', () => {
     const r = rig();
     initShared(r);
