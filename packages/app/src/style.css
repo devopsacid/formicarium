@@ -563,19 +563,22 @@ button[aria-pressed='false'] > .swatch {
   align-items: center;
   gap: 6px;
 }
-/* Narrow panels (the 264 px desktop tool panel, where SK labels such as "Mravce (voliteľné)"
-   wrapped): the label goes above its field. Phones (full-width panel) keep two columns. */
-@container panel (max-width: 279px) {
-  .tool-panel .field {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .slider {
-    grid-template-columns: minmax(0, 1fr) 36px;
-    row-gap: 0;
-  }
-  .slider > span:first-child {
-    grid-column: 1 / -1;
+/* Narrow panels (the desktop tool panel, where SK labels such as "Mravce (voliteľné)" wrapped):
+   the label goes above its field. Phones (full-width panel) keep two columns, and so do short
+   screens (1024x600), where the taller form would push the language row out of view. */
+@media (min-height: 701px) {
+  @container panel (max-width: 279px) {
+    .tool-panel .field {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    .slider {
+      grid-template-columns: minmax(0, 1fr) 36px;
+      row-gap: 0;
+    }
+    .slider > span:first-child {
+      grid-column: 1 / -1;
+    }
   }
 }
 .tool-panel select,
