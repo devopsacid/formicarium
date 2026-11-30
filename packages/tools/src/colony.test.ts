@@ -141,6 +141,11 @@ describe('B8 by net intake at the piles (D3.1)', () => {
     const cum = BANDS.find((x) => x.id === 'B8cum') as Band;
     expect(cum.info).toBe(true);
   });
+  it('S2 is an info row (report only, owner decision 2026-11-30) and never fails the gate', () => {
+    const s2 = BANDS.find((x) => x.id === 'S2') as Band;
+    expect(s2.info).toBe(true);
+    expect(s2.group).toBe('sugar');
+  });
   it('PileTakeCounter counts every ng that leaves a pile, renewal excluded', () => {
     const t = new WorldTables(100_000, 100_000, 2);
     t.addPile(0, 0, 0, 10, 1000, 255, { nutrient: 0, cap: 2000, renewQ8: 2560 }); // +100 per period
