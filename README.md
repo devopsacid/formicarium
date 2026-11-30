@@ -64,16 +64,16 @@ English and Slovak (`EN` / `SK` in the ⋯ menu). The first visit follows the br
 
 ### URL parameters
 
-| Parameter          | Meaning                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------- |
-| `scenario=ID`      | `trail-toy` (default), `two-sources`, `bench-20k`; `stub:N` is the N-dot stub      |
-| `seed=N`           | Run seed, uint32 (default 1)                                                       |
-| `ants=N`           | Initial ants, 1 to 20,000 (default: the scenario's own count)                      |
-| `bridge=copy`      | Force the transferable-copy bridge instead of `SharedArrayBuffer`                  |
-| `dots=N`           | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                      |
-| `replay=/path.flg` | Replay a same-origin FLG1 log headless in the worker and show the result           |
-| `load=SLOT`        | Start from a saved run (`auto-1..3`, `quick`, `slot-1..8`); set by the Saves panel |
-| `debug=1`          | Show the developer panel (expanded); the ⋯ menu has the same switch                |
+| Parameter               | Meaning                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scenario=ID`           | `trail-toy` (default), `two-sources`, `bench-20k`; `stub:N` is the N-dot stub                                                                                         |
+| `seed=N`                | Run seed, uint32 (default 1)                                                                                                                                          |
+| `ants=N`                | Initial ants, 1 to 20,000 (default: the scenario's own count)                                                                                                         |
+| `bridge=copy`           | Force the transferable-copy bridge instead of `SharedArrayBuffer`                                                                                                     |
+| `dots=N`                | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                                                                                                         |
+| `replay=/path.flg`      | Replay a same-origin FLG1 log headless in the worker and show the result                                                                                              |
+| `load=SLOT`             | Start from a saved run (`auto-1..3`, `quick`, `slot-1..8`); set by the Saves panel                                                                                    |
+| `debug=1`               | Show the developer panel (expanded); the ⋯ menu has the same switch                                                                                                   |
 | `tutorial=meadow\|duel` | Tutorial chapter (docs/design/tutorial-and-hints.md); valid only with `scenario=tutorial-meadow` or `tutorial-duel`; `step=m3` picks the step. "New world" drops both |
 
 "Start" in the World dialog sets these parameters and reloads the page. Export the log first if you want to keep
