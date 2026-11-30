@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "typecheck": "pnpm -r --parallel run typecheck && tsc --noEmit -p tsconfig.json",
@@ -30,7 +30,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.11",
     "eslint": "10.16.0",
     "globals": "17.14.0",
     "prettier": "3.10.1",

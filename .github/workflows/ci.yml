@@ -9,13 +9,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Runs on main are keyed per commit so a newer push never cancels an older main run.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
-    name: Typecheck, lint, unit tests, build
+    name: Typecheck, lint, unit tests, build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 26 is the current LTS (.nvmrc); 22 is the oldest line `engines` still allows.
+        node: [26, 22]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +32,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -34,6 +40,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - uses: actions/upload-artifact@v4
+        if: matrix.node == 26
         with:
           name: app-dist
           path: packages/app/dist
@@ -56,7 +63,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
@@ -89,7 +96,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Reads everything from the log header; exits non-zero on the first diverging checkpoint.
@@ -113,7 +120,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
@@ -143,7 +150,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:emergence
@@ -163,7 +170,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Run the benchmark (fails when the 20,000-ant mean tick is over 25 ms)
@@ -188,7 +195,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Fairness gate (10 seeds)
@@ -216,7 +223,7 @@ jobs:
           version: 12.16.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Colony growth bands on a short run
