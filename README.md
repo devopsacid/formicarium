@@ -18,7 +18,7 @@ designed. See the status table in `docs/implementation-plan.md`.
 
 ## Requirements
 
-Node 22+, pnpm 12 (`pnpm install`).
+Node 22.12+ (CI uses the current LTS, 26; see `.nvmrc`), pnpm 12 (pinned by `packageManager`, installed through corepack) with `pnpm install`. Dependency versions: `docs/dependencies.md`.
 
 ## Scripts
 

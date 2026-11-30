@@ -20,6 +20,11 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 Each ADR ends with dated addenda that record how the code deviates from the original text.
 Read the addenda as well as the main body.
 
+## Toolchain
+
+- Node: CI runs the current LTS (26, see `.nvmrc`) and the oldest allowed line (22) on the check job; `engines` is `>=22.12`. pnpm is pinned by `packageManager` (corepack fetches it).
+- TypeScript is held at 6.0.x until typescript-eslint supports 7. Versions, latest releases and reasons are in `docs/dependencies.md`.
+
 ## Commands
 
 ```
@@ -110,5 +115,9 @@ The README has the URL parameters, the input-log format and what each gate prove
   - Production (branch `main`): https://formicarium-11i.pages.dev/ — first deployed 2026-11-29 from `cfd1fc0`; redeployed 2026-11-30 from `7e4842b` (adds the war scenarios, nest view on stubs, saves; living colony not yet enabled).
 - Use `wrangler@4.40.0`, the version the other Pages projects use. In 4.169 `pages project
 create` goes to the Workers-based backend and fails. `pages deploy` with 4.40.0 works.
+  `wrangler@4.169.1` (latest on 2026-11-30) still lists `pages deploy` with the same Direct Upload
+  options (checked with `--help` only; nothing was deployed). Recommendation: keep 4.40.0 for the
+  next approved deploy, and trial 4.169.1 on the `m0-preview` branch first before moving the pin.
+  The project exists, so `pages project create` is not needed again.
 - Each deploy needs approval. Preview and production are separate approvals, and so are
   domains and DNS.
