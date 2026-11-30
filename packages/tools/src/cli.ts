@@ -39,14 +39,14 @@ const USAGE = `usage:
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
-  fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json]   two-colony war win rates and gates (ADR-011)
+  fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
 
 class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls', 'json']);
+const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls', 'json', 'mirror']);
 
 interface Parsed {
   positional: string[];
@@ -224,10 +224,17 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       if (scenario === undefined)
         throw new UsageError('war needs a watch scenario, e.g. war-symmetric-watch');
       getScenario(scenario); // fail early on an unknown id
-      const options = { scenario, seeds: intFlag(flags, 'seeds', 20), gate: flags.has('gate') };
+      const options = {
+        scenario,
+        seeds: intFlag(flags, 'seeds', 20),
+        gate: flags.has('gate'),
+        mirror: flags.has('mirror'),
+      };
       const jobs = intFlag(flags, 'jobs', 1);
       const show = (r: ReturnType<typeof warCommand>): number => {
-        io.out(flags.has('json') ? `${JSON.stringify(r.summary)}\n` : formatWar(r.summary, r.gates));
+        io.out(
+          flags.has('json') ? `${JSON.stringify(r.summary)}\n` : formatWar(r.summary, r.gates),
+        );
         return r.code;
       };
       if (jobs <= 1) return show(warCommand(options));
@@ -237,7 +244,11 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       // internal: one seed of `war --jobs N`; prints the WarSeedResult as JSON
       const [scenario] = positional;
       if (scenario === undefined) throw new UsageError('war-seed needs a scenario');
-      io.out(JSON.stringify(runWarSeed(scenario, intFlag(flags, 'seed'))));
+      io.out(
+        JSON.stringify(
+          runWarSeed(scenario, intFlag(flags, 'seed'), undefined, undefined, flags.has('mirror')),
+        ),
+      );
       return 0;
     }
     if (command === 'budget') {

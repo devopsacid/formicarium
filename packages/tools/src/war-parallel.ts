@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { finishWar, type WarOptions, type WarSeedResult } from './war.ts';
 
-function runJob(scenario: string, seed: number): Promise<WarSeedResult> {
+function runJob(scenario: string, seed: number, mirror: boolean): Promise<WarSeedResult> {
   return new Promise((resolve, reject) => {
     const script = process.argv[1];
     if (script === undefined) {
@@ -15,7 +15,15 @@ function runJob(scenario: string, seed: number): Promise<WarSeedResult> {
     }
     const child = spawn(
       process.execPath,
-      [...process.execArgv, script, 'war-seed', scenario, '--seed', String(seed)],
+      [
+        ...process.execArgv,
+        script,
+        'war-seed',
+        scenario,
+        '--seed',
+        String(seed),
+        ...(mirror ? ['--mirror'] : []),
+      ],
       { stdio: ['ignore', 'pipe', 'inherit'] },
     );
     let out = '';
@@ -33,7 +41,7 @@ export async function runWarParallel(o: WarOptions, jobs: number) {
   let next = 1;
   async function lane(): Promise<void> {
     for (let seed = next++; seed <= o.seeds; seed = next++)
-      rows.push(await runJob(o.scenario, seed));
+      rows.push(await runJob(o.scenario, seed, o.mirror === true));
   }
   await Promise.all(Array.from({ length: Math.max(1, jobs) }, () => lane()));
   return finishWar(o, rows);

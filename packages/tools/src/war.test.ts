@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { getScenario } from '@formicarium/data';
 import { main } from './cli.ts';
 import {
   finishWar,
   gateFor,
   gatesFor,
+  mirrorScenario,
   quantile,
   runWarSeed,
   summariseWar,
@@ -51,6 +53,19 @@ describe('fm war end reasons and decisive gates', () => {
     expect(finishWar({ scenario: 'war-symmetric-watch', seeds: 10, gate: true }, slow).code).toBe(
       1,
     );
+  });
+});
+
+describe('fm war --mirror', () => {
+  it('swaps the colony ids of the entrances and runs the same map', () => {
+    const base = getScenario('war-symmetric-watch');
+    const m = mirrorScenario(base);
+    expect(base.entrances.map((e) => e.colony)).toEqual([0, 1]);
+    expect(m.entrances.map((e) => e.colony)).toEqual([1, 0]);
+    expect(m.entrances.map((e) => e.xCm)).toEqual(base.entrances.map((e) => e.xCm));
+    const a = runWarSeed('war-duel', 4, 300, undefined, true);
+    expect(runWarSeed('war-duel', 4, 300, undefined, true)).toEqual(a);
+    expect(a.start).toEqual([20, 20]);
   });
 });
 

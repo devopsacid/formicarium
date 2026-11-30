@@ -6,7 +6,7 @@
  * the square-law prediction. With `--gate` the scenario's gate (G1, G1', G2, G3) decides the exit
  * code. The tool reads the war state of the sim, never an entity, and the clock is the tick count.
  */
-import { getScenario } from '@formicarium/data';
+import { getScenario, type ScenarioDef } from '@formicarium/data';
 import {
   WarCol,
   WarHeader,
@@ -34,17 +34,31 @@ export interface WarSeedResult {
   corpses: number[];
 }
 
+/**
+ * The scenario with the colony ids of the entrances swapped (colony 0 takes the second entrance,
+ * and so on): the same map with A and B changed over. A result that follows the colony id
+ * (slot order, spawn order, RNG streams) stays with it; one that follows the side is the map.
+ */
+export function mirrorScenario(s: ScenarioDef): ScenarioDef {
+  const n = s.colonyCount;
+  return {
+    ...s,
+    entrances: s.entrances.map((e) => ({ ...e, colony: n - 1 - e.colony })),
+  };
+}
+
 export function runWarSeed(
   scenarioId: string,
   seed: number,
   maxTicks?: number,
   tweak?: (c: Colony) => void,
+  mirror = false,
 ): WarSeedResult {
-  const scenario = getScenario(scenarioId);
+  const scenario = mirror ? mirrorScenario(getScenario(scenarioId)) : getScenario(scenarioId);
   if (scenario.war === undefined) throw new Error(`${scenarioId} is not a war scenario`);
   if (scenario.war.control.includes('player'))
     throw new Error(`${scenarioId} has a player colony; use its -watch twin`);
-  const c = createScenarioSim({ seed, scenario: scenarioId });
+  const c = createScenarioSim({ seed, scenario: mirror ? scenario : scenarioId });
   tweak?.(c);
   const war = c.war;
   if (war === null) throw new Error('no war installed');
@@ -333,6 +347,8 @@ export interface WarOptions {
   scenario: string;
   seeds: number;
   gate: boolean;
+  /** Run the mirrored map (colony ids of the entrances swapped); see `mirrorScenario`. */
+  mirror?: boolean;
 }
 
 /** Sequential `fm war` (tests and `--jobs 1`). */
@@ -343,7 +359,8 @@ export function warCommand(o: WarOptions): {
   gates: WarGateResult[];
 } {
   const rows: WarSeedResult[] = [];
-  for (let seed = 1; seed <= o.seeds; seed++) rows.push(runWarSeed(o.scenario, seed));
+  for (let seed = 1; seed <= o.seeds; seed++)
+    rows.push(runWarSeed(o.scenario, seed, undefined, undefined, o.mirror === true));
   return finishWar(o, rows);
 }
 
