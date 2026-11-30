@@ -558,3 +558,58 @@ within the run to run spread on this host.
 3. B8 is 2.29 against an expected 2.5-2.7: the band holds, but the prey side of the model takes a larger share than the
    D3.1 probe suggested. Not investigated.
 4. Nurse swing and B9 are still out of scope.
+
+# Pass 5 (M1-GATE-CLOSE, 2026-11-30): fuel rule removed, S2 report-only
+
+Owner decisions of 2026-11-30: S2 (starvation order after a sugar cut) is report only, and the forager fuel
+rule (D3.4) is removed because it changed nothing measured.
+
+Changes: `git revert` of `756546c` and `bc9d5c8` (the tuning key `colony.forageFuelFillFraction`, its schema entry,
+the generated type, the scenario/colony-tuning wiring and the rule are gone; `famineFeedMinLarvaProgressFraction`
+stays at 0.8). `fm colony`: S2 and B9 are info rows (B9 is proved by the sim test, see below). The goldens did not
+move: trail-toy `62dd5d6171510ed3`, war-duel `5c5b41aa8cca2385`.
+
+## Result: `fm colony m1-colony --seeds 20 --days 40 --jobs 6 --gate` (host load 20-29)
+
+| Band | Band (median) | Median | In wide band | Result |
+| --- | --- | --- | --- | --- |
+| B1 | 6.5-10.5 | 7.07 | 20/20 | pass |
+| B2 | 17-25 | 18.26 | 20/20 | pass |
+| B3 | 3.0-4.6 | 3.39 | 20/20 | pass |
+| B4 idle share | 0.30-0.45 | 0.4412 | **17/20** | **FAIL (needs 18/20)** |
+| B5 | 0.15-0.30 | 0.286 | 20/20 | pass |
+| B6 | 1.0-1.6 | 1.24 | 20/20 | pass |
+| B7e / B7l / B7p | see ADR | 0.348 / 0.404 / 0.256 | 20/20 each | pass |
+| B8 net intake | 1.8-2.8 | 2.36 | 20/20 | pass |
+| B10 | 1,300-2,300 | 1,659 | 20/20 | pass |
+| Wburn, B8cum | info | 76.3 ug/gd, 3.02 | | info |
+| S2 | info | 0.08 (sugar cut, 8 seeds) | | info |
+
+B4 was 0.43 and 18/20 in Pass 4 with the fuel rule. Without it the median is still inside the median band (0.4412 <
+0.45) but one more seed leaves the wide band (0.25-0.50). So the fuel rule did move the idle share of a fed colony
+(it was "measured to change nothing" only for S2 and the cut scenarios). Not tuned in this lane: it is the owner's call
+(accept 17/20, widen the wide band, or retune), see the open points.
+
+Cut scenarios (8 seeds, 32 gd, `--jobs 4`):
+
+| Scenario | Rows | Result |
+| --- | --- | --- |
+| m1-sugar-cut | S1 1.4 (0.5-2.5), S3a 0.031, S3b 0, S4 1.60, S2 0.08 (info) | all pass |
+| m1-protein-cut | P1 0.117, P2a 0.032 (7/8), P2b 0, P3 0.036, P4a 0, P4b 1.36 (info) | all pass |
+| m1-queen-removed | Q1 0, Q2 3.54, Q3 0.886, Q4 0.425 | all pass |
+| m1-colony-lean | plateau check: 327-428 workers at gd 32 (one third of the supply); the m1-colony bands B2-B8 do not apply (0/8 reach 1,000 by design) | reported |
+
+B9 (trophallaxis spread): not measured by `fm colony` (it needs a scratch counter that the sim does not keep). It is
+covered by the sim test `trophallaxis.test.ts` "spread from returning foragers (B9 mechanism)": foragers landing at one
+edge of a 14 x 11 cm chamber with 154 re-placed workers reach 0.932 of the workers at 0.25 gd and 1.0 at 1 gd (band
+>= 0.5 / >= 0.8, wide >= 0.4 / >= 0.7). The test asserts only the wide band. It uses the existing `onExchange`
+test hook, so the hash is not affected. The B9 row in `fm colony` is an info row that points there.
+
+Other gates: goldens unchanged; `pnpm test:emergence` PASS (two-sources layouts; the equal layout is the reported
+control); `fm budget` OK for every scenario; `fm bench bench-20k-living --ants 20000 --ticks 200 --warmup 100`:
+26.55 ms mean at load 17 (the 10 ms WASM decision threshold is still OVER, as in Pass 4).
+
+## ADR-008 section k exit gate
+
+Not passed in full: B4 is 17/20 in the wide band (needs 18/20). Every other judged band passes, S2 and B9 are info
+or covered. `LIVING_SCENARIOS_ENABLED` stays false.
