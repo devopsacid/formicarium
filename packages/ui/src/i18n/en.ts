@@ -315,6 +315,11 @@ export const en = {
   'app.title': 'Formicarium: an ant colony',
   'text.join': '{a} {b}',
   'lang.group': 'Language',
+  // colour theme switch (UX-S1)
+  'theme.group': 'Theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
   'num.percent': '{n} %',
   'replay.scenarioValue': '{scenario} (seed {seed})',
   // saves panel, quick keys, toasts (ADR-007 section 8.2)

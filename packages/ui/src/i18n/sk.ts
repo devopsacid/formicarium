@@ -345,6 +345,10 @@ export const sk: Record<MessageKey, string> = {
   'app.title': 'Formicarium: mravčia kolónia',
   'text.join': '{a} {b}',
   'lang.group': 'Jazyk',
+  'theme.group': 'Vzhľad',
+  'theme.system': 'Podľa systému',
+  'theme.light': 'Svetlý',
+  'theme.dark': 'Tmavý',
   'num.percent': '{n}\u00a0%',
   'replay.scenarioValue': '{scenario} (seed {seed})',
   // saves panel, quick keys, toasts (ADR-007 section 8.2)

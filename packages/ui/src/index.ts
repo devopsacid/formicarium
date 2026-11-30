@@ -76,6 +76,7 @@ export type { Locale, LocaleStorage, MessageKey } from './i18n/index.ts';
 export { useLocale } from './i18n/use-locale.ts';
 export { LanguageSwitch } from './hud.tsx';
 export * from './saves/index.ts';
+export * from './theme/index.ts';
 export {
   createBlueprintStore,
   discarded,

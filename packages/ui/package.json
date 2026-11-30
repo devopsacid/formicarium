@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./saves.css": "./src/saves/saves.css"
+    "./saves.css": "./src/saves/saves.css",
+    "./tokens.css": "./src/styles/tokens.css",
+    "./guide.css": "./src/styles/guide.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

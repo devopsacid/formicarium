@@ -15,12 +15,11 @@ import {
 } from '@formicarium/protocol';
 import {
   CLIMATE_RANGE,
-  COLONY_STYLES,
   DIG_MARK_COLOR,
   FILL_MARK_COLOR,
   FocusThrottle,
-  PHEROMONE_COLORS,
   Renderer,
+  applyCanvasTheme,
   SOIL_COLORS,
   SOIL_SKY,
   WET_COLOR,
@@ -86,6 +85,7 @@ import {
   setLocale,
   shortcutFor,
   t,
+  themeController,
   toggleOverlay,
   type HudStore,
   type InspectTarget,
@@ -112,6 +112,8 @@ import {
 import { STUBS_ENABLED } from './stubs-enabled.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
 import { parseWorldParams, worldSearch } from './client/world-params.ts';
+import '@formicarium/ui/tokens.css';
+import '@formicarium/ui/guide.css';
 import '@formicarium/ui/saves.css';
 import './style.css';
 
@@ -175,14 +177,13 @@ function canvasHelpText(hasNest: boolean): string {
   return parts.reduce((a, b) => t('text.join', { a, b }));
 }
 
-function applyPaletteTokens(): void {
-  const root = document.documentElement.style;
-  root.setProperty('--ph-food', cssColor(PHEROMONE_COLORS[PheromoneType.FoodTrail] as number));
-  root.setProperty('--ph-home', cssColor(PHEROMONE_COLORS[PheromoneType.Home] as number));
-  root.setProperty('--ph-noentry', cssColor(PHEROMONE_COLORS[PheromoneType.NoEntry] as number));
-  root.setProperty('--ph-alarm', cssColor(PHEROMONE_COLORS[PheromoneType.Alarm] as number));
-  // colony tints of a war (ADR-011): the panel and the banner use the same colours as the canvas
-  for (const style of COLONY_STYLES) root.setProperty(style.cssVar, cssColor(style.tint));
+/**
+ * The meaning colours of the HUD (--ph-*, --food-*, --war-*) come from tokens.css per theme, and
+ * a unit test keeps them equal to the canvas palette, so nothing is set inline here. The canvas
+ * follows the theme on screen: the controller reports the system setting and the ⋯ menu choice.
+ */
+function applyCanvasThemeFromController(): void {
+  applyCanvasTheme(themeController().theme);
 }
 
 /** Colours of the soil key and the climate scales, from the tables the renderer draws with. */
@@ -297,7 +298,7 @@ function applyDocumentLocale(): void {
 }
 
 async function boot(): Promise<void> {
-  applyPaletteTokens();
+  applyCanvasThemeFromController();
   applySoilTokens();
   setLocale(detectLocale(savedLocale(storage), navigator.languages));
   applyDocumentLocale();
@@ -314,6 +315,7 @@ async function boot(): Promise<void> {
 
   let client: SimClient | null = null;
   let renderer: Renderer | null = null;
+  themeController().subscribe((theme) => renderer?.setTheme(theme));
   // Saves (ADR-007): storage, panel and the service that joins them to the worker.
   const savesStore = createSavesStore();
   const manager = new SaveManager(new IdbStore(), {
@@ -742,7 +744,17 @@ async function boot(): Promise<void> {
       }
     });
     Object.assign(globalThis, {
-      __formicarium: { client: c, renderer: r, stats, store, colony, inspect, blueprint: bp, war },
+      __formicarium: {
+        client: c,
+        renderer: r,
+        stats,
+        store,
+        colony,
+        inspect,
+        blueprint: bp,
+        war,
+        theme: themeController(),
+      },
     });
     // Soil of the viewed nest (protocol 5): streamed while its view is open, drawn by the renderer.
     let soilNest = -1;

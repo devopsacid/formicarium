@@ -1,0 +1,314 @@
+/* Tutorial and hint components (ux-direction section 5): hint bubble, coach ring, mission
+   tracker. Lane TUT builds the markup; this file is the look. Hooks (5.4):
+     .hint[data-side='top|right|bottom|left'][data-state='entering|shown|done|dismissed']
+     .coach-ring   .mission[data-state='active|step-complete|collapsed|complete']
+     .mission-dots > li[data-state='done|current|todo']
+   Geometry comes only from custom properties set with style.setProperty (CSP-safe):
+     --hint-x / --hint-y (px, the bubble's top-left in the HUD layer),
+     --spot-x / --spot-y / --spot-w / --spot-h (px, the target rectangle),
+     --hud-top / --hud-left / --hud-right / --hud-bottom (px, the free rectangle). */
+
+/* ---- 5.1 hint bubble ---- */
+.hint {
+  --arrow: 8px;
+  position: fixed;
+  left: var(--hint-x, var(--gutter));
+  top: var(--hint-y, calc(var(--hud-top, 0px) + var(--gutter)));
+  z-index: 6;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, 100vw - 2 * var(--gutter));
+  padding: var(--sp-3);
+  display: grid;
+  gap: var(--sp-2);
+  background: var(--surface-panel);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-med) var(--ease),
+    transform var(--dur-med) var(--ease);
+}
+.hint-step {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hint-text {
+  margin: 0;
+  max-width: 60ch;
+  padding-right: calc(var(--target) - var(--sp-2)); /* room for the close button */
+  font-size: var(--fs-body);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.hint-text kbd {
+  color: var(--ink);
+}
+.hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+.hint-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0;
+}
+/* arrow: a CSS triangle (two borders) on the side that faces the anchor */
+.hint::before,
+.hint::after {
+  content: '';
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: var(--arrow) solid transparent;
+}
+.hint:not([data-side])::before,
+.hint:not([data-side])::after,
+.hint[data-side='strip']::before,
+.hint[data-side='strip']::after {
+  display: none;
+}
+/* data-side is where the bubble sits relative to its anchor; the arrow points back at it */
+.hint[data-side='top']::before,
+.hint[data-side='top']::after {
+  top: 100%;
+  left: var(--arrow-at, 50%);
+  margin-left: calc(-1 * var(--arrow));
+}
+.hint[data-side='top']::before {
+  border-top-color: var(--line-strong);
+}
+.hint[data-side='top']::after {
+  margin-top: -1px;
+  border-top-color: var(--surface-panel);
+}
+.hint[data-side='bottom']::before,
+.hint[data-side='bottom']::after {
+  bottom: 100%;
+  left: var(--arrow-at, 50%);
+  margin-left: calc(-1 * var(--arrow));
+}
+.hint[data-side='bottom']::before {
+  border-bottom-color: var(--line-strong);
+}
+.hint[data-side='bottom']::after {
+  margin-bottom: -1px;
+  border-bottom-color: var(--surface-panel);
+}
+.hint[data-side='right']::before,
+.hint[data-side='right']::after {
+  right: 100%;
+  top: var(--arrow-at, 50%);
+  margin-top: calc(-1 * var(--arrow));
+}
+.hint[data-side='right']::before {
+  border-right-color: var(--line-strong);
+}
+.hint[data-side='right']::after {
+  margin-right: -1px;
+  border-right-color: var(--surface-panel);
+}
+.hint[data-side='left']::before,
+.hint[data-side='left']::after {
+  left: 100%;
+  top: var(--arrow-at, 50%);
+  margin-top: calc(-1 * var(--arrow));
+}
+.hint[data-side='left']::before {
+  border-left-color: var(--line-strong);
+}
+.hint[data-side='left']::after {
+  margin-left: -1px;
+  border-left-color: var(--surface-panel);
+}
+/* last resort (5.1 rule 2): a strip at the top of the free rectangle, no arrow */
+.hint[data-side='strip'] {
+  left: calc(var(--hud-left, 0px) + var(--gutter));
+  right: calc(var(--hud-right, 0px) + var(--gutter));
+  top: calc(var(--hud-top, 0px) + var(--gutter));
+  width: auto;
+  max-width: none;
+}
+/* states: entering slides 4 px towards the anchor and fades in; done shows a check */
+.hint[data-state='entering'] {
+  opacity: 0;
+}
+.hint[data-side='top'][data-state='entering'] {
+  transform: translateY(-4px);
+}
+.hint[data-side='bottom'][data-state='entering'] {
+  transform: translateY(4px);
+}
+.hint[data-side='left'][data-state='entering'] {
+  transform: translateX(-4px);
+}
+.hint[data-side='right'][data-state='entering'] {
+  transform: translateX(4px);
+}
+.hint[data-state='done'] .hint-text::before {
+  content: '✓ ';
+  color: var(--ok);
+  font-weight: 600;
+}
+.hint[data-state='dismissed'] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint[data-state='entering'] {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* phones (UX-M): no arrow, a strip above the dock or sheet */
+@media (max-width: 599px) {
+  .hint {
+    left: var(--gutter);
+    right: var(--gutter);
+    top: auto;
+    bottom: calc(var(--hud-bottom, 0px) + var(--gutter));
+    width: auto;
+    max-width: none;
+  }
+  .hint::before,
+  .hint::after {
+    display: none;
+  }
+}
+
+/* ---- 5.2 coach ring (a ring, never a dimmed backdrop) ---- */
+.coach-ring {
+  position: fixed;
+  left: calc(var(--spot-x, 0px) - 4px);
+  top: calc(var(--spot-y, 0px) - 4px);
+  width: calc(var(--spot-w, 0px) + 8px);
+  height: calc(var(--spot-h, 0px) + 8px);
+  z-index: 6;
+  box-sizing: border-box;
+  border: 2px solid var(--accent-line);
+  border-radius: var(--r-md);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  pointer-events: none;
+  animation: coach-pulse var(--dur-slow) var(--ease) 2 alternate;
+  transition:
+    left var(--dur-slow) var(--ease),
+    top var(--dur-slow) var(--ease),
+    width var(--dur-slow) var(--ease),
+    height var(--dur-slow) var(--ease);
+}
+.coach-ring[hidden] {
+  display: none;
+}
+@keyframes coach-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+@media (forced-colors: active) {
+  .coach-ring {
+    border: 0;
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
+}
+
+/* ---- 5.3 mission tracker (replaces the founding banner) ---- */
+.mission {
+  position: absolute;
+  top: var(--gutter);
+  left: calc(var(--hud-left, 0px) + var(--gutter));
+  z-index: 1;
+  box-sizing: border-box;
+  width: clamp(260px, 28vw, 360px);
+  max-width: calc(100% - 2 * var(--gutter));
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent-line);
+  border-radius: var(--r-lg);
+}
+.mission-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--target);
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+}
+.mission-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
+}
+.mission-toggle {
+  min-height: var(--target-dense);
+  border-color: transparent;
+  background: transparent;
+}
+.mission-dots {
+  display: flex;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mission-dots > li {
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-muted);
+}
+.mission-dots > li[data-state='done'] {
+  background: var(--ink-muted);
+}
+.mission-dots > li[data-state='current'] {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--accent-line);
+  background: var(--accent);
+}
+.mission-body {
+  display: grid;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+.mission-step {
+  margin: 0;
+  max-width: 60ch;
+}
+.mission[data-state='step-complete'] .mission-step::before {
+  content: '✓ ';
+  color: var(--ok);
+  font-weight: 600;
+}
+.mission[data-state='collapsed'] .mission-body {
+  display: none;
+}
+.mission-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+@media (max-width: 599px) {
+  /* phones (UX-M): a one-line pill under the top strip that expands */
+  .mission {
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+  }
+}
