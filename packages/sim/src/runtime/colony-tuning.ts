@@ -84,6 +84,8 @@ export interface RuntimeColonyTuning {
   nestCrowdSlowdown: boolean;
   queryScanMax: number;
   spawnReserve: number;
+  /** A nurse gives larval sugar only from a crop above this fill, Q8. */
+  nurseLarvaSugarAboveQ8: number;
   /** Fresh mass of prey per dry mass (activity factor of a prey load). */
   preyFreshPerDryRatio: number;
   /** Colony-average sugar need per worker, ng per real day (N1.3 step 5, D2.1). */
@@ -205,6 +207,7 @@ export function loadColonyTuning(t: Tuning): RuntimeColonyTuning {
     nestCrowdSlowdown: c.nestCrowdSlowdown,
     queryScanMax: c.queryScanMaxCount,
     spawnReserve: c.spawnReserveCount,
+    nurseLarvaSugarAboveQ8: q8(c.nurseLarvaSugarAboveFillFraction),
     preyFreshPerDryRatio: c.preyFreshPerDryRatio,
     avgMetabolismNg: toInt32(
       'tuning.colony.budget.avgMetabolismUgSugarPerRealDay',

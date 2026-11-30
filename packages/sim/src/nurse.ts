@@ -113,6 +113,7 @@ export class NurseTask {
   readonly #portionNg: number;
   readonly #sugarPortionNg: number;
   readonly #boutTicks: number;
+  readonly #sugarAboveQ8: number;
   readonly #feedRadiusSq: number;
   readonly #scanMax: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
@@ -124,6 +125,7 @@ export class NurseTask {
     this.#portionNg = ct.larvaFeedPortionNg;
     this.#sugarPortionNg = ct.larvaSugarPortionNg;
     this.#boutTicks = ct.larvaFeedBoutTicks;
+    this.#sugarAboveQ8 = ct.nurseLarvaSugarAboveQ8;
     const r = ct.contactRadiusPu * FEED_RADIUS_FACTOR;
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
@@ -333,6 +335,13 @@ export class NurseTask {
         c.taskTimer[i] = 0;
         return;
       }
+      // D2.3: a nurse drinks at the store when it fetches (ADR-008 a.6 "tops up its own crop")
+      const sp = this.#o.rt.species[c.species[i] as number];
+      if (sp !== undefined) {
+        const room = sp.worker.cropCapNg - (c.crop[i] as number);
+        if (room > 0)
+          c.crop[i] = (c.crop[i] as number) + stores.withdraw(nest, Nutrient.SUGAR, room);
+      }
       const got = stores.withdraw(nest, Nutrient.PREY, this.#portionNg);
       if (got <= 0) {
         // nothing to carry: back to rest (the stimulus is 0 while the store is short anyway)
@@ -365,7 +374,11 @@ export class NurseTask {
     let accepted: number;
     if (c.kind[j] === Kind.QUEEN) accepted = (hooks.queen as QueenHooks).feed(j, amount);
     else {
-      const sugar = Math.min(c.crop[i] as number, this.#sugarPortionNg);
+      // larval sugar only from the part of the crop above the keep-back fill (D2.3)
+      const sp = this.#o.rt.species[c.species[i] as number];
+      const keep = sp === undefined ? 0 : (sp.worker.cropCapNg * this.#sugarAboveQ8) >> 8;
+      const own = c.crop[i] as number;
+      const sugar = own > keep ? Math.min(own - keep, this.#sugarPortionNg) : 0;
       const before = c.crop[j] as number;
       accepted = (hooks.brood as BroodHooks).feedLarva(j, amount, sugar);
       const used = (c.crop[j] as number) - before; // larval sugar is its crop column

@@ -588,6 +588,14 @@
           "x-unit": "Cm",
           "x-verify": true
         },
+        "nurseLarvaSugarAboveFillFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "A nurse gives a larva sugar only from a crop above this fill, and only the part above it (D2.3; the trophallaxis donor threshold).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
         "preyFreshPerDryRatio": {
           "type": "number",
           "minimum": 1,

@@ -103,6 +103,7 @@
     "forageTripWindowGameDays": 0.25,
     "policyTaskBiasMaxShiftQ8": 40,
     "policyRampGameDays": 1,
+    "nurseLarvaSugarAboveFillFraction": 0.6,
     "preyFreshPerDryRatio": 3.33,
     "forageSearchMaxS": 150,
     "scoutExitProb": 0.15,

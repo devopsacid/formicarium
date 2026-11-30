@@ -327,6 +327,8 @@ export interface ColonyTuning {
   idleFeedBelowFillFraction: number;
   /** An ant with an empty crop is fed from the nest store only within this distance of the store zone (the store reach gate); farther ants walk there (FEED) or live on trophallaxis. Unit Cm. */
   storeReachCm: number;
+  /** A nurse gives a larva sugar only from a crop above this fill, and only the part above it (D2.3; the trophallaxis donor threshold). Unit Fraction. */
+  nurseLarvaSugarAboveFillFraction: number;
   /** Fresh mass of prey per unit of dry mass (derived from the dry fraction 0.3, chown2004): turns a prey load in dry ug into the mass an ant lifts (activity factor D2.1). Unit Ratio. */
   preyFreshPerDryRatio: number;
   /** How long a forager of a living colony searches before it turns for home empty-handed (the toy scenarios keep ant.searchMaxS). A forager that finds no pile gives up instead of searching for a quarter hour. Unit S, class behaviour. */
