@@ -187,6 +187,7 @@ export function createTutorialController(opts: ControllerOptions): TutorialContr
   let warOver = false;
   let ending: { outcome: Outcome; open: boolean } | null = null;
   let lastFacts: TutorialFacts | null = null;
+  let pendingNext = false;
   let duelSeed = rec.duelSeed;
   let chapterId: ChapterId | null = null;
 
@@ -283,6 +284,7 @@ export function createTutorialController(opts: ControllerOptions): TutorialContr
     doneText = null;
     // the step's clock starts now, from the newest facts: what the player does before the next
     // update (up to a quarter second) already counts
+    pendingNext = false;
     rt = mode === 'active' && lastFacts !== null ? makeRuntime(lastFacts) : null;
     if (mode === 'active') statuses[id] = 'active';
     persist('running');
@@ -391,7 +393,11 @@ export function createTutorialController(opts: ControllerOptions): TutorialContr
         return;
       }
       if (!f.paused && chapterMemo.run === undefined) chapterMemo.run = f.tick;
-      if (rt === null) rt = makeRuntime(f);
+      if (rt === null) {
+        rt = makeRuntime(f);
+        if (pendingNext) rt.memo.next = 1;
+        pendingNext = false;
+      }
       const def = stepDef(stepId);
       if (phase === 'done') {
         if (opts.now() >= doneUntil) advance();
@@ -450,9 +456,13 @@ export function createTutorialController(opts: ControllerOptions): TutorialContr
         return;
       }
       const def = stepDef(stepId);
-      if (def.manual === true && rt !== null) {
-        rt.memo.next = 1;
-        if (lastFacts !== null && def.success(lastFacts, rt)) complete(lastFacts);
+      if (def.manual === true) {
+        // a click before the first update has no facts to judge yet: the update applies it
+        if (rt === null) pendingNext = true;
+        else {
+          rt.memo.next = 1;
+          if (lastFacts !== null && def.success(lastFacts, rt)) complete(lastFacts);
+        }
       }
     },
 

@@ -330,6 +330,7 @@ test.describe('chapter 1: the meadow', () => {
     for (const id of ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9'])
       expect(rec.steps[id], id).toBe('done');
     // no autosave: the Saves panel shows no autosaved slot and says why
+    await openSaves(page);
     await expect(page.locator('#saves-tutorial-note')).toHaveText(en['tutorial.saves.note']);
     await expect(page.locator('.saves-row[data-slot^="auto"][data-filled="true"]')).toHaveCount(0);
   });

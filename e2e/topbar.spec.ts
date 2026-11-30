@@ -456,9 +456,9 @@ test.describe('top bar geometry', () => {
         const bar = (await boxOf(page, '#hud-topbar')) as Box;
         const card = (await boxOf(page, '#intro-card')) as Box;
         expect(overlaps(bar, card), `${vp.w}x${vp.h}`).toBe(false);
-        // no tutorial is wired yet: the one button is "Got it"
-        await expect(page.locator('#btn-intro-tutorial')).toHaveCount(0);
-        await expect(page.locator('#btn-intro-dismiss')).toHaveText('Got it');
+        // the tutorial is the first button, "Just explore" the quiet second one
+        await expect(page.locator('#btn-intro-tutorial')).toBeVisible();
+        await expect(page.locator('#btn-intro-dismiss')).toHaveText('Just explore');
       }
     });
   });

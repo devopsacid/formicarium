@@ -68,6 +68,14 @@ describe('tutorial controller', () => {
     });
   });
 
+  it('keeps a Next pressed before the first update', () => {
+    const t = setup();
+    t.c.begin('meadow', 'm1', 1);
+    t.c.next();
+    t.c.update(makeFacts());
+    expect(t.c.get().step).toBe('m2');
+  });
+
   it('moves on with Next, shows the done text, and advances after 2.5 s', () => {
     const t = setup();
     t.c.begin('meadow', 'm1', 1);
