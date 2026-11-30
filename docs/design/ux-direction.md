@@ -105,8 +105,10 @@ and hints is at most 60ch.
 
 ### 2.3 Colour tokens
 
-Dark ("night soil") is the default and the only theme until the owner decides (open decision D1).
-The light values are specified so that the tokens are ready if it ships.
+Both themes ship (owner decision D1, 2026-11-30; section 8). Dark ("night soil") and light
+("paper notebook") follow `prefers-color-scheme`, and a manual choice overrides it. The final
+values are in `packages/ui/src/styles/tokens.css`; the table below is the starting point (the
+light control edge became `#7a6744` and a light `--accent-line` `#6e4700` was added, see 8.3).
 
 Semantic tokens (UI), with contrast measured on the panel surface:
 
@@ -149,7 +151,8 @@ in the nest Store zone, so all three change together. The forage series (`#e69f0
 colony B's hue, but they never appear in the same panel (the colony and war panels are exclusive).
 **P2 (alternative):** keep the pile colours and change colony B to reddish purple with a triangle
 mark. This is cheaper, but it collides with the No-entry overlay in war. P1 is recommended.
-Owner decision D2.
+Owner decision D2: **P2 was chosen** (sugar stays blue, pheromones and colonies recoloured). The
+full P2 palette, as built, is in section 8.2 and supersedes the P1 table above.
 
 ### 2.4 Panel and card anatomy
 
@@ -455,11 +458,104 @@ style attributes.
 
 ## 7. Open decisions for the owner
 
-- **D1:** add a light "field notebook" theme (tokens are specified) or stay dark-only.
-- **D2:** colour fix P1 (sugar becomes green, colony B becomes an orange triangle; recommended)
-  or P2 (colony B becomes purple).
-- **D3:** Saves in the top-right cluster (recommended) or kept at the top centre.
-- **D4:** look regression through Playwright screenshot specs (recommended, no new dependency) or
-  add Storybook.
-- **D5:** the debug panel only behind `?debug=1` and the ⋯ menu (recommended) or still visible by
-  default in preview builds.
+Decided by the owner on 2026-11-30 (section 8.1):
+- **D1:** light theme: **yes**, dark and light, system default plus a manual toggle.
+- **D2:** **P2** (sugar stays blue; pheromones and colonies recoloured, one colour per meaning).
+- **D3:** Saves moves into the **⋯ menu** (with language, help, UI scale and the theme toggle).
+- **D4:** Playwright screenshot specs, no Storybook.
+- **D5:** the debug panel is hidden by default: "Developer panel" in the ⋯ menu, plus `?debug=1`.
+
+## 8. Addendum 2026-11-30: UX-S1 build (styling lane)
+
+### 8.1 Owner decisions that changed this doc
+
+- Two themes (D1), palette **P2** (D2, against the P1 recommendation), Saves inside the ⋯ menu
+  (D3, against the top-right recommendation), Playwright screenshots (D4), debug panel hidden
+  (D5). The ⋯ menu therefore holds: Saves, Language, Theme, UI scale, Help, Developer panel.
+
+### 8.2 Palette P2, as built
+
+Rule: on the map, **one colour means one thing**, and every meaning also has a shape or mark.
+Values live in `packages/render/src/tokens.ts` (`PALETTES.dark` / `PALETTES.light`) and are
+mirrored in `tokens.css`; `packages/app/src/tokens-parity.test.ts` keeps them equal and
+`packages/render/src/canvas-theme.test.ts` checks the separation below.
+
+| Meaning | Shape / mark | Dark | Light | Contrast on ground (dark `#2a2216` / light `#e3d8bd`) |
+| ------- | ------------ | ---- | ----- | ----------------------------------------------------- |
+| Sugar pile, crumb | disc + rim | `#56b4e9` (rim `#d6efff`) | `#56b4e9` (rim `#0b3d5c`) | fill 6.80 / 1.63, rim 13.18 / 8.07 |
+| Prey pile, crumb | diamond + rim | `#d55e00` (rim `#ffd9bf`) | `#d55e00` (rim `#4a1c00`) | fill 4.06 / 2.73, rim 11.90 / 10.17 |
+| Food trail pheromone | glow field | `#f0e442` | `#c8ad00` | 11.86 / 1.57 |
+| Home pheromone | glow field | `#009e73` | `#007a5a` | 4.58 / 3.77 |
+| No-entry pheromone | glow field | `#cc79a7` | `#b8518f` | 5.12 / 3.21 |
+| Alarm pheromone (war) | glow field | `#ffffff` | `#1d1a14` | 15.69 / 12.25 |
+| Colony A | circle nest mark, plain body | `#c27a00` | `#a86200` | 4.54 / 3.36 |
+| Colony B | **triangle** nest mark, banded body | `#2a7fc0` | `#0064a8` | 3.66 / 4.37 |
+| Colony C / D (provisional) | hexagon / square, ringed / dotted | `#8c8676` / `#8a76d0` | `#6e675a` / `#6a52b8` | ≥ 3 |
+
+- In a war the Home field is drawn as the **territory of the viewed colony** in that colony's
+  tint, and its legend dot follows the A/B switch (CSS in `war.css`).
+- Separation (CIE76 distance under normal, protan, deutan and tritan simulation, Machado 2009),
+  within a kind where the shape is the same: glows ≥ 17.9, piles ≥ 88, colonies A/B ≥ 73 in
+  both themes. Across kinds the shape carries it (a glow, a disc or diamond, an ant).
+- Before (P0): sugar = Home = (almost) colony A blue, prey = colony B vermillion diamond.
+- Chart series in the colony panel (task and death-cause bars) keep their Okabe-Ito colours: they
+  are labelled bars, not map meanings. Light values keep 3:1 on the paper panel.
+- Known limit: the light food-trail glow is pale on sand (1.57:1 at full strength). It still reads
+  as a yellow tint, it has its legend entry, and the ants on it are dark. Darker yellows turn
+  olive and collide with prey under deutan vision. Owner and illustrator may revisit.
+- The nest cross-section keeps its colours in both themes (it is underground soil).
+
+### 8.3 Theme mechanism
+
+- `tokens.css`: dark on `:root`; light on `:root[data-theme='light']` and, when nothing is
+  chosen, under `@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) }`. The
+  two light copies are checked equal by a unit test.
+- `packages/app/public/theme-boot.js`: a blocking classic script in `<head>` (external file, the
+  CSP forbids inline script) copies a saved manual choice onto `<html data-theme>` before first
+  paint.
+- `packages/ui/src/theme/`: `themeController()` (choice in `localStorage`
+  `formicarium.theme.v1`: `system | light | dark`; follows the media query), and the
+  `ThemeSwitch` component (`#theme-switch`, buttons `#theme-system`, `#theme-light`,
+  `#theme-dark`, class `seg`). `main.ts` subscribes the renderer: `Renderer.setTheme(theme)`
+  rewrites the canvas palette in place, rebuilds the sprite textures, redraws the ground and
+  piles and re-tints the overlay chunks from their alpha. No reload, no sim event.
+- e2e runs in a dark context by default (`playwright.config.ts`); `e2e/styled.spec.ts` covers
+  light.
+
+### 8.4 Class names and tokens agreed with UX-F
+
+| Use | Class / token |
+| --- | ------------- |
+| Buttons | default look on every `button`; `.btn-primary` (one per card), `.btn-quiet` (close, dismiss), `.btn-danger` |
+| Selected | `aria-pressed="true"` (fill + accent edge + 3 px inset bar); overlay swatch becomes a ring when `aria-pressed="false"` |
+| Segmented group | `.seg` > `.seg-label` + `.seg-buttons` > `button[aria-pressed]` (theme, UI scale, language in the ⋯ menu) |
+| Panels | `.panel`, `.panel-head`, `.panel-title`, `.panel-section-label`, `.panel-actions`; `.panel-toggle` titles use the label font |
+| Field-guide tag | `.field-tag` |
+| Layout tokens | `--left-w`, `--colony-w`, `--gutter`, `--target`, `--target-dense`, `--ui-scale` |
+| HUD insets | `--hud-top`, `--hud-left`, `--hud-right`, `--hud-bottom` on `:root` (UX-F sets them; the toast and guide CSS read them with fallbacks) |
+| Tutorial | `packages/ui/src/styles/guide.css`: `.hint` (`.hint-step`, `.hint-text`, `.hint-actions`, `.hint-close`, `data-side`, `data-state`, `--hint-x/y`, `--arrow-at`), `.coach-ring` (`--spot-x/y/w/h`), `.mission` (`.mission-head`, `.mission-title`, `.mission-toggle`, `.mission-dots > li[data-state]`, `.mission-body`, `.mission-step`, `.mission-foot`, `data-state`) |
+
+### 8.5 Contrast, both themes (measured on the tokens; `tokens-parity.test.ts` asserts them)
+
+| Pair | Dark | Light |
+| ---- | ---- | ----- |
+| ink on panel / button / selected | 13.23 / 10.98 / 6.09 | 14.62 / 12.37 / 9.70 |
+| ink-muted on panel / button | 7.53 / 6.25 | 6.18 / 5.23 |
+| control edge (`--line-strong`) on panel / button | 5.24 / 4.35 | 5.06 / 4.28 |
+| selected edge and bar (`--accent-line`) on selected fill | 4.40 | 5.04 |
+| on-accent text on primary | 9.55 | 8.15 |
+| focus ring on panel / selected | 18.49 / — | 7.78 / 5.16 |
+| danger / warn / ok text on panel | 9.19 / 11.92 / 10.24 | 5.49 / 5.50 / 5.71 |
+
+### 8.6 Still needed from UX-F (structure)
+
+1. Mount `ThemeSwitch` (exported from `@formicarium/ui`) in the ⋯ menu next to the language
+   switch, and move `LanguageSwitch` there too (its `.language` CSS stays valid; `.seg` is the
+   preferred wrapper).
+2. Set `--hud-bottom` (and the other insets) with a ResizeObserver; the toast already reads it.
+3. Put `.btn-primary` on: run-end "Start a new world", war banner "New battle", intro "Got it"
+   (or the tutorial's "Start the tutorial"), problem card's main action, World dialog "Start".
+   `.btn-quiet` on dialog close buttons (`#saves-close`, toast close). `.btn-danger` on delete.
+4. Render the war colony switch inside the view bar's row (it is styled as a segmented group on
+   its own surface and already sits above the view bar).
+5. The founding banner becomes `.mission` (guide.css) when the tutorial lane lands.
