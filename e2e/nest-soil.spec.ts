@@ -355,16 +355,17 @@ test.describe('blueprint tool', () => {
   }) => {
     await chooseBlueprint(page);
     await page.locator('#view canvas').focus();
-    // zoomed in, so that the view centre can move over the section
+    // zoomed in as far as it goes, so that the view centre (the middle of the free area, which the
+    // camera cannot move past the section's edge) can reach the points below on a wide screen
     await page.evaluate(() =>
-      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.setZoom(20),
+      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.setZoom(40),
     );
     await page.evaluate(() =>
-      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.lookAt(20.5, 60.5),
+      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.lookAt(40.5, 60.5),
     );
     await page.keyboard.press('Enter');
     await page.evaluate(() =>
-      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.lookAt(24.5, 63.5),
+      (globalThis as unknown as { __formicarium: Fm }).__formicarium.renderer.lookAt(44.5, 63.5),
     );
     await page.keyboard.press('Enter');
     await expect(page.locator('#blueprint-summary')).toHaveText('20 cells to dig');
