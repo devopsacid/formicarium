@@ -805,7 +805,8 @@ async function boot(): Promise<void> {
       const now = performance.now();
       const dt = now - lastBeat;
       lastBeat = now;
-      const running = !store.get().paused;
+      // not before the worker has reported once: loading time is not play time
+      const running = !store.get().paused && client?.status != null;
       if (running) playMs += dt;
       // autosave rests during the tutorial, so the player's own autosaves stay as they are
       if (savesStore.get().autosaveOn && !tutorial?.isActive() && clock.advance(dt, running))
