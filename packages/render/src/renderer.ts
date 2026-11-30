@@ -56,6 +56,14 @@ import {
   type ColonyStyle,
 } from './colony-palette.ts';
 import { DensityGrid } from './density.ts';
+import {
+  NO_INSETS,
+  centreShift,
+  freeSize,
+  normalizeInsets,
+  sameInsets,
+  type Insets,
+} from './insets.ts';
 import { LayerCameras, withWorldSize } from './layer-camera.ts';
 import {
   nestFrame,
@@ -193,6 +201,8 @@ const PORTAL_RADIUS_CM = 2;
 const TUNNEL_WIDTH_CM = 3;
 /** Shortest an ant is drawn in the nest view, screen px. */
 const NEST_MIN_ANT_PX = 16;
+/** An ant never draws shorter than this on the surface (it would be a speck at the fit zoom). */
+const MIN_ANT_PX = 3;
 
 /** One nest of a war as the renderer draws it: pressure 0..255 and the nest state word. */
 export interface WarNestView {
@@ -452,7 +462,7 @@ export class Renderer {
   }
 
   zoomAbout(factor: number, sx: number, sy: number): void {
-    this.cam = zoomAbout(this.cam, factor, sx - this.originX, sy);
+    this.cam = zoomAbout(this.cam, factor, sx - this.originX, sy - this.originY);
   }
 
   /** Back to the whole world, centred (key 0 / Home). */
@@ -490,7 +500,7 @@ export class Renderer {
     const f = this.frame;
     const w = f?.worldW ?? this.surfaceW;
     const h = f?.worldH ?? this.surfaceH;
-    const view = this.viewSizeOf(f !== null);
+    const view = this.viewSizeOf();
     this.cam = this.layerCams.enter(this.viewLayer, view.w, view.h, w, h);
     const surface = this.viewLayer === 0;
     this.ground.visible = f === null;
@@ -542,35 +552,55 @@ export class Renderer {
   }
 
   /**
-   * Parts of the canvas (screen px) that the page covers with panels and its dock. The nest view
-   * is fitted and clamped to the rest, so its chamber is never hidden under the time bar or an
-   * open panel. The surface keeps the whole canvas: its world is much larger than the screen
-   * and panels float over it as before.
+   * Parts of the canvas (screen px) that the page covers with its top bar, panels and dock. The
+   * camera works in the free rectangle that is left: Fit and the zoom floor use its size, so the
+   * whole world is visible and nothing important sits under the HUD. A fitted view stays fitted
+   * when the insets change; a zoomed view keeps its content where it is on the screen.
    */
-  setViewInsets(insets: { left?: number; right?: number; bottom?: number }): void {
-    const px = (v: number | undefined): number => Math.max(0, Math.round(v ?? 0));
-    this.insets = { left: px(insets.left), right: px(insets.right), bottom: px(insets.bottom) };
+  setViewInsets(insets: { left?: number; right?: number; top?: number; bottom?: number }): void {
+    const next = normalizeInsets(insets);
+    if (sameInsets(next, this.insets)) return;
+    const prev = this.insets;
+    this.insets = next;
+    const view = this.viewSizeOf();
+    const fitted = this.cam.zoom <= minZoom(this.cam) * 1.0001;
+    const shift = centreShift(prev, next);
+    const moved = {
+      ...this.cam,
+      x: this.cam.x + shift.dx / this.cam.zoom,
+      y: this.cam.y + shift.dy / this.cam.zoom,
+    };
+    this.cam = resizeCamera(moved, view.w, view.h);
+    if (fitted) this.cam = fitCamera(this.cam);
   }
 
-  private insets = { left: 0, right: 0, bottom: 0 };
+  private insets: Insets = NO_INSETS;
 
-  /** Camera view size of the surface (the whole canvas) or of a nest (the free part). */
-  private viewSizeOf(nest: boolean): { w: number; h: number } {
+  /** Camera view size: the free rectangle of the canvas. */
+  private viewSizeOf(): { w: number; h: number } {
     const s = this.app.screen;
-    if (!nest) return { w: s.width, h: s.height };
-    const { left, right, bottom } = this.insets;
-    return { w: Math.max(1, s.width - left - right), h: Math.max(1, s.height - bottom) };
+    return freeSize(s.width, s.height, this.insets);
   }
 
-  /** Canvas px of the camera view's left edge: the nest view sits right of a left panel. */
+  /** Canvas px of the camera view's left edge: the view sits right of a left panel. */
   private get originX(): number {
-    return this.frame === null ? 0 : this.insets.left;
+    return this.insets.left;
+  }
+
+  /** Canvas px of the camera view's top edge: the view sits under the top bar. */
+  private get originY(): number {
+    return this.insets.top;
+  }
+
+  /** The centre of the free rectangle, canvas px (where keyboard zoom is anchored). */
+  get viewCentre(): { x: number; y: number } {
+    return { x: this.originX + this.cam.viewW / 2, y: this.originY + this.cam.viewH / 2 };
   }
 
   /** Canvas px of a point in camera view coordinates (cm). */
   private toScreen(x: number, y: number): { x: number; y: number } {
     const p = worldToScreen(this.cam, x, y);
-    return { x: p.x + this.originX, y: p.y };
+    return { x: p.x + this.originX, y: p.y + this.originY };
   }
 
   private chamberPx(): number[] {
@@ -613,7 +643,7 @@ export class Renderer {
   }
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
-    const p = screenToWorld(this.cam, sx - this.originX, sy);
+    const p = screenToWorld(this.cam, sx - this.originX, sy - this.originY);
     return { x: p.x - this.offX, y: p.y - this.offY };
   }
 
@@ -626,7 +656,7 @@ export class Renderer {
     const s = this.app.screen;
     const z = this.cam.zoom;
     const dx = (s.width / 2 - this.originX - this.cam.viewW / 2) / z;
-    const dy = (s.height / 2 - this.cam.viewH / 2) / z;
+    const dy = (s.height / 2 - this.originY - this.cam.viewH / 2) / z;
     this.cam = clampCamera({ ...this.cam, x: xCm + this.offX - dx, y: yCm + this.offY - dy });
   }
 
@@ -659,7 +689,7 @@ export class Renderer {
       if (this.viewLayer === 0) this.cam = withWorldSize(this.cam, w, h);
       else if (this.layerCams.has(0)) {
         // the surface camera is stored while the nest is shown
-        const view = this.viewSizeOf(false);
+        const view = this.viewSizeOf();
         const saved = this.layerCams.enter(0, view.w, view.h, w, h);
         this.layerCams.save(0, saved);
       }
@@ -922,10 +952,10 @@ export class Renderer {
   /** Draw one display frame. Call once per animation frame with `performance.now()`. */
   render(frame: SnapshotFrame | null, nowMs: number): void {
     const t0 = performance.now();
-    const view = this.viewSizeOf(this.frame !== null);
+    const view = this.viewSizeOf();
     if (view.w !== this.cam.viewW || view.h !== this.cam.viewH) {
       // a fitted nest stays fitted when a panel opens or the window changes
-      const fitted = this.frame !== null && this.cam.zoom <= minZoom(this.cam) * 1.0001;
+      const fitted = this.cam.zoom <= minZoom(this.cam) * 1.0001;
       this.cam = resizeCamera(this.cam, view.w, view.h);
       if (fitted) this.cam = fitCamera(this.cam);
     }
@@ -936,7 +966,7 @@ export class Renderer {
     this.worldLayer.scale.set(cam.zoom);
     this.worldLayer.position.set(
       this.originX + cam.viewW / 2 - (cam.x - this.offX) * cam.zoom,
-      cam.viewH / 2 - (cam.y - this.offY) * cam.zoom,
+      this.originY + cam.viewH / 2 - (cam.y - this.offY) * cam.zoom,
     );
     if (frame !== null) this.drawAnts(frame, nowMs);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
@@ -1079,8 +1109,8 @@ export class Renderer {
 
   private drawMid(n: number): void {
     const zoom = this.cam.zoom;
-    // 1.5 to 3 px long (workers), half as wide, constant on screen; brood and queen scale by body size.
-    const baseLenPx = Math.min(3, Math.max(1.5, ANT_LENGTH_CM * zoom));
+    // 3 to 4 px long (workers), half as wide, constant on screen; brood and queen scale by body size.
+    const baseLenPx = Math.min(4, Math.max(MIN_ANT_PX, ANT_LENGTH_CM * zoom));
     const { x, y, rot, visual, colony, flags } = this.cols;
     const counts = this.classDrawn;
     const war = this.warColonies > 0;

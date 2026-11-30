@@ -233,7 +233,8 @@ export function attachControls(opts: ControlsOptions): {
       const zout = held.has('-');
       if (zin !== zout) {
         const f = Math.pow(KEY_ZOOM_PER_S, zin ? dt : -dt);
-        renderer.zoomAbout(f, renderer.camera.viewW / 2, renderer.camera.viewH / 2);
+        const c = renderer.viewCentre;
+        renderer.zoomAbout(f, c.x, c.y);
       }
       const points = stroke.take();
       if (points !== null) opts.onStroke(points);
