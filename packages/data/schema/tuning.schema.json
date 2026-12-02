@@ -758,6 +758,14 @@
           "x-unit": "Count",
           "x-verify": true
         },
+        "famineMaxDurationGameDays": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 14,
+          "description": "Longest a famine can last, in game days: it clears when this long has passed since it was set even with no prey delivered from outside (floor under famineClearPortionsCount; a colony that never reaches prey would otherwise starve its queen forever). Larval stage 1.38 gd, stall limit 0.23 gd, triage 0.46 gd, queen satiety window 0.5 gd.",
+          "x-unit": "GameDays",
+          "x-verify": true
+        },
         "famineFeedMinLarvaProgressFraction": {
           "type": "number",
           "minimum": 0.5,

@@ -200,7 +200,7 @@ export class BroodSystem implements System<World> {
       if (this.selfCannibalism)
         for (let c = 0; c < this.#ledger.colonyCount; c++) {
           this.#ledger.triagePeriod[c] = 0;
-          this.updateFamine(c);
+          this.updateFamine(c, tick);
           this.famineCannibalism(c, tick);
         }
     }
@@ -393,19 +393,26 @@ export class BroodSystem implements System<World> {
    * the start level with a stalled larva), cleared only once foragers have delivered
    * `famineClearPortionsCount` larval portions since it was set (`famineIncomeNg`). The protein
    * that cannibalism and triage return to the store is the colony's own brood and does not count.
+   * Floor: it also clears `famineMaxDurationTicks` after it was set (`famineSinceTick`), so a
+   * colony that never reaches prey cannot keep its queen unfed for ever. If a larva is still
+   * stalled and the store still low, the next update sets it again from that tick.
    */
-  updateFamine(colony: number): void {
+  updateFamine(colony: number, tick: number): void {
     const nest = this.#nests.nestOfColony(colony);
     if (nest < 0) return;
     const store = this.#stores.amount(nest, Nutrient.PREY);
     const ct = this.#rt.tuning.colony;
     const L = this.#ledger;
     if (L.famine[colony] !== 0) {
-      if ((L.famineIncomeNg[colony] as number) >= ct.larvaFeedPortionNg * ct.famineClearPortions)
+      if (
+        (L.famineIncomeNg[colony] as number) >= ct.larvaFeedPortionNg * ct.famineClearPortions ||
+        (tick - (L.famineSinceTick[colony] as number)) >>> 0 >= ct.famineMaxDurationTicks
+      )
         L.famine[colony] = 0;
     } else if (store <= ct.cannibalismStartStoreNg && this.#anyStalled(colony)) {
       L.famine[colony] = 1;
       L.famineIncomeNg[colony] = 0;
+      L.famineSinceTick[colony] = tick;
     }
   }
 

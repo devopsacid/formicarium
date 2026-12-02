@@ -371,6 +371,8 @@ export interface ColonyTuning {
   preyStorePortionsPerLarvaCount: number;
   /** Larval feeding portions of prey that foragers must deliver from outside, since the famine began, to end it (cannibalism and triage returns do not count; the start rule is cannibalismStartStoreUgPrey). Unit Count. */
   famineClearPortionsCount: number;
+  /** Longest a famine can last, in game days: it clears when this long has passed since it was set even with no prey delivered from outside (floor under famineClearPortionsCount; a colony that never reaches prey would otherwise starve its queen forever). Larval stage 1.38 gd, stall limit 0.23 gd, triage 0.46 gd, queen satiety window 0.5 gd. Unit GameDays. */
+  famineMaxDurationGameDays: number;
   /** In a famine nurses feed only larvae at or past this fraction of the larval stage (D3.3 triage: the protein goes to the larvae closest to pupation). Unit Fraction. */
   famineFeedMinLarvaProgressFraction: number;
   /** A colony whose queen has been gone this long is an orphan colony (the queen-signal half-life of 5 minutes, numbers file Q4); a design value, not converted. Unit Sec, class design. */

@@ -1464,6 +1464,27 @@ outside since the famine began**; update its description in `tuning.json` and th
   while nurses drained it. Episodes get shorter; no band should move outside noise. Stop and
   report if B6 or B7 moves by more than 0.05.
 
+**2026-12-02 (lane PREDEPLOY-SIM): a floor under the income clause, `famineMaxDurationGameDays` = 3.**
+The income clause has no end for a colony that never gets prey: the world has no prey it can reach,
+or the prey ran out. The flag then stays set for ever, the queen is never fed (`queenHooks.hungry`)
+and the nurses feed only late larvae. A famine now also clears 3 game days after it was set
+(21,600 ticks), and is set again at once if a larva is still stalled and the store still at or
+below `cannibalismStartStoreUgPrey`. Derivation, all from windows of this file:
+
+- It must outlast the P rows: P1 is read at t = 1, P3 at t = 2, and a protein cut sets the famine
+  within 0.1-0.25 gd of the cut. Two game days of famine at least, so the floor is above 2.25.
+- It must outlast the time the colony needs to dispose of the stalled brood: stall limit 0.23 gd,
+  then triage at 0.46 gd, a larval stage of 1.38 gd (two stages 2.76 gd). Three days is two larval
+  stages, rounded up.
+- It must not let eggs laid after the floor reach P2b: an egg laid at t >= 3 ecloses at t >= 6.5
+  (Q2 3.68 gd egg to adult), after the P2b window (4.5-5.5).
+- The queen's protein buffer is two satiety windows (1 gd): once fed again she needs about 1 gd to
+  refill, so a colony in a recurring famine spends one day in three feeding her.
+
+Range 0.5-14 gd (0.5 is one satiety window, shorter than the famine needs to show; 14 is half a
+game year of 28 days, a famine that long is no floor). Hashed ledger word `famineSinceTick` (17 words per colony). The P rows
+and the `m1-colony` gate were re-run with it (balance log, 2026-12-02).
+
 ### D3.3 S2: who starves first, the biology, and a default to build
 
 **What the literature says.**

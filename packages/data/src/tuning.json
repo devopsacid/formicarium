@@ -129,6 +129,7 @@
     "preyNeedHungryPerWorkerQ8": 128,
     "preyStorePortionsPerLarvaCount": 3,
     "famineClearPortionsCount": 20,
+    "famineMaxDurationGameDays": 3,
     "famineFeedMinLarvaProgressFraction": 0.8,
     "orphanAfterSec": 300,
     "larvaSugarDemandQ8": 203,

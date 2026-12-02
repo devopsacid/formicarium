@@ -188,11 +188,11 @@ describe('famine cannibalism (ADR-008 c.5)', () => {
     L.famine[0] = 1;
     for (const i of [...f.larvae, ...f.eggs, ...f.pupae]) f.cols.flags[i] = 0; // no brood alive
     f.stores.depositNutrient(0, Nutrient.PREY, 400_000); // over 20 portions, from cannibalism
-    f.brood.updateFamine(0);
+    f.brood.updateFamine(0, 0);
     expect(L.famine[0]).toBe(1);
     // income from outside of 20 portions ends it
     L.famineIncomeNg[0] = 15_000 * 20;
-    f.brood.updateFamine(0);
+    f.brood.updateFamine(0, 0);
     expect(L.famine[0]).toBe(0);
   });
 

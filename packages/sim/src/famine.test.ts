@@ -79,6 +79,7 @@ describe('D3.2: a famine ends only on protein from outside', () => {
     const cols = c.sim.world.ants.cols;
     cols.broodFed[queen] = 0; // she is hungry; the store has prey; only the famine keeps her unfed
     c.nests.storePrey[0] = 50 * PORTION;
+    c.nests.storeSugar[0] = 1_000_000_000; // the workers live
     L.famine[0] = 1;
     run(c, 3 * DAY - 200);
     expect(L.famine[0]).toBe(1);

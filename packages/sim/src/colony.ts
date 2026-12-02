@@ -288,7 +288,7 @@ export class ColonySystem implements System<World> {
     const o = this.#o;
     if (this.famineInColonyPhase) {
       for (let c = 0; c < this.#rows; c++) {
-        o.brood.updateFamine(c);
+        o.brood.updateFamine(c, tick);
         o.brood.famineCannibalism(c, tick);
       }
     }
