@@ -310,7 +310,7 @@ B9 is still not measured by `fm colony`.
 | Id | Band | Before | After | |
 | --- | --- | --- | --- | --- |
 | S1 first starvation death | t 0.5-2.5 | 0.11 | 1.42 | pass 8/8 |
-| S2 foragers or surface among the first 2 % of starvation deaths | >= 0.5 | 0.014 | 0.077 | FAIL 0/8, see below |
+| S2 foragers or surface among the first 2 % of starvation deaths | >= 0.5 | 0.014 | 0.077 | FAIL 0/8 at this pass, see below; **now info-only** (owner decision 2026-11-30, Pass 5: S2 is report only) |
 | S3 workers alive t = 5 / t = 9 | <= 0.5 / <= 0.1 | 0.009 / 0.004 | 0.02 / 0 | pass (the known risk did not materialise: with nurses drinking and the x1.25 store they last 1.4 gd to the first death, then fall fast) |
 | S4 eclosions t = 0-2 | >= 0.7 | 1.18 | 1.55 | pass |
 | P1 lay rate at t = 1 | <= 0.2 | 0.2015 | 0.563 | FAIL 0/8 |
@@ -321,6 +321,8 @@ B9 is still not measured by `fm colony`.
 | Q2 last eclosion | <= 4.5 | 10.5 | 3.79 | pass 8/8 |
 | Q3 workers at t = 10 vs peak | 0.8-0.95 | 1.00 | 0.889 | pass 8/8 |
 | Q4 orphan flag | <= 0.5 | 0.425 | 0.426 | pass |
+
+(Status 2026-12-02: S2 is **info-only** since Pass 5 (below), so the FAIL in the S2 row is history, not a gate failure. The P1 and P2 FAILs of this table were closed by the famine triage of D3.2.)
 
 (S2: the first run counted surface ants only, 0.0769; the re-run counts foragers by the task they had at
 the previous sample, same value. B-rows of the cut runs are read at the event and are not the gate.)

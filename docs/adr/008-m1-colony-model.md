@@ -144,6 +144,11 @@ addendum).
 
 That is **about 200 s, or 3.5 trips per forager per game day**.
 
+*(Superseded: the as-built loads are `sugarRatio` 2 and `preyRatio` 3, 300 and 450 µg, and the trip
+time gives **5.3 trips per forager per game day**; see the 2026-11-30 addendum table and the
+2026-12-02 pre-deploy addendum §1. The numbers of §a.3 and §a.4 with k = 1 and 3.5 trips are the
+original plan.)*
+
 **Demand per game day:**
 
 - sugar = workers × 35 µg + queen 130 µg + larvae × 27.8 µg;
@@ -623,7 +628,8 @@ never interrupted.
 Draws: `u_j = rand(seed, TASKS, tick, id, j)`.
 
 1. **Engaged in lane k.**
-   - Quit if `(u_0 >>> 16) < quitQ16`, with `taskQuitProbPerEvaluation` = 0.008 (N§8), or if
+   - Quit if `(u_0 >>> 16) < quitQ16`, with `taskQuitProbPerEvaluation` = 0.008 (N§8; **superseded: 0.007,
+     addendum 2026-12-02 §8 and 2026-12-02 pre-deploy §1**), or if
      `s_k + hysteresisQ8 < θ_k` (*tuning*, 16).
    - Foragers decide instead on return, at the end of UNLOAD: quit with probability
      `forageQuitProbPerTrip` = 0.1 (N§8), or when the stimulus is below threshold.
@@ -1551,3 +1557,36 @@ version changed.
    16–18 (Pass 4). Neither is an idle-machine number. The Rust/WebAssembly decision of §h stays
    open until X1 runs on an idle machine.
 4. B8 is 2.30 against the 2.5–2.7 that D3.1 expected; the band holds. Not investigated.
+
+## Addendum 2026-12-02: pre-deploy fixes (lane PREDEPLOY-SIM)
+
+### 1. Superseded body text
+
+- §a.3 and §a.4 with k = 1 and 3.5 trips per forager per game day are the original plan. As built:
+  `loadMultiplier.sugarRatio` k = 2 (300 µg) and `preyRatio` k = 3 (450 µg), 5.3 trips per forager
+  per game day. The 2026-11-30 table above records the numbers.
+- §e quit probability `taskQuitProbPerEvaluation` 0.008 is now **0.007** (§8 above, `tuning.json`).
+
+### 2. Famine floor (§c.5)
+
+- A famine now also clears **`colony.famineMaxDurationGameDays` = 3 game days (21,600 ticks)** after
+  it was set, with or without prey from outside. Before, a colony without prey kept the flag for
+  ever, and with it its queen unfed (`queenHooks.hungry`, nurse.ts) and its nurses on late larvae.
+  If a larva is still stalled and the store still low at the next update, the flag is set again from
+  that tick. Value and derivation: numbers file D3.2 (dated 2026-12-02 line).
+- New ledger word **`famineSinceTick`** (Uint32 per colony, `queen.ts`), hashed in COLONY after
+  `famineIncomeNg`; set when the flag goes 0 to 1. `LEDGER_WORDS_PER_COLONY` is **17** (was 16). The
+  hash change only reaches living scenarios; the toy and war goldens (`62dd5d6171510ed3`,
+  `5c5b41aa8cca2385`) are unchanged. `updateFamine(colony, tick)` takes the tick.
+
+### 3. No allocation in the living tick path
+
+The living tick allocated (m1-colony 576 B per tick at 10x; `bench-20k-living` 70 KB per tick). Heap
+numbers came from calls that V8 does not inline: a fractional deposit amount (`queueDeposit`), a
+uint32 draw returned from `rand`, a sensed reading returned from `Fields.sample`, a founder's
+wrapped birth tick passed to the larva visit, a typed-array view per tick in
+`LayeredSpatialHash.order`, and Float64 census adds in cold code. They are now typed-array cells
+(`Fields.depositAmount`, `sampleInto`, `randTo`, `randInto`, `AllocationState.bump`) or column
+re-reads. Behaviour is unchanged (same hash). `zero-alloc.test.ts` probes the living colony too;
+a small colony needs 4,000 ticks of warm-up before V8 optimises its per-ant code.
+
