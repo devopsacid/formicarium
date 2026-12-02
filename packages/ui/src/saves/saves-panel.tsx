@@ -132,7 +132,8 @@ function SlotRow(props: {
             onSubmit={(e) => {
               e.preventDefault();
               store.set({ renaming: null });
-              handlers.onRename(id, draft);
+              // the field's own value: a fast Enter can arrive before the draft state has re-rendered
+              handlers.onRename(id, input.current?.value ?? draft);
             }}
           >
             <label class="sr-only" for={`saves-name-${id}`}>

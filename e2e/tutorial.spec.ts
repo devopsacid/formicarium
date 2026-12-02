@@ -318,6 +318,8 @@ test.describe('chapter 1: the meadow', () => {
     ]);
     await waitStep(page, 'm9', 60_000);
     await openSaves(page); // M9
+    // the tutorial samples the panel every 250 ms: let it see the panel open before closing it
+    await expect.poll(async () => (await view(page)).phase, { timeout: 8_000 }).toBe('done');
     await page.keyboard.press('Escape'); // the dialog is modal; M10 waits for it to close
     await expect(page.locator('#saves-dialog')).toHaveCount(0);
     await waitStep(page, 'm10', 8_000);

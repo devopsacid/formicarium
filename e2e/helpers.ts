@@ -478,6 +478,9 @@ export async function openSaves(page: Page): Promise<void> {
   await openMenu(page);
   await page.locator('#menu-saves').click();
   await expect(page.locator('#saves-dialog')).toBeVisible();
+  // the dialog moves focus to its title after it renders, and its Escape handler lives on the
+  // dialog: an Escape sent before that lands on the page behind it
+  await expect(page.locator('#saves-dialog :focus')).toHaveCount(1);
 }
 
 /** World dialog from the menu. */
