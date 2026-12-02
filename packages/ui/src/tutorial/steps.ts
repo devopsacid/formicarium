@@ -106,8 +106,20 @@ const m2: StepDef = {
     s.memo.w = f.camera.viewWcm;
     s.memo.moved = 0;
     s.memo.zoomed = 0;
+    s.memo.settled = f.cameraFraming ? 0 : 1;
   },
   success(f, s) {
+    // the app frames the nest on a phone shortly after the start: that is not the player's move
+    if (f.cameraFraming || s.memo.settled === 0) {
+      s.memo.cx = f.camera.cx;
+      s.memo.cy = f.camera.cy;
+      s.memo.zoom = f.camera.zoom;
+      s.memo.w = f.camera.viewWcm;
+      s.memo.moved = 0;
+      s.memo.zoomed = 0;
+      if (!f.cameraFraming) s.memo.settled = 1;
+      return false;
+    }
     // measured against the width visible now: at the whole-world zoom the camera cannot pan at all
     const moved =
       Math.hypot(f.camera.cx - (s.memo.cx as number), f.camera.cy - (s.memo.cy as number)) /

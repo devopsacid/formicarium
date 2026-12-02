@@ -62,6 +62,8 @@ export interface TutorialFacts {
   visibleMs: number;
   /** Page-visible and not paused ms since load (hint timers). */
   playMs: number;
+  /** True while the app still has an automatic camera framing to apply (a phone's first view). */
+  cameraFraming: boolean;
   camera: { cx: number; cy: number; zoom: number; viewWcm: number };
   tool: 'pan' | 'brush' | 'inspect' | 'blueprint';
   brushType: number;

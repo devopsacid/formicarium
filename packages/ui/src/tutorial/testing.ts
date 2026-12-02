@@ -9,6 +9,7 @@ export function makeFacts(over: Partial<TutorialFacts> = {}): TutorialFacts {
     speed: 1,
     visibleMs: 0,
     playMs: 0,
+    cameraFraming: false,
     camera: { cx: 200, cy: 150, zoom: 2, viewWcm: 400 },
     tool: 'pan',
     brushType: 0,

@@ -436,6 +436,8 @@ async function boot(): Promise<void> {
   }
   /** Called with each frame's slot views while a pick is pending (set once the client is up). */
   let pickSink: ((views: SlotViews) => void) | null = null;
+  /** A phone's first framing runs two frames after the renderer is up (the tutorial waits for it). */
+  let cameraFramingPending = false;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
   // The HUD covers parts of the canvas: the top bar, any open panel and the dock. The renderer
   // fits the world and bounds the camera to the free rectangle that is left, and the same numbers
@@ -693,6 +695,7 @@ async function boot(): Promise<void> {
     },
     search: (choice) => withoutLoad(worldSearch(location.search, choice)) || '?',
     focusCanvas,
+    cameraFraming: () => cameraFramingPending,
     ...(STUBS_ENABLED
       ? { timeScale: Number(new URLSearchParams(location.search).get('hintScale')) || 1 }
       : {}),
@@ -903,10 +906,12 @@ async function boot(): Promise<void> {
     if (r !== null && window.matchMedia(PHONE_QUERY).matches) {
       // a portrait phone starts on the nest and the food, not on the whole (square) plot
       const first = r;
+      cameraFramingPending = true;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           syncInsets();
           first.fitContent(coveredAtTop());
+          cameraFramingPending = false;
         }),
       );
     }

@@ -58,6 +58,18 @@ describe('M2 camera', () => {
       true,
     );
   });
+  it('does not count the automatic phone framing as the player moving the view', () => {
+    const r = rt(makeFacts({ cameraFraming: true }), 'm2');
+    const framed = makeFacts({ camera: { cx: 180, cy: 120, zoom: 2.7, viewWcm: 144 } });
+    // the framing is still pending: whatever the camera does is not the player's
+    const pending = { ...framed, cameraFraming: true };
+    expect(m2.success(pending, r)).toBe(false);
+    // it lands: the new view is the baseline, not a pan plus a zoom
+    expect(m2.success(framed, r)).toBe(false);
+    // the player then pans a quarter of the view and zooms 30 %
+    const moved = makeFacts({ camera: { cx: 230, cy: 120, zoom: 3.6, viewWcm: 108 } });
+    expect(m2.success(moved, r)).toBe(true);
+  });
   it('shows the stuck hint after 20 s', () => {
     const r = rt(makeFacts(), 'm2');
     expect(m2.stuck(makeFacts({ visibleMs: 19_000 }), r)).toBeNull();

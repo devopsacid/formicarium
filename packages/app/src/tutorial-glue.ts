@@ -111,6 +111,8 @@ export interface GlueDeps {
     tutorial?: { chapter: ChapterId; step: StepId };
   }): string;
   focusCanvas(): void;
+  /** True while the app still has to apply its automatic first framing of the camera (phones). */
+  cameraFraming(): boolean;
   /** Dev and e2e builds only: play-time multiplier for the hint timers (`?hintScale=`). */
   timeScale?: number;
 }
@@ -256,6 +258,7 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
       speed: s.speed as 1 | 3 | 10,
       visibleMs,
       playMs,
+      cameraFraming: d.cameraFraming(),
       camera:
         cam === undefined
           ? { cx: 0, cy: 0, zoom: 1, viewWcm: 1 }
