@@ -236,8 +236,25 @@ export function IntroCard(props: { handlers: HudHandlers }) {
     handlers.onDismissIntro();
     handlers.onReleaseFocus?.();
   };
+  const primary = useRef<HTMLButtonElement>(null);
+  // The card is the first thing a new player meets: the main button takes focus, and Escape
+  // means "Just explore".
+  useEffect(() => {
+    primary.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section class="intro" id="intro-card" aria-labelledby="intro-title">
+    <section
+      class="intro"
+      id="intro-card"
+      role="dialog"
+      aria-labelledby="intro-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dismiss();
+        }
+      }}
+    >
       <h2 id="intro-title">{t('intro.title')}</h2>
       <p>{t('intro.what')}</p>
       <ul>
@@ -250,6 +267,7 @@ export function IntroCard(props: { handlers: HudHandlers }) {
           <button
             type="button"
             id="btn-intro-tutorial"
+            ref={primary}
             class="btn-primary"
             onClick={() => {
               handlers.onDismissIntro();
@@ -262,6 +280,7 @@ export function IntroCard(props: { handlers: HudHandlers }) {
         <button
           type="button"
           id="btn-intro-dismiss"
+          ref={tutorial ? undefined : primary}
           class={tutorial ? 'btn-quiet' : 'btn-primary'}
           onClick={dismiss}
         >

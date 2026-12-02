@@ -266,6 +266,17 @@ const readHintsStored = (
   }, KEY_HINTS);
 
 test.describe('chapter 1: the meadow', () => {
+  test('S6: the intro card focuses its main button and Escape means just explore', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('#intro-card')).toBeVisible();
+    await expect(page.locator('#btn-intro-tutorial')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#intro-card')).toHaveCount(0);
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEY_INTRO)).toBe('1');
+  });
+
   test('E1: starts from the intro card, paused, with one pause intent in the log', async ({
     page,
   }) => {
