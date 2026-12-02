@@ -311,6 +311,7 @@ export class SimHost {
       entityLayoutVersion: ENTITY_LAYOUT_VERSION,
       capacity: message.capacity,
       bridge: message.bridge,
+      canSave: backend.saveState !== undefined,
     });
     this.pumpWorld(true);
     this.publish(); // tick 0, so the renderer has something before the first tick

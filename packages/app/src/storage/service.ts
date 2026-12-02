@@ -17,6 +17,8 @@ import { StorageError, type SlotMeta } from './types.ts';
 /** The part of `SimClient` the service uses. */
 export interface SaveClient {
   save(): Promise<{ tick: number; file: ArrayBuffer }>;
+  /** False while the backend has no save writer (undefined counts as able). */
+  readonly canSave?: boolean;
 }
 
 export interface SavesServiceDeps {
@@ -124,6 +126,10 @@ export class SavesService implements SavesHandlers {
       if (!silent) this.say('error', { key: 'saves.toast.noRun' });
       return false;
     }
+    if (client.canSave === false) {
+      if (!silent) this.say('info', { key: 'saves.toast.notYet' });
+      return false;
+    }
     if (this.inFlight) return false;
     this.inFlight = true;
     this.d.store.set({ busy: true });
@@ -176,7 +182,7 @@ export class SavesService implements SavesHandlers {
    */
   async autosave(reason: 'timer' | 'newWorld'): Promise<boolean> {
     if (reason === 'timer' && this.d.store.get().availability === 'unavailable') return false;
-    if (this.inFlight) return false;
+    if (this.inFlight || this.d.getClient()?.canSave === false) return false;
     // a failed timer autosave says so once per visit; a failed one before "New world" says
     // nothing (the confirm dialog stays up instead)
     const ok = await this.saveInto('auto', reason === 'newWorld' || this.warnedAutosave);

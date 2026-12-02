@@ -352,3 +352,36 @@ test.describe('saves in Slovak', () => {
     await expect(page.locator('#saves-toast-text')).toContainText('nie je uložená hra Formicarium');
   });
 });
+
+// The real sim cannot save yet (lane M2-S): every save path stays gentle and never shows the
+// "simulation stopped" card.
+test.describe('real scenario without a save writer', () => {
+  test('F5, the autosave timer and the panel never show the fatal card', async ({ page }) => {
+    const errors = watchErrors(page);
+    await start(page, '/?autosaveMs=1500');
+    await page.keyboard.press('F5');
+    await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'info');
+    await expect(page.locator('#saves-toast-text')).toContainText('later update');
+    const t0 = await workerTick(page);
+    await page.waitForTimeout(3500); // more than two autosave intervals
+    await openSaves(page);
+    await expect(page.locator('#saves-not-yet')).toBeVisible();
+    await expect(page.locator('#saves-new-slot')).toBeDisabled();
+    await expect(row(page, 'auto-1')).toHaveCount(0);
+    // a save that still reaches the worker is refused with a toast, not the crash card
+    const rejected = await page.evaluate(() =>
+      (globalThis as unknown as { __formicarium: { client: { save(): Promise<unknown> } } })
+        .__formicarium.client.save()
+        .then(
+          () => false,
+          () => true,
+        ),
+    );
+    expect(rejected).toBe(true);
+    await expect(page.locator('#problem')).toHaveCount(0);
+    await expect(page.locator('#hud-error')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    expect(await workerTick(page)).toBeGreaterThan(t0);
+    expect(errors).toEqual([]);
+  });
+});

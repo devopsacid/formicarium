@@ -68,6 +68,25 @@ describe('SavesService', () => {
     expect(r.ui.get().toast).toBeNull();
   });
 
+  it('a backend without a save writer gets a gentle info toast and no autosave', async () => {
+    const r = await rig();
+    const calls: number[] = [];
+    r.setClient({
+      canSave: false,
+      save: () => {
+        calls.push(1);
+        return Promise.reject(new Error('unreachable'));
+      },
+    });
+    r.service.quicksave();
+    await r.settle();
+    expect(r.ui.get().toast).toMatchObject({ tone: 'info', key: 'saves.toast.notYet' });
+    expect(await r.service.autosave('timer')).toBe(false);
+    expect(await r.service.autosave('newWorld')).toBe(false);
+    expect(calls).toEqual([]);
+    expect(r.ui.get().busy).toBe(false);
+  });
+
   it('a worker that cannot save shows the reason', async () => {
     const r = await rig();
     r.setClient({ save: () => Promise.reject(new Error('not supported')) });

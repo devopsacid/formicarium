@@ -81,6 +81,8 @@ export interface SavesState {
   renaming: string | null;
   /** The run can be saved (a client is up and the world is not a replay). */
   canSave: boolean;
+  /** The backend has no save writer yet: save buttons stay off and the panel says so. */
+  saveUnsupported: boolean;
   /** Tutorial mode: autosave rests (the panel says so). */
   tutorialNote: boolean;
 }
@@ -97,6 +99,7 @@ export const initialSavesState: SavesState = {
   confirm: null,
   renaming: null,
   canSave: false,
+  saveUnsupported: false,
   tutorialNote: false,
 };
 

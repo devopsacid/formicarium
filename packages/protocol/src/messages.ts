@@ -94,6 +94,8 @@ export type FromWorker =
       entityLayoutVersion: typeof ENTITY_LAYOUT_VERSION;
       capacity: number;
       bridge: BridgeMode;
+      /** Additive and optional: the backend has a save writer. Absent means it has not. */
+      canSave?: boolean;
     }
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }

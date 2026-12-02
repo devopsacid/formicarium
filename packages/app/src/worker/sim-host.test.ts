@@ -84,6 +84,19 @@ function initCopy(r: Rig): void {
 const types = (r: Rig): string[] => r.out.map((o) => o.message.type);
 
 describe('SimHost', () => {
+  it('reports whether the backend can save in ready', () => {
+    const r = rig();
+    initShared(r);
+    expect(r.out[0]?.message).toMatchObject({ type: 'ready', canSave: true });
+    const bare = rig(() => {
+      const b = new StubBackend();
+      (b as { saveState?: unknown }).saveState = undefined;
+      return b;
+    });
+    initShared(bare);
+    expect(bare.out[0]?.message).toMatchObject({ type: 'ready', canSave: false });
+  });
+
   it('answers init with ready and publishes tick 0', () => {
     const r = rig();
     const sab = initShared(r);

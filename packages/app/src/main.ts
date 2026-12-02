@@ -830,7 +830,7 @@ async function boot(): Promise<void> {
       c = await start(null);
     }
     client = c;
-    savesStore.set({ canSave: true });
+    savesStore.set({ canSave: c.canSave, saveUnsupported: !c.canSave });
     if (loadId !== null) {
       if (loadNote === null && loadInfo !== null) {
         savesToast(savesStore, 'info', { key: 'saves.toast.loaded' });
@@ -853,7 +853,12 @@ async function boot(): Promise<void> {
       const running = !store.get().paused && client?.status != null;
       if (running) playMs += dt;
       // autosave rests during the tutorial, so the player's own autosaves stay as they are
-      if (savesStore.get().autosaveOn && !tutorial?.isActive() && clock.advance(dt, running))
+      if (
+        client?.canSave === true &&
+        savesStore.get().autosaveOn &&
+        !tutorial?.isActive() &&
+        clock.advance(dt, running)
+      )
         void saves.autosave('timer');
     }, 1000);
     // "New world" over a run worth keeping: autosave first and go on; if nothing could be saved
@@ -1099,6 +1104,8 @@ async function boot(): Promise<void> {
       }
     });
     c.onError((code, message) => {
+      // a refused save is the saves service's toast, never the worker-crash card
+      if (code === 'save_failed') return;
       store.set({ error: `${code}: ${message}` });
       if (code === 'bad_intent') {
         if (message.startsWith('brush:')) {

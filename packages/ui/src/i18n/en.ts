@@ -373,6 +373,8 @@ export const en = {
   'saves.toast.renamed': 'Renamed.',
   'saves.toast.exported': 'Downloaded {file}.',
   'saves.toast.imported': 'Kept in {slot}.',
+  'saves.toast.notYet': 'Saving arrives in a later update.',
+  'saves.notYet': 'Saving arrives in a later update. You can still import and load saved files.',
   'saves.toast.noQuick': 'There is no quicksave yet.',
   'saves.toast.empty': 'That slot is empty.',
   'saves.toast.failed': 'Saving failed: {detail}',

@@ -149,6 +149,7 @@ export class SimClient {
     mode: BridgeMode,
     capacity: number,
     reader: SnapshotReader,
+    readonly canSave: boolean = true,
   ) {
     this.mode = mode;
     this.capacity = capacity;
@@ -203,7 +204,7 @@ export class SimClient {
             worker.postMessage({ type: 'returnBuffer', buffer }, [buffer]),
           );
         }
-        client = new SimClient(worker, mode, capacity, reader);
+        client = new SimClient(worker, mode, capacity, reader, msg.canSave === true);
         resolve(client);
       };
       const base = {
