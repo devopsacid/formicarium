@@ -8,14 +8,19 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 
 ## Read before changing code
 
-| Doc                                 | Binding for                                                                                                                                           |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/adr/001-time-scales.md`       | Sim clock (1 sim s = 1 real s at 1×, 100 ms tick, 7,200 ticks per game day, 28-day year), life-history ×28/365, every energy flow ×120, unit suffixes |
-| `docs/adr/002-determinism.md`       | Integer and fixed-point formats, allowed `Math`, `Math.fround` discipline, lookup tables, murmur3 RNG, state hash                                     |
-| `docs/adr/003-entity-storage.md`    | Column store layout, ids with generation, deferred spawn/free, scheduler, reduced-detail stepping at 10×                                              |
-| `docs/adr/004-sim-render-bridge.md` | Worker messages, snapshot slots with the PAIR/HELD protocol, copy fallback, field chunks, intents, FLG1 input log                                     |
-| `docs/adr/005…` and `008…`          | Data schema and the M1 colony model (being written in the M1 design lane)                                                                             |
-| `docs/design/`                      | Biological numbers with sources (game-designer)                                                                                                       |
+| Doc                                             | Binding for                                                                                                                                           |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/adr/001-time-scales.md`                   | Sim clock (1 sim s = 1 real s at 1×, 100 ms tick, 7,200 ticks per game day, 28-day year), life-history ×28/365, every energy flow ×120, unit suffixes |
+| `docs/adr/002-determinism.md`                   | Integer and fixed-point formats, allowed `Math`, `Math.fround` discipline, lookup tables, murmur3 RNG, state hash                                     |
+| `docs/adr/003-entity-storage.md`                | Column store layout, ids with generation, deferred spawn/free, scheduler, reduced-detail stepping at 10×                                              |
+| `docs/adr/004-sim-render-bridge.md`             | Worker messages, snapshot slots with the PAIR/HELD protocol, copy fallback, field chunks, intents, FLG1 input log                                     |
+| `docs/adr/005-data-schema-and-units.md`         | Data schema, validators and unit suffixes                                                                                                             |
+| `docs/adr/006-layers-underground-navigation.md` | Surface/underground layers, nest grid, navigation (M2)                                                                                                |
+| `docs/adr/007-save-format.md`                   | Save format and versioning                                                                                                                            |
+| `docs/adr/008-m1-colony-model.md`               | M1 living colony: tasks, brood, queen, trophallaxis, exit gate (passed 2026-12-02, see addendum)                                                      |
+| `docs/adr/009-species-and-biomes.md`            | Playable species, biomes, New Game flow                                                                                                               |
+| `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                             |
+| `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                       |
 
 Each ADR ends with dated addenda that record how the code deviates from the original text.
 Read the addenda as well as the main body.
@@ -112,7 +117,7 @@ The README has the URL parameters, the input-log format and what each gate prove
 - The Pages project is `formicarium`, created 2026-11-28. Its subdomain is
   **`formicarium-11i.pages.dev`**, because `formicarium.pages.dev` belongs to someone else.
   - The M0 preview is on branch `m0-preview`: https://m0-preview.formicarium-11i.pages.dev
-  - Production (branch `main`): https://formicarium-11i.pages.dev/ — first deployed 2026-11-29 from `cfd1fc0`; redeployed 2026-11-30 from `7e4842b` (adds the war scenarios, nest view on stubs, saves; living colony not yet enabled).
+  - Production (branch `main`): https://formicarium-11i.pages.dev/ — first deployed 2026-11-29 from `cfd1fc0`; redeployed 2026-11-30 from `7e4842b` (adds the war scenarios, nest view on stubs, saves). Since then main has the UX overhaul, dark/light themes, tutorial and hints, the phone layout and the living colony (enabled 2026-12-02, `d5ec1a3`) — not yet deployed.
 - Use `wrangler@4.40.0`, the version the other Pages projects use. In 4.169 `pages project
 create` goes to the Workers-based backend and fails. `pages deploy` with 4.40.0 works.
   `wrangler@4.169.1` (latest on 2026-11-30) still lists `pages deploy` with the same Direct Upload
