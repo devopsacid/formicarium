@@ -90,6 +90,33 @@ describe('measureSeed on a short run of m1-colony', () => {
   });
 });
 
+describe('B rows of a cut run', () => {
+  const o = { scenario: 'm1-protein-cut', seeds: 8, days: 32, gate: true };
+  const measures = Array.from({ length: 8 }, (_, k) => ({
+    seed: k + 1,
+    workersEnd: 100,
+    broodEnd: 100,
+    // far outside every growth band: B4 would FAIL if it were judged
+    values: { B4: 0.9, B1: 99, B10: 5 } as Record<string, number | null>,
+  }));
+  it('are information, not judged: a cut run reads them at the event only', () => {
+    const { code, report } = buildColonyReport(o, measures);
+    for (const id of ['B4', 'B1', 'B10']) {
+      const row = report.rows.find((r) => r.band.id === id);
+      expect(row?.judgement.pass, id).toBeNull();
+    }
+    expect(formatColony(report)).not.toMatch(/B4 .*FAIL/);
+    expect(
+      report.rows.filter((r) => r.band.id.startsWith('B') && r.judgement.pass === false),
+    ).toEqual([]);
+    void code;
+  });
+  it('are still judged in a growth run', () => {
+    const { report } = buildColonyReport({ ...o, scenario: 'm1-colony' }, measures);
+    expect(report.rows.find((r) => r.band.id === 'B4')?.judgement.pass).toBe(false);
+  });
+});
+
 describe('buildColonyReport (what the parallel runner assembles)', () => {
   it('equals the sequential report whatever order the seeds arrive in', () => {
     const o = { scenario: 'm1-colony', seeds: 2, days: 1 };
