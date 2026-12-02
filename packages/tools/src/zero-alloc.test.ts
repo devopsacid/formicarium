@@ -16,7 +16,9 @@ function allocatedPerTick(
   antCount = 5000,
   warmupTicks = 900,
 ): { median: number; p90: number } {
-  const c = createScenarioSim(antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario });
+  const c = createScenarioSim(
+    antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario },
+  );
   if (reduced) {
     c.sim.applyIntent({
       kind: 'focus',
