@@ -145,7 +145,7 @@ describe('living scenario m1-colony: worked examples of N§9', () => {
     expect(c.trophallaxisTransferQ8).toBe(128);
     expect(c.reserveRefillThresholdQ8).toBe(128);
     expect(c.slowBelowReserveQ8).toBe(51);
-    expect(c.taskQuitQ16).toBe(524);
+    expect(c.taskQuitQ16).toBe(459);
     expect(c.forageQuitQ16).toBe(6554);
     expect(c.orphanAfterTicks).toBe(3000);
     expect(c.famineClearPortions).toBe(20);

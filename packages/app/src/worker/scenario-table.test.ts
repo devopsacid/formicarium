@@ -21,12 +21,13 @@ describe('scenario table (main thread copy of data facts)', () => {
     }
     expect(KNOWN_SCENARIOS).toEqual([
       ...SCENARIOS.map((s) => s.id),
+      ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIOS.map((s) => s.id) : []),
       ...WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
       ...TUTORIAL_SCENARIOS,
     ]);
   });
 
-  it('knows the living scenarios of the data package, but does not offer them yet', () => {
+  it('knows the living scenarios of the data package and offers them once enabled', () => {
     expect(LIVING_SCENARIO_TABLE.map((s) => s.id)).toEqual(LIVING_SCENARIOS.map((s) => s.id));
     for (const s of LIVING_SCENARIOS) {
       expect(LIVING_SCENARIO_TABLE.find((t) => t.id === s.id)?.capacity, s.id).toBe(s.capacityAnts);
