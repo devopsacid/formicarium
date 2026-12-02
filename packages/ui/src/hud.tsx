@@ -280,7 +280,7 @@ export function IntroCard(props: { handlers: HudHandlers }) {
         <button
           type="button"
           id="btn-intro-dismiss"
-          ref={tutorial ? undefined : primary}
+          {...(tutorial ? {} : { ref: primary })}
           class={tutorial ? 'btn-quiet' : 'btn-primary'}
           onClick={dismiss}
         >

@@ -527,7 +527,11 @@
   left: var(--gutter-l);
   width: min(45vw, 360px);
   max-width: none;
-  max-height: calc(100% - var(--gutter-t) - var(--target) - 16px);
+  /* ends above the dock: --hud-bottom is the free rectangle's bottom inset */
+  max-height: calc(
+    100% - var(--gutter-t) - var(--target) - var(--phone-gap) - var(--hud-bottom, 0px) -
+      var(--phone-gap)
+  );
 }
 :root[data-band='P'] .intro {
   top: auto;
@@ -658,4 +662,19 @@
 :root:is([data-band='P'], [data-band='L']) .app-menu-sheet .menu-row input[type='checkbox'] {
   width: 24px;
   height: 24px;
+}
+
+/* a card that scrolls inside its slot shows a shadow at the edge that has more behind it */
+:root:is([data-band='P'], [data-band='L']) #mission-slot .mission:not([data-state='collapsed']) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  background:
+    linear-gradient(var(--surface-panel) 30%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--surface-panel) 70%) bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--line-strong), transparent) top / 100% 8px
+      no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--line-strong), transparent) bottom / 100% 8px
+      no-repeat scroll,
+    var(--surface-panel);
 }

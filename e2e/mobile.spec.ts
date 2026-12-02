@@ -862,3 +862,63 @@ test.describe('tutorial wording on a phone', () => {
     await ctx.close();
   });
 });
+
+test.describe('tutorial card (S7)', () => {
+  const MEADOW = '/?scenario=tutorial-meadow&seed=1&tutorial=meadow';
+
+  test('390 wide: the first goal is shown, then the card folds by itself', async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+    const { ctx, page } = await device(browser, browserName, { w: 390, h: 844 }, { lang: 'en' });
+    await page.goto(MEADOW);
+    await expect(page.locator('#mission')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#mission-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#mission-goal')).toBeVisible();
+    await expect(page.locator('#mission-toggle')).toHaveAttribute('aria-expanded', 'false', {
+      timeout: 15_000,
+    });
+    await ctx.close();
+  });
+
+  test('568x320: the expanded card ends above the dock, its buttons scroll into reach', async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+    const { ctx, page } = await device(browser, browserName, { w: 568, h: 320 }, { lang: 'en' });
+    await page.goto(MEADOW);
+    await expect(page.locator('#mission')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#mission-toggle')).toHaveAttribute('aria-expanded', 'true');
+    const dock = await need(page, '.dock');
+    const mission = await need(page, '#mission');
+    expect(mission.y + mission.h).toBeLessThanOrEqual(dock.y + 0.5);
+    // scrolled to its end, the last control of the card is clear of the dock
+    await page.locator('#mission').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      el.closest<HTMLElement>('#mission-slot')?.scrollTo(0, 99999);
+    });
+    const last = await need(page, '#tutorial-skip');
+    expect(last.y + last.h).toBeLessThanOrEqual(dock.y + 0.5);
+    // a scroll cue is drawn while the card scrolls
+    const cue = await page
+      .locator('#mission')
+      .evaluate((el) => getComputedStyle(el).backgroundImage);
+    expect(cue).toContain('gradient');
+    await ctx.close();
+  });
+});
+
+test.describe('tutorial card on a laptop (S7)', () => {
+  test('1366x768 duel step d2: the card folds off the fight', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/?scenario=tutorial-duel&seed=1&tutorial=duel&step=d2');
+    await expect(page.locator('#mission')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#mission-toggle')).toHaveAttribute('aria-expanded', 'false', {
+      timeout: 15_000,
+    });
+    const m = await need(page, '#mission');
+    expect(m.h).toBeLessThanOrEqual(64);
+  });
+});

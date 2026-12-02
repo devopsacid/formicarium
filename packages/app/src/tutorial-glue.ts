@@ -158,6 +158,16 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
   let pileStock: number[] = [];
   let fightPoints: Point[] = [];
   let wantFrames = false;
+  let lastStep: string | null | undefined = null;
+  const FOLD_AFTER_MS = 8000;
+  /** Fold the tracker `FOLD_AFTER_MS` after `step` began, if it is still the step and still open. */
+  const foldLater = (step: string | undefined): void => {
+    if (step === undefined) return;
+    setTimeout(() => {
+      const v = controller.get();
+      if (v.active && v.step === step && !v.collapsed) controller.toggleCollapsed();
+    }, FOLD_AFTER_MS);
+  };
   let lastFrameMs = 0;
   let visibleMs = 0;
   let playMs = 0;
@@ -599,8 +609,11 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         controller.begin(chapter, d.param.step ?? (def?.steps[0]?.id as StepId), d.seed);
         store.set({ tutorialActive: true });
         savesStore.set({ tutorialNote: true });
-        // phones and short screens start with the tracker folded to its head
-        if (glue.resolver.phone()) controller.toggleCollapsed();
+        // phones fold the tracker to its head, except at the very first step: the first goal is
+        // shown, then folds by itself (see `foldLater`)
+        const first = d.param.step === null || d.param.step === def?.steps[0]?.id;
+        if (glue.resolver.phone() && !first) controller.toggleCollapsed();
+        else if (glue.resolver.phone()) foldLater(def?.steps[0]?.id);
       }
       store.set({ tutorialStatus: controller.record().status });
       const wasActive = { v: controller.isActive() };
@@ -617,6 +630,10 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         wasActive.v = active;
         const step = controller.get().step;
         wantFrames = active && (step === 'd2' || step === 'd3');
+        // the duel steps that need the map: the card covers the fight on a laptop, so it folds
+        // once the player has had time to read the goal
+        if (active && step !== lastStep && (step === 'd2' || step === 'd3')) foldLater(step);
+        lastStep = step;
         const view = controller.get();
         if (view.end?.outcome === 'meadow') hints.retireChapter('meadow');
         else if (view.end !== null && view.chapter === 'duel') {
