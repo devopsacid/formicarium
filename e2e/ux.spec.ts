@@ -179,7 +179,7 @@ test.describe('layout', () => {
       bar: el.closest('.time-bar')?.getBoundingClientRect().right ?? 0,
     }));
     expect(clip.scroll).toBeLessThanOrEqual(clip.client);
-    expect(clip.right).toBeLessThanOrEqual(clip.bar);
+    expect(clip.right).toBeLessThanOrEqual(clip.bar + 0.5); // Firefox lays out fractions ~1e-5 px past the bar
     expect(clip.right).toBeLessThanOrEqual(360);
     const time = await box(page, '.time-bar');
     expect(time.x).toBeGreaterThanOrEqual(0);

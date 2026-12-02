@@ -103,6 +103,9 @@ export function watchErrors(page: Page): string[] {
     // WebKit logs the viewport meta key it does not know (iOS ignores `interactive-widget`: the page
     // sets --kb-inset from visualViewport instead)
     if (/Viewport argument key "interactive-widget"/.test(m.text())) return;
+    // Playwright's Firefox driver (juggler) aborts the worker load when the page reloads; the
+    // message names the driver's own chrome:// script, not the app.
+    if (/NS_BINDING_ABORTED.*chrome:\/\/juggler\//.test(m.text())) return;
     errors.push(`console: ${m.text()}`);
   });
   return errors;
