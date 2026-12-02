@@ -55,6 +55,18 @@ describe('hint engine', () => {
     });
   });
 
+  it('paintEarly only offers itself while time is paused, never while it runs', () => {
+    const running = engine().e.evaluate(at(30_000, { paused: false, tick: 50 }));
+    expect(running?.id).not.toBe('paintEarly');
+    const paused = engine().e.evaluate(at(30_000, { paused: true, tick: 0 }));
+    expect(paused?.id).toBe('paintEarly');
+  });
+
+  it('stays quiet while a dialog, menu or sheet is open', () => {
+    const { e } = engine();
+    expect(e.evaluate(at(61_000, { modalOpen: true }))).toBeNull();
+  });
+
   it('never repeats a dismissed hint, also after a reload', () => {
     const { e, s } = engine();
     e.evaluate(at(61_000));

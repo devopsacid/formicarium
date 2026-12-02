@@ -200,7 +200,7 @@ test.describe('war on the stub', () => {
     await ready(page, WATCH);
     await runTo(page, END);
     await expect(page.locator('#war-banner-title')).toHaveText('Colony B wins');
-    await expect(page.locator('#war-banner-reason')).toHaveText('The enemy nest was raided out.');
+    await expect(page.locator('#war-banner-reason')).toHaveText("Colony A's nest was raided out.");
     await expect(page.locator('#war-nest-0')).toHaveText('Nest raided out');
   });
 

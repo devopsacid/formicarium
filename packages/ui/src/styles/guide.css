@@ -14,7 +14,7 @@
   position: fixed;
   left: var(--hint-x, var(--gutter));
   top: var(--hint-y, calc(var(--hud-top, 0px) + var(--gutter)));
-  z-index: 6;
+  z-index: 3; /* below the top bar (4), the saves layer (5) and sheets (6) */
   box-sizing: border-box;
   width: max-content;
   max-width: min(320px, 100vw - 2 * var(--gutter));
@@ -194,7 +194,7 @@
   top: calc(var(--spot-y, 0px) - 4px);
   width: calc(var(--spot-w, 0px) + 8px);
   height: calc(var(--spot-h, 0px) + 8px);
-  z-index: 6;
+  z-index: 3; /* below the top bar (4), the saves layer (5) and sheets (6) */
   box-sizing: border-box;
   border: 2px solid var(--accent-line);
   border-radius: var(--r-md);

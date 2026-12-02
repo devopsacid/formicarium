@@ -323,6 +323,11 @@ export function createTutorialGlue(d: GlueDeps): TutorialGlue {
         savesStore.get().open ||
         warBannerOpen ||
         s.problem !== null ||
+        s.menuOpen ||
+        s.worldOpen ||
+        s.helpOpen ||
+        s.layersOpen ||
+        document.querySelector('.hud-layout[data-sheet="true"]') !== null ||
         performance.now() - toastAt < 4000,
     };
   }

@@ -589,7 +589,8 @@ export const en = {
   'war.banner.wins': '{colony} wins',
   'war.banner.draw': 'Draw',
   'war.reason.elimination': 'Every enemy ant is dead.',
-  'war.reason.raidedOut': 'The enemy nest was raided out.',
+  'war.reason.raidedOut': "{colony}'s nest was raided out.",
+  'war.reason.raidedOutBoth': 'A nest was raided out.',
   'war.reason.timeout': 'Time is up: the ants still alive decide.',
   'war.banner.duration': 'The war lasted {minutes} min',
   'war.banner.newBattle': 'New battle',
@@ -848,7 +849,7 @@ export const en = {
   'tutorial.end.learned.noEntry': 'No entry turns ants back, until it fades.',
   'tutorial.end.learned.alarm': 'Alarm brings help to a fight, and numbers win it.',
   'tutorial.end.hintsNote':
-    'Tips will turn up now and then. You can switch them off in the Tools panel.',
+    'Tips will turn up now and then. You can switch them off in the Menu.',
   'tutorial.end.war': 'Start a war',
   'tutorial.end.trailToy': 'Play the trail toy',
   'tutorial.end.retryDuel': 'Try the duel again',
@@ -885,7 +886,7 @@ export const en = {
     'This pile is empty. Ants mark a spent source themselves; lead them on to the next one.',
   'hint.saveFirst': 'The game autosaves every 5 minutes of play. F5 quicksaves whenever you like.',
   'hint.quickload': 'Saved. F9 loads your quicksave back.',
-  'hint.lang': 'Formicarium also speaks Slovak: choose SK under Language in the Tools panel.',
+  'hint.lang': 'Formicarium also speaks Slovak: choose SK under Language in the Menu.',
   'hint.warFirst':
     'You lead colony A. The war panel counts the living, the fighting and the dead on both sides.',
   'hint.warAlarm': 'Your ants are fighting. Paint Alarm over the fight to call nestmates to it.',

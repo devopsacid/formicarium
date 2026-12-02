@@ -220,7 +220,13 @@ export function WarBanner(props: { store: WarStore; handlers: WarBannerHandlers 
           ? t('war.banner.wins', { colony: colonyName(outcome.colony) })
           : t('war.banner.draw')}
       </h2>
-      {rk !== null && <p id="war-banner-reason">{t(rk)}</p>}
+      {rk !== null && (
+        <p id="war-banner-reason">
+          {rk === 'war.reason.raidedOut' && outcome.kind !== 'win'
+            ? t('war.reason.raidedOutBoth')
+            : t(rk, { colony: colonyName(outcome.kind === 'win' ? 1 - outcome.colony : 0) })}
+        </p>
+      )}
       <p id="war-banner-duration" data-value={panel.endTick}>
         {t('war.banner.duration', {
           minutes: formatNumber(

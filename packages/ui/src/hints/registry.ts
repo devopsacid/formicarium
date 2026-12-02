@@ -117,7 +117,7 @@ export const HINTS: readonly HintDef[] = [
     key: 'hint.paintEarly',
     trigger: (f) =>
       f.tick < 300 &&
-      (f.paused || f.tick < 100) &&
+      f.paused &&
       strokesOf(f, PheromoneType.FoodTrail).length === 0,
     learned: (f) => strokesOf(f, PheromoneType.FoodTrail).some((k) => k.tick < 300),
     anchor: () => control('tools.brush'),

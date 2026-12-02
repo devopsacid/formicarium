@@ -6,7 +6,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 6;
+  z-index: 3; /* below the top bar (4), the saves layer (5) and sheets (6) */
 }
 .mission {
   /* docked by guide.css in #mission-slot */
@@ -48,7 +48,7 @@
   position: fixed;
   left: var(--spot-x, 0px);
   top: var(--spot-y, 0px);
-  z-index: 6;
+  z-index: 3; /* below the top bar (4), the saves layer (5) and sheets (6) */
   pointer-events: auto;
 }
 .ghost-dot {
@@ -63,7 +63,7 @@
   border: 2px solid var(--accent-line);
   opacity: 0.8;
   pointer-events: none;
-  z-index: 6;
+  z-index: 3; /* below the top bar (4), the saves layer (5) and sheets (6) */
 }
 .tutorial-modal .end-note {
   color: var(--ink-muted);
