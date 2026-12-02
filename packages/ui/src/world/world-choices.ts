@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n/index.ts';
 
-export type WorldTag = 'toy' | 'war' | 'watch' | 'bench';
+export type WorldTag = 'toy' | 'war' | 'watch' | 'bench' | 'colony';
 
 export interface WorldChoiceDef {
   id: string;
@@ -27,6 +27,16 @@ const TOYS: readonly WorldChoiceDef[] = [
     title: 'world.scenario.bench-20k',
     desc: 'world.desc.bench-20k',
     tag: 'bench',
+  },
+];
+
+/** The living colony of the menu (ADR-008 k); the lean, cut, removed and bench ones are for the tools. */
+const LIVING: readonly WorldChoiceDef[] = [
+  {
+    id: 'm1-colony',
+    title: 'world.scenario.m1-colony',
+    desc: 'world.desc.m1-colony',
+    tag: 'colony',
   },
 ];
 
@@ -76,9 +86,12 @@ const WARS: readonly WorldChoiceDef[] = [
   },
 ];
 
-/** The worlds the dialog offers, in order: the toys, then the wars when the sim has them. */
-export function worldChoices(warScenarios: boolean): readonly WorldChoiceDef[] {
-  return warScenarios ? [...TOYS, ...WARS] : TOYS;
+/** The worlds the dialog offers, in order: the toys, the living colony, then the wars, each when the sim has them. */
+export function worldChoices(
+  warScenarios: boolean,
+  livingScenarios = false,
+): readonly WorldChoiceDef[] {
+  return [...TOYS, ...(livingScenarios ? LIVING : []), ...(warScenarios ? WARS : [])];
 }
 
 export const TAG_KEY: Record<WorldTag, MessageKey> = {
@@ -86,4 +99,5 @@ export const TAG_KEY: Record<WorldTag, MessageKey> = {
   war: 'world.tag.war',
   watch: 'world.tag.watch',
   bench: 'world.tag.bench',
+  colony: 'world.tag.colony',
 };

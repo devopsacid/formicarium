@@ -81,7 +81,7 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
           </div>
           <fieldset class="world-cards">
             <legend>{t('world.scenario')}</legend>
-            {worldChoices(state.warScenarios).map((c) => (
+            {worldChoices(state.warScenarios, state.livingScenarios).map((c) => (
               <label
                 class="world-card"
                 key={c.id}

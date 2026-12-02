@@ -111,6 +111,8 @@ export interface HudState {
   warObserver: boolean;
   /** The menu offers the war scenarios (the real sim has them). */
   warScenarios: boolean;
+  /** The menu offers the living colony (`m1-colony`). */
+  livingScenarios: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -176,6 +178,7 @@ export const initialHudState: HudState = {
   warActive: false,
   warObserver: false,
   warScenarios: false,
+  livingScenarios: false,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',

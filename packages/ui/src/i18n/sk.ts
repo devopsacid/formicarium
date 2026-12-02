@@ -704,6 +704,10 @@ export const sk: Record<MessageKey, string> = {
   'world.tag.war': 'Vojna',
   'world.tag.watch': 'Pozorovanie', // TODO(sk-review)
   'world.tag.bench': 'Záťažový test', // TODO(sk-review)
+  'world.tag.colony': 'Kolónia',
+  'world.scenario.m1-colony': 'Živá kolónia',
+  'world.desc.m1-colony':
+    'Kráľovná a hŕstka robotníc založia kolóniu. Sleduj, ako rastie, kŕmi plod a rozdeľuje si práce.', // TODO(sk-review)
   'world.desc.trail-toy':
     'Pár stoviek mravcov a jedna kopa potravy. Namaľuj stopu a sleduj, ako ju mravce nasledujú.',
   'world.desc.two-sources':

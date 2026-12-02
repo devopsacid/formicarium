@@ -677,6 +677,10 @@ export const en = {
   'world.tag.war': 'War',
   'world.tag.watch': 'Watch',
   'world.tag.bench': 'Benchmark',
+  'world.tag.colony': 'Colony',
+  'world.scenario.m1-colony': 'Living colony',
+  'world.desc.m1-colony':
+    'One queen and a handful of workers start a colony. Watch it grow, feed its brood and settle into jobs.',
   'world.desc.trail-toy':
     'A few hundred ants, one food pile. Paint a trail and watch them follow it.',
   'world.desc.two-sources':

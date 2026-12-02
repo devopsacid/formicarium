@@ -102,7 +102,11 @@ import {
 import { createFrameLoop } from './client/frame-loop.ts';
 import { createTutorialGlue, type TutorialGlue } from './tutorial-glue.ts';
 import { replayInWorker } from './client/replay-client.ts';
-import { WAR_SCENARIOS_ENABLED, capacityFor } from './client/scenario-table.ts';
+import {
+  LIVING_SCENARIOS_ENABLED,
+  WAR_SCENARIOS_ENABLED,
+  capacityFor,
+} from './client/scenario-table.ts';
 import type { ColonyPanelData } from './client/colony-panel.ts';
 import { LoadRefusedError, SimClient, type WorkerLike } from './client/sim-client.ts';
 import {
@@ -331,6 +335,7 @@ async function boot(): Promise<void> {
     toolsOpen: !window.matchMedia(PHONE_QUERY).matches, // phones start with the panel folded
     introOpen: !introDismissed(storage) && params.tutorial === null,
     warScenarios: WAR_SCENARIOS_ENABLED,
+    livingScenarios: LIVING_SCENARIOS_ENABLED,
     // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
     developerPanel: debugOpen,
     debugOpen,
