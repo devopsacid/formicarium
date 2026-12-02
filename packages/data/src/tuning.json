@@ -95,7 +95,7 @@
     "callowExtraBiasQ8": 96,
     "hysteresisQ8": 16,
     "taskEvaluationPeriodTicks": 10,
-    "taskQuitPerEvaluationProb": 0.008,
+    "taskQuitPerEvaluationProb": 0.007,
     "forageQuitPerTripProb": 0.1,
     "forageEmptyQuitProb": 0.5,
     "forageTripProductiveFractionQ8": 128,

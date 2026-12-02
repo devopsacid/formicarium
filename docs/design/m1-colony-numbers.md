@@ -428,7 +428,7 @@ P(t) = s_t^2 / (s_t^2 + θ_t^2)          s_t, θ_t on the 0–255 scale (Q8)
 | `thresholdIndividualSpreadQ8` | 32 | 16–48 | Q8, ± uniform, fixed per ant | theraulaz1998 | des | no | Fixed per ant at eclosion (from RNG). Spread drives idle share and specialisation. |
 | `thresholdAgeBiasQ8` | 48 | 24–64 | Q8 | — | des | no | Nurse/queen tasks: −48 up to `nurseBiasEnd`, ramping linearly to +48 at `forageBiasStart`; forage/scout the mirror image; middle tasks (dig, store, undertake, guard) −24 between the two ages, +24 outside. Callows: all tasks except nursing +96. |
 | `taskEvaluationPeriodTicks` | 10 | — | ticks | spec §13 | des | no | Staggered per ant. |
-| `taskQuitProbPerEvaluation` | 0.008 | 0.004–0.02 | probability | — | des | no | Mean in-nest bout about 125 s. |
+| `taskQuitProbPerEvaluation` | 0.007 | 0.004–0.02 | probability | — | des | no | Mean in-nest bout about 143 s. 2026-12-02: 0.008 to 0.007 (balance log Pass 6, B4 idle share 17/20 to 19/20 in the wide band; was 125 s). |
 | `forageQuitProbPerTrip` | 0.1 | 0.05–0.3 | probability | — | des | no | Checked on return; foragers also quit when their task stimulus is below threshold. |
 | `policyTaskBiasMaxShiftQ8` | 40 | 24–64 | Q8 | — | des | no | Slider −1…+1 shifts θ by ∓40. At s = 128 the response moves from 0.50 to 0.68 (slider +1, θ = 88) or 0.37 (slider −1, θ = 168). |
 | `policyRampGameDays` | 1 | 0.5–3.7 | game days (time constant) | — | des | no | Task-bias changes reach thresholds by exponential approach. Spec asks for "a brood cycle" (3.7 game days, 44 min at 1×); 1 game day is recommended for feedback. Owner question. Caste-ratio sliders act only on newly laid eggs, so they lag by a brood cycle naturally. |

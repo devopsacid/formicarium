@@ -613,3 +613,49 @@ control); `fm budget` OK for every scenario; `fm bench bench-20k-living --ants 2
 
 Not passed in full: B4 is 17/20 in the wide band (needs 18/20). Every other judged band passes, S2 and B9 are info
 or covered. `LIVING_SCENARIOS_ENABLED` stays false.
+
+# Pass 6 (M1-B4, 2026-12-02): idle-share nudge, gate closed
+
+Owner decision of 2026-12-02: nudge the rules a little (no band change, no 18/20 change, no fuel rule) to bring B4 back
+to 18/20. One data-only change, one candidate value, first try.
+
+Change: `colony.taskQuitPerEvaluationProb` 0.008 -> 0.007 (range 0.004-0.02, `packages/data/src/tuning.json`).
+
+Why this tunable: idle share is the balance between the rate at which an ant leaves a task (this probability, per
+evaluation every 10 ticks; mean in-nest bout 125 s at 0.008, 143 s at 0.007) and the rate at which an idle ant takes one
+(the threshold response, `thresholdBaseQ8`, spread and age bias). Lowering the quit probability by 12.5 % lengthens task
+bouts and so moves a share of the workers from idle to busy, without touching anything that shapes the stimuli or the
+thresholds, which the B5-B8 rows depend on (forager share, two-nutrient balance, brood ratios). It is a design estimate
+with no measured value behind it (m1-colony-numbers section 8), so a 12.5 % step inside its range has no source to
+contradict. Forager quits (`forageQuitPerTripProb`, `forageEmptyQuitProb`) are separate keys and were not touched.
+
+## Result: `fm colony m1-colony --seeds 20 --days 40 --jobs 6 --gate` (host load 12-26)
+
+| Band | Band (median) | Pass 5 | Pass 6 median | In wide band | Result |
+| --- | --- | --- | --- | --- | --- |
+| B1 | 6.5-10.5 | 7.07 | 7.10 | 20/20 | pass |
+| B2 | 17-25 | 18.26 | 18.29 | 20/20 | pass |
+| B3 | 3.0-4.6 | 3.39 | 3.33 | 20/20 | pass |
+| B4 idle share | 0.30-0.45 | 0.4412 (17/20) | **0.3987** | **19/20** | **pass** |
+| B5 | 0.15-0.30 | 0.286 | 0.285 | 20/20 | pass |
+| B6 | 1.0-1.6 | 1.24 | 1.25 | 20/20 | pass |
+| B7e / B7l / B7p | see ADR | 0.348 / 0.404 / 0.256 | 0.349 / 0.401 / 0.251 | 20/20 each | pass |
+| B8 net intake | 1.8-2.8 | 2.36 | 2.30 | 20/20 | pass |
+| B10 | 1,300-2,300 | 1,659 | 1,675 | 20/20 | pass |
+| Wburn, B8cum | info | 76.3, 3.02 | 76.5, 3.00 | | info |
+
+The median moved by 0.043, more than the 0.01-0.02 aimed at (the response is steeper than assumed), and it landed
+mid-band instead of near the 0.45 edge. Nothing else moved beyond seed noise. The workers at 40 gd are 1,435-1,745.
+
+Cut scenarios (8 seeds, 32 gd, `--jobs 4`): m1-sugar-cut S1 1.49, S3a 0.035, S3b 0, S4 1.54, S2 0.0476 (info);
+m1-protein-cut P1 0.116, P2a 0.032 (7/8), P2b 0, P3 0.032, P4a 0, P4b 1.36 (info); m1-queen-removed Q1 0, Q2 3.61,
+Q3 0.891, Q4 0.425. All judged rows pass. B4 on 8 seeds reads 7/8 in the wide band (median 0.4196): the 8-seed runs do not
+judge B4 (needs 18/20); it is the same seed outside the band as in the 20-seed run.
+
+Other gates: goldens unchanged (trail-toy `62dd5d6171510ed3`, war-duel `5c5b41aa8cca2385`; the data key is read only by
+the living sim); `fm budget` OK for every scenario; `pnpm test:emergence` PASS (the equal layout stays the reported control).
+
+## ADR-008 section k exit gate
+
+Passes: every judged row on the 20-seed m1-colony run and on the three cut scenarios; S2 is report-only (owner,
+2026-11-30) and B9 is proved by `trophallaxis.test.ts`.
