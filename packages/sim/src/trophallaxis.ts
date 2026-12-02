@@ -34,7 +34,7 @@ import type { TrophallaxisView } from './colony.ts';
 import { BUCKET_SHIFT, type LayeredSpatialHash } from './spatial-hash.ts';
 import type { NestTable } from './nest.ts';
 import { FIRST_NEST_LAYER, NEST_ZONES } from './nest.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import { due } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
@@ -254,7 +254,8 @@ export class TrophallaxisSystem implements System<World> {
       for (let r = 0; r < runs; r++) total += (rangeEnd[r] as number) - (rangeStart[r] as number);
       if (total < 2) continue;
       const id = ants.idOf(i);
-      let off = rand(ctx.seed, this.#key, tick, id, 0) % total;
+      randTo(ctx.seed, this.#key, tick, id, 0);
+      let off = (randCell[0] as number) % total;
       let r = 0;
       while (off >= (rangeEnd[r] as number) - (rangeStart[r] as number)) {
         off -= (rangeEnd[r] as number) - (rangeStart[r] as number);

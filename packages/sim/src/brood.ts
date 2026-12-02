@@ -27,7 +27,7 @@ import { DeathCause } from '@formicarium/protocol';
 import { initAdultWorker } from './newborn.ts';
 import type { NestTable } from './nest.ts';
 import type { ColonyLedger } from './queen.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randInto, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import { CannibalStage, type RuntimeSpecies } from './runtime/species.ts';
@@ -38,6 +38,8 @@ import { Flag, Kind, type AntColumns, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
 
 const Q16 = 65_536;
+/** Draw cell of `stageLength` (see `randInto`). */
+const DRAW = new Uint32Array(1);
 const BROOD_KEY = systemKey(SystemId.BROOD, 0);
 export const BroodStage = { EGG: 0, LARVA: 1, PUPA: 2 } as const;
 
@@ -65,7 +67,8 @@ function stageLength(
   id: number,
   draw: number,
 ): number {
-  const off = (rand(seed, BROOD_KEY, tick, id, draw) % (2 * jitterQ8 + 1)) - jitterQ8;
+  randInto(DRAW, 0, seed, BROOD_KEY, tick, id, draw);
+  const off = ((DRAW[0] as number) % (2 * jitterQ8 + 1)) - jitterQ8;
   return Math.floor((nominal * (256 + off)) / 256);
 }
 
@@ -231,7 +234,7 @@ export class BroodSystem implements System<World> {
     }
 
     if (stage === BroodStage.LARVA) {
-      this.#larva(i, tick, seed, period, id, start, len);
+      this.#larva(i, tick, seed, period);
       return;
     }
 
@@ -244,16 +247,13 @@ export class BroodSystem implements System<World> {
     this.#eclose(i, tick, seed, id);
   }
 
-  #larva(
-    i: number,
-    tick: number,
-    seed: number,
-    period: number,
-    id: number,
-    start: number,
-    len: number,
-  ): void {
+  #larva(i: number, tick: number, seed: number, period: number): void {
     const cols = this.#ants.cols;
+    // start, length and id are re-read here: a uint32 above 2^30 (a founder's wrapped birth tick)
+    // passed as an argument of a call V8 does not inline is boxed, a column read is not
+    const start = cols.birthTick[i] as number;
+    const len = cols.lifespanTicks[i] as number;
+    const id = this.#ants.idOf(i);
     const sp = this.#sp;
     const need = sp.brood.proteinPerWorkerNg;
     const ct = this.#rt.tuning.colony;

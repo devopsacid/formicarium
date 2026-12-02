@@ -81,6 +81,9 @@ export class FieldSet {
   chunkCount = 0;
   /** Deposits dropped because the pool was full (cumulative, part of the hash). */
   droppedDeposits = 0;
+  /** Amount cell read by `queueDepositScratch`. */
+  readonly depositAmount = new Float64Array(1);
+  readonly #sampleCell = new Float64Array(1);
 
   readonly #tuning: RuntimeTuning;
   readonly #typeCount: number;
@@ -340,6 +343,15 @@ export class FieldSet {
    * and allocation order follow slot order); the value is added by `applyPending`.
    */
   queueDeposit(field: number, xPu: number, yPu: number, amount: number, tick: number): void {
+    this.depositAmount[0] = amount;
+    this.queueDepositScratch(field, xPu, yPu, tick);
+  }
+
+  /**
+   * `queueDeposit` with the amount read from `depositAmount[0]`: a double argument of a call that
+   * V8 does not inline is boxed (one heap number per call), the scratch cell is not.
+   */
+  queueDepositScratch(field: number, xPu: number, yPu: number, tick: number): void {
     if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return;
     const n = this.#pendCount;
     if (n >= this.#pendSlot.length) {
@@ -353,7 +365,7 @@ export class FieldSet {
     }
     this.#pendSlot[n] = s;
     this.#pendCell[n] = ((yPu >> CELL_SHIFT) & 63) * CHUNK_CELLS + ((xPu >> CELL_SHIFT) & 63);
-    this.#pendAmount[n] = Math.fround(amount);
+    this.#pendAmount[n] = Math.fround(this.depositAmount[0] as number);
     this.#pendCount = n + 1;
   }
 
@@ -373,21 +385,38 @@ export class FieldSet {
 
   /** Value at a position as of `tick`: stored value times `k^dt`, no write-back (ADR-002). */
   sample(field: number, xPu: number, yPu: number, tick: number): number {
-    if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return 0;
+    this.sampleInto(this.#sampleCell, 0, field, xPu, yPu, tick);
+    return this.#sampleCell[0] as number;
+  }
+
+  /**
+   * `sample` into `out[at]`: a fractional return value of a call V8 does not inline is a heap
+   * number, a typed-array store is not (the tick path senses every ant, every tick).
+   */
+  sampleInto(
+    out: Float64Array,
+    at: number,
+    field: number,
+    xPu: number,
+    yPu: number,
+    tick: number,
+  ): void {
+    out[at] = 0;
+    if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return;
     const s = this.#grid[
       (field * this.#gh + (yPu >> CHUNK_SHIFT)) * this.#gw + (xPu >> CHUNK_SHIFT)
     ] as number;
-    if (s < 0) return 0;
+    if (s < 0) return;
     let v = this.#pool[
       s * CHUNK_AREA + ((yPu >> CELL_SHIFT) & 63) * CHUNK_CELLS + ((xPu >> CELL_SHIFT) & 63)
     ] as number;
-    if (v === 0) return 0;
+    if (v === 0) return;
     const dt = tick - (this.#slotLast[s] as number);
     if (dt > 0) {
       const evap = (this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType).evap;
       v = Math.fround(v * (dt < 16 ? (evap.kSmall[dt] as number) : evapFactor(evap, dt)));
     }
-    return v;
+    out[at] = v;
   }
 
   // ---- diffusion ---------------------------------------------------------------------------

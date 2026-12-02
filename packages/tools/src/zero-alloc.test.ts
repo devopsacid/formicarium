@@ -14,6 +14,7 @@ function allocatedPerTick(
   leak = 0,
   scenario = 'bench-20k',
   antCount = 5000,
+  warmupTicks = 900,
 ): { median: number; p90: number } {
   const c = createScenarioSim(antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario });
   if (reduced) {
@@ -50,7 +51,10 @@ function allocatedPerTick(
       last = used;
     },
   });
-  c.sim.run(900); // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes
+  // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes. A small colony
+  // calls its per-ant code so rarely that V8 needs far more ticks to optimise it (code that is
+  // still interpreted boxes every double), hence `warmupTicks`.
+  c.sim.run(warmupTicks);
   sampling = true;
   // Several windows, the quietest one is reported: a concurrent GC or JIT burst under machine load
   // lands in one window, a per-entity allocation lands in every window.
@@ -97,13 +101,13 @@ describe('zero allocation in the agent tick path', () => {
   }, 120_000);
 
   it('the living colony allocates (almost) nothing: m1-colony at 1x and 10x, bench-20k-living', () => {
-    for (const [scenario, reduced] of [
-      ['m1-colony', false],
-      ['m1-colony', true],
-      ['bench-20k-living', false],
-      ['bench-20k-living', true],
+    for (const [scenario, reduced, warmup] of [
+      ['m1-colony', false, 4000],
+      ['m1-colony', true, 4000],
+      ['bench-20k-living', false, 2500],
+      ['bench-20k-living', true, 2500],
     ] as const) {
-      const r = allocatedPerTick(reduced, 150, 4, 0, scenario, 0);
+      const r = allocatedPerTick(reduced, 150, 4, 0, scenario, 0, warmup);
       expect(r.median, `${scenario} reduced=${reduced}`).toBeLessThan(300);
       expect(r.p90, `${scenario} reduced=${reduced}`).toBeLessThan(3000);
     }

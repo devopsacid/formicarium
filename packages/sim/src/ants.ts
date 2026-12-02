@@ -115,6 +115,8 @@ export class AntSystem {
   readonly #u = new Uint32Array(2);
   /** Direction index of the strongest probe of the last `#ringBest`. */
   #ringK = 0;
+  /** Reading of the strongest probe of the last `#ringBest` (a cell: a returned double is boxed). */
+  readonly #ringV = new Float64Array(1);
   // living colony (null in toy runs)
   readonly #living: LivingOptions | null;
   /** Explore sub-states: M0 0 and 1, FORAGE 1 and 2. */
@@ -222,8 +224,8 @@ export class AntSystem {
     const hl = (h - ANTENNA_BAM) & 0xffff;
     const hr = (h + ANTENNA_BAM) & 0xffff;
     const out = this.#sense2;
-    out[0] = this.#fields.sample(field, x + dispX(reach, hl), y + dispY(reach, hl), tick);
-    out[1] = this.#fields.sample(field, x + dispX(reach, hr), y + dispY(reach, hr), tick);
+    this.#fields.sampleInto(out, 0, field, x + dispX(reach, hl), y + dispY(reach, hl), tick);
+    this.#fields.sampleInto(out, 1, field, x + dispX(reach, hr), y + dispY(reach, hr), tick);
   }
 
   /**
@@ -258,10 +260,10 @@ export class AntSystem {
   }
 
   /**
-   * Strongest food-trail reading on the eight probe points around ant `i` (0 when none); the
+   * Strongest food-trail reading on the eight probe points around ant `i` (0 when none, left in `#ringV`); the
    * direction index (first maximum) is left in `#ringK`.
    */
-  #ringBest(i: number, tick: number): number {
+  #ringBest(i: number, tick: number): void {
     const c = this.#cols;
     const food = this.#foodField[c.colony[i] as number] as number;
     let best = 0;
@@ -270,12 +272,15 @@ export class AntSystem {
       const x = c.posX[i] as number;
       const y = c.posY[i] as number;
       for (let k = 0; k < 8; k++) {
-        const v = this.#fields.sample(
+        this.#fields.sampleInto(
+          this.#sense2,
+          0,
           food,
           x + (this.#ringX[k] as number),
           y + (this.#ringY[k] as number),
           tick,
         );
+        const v = this.#sense2[0] as number;
         if (v > best) {
           best = v;
           bestK = k;
@@ -283,14 +288,15 @@ export class AntSystem {
       }
     }
     this.#ringK = bestK;
-    return best;
+    this.#ringV[0] = best;
   }
 
   #idle(i: number, id: number, ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
     const tick = ctx.tick;
-    const best = this.#ringBest(i, tick);
+    this.#ringBest(i, tick);
+    const best = this.#ringV[0] as number;
     const bestK = this.#ringK;
     const recruited = best >= a.recruitMin;
     this.#draw(ctx.seed, tick, id);
@@ -333,7 +339,7 @@ export class AntSystem {
 
     // No-entry ahead: turn away from the stronger antenna, and do not steer toward a trail on
     // this tick (the trail through a painted line or a depleted pile must not pull the ant back).
-    const turnAway = this.#noEntryTurn(colony, x, y, h, tick, u1);
+    const turnAway = this.#noEntryTurn(colony, x, y, h, tick, u1 & 1);
     const blocked = turnAway !== 0;
     h += turnAway;
 
@@ -528,8 +534,10 @@ export class AntSystem {
         if (f >= 0 && a.homeDeposit > 0) {
           const hx = homeX[i] as number;
           const hy = homeY[i] as number;
-          if (hx * hx + hy * hy <= a.homeDepositRangeSq)
-            fields.queueDeposit(f, nx, ny, a.homeDeposit * dt, tick);
+          if (hx * hx + hy * hy <= a.homeDepositRangeSq) {
+            fields.depositAmount[0] = a.homeDeposit * dt;
+            fields.queueDepositScratch(f, nx, ny, tick);
+          }
         }
       } else if (carrying) {
         const f = this.#foodField[col] as number;
@@ -545,7 +553,8 @@ export class AntSystem {
               (amount *
                 (needW[col * 2 + (c.carriedType[i] === Carried.PREY_LOAD ? 1 : 0)] as number)) /
               255;
-          fields.queueDeposit(f, nx, ny, amount * dt, tick);
+          fields.depositAmount[0] = amount * dt;
+          fields.queueDepositScratch(f, nx, ny, tick);
         }
       }
     }
@@ -614,13 +623,8 @@ export class AntSystem {
               // a forager that finds nothing at the end of a trail gives up and goes home
               task[i] = Task.RETURN_EMPTY;
               taskState[i] = 0;
-              this.#fields.queueDeposit(
-                ne,
-                x,
-                y,
-                a.emptyPileNoEntry * (stepDt[i] as number),
-                ctx.tick,
-              );
+              this.#fields.depositAmount[0] = a.emptyPileNoEntry * (stepDt[i] as number);
+              this.#fields.queueDepositScratch(ne, x, y, ctx.tick);
             }
           }
         }
@@ -846,7 +850,8 @@ export class AntSystem {
   #exitDecision(i: number, ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
-    const best = this.#ringBest(i, ctx.tick);
+    this.#ringBest(i, ctx.tick);
+    const best = this.#ringV[0] as number;
     const id = (c.gen[i] as number) * ID_SCALE + i;
     this.#draw(ctx.seed, ctx.tick, id);
     const u = this.#u[0] as number;
@@ -922,7 +927,8 @@ export class AntSystem {
       if (c.taskState[i] === ForageState.FOLLOW) c.taskState[i] = ForageState.SEARCH;
       if (ne >= 0 && a.emptyPileNoEntry > 0) {
         c.taskState[i] = ForageState.RETURN_EMPTY;
-        this.#fields.queueDeposit(ne, x, y, a.emptyPileNoEntry * (c.stepDt[i] as number), ctx.tick);
+        this.#fields.depositAmount[0] = a.emptyPileNoEntry * (c.stepDt[i] as number);
+        this.#fields.queueDepositScratch(ne, x, y, ctx.tick);
       }
     }
   }

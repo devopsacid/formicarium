@@ -36,7 +36,7 @@ import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import type { IdleHooks } from './idle.ts';
 import type { NurseHooks } from './nurse.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import { Nutrient } from './runtime/foods.ts';
 import { due } from './scheduler.ts';
@@ -239,6 +239,8 @@ const A_FORAGERS = 12;
 const A_EMPTY = 13;
 const A_DELIVERIES_PREY = 14;
 const ACC_N = 15;
+const SIDE_BITS = 24;
+const SIDE_LIMB = 1 << SIDE_BITS;
 
 /** The policy key that drives a lane, or -1. */
 const KEY_OF_LANE = [
@@ -277,8 +279,17 @@ export class AllocationState {
    * what the FORAGE stimulus cap reads (`forageTripCapQ8`).
    */
   readonly tripEmaQ16: Int32Array;
-  /** Window sums per `colony * ACC_N + k`. */
+  /**
+   * Window sums per `colony * ACC_N + k`, as of the last `flush()`. The per-ant additions of the
+   * running window wait in `side` (see `bump`), so `write` and every reader use `total(k)`.
+   */
   readonly acc: Float64Array;
+  /**
+   * Running additions per acc index, two limbs (`2k` low 24 bits, `2k+1` the rest): integer cells,
+   * because a Float64Array element read in code that V8 has not optimised allocates a heap number
+   * (a small colony runs this per-ant code too rarely to tier up).
+   */
+  readonly side: Int32Array;
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
   readonly bufferNg: Float64Array;
 
@@ -288,10 +299,40 @@ export class AllocationState {
     this.biasEffQ16 = new Int32Array(colonyCount * LANE_COUNT);
     this.policy = new Int8Array(colonyCount * POLICY_KEY_COUNT);
     this.acc = new Float64Array(colonyCount * ACC_N);
+    this.side = new Int32Array(colonyCount * ACC_N * 2);
     this.trailWeightQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.needQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.tripEmaQ16 = new Int32Array(colonyCount * 3);
     this.bufferNg = new Float64Array(colonyCount);
+  }
+
+  /** Add `delta` (an integer below 2^29) to acc index `k` without touching the Float64Array. */
+  bump(k: number, delta: number): void {
+    const side = this.side;
+    const lo = (side[2 * k] as number) + delta;
+    if (lo >= SIDE_LIMB) {
+      side[2 * k] = lo & (SIDE_LIMB - 1);
+      side[2 * k + 1] = (side[2 * k + 1] as number) + (lo >> SIDE_BITS);
+    } else side[2 * k] = lo;
+  }
+
+  /** Acc value `k` including the running additions. */
+  total(k: number): number {
+    return (
+      (this.acc[k] as number) +
+      (this.side[2 * k + 1] as number) * SIDE_LIMB +
+      (this.side[2 * k] as number)
+    );
+  }
+
+  /** Fold the running additions into `acc` (a window close reads `acc`). */
+  flush(): void {
+    const side = this.side;
+    for (let k = 0; k < this.acc.length; k++) {
+      this.acc[k] = this.total(k);
+      side[2 * k] = 0;
+      side[2 * k + 1] = 0;
+    }
   }
 
   wordCount(): number {
@@ -315,7 +356,7 @@ export class AllocationState {
     for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
     for (let k = 0; k < this.needQ8.length; k++) h.word(this.needQ8[k] as number);
     for (let k = 0; k < this.tripEmaQ16.length; k++) h.word(this.tripEmaQ16[k] as number);
-    for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.acc[k] as number);
+    for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.total(k));
   }
 }
 
@@ -474,7 +515,7 @@ export class AllocationSystem implements System<World> {
     const { flags, kind, stepDt } = c;
     const tick = ctx.tick;
     const period = this.#ct.taskEvaluationPeriodTicks;
-    const acc = this.state.acc;
+    const state = this.state;
     const hooks = this.nurse;
     for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
@@ -484,20 +525,20 @@ export class AllocationSystem implements System<World> {
       if (k === Kind.WORKER) this.#worker(i, ctx);
       else if (k === Kind.BROOD) {
         if (c.broodStage[i] === BroodStage.LARVA)
-          acc[(c.colony[i] as number) * ACC_N + A_LARVAE]!++;
+          state.bump((c.colony[i] as number) * ACC_N + A_LARVAE, 1);
         if (hooks !== null && hooks.brood !== null && hooks.brood.hungry(i))
-          acc[(c.colony[i] as number) * ACC_N + A_HUNGRY]!++;
+          state.bump((c.colony[i] as number) * ACC_N + A_HUNGRY, 1);
       } else if (k === Kind.QUEEN) {
         this.#queenSlot[c.colony[i] as number] = i;
-        acc[(c.colony[i] as number) * ACC_N + A_QUEENS]!++;
+        state.bump((c.colony[i] as number) * ACC_N + A_QUEENS, 1);
         if (hooks !== null && hooks.queen !== null && hooks.queen.hungry(i))
-          acc[(c.colony[i] as number) * ACC_N + A_QUEEN_HUNGRY]!++;
+          state.bump((c.colony[i] as number) * ACC_N + A_QUEEN_HUNGRY, 1);
       } else if (k === Kind.CORPSE) {
         if (
           c.taskState[i] === CorpseState.CUE &&
           this.#nests.nestOfLayer(c.layer[i] as number) >= 0
         )
-          acc[(c.colony[i] as number) * ACC_N + A_CUE]!++;
+          state.bump((c.colony[i] as number) * ACC_N + A_CUE, 1);
       }
     }
     if (tick % period === period - 1) this.#closeWindow();
@@ -509,20 +550,20 @@ export class AllocationSystem implements System<World> {
     const tick = ctx.tick;
     const col = c.colony[i] as number;
     const base = col * ACC_N;
-    const acc = this.state.acc;
+    const accs = this.state;
     const task = c.task[i] as number;
-    acc[base + A_WORKERS]!++;
+    accs.bump(base + A_WORKERS, 1);
     if (
       (tick - (c.birthTick[i] as number)) >>> 0 >=
       this.#ageBounds[c.species[i] as number]!.forageStart
     )
-      acc[base + A_OLD]!++;
-    if (task === TaskId.FORAGE) acc[base + A_FORAGERS]!++;
-    else if (task === TaskId.NURSE) acc[base + A_NURSES]!++;
-    else if (task === TaskId.UNDERTAKE) acc[base + A_UNDERTAKERS]!++;
+      accs.bump(base + A_OLD, 1);
+    if (task === TaskId.FORAGE) accs.bump(base + A_FORAGERS, 1);
+    else if (task === TaskId.NURSE) accs.bump(base + A_NURSES, 1);
+    else if (task === TaskId.UNDERTAKE) accs.bump(base + A_UNDERTAKERS, 1);
     if (this.#nests.nestOfLayer(c.layer[i] as number) < 0) return;
-    acc[base + A_CROP]! += c.crop[i] as number;
-    acc[base + A_CROP_CAP]! += this.#cropCap[c.species[i] as number] as number;
+    accs.bump(base + A_CROP, c.crop[i] as number);
+    accs.bump(base + A_CROP_CAP, this.#cropCap[c.species[i] as number] as number);
 
     const state = c.taskState[i] as number;
     const id = this.#ants.idOf(i);
@@ -541,9 +582,9 @@ export class AllocationSystem implements System<World> {
       (task === TaskId.UNDERTAKE && state === UNDERTAKE_SEEK);
     if (!evaluable) return;
     const lane = task - 1;
-    const u0 = rand(ctx.seed, this.#key, tick, id, 0);
+    randTo(ctx.seed, this.#key, tick, id, 0);
     if (
-      u0 >>> 16 < this.#ct.taskQuitQ16 ||
+      (randCell[0] as number) >>> 16 < this.#ct.taskQuitQ16 ||
       this.stimulusOf(col, lane) + this.#ct.hysteresisQ8 < this.theta(i, lane, tick)
     )
       this.#reg.setTask(i, TaskId.IDLE, IdleState.REST, ctx);
@@ -556,14 +597,16 @@ export class AllocationSystem implements System<World> {
   /** An idle worker looks at the lanes from a rotating start; true when it took one. */
   #engage(i: number, id: number, col: number, ctx: TickContext): boolean {
     const tick = ctx.tick;
-    const start = rand(ctx.seed, this.#key, tick, id, 0) & 7;
+    randTo(ctx.seed, this.#key, tick, id, 0);
+    const start = (randCell[0] as number) & 7;
     const stim = this.state.stimulus;
     for (let m = 0; m < LANE_COUNT; m++) {
       const lane = (start + m) & 7;
       const s = stim[col * LANE_COUNT + lane] as number;
       if (s === 0 || this.#reg.handler(lane + 1) === undefined) continue;
       const p = engagementQ16(s, this.theta(i, lane, tick), this.#n);
-      if (rand(ctx.seed, this.#key, tick, id, 1 + lane) >>> 16 < p) {
+      randTo(ctx.seed, this.#key, tick, id, 1 + lane);
+      if ((randCell[0] as number) >>> 16 < p) {
         this.#reg.setTask(i, lane + 1, 0, ctx);
         return true;
       }
@@ -576,20 +619,25 @@ export class AllocationSystem implements System<World> {
     const c = this.#ants.cols;
     const col = c.colony[i] as number;
     const empty = c.taskState[i] !== ForageState.UNLOAD;
-    if (empty) this.state.acc[col * ACC_N + A_EMPTY]!++;
+    if (empty) this.state.bump(col * ACC_N + A_EMPTY, 1);
     else {
-      this.state.acc[col * ACC_N + A_DELIVERIES]!++;
-      if (this.#reg.tripNutrient === 1) this.state.acc[col * ACC_N + A_DELIVERIES_PREY]!++;
+      this.state.bump(col * ACC_N + A_DELIVERIES, 1);
+      if (this.#reg.tripNutrient === 1) this.state.bump(col * ACC_N + A_DELIVERIES_PREY, 1);
     }
     let quit = true;
     if (ctx !== null && this.#reg.allocationEnabled) {
       const id = this.#ants.idOf(i);
-      const u = rand(ctx.seed, this.#key, ctx.tick, id, 10);
+      randTo(ctx.seed, this.#key, ctx.tick, id, 10);
+      const u16 = (randCell[0] as number) >>> 16;
+      let u11 = 65_536; // no second draw unless empty (never below a Q16 probability)
+      if (empty) {
+        randTo(ctx.seed, this.#key, ctx.tick, id, 11);
+        u11 = (randCell[0] as number) >>> 16;
+      }
       // a forager back without a load gives up with `forageEmptyQuitProb` on top (forager give-up)
       quit =
-        u >>> 16 < this.#ct.forageQuitQ16 ||
-        (empty &&
-          rand(ctx.seed, this.#key, ctx.tick, id, 11) >>> 16 < this.#ct.forageEmptyQuitQ16) ||
+        u16 < this.#ct.forageQuitQ16 ||
+        (empty && u11 < this.#ct.forageEmptyQuitQ16) ||
         this.stimulusOf(col, Lane.FORAGE) + this.#ct.hysteresisQ8 <
           this.theta(i, Lane.FORAGE, ctx.tick);
     }
@@ -600,6 +648,7 @@ export class AllocationSystem implements System<World> {
   /** End of a window: stimuli from the sums, one policy ramp step, sums reset. */
   #closeWindow(): void {
     const s = this.state;
+    s.flush();
     const ct = this.#ct;
     const ramp = ct.policyRampTicks;
     const period = ct.taskEvaluationPeriodTicks;

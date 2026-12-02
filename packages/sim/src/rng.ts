@@ -52,3 +52,42 @@ export function rand(
   h = mixH(h, draw);
   return fmix32(h ^ 20);
 }
+
+/**
+ * `rand` into `out[at]`. A uint32 above 2^30 is not a small integer, so returning it from a call
+ * V8 does not inline allocates a heap number; a typed-array store does not (tick path callers).
+ */
+export const randCell = new Uint32Array(1);
+
+/** `rand` into the shared `randCell[0]` (synchronous use only: read it before the next draw). */
+export function randTo(
+  seed: number,
+  system: number,
+  tick: number,
+  entity: number,
+  draw: number,
+): void {
+  let h = seed | 0;
+  h = mixH(h, system);
+  h = mixH(h, tick);
+  h = mixH(h, entity);
+  h = mixH(h, draw);
+  randCell[0] = fmix32(h ^ 20);
+}
+
+export function randInto(
+  out: Uint32Array,
+  at: number,
+  seed: number,
+  system: number,
+  tick: number,
+  entity: number,
+  draw: number,
+): void {
+  let h = seed | 0;
+  h = mixH(h, system);
+  h = mixH(h, tick);
+  h = mixH(h, entity);
+  h = mixH(h, draw);
+  out[at] = fmix32(h ^ 20);
+}

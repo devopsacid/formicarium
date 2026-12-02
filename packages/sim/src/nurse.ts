@@ -18,7 +18,7 @@ import type { NestTable } from './nest.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { ColonyLedger } from './queen.ts';
 import { queenBufferCapNg } from './queen.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import { due, type TickContext } from './scheduler.ts';
@@ -234,8 +234,11 @@ export class NurseTask {
         return;
       }
       // wander over the brood zone: a waypoint that changes every `nurseWaypointTicks`
-      const word = rand(ctx.seed, this.#key, Math.floor(ctx.tick / this.#waypointTicks), id, 20);
-      if (!nests.pointInZone(nest, ZoneKind.BROOD, word, pt)) nests.pointInChamber(nest, word, pt);
+      randTo(ctx.seed, this.#key, Math.floor(ctx.tick / this.#waypointTicks), id, 20);
+      const lo = (randCell[0] as number) & 0xffff;
+      const hi = (randCell[0] as number) >>> 16;
+      if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
+        nests.pointInChamberHalves(nest, lo, hi, pt);
       walker.steer(
         i,
         dt,
@@ -310,7 +313,8 @@ export class NurseTask {
       if (total > 0) {
         // D2.2 a: start at a random entry of the concatenated runs and wrap once, so that
         // neighbouring nurses do not all look at the same first larvae
-        let off = rand(ctx.seed, this.#key, ctx.tick, me, 21) % total;
+        randTo(ctx.seed, this.#key, ctx.tick, me, 21);
+        let off = (randCell[0] as number) % total;
         let r = 0;
         for (; r < runs; r++) {
           const len = (hash.rangeEnd[r] as number) - (hash.rangeStart[r] as number);

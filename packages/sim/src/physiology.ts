@@ -12,7 +12,7 @@
  * Corpse cue, undertakers and decay are S2-C.
  */
 import { DeathCause } from '@formicarium/protocol';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randInto, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { RuntimeActivity } from './runtime/species.ts';
 import { Carried, ForageState, IdleState, TaskId } from './tasks.ts';
@@ -93,6 +93,8 @@ export class PhysiologySystem implements System<World> {
   readonly #nests: NestTable;
   readonly #stores: NestStores;
   readonly #key = systemKey(SystemId.PHYSIO, 0);
+  /** Draw cell (see `randInto`). */
+  readonly #r = new Uint32Array(1);
 
   constructor(rt: Runtime, nests: NestTable, stores: NestStores) {
     this.#rt = rt;
@@ -140,14 +142,12 @@ export class PhysiologySystem implements System<World> {
       }
       const onSurface = (layer[i] as number) === 0;
       // outside hazard (colony.outsideHazardEnabled), workers on the surface
-      if (
-        hazardOn &&
-        onSurface &&
-        !queen &&
-        rand(seed, this.#key, tick, id, 1) < sp.worker.outsideHazardQ32 * period
-      ) {
-        this.#die(cols, i, DeathCause.OUTSIDE, tick);
-        continue;
+      if (hazardOn && onSurface && !queen) {
+        randInto(this.#r, 0, seed, this.#key, tick, id, 1);
+        if ((this.#r[0] as number) < sp.worker.outsideHazardQ32 * period) {
+          this.#die(cols, i, DeathCause.OUTSIDE, tick);
+          continue;
+        }
       }
 
       // metabolism
@@ -174,8 +174,8 @@ export class PhysiologySystem implements System<World> {
         );
         costQ12 = (sp.worker.restNgPerTickQ8 * factor * period) >> 4;
       }
-      const cost =
-        (costQ12 >> 12) + (rand(seed, this.#key, tick, id, 0) >>> 20 < (costQ12 & 4095) ? 1 : 0);
+      randInto(this.#r, 0, seed, this.#key, tick, id, 0);
+      const cost = (costQ12 >> 12) + ((this.#r[0] as number) >>> 20 < (costQ12 & 4095) ? 1 : 0);
       let r = (reserve[i] as number) - cost;
       let c = crop[i] as number;
       const refillBelow = (resCap * refillQ8) >> 8;

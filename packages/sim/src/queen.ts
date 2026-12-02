@@ -23,7 +23,7 @@ import { QueenState } from '@formicarium/protocol';
 import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { SPAWN_ROLE_LAID_EGG } from './newborn.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { System, TickContext } from './scheduler.ts';
@@ -335,10 +335,14 @@ export class QueenSystem implements System<World> {
     const nest = nests.nestOfLayer(cols.layer[queen] as number);
     if (nest < 0) return false;
     const id = ants.idOf(queen);
-    const word = rand(ctx.seed, this.#key, ctx.tick, id, 0);
+    randTo(ctx.seed, this.#key, ctx.tick, id, 0);
+    const lo = (randCell[0] as number) & 0xffff;
+    const hi = (randCell[0] as number) >>> 16;
     const pt = this.#pt;
-    if (!nests.pointInZone(nest, ZoneKind.BROOD, word, pt)) nests.pointInChamber(nest, word, pt);
-    const heading = rand(ctx.seed, this.#key, ctx.tick, id, 1) >>> 16;
+    if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
+      nests.pointInChamberHalves(nest, lo, hi, pt);
+    randTo(ctx.seed, this.#key, ctx.tick, id, 1);
+    const heading = (randCell[0] as number) >>> 16;
     const q = ants.spawn(
       Kind.BROOD,
       pt[0] as number,

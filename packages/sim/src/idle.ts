@@ -18,7 +18,7 @@
 import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
 import type { NestTable } from './nest.ts';
 import type { NestWalker } from './nest-walk.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { TickContext } from './scheduler.ts';
@@ -114,7 +114,8 @@ export class IdleTask implements IdleHooks {
       this.#enter(i, IdleState.REST, ctx); // fed meanwhile (trophallaxis), or the store ran dry
       return;
     }
-    const u = rand(ctx.seed, this.#key, ctx.tick, this.#o.ants.idOf(i), 21) >>> 16;
+    randTo(ctx.seed, this.#key, ctx.tick, this.#o.ants.idOf(i), 21);
+    const u = (randCell[0] as number) >>> 16;
     if (state === IdleState.REST) {
       if (u < this.#millQ16) this.#enter(i, IdleState.MILL, ctx);
     } else if (u < this.#stopQ16) this.#enter(i, IdleState.REST, ctx);

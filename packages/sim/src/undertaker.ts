@@ -16,7 +16,7 @@ import { WorkerVisual } from '@formicarium/protocol';
 import { CorpseState } from './death.ts';
 import type { NestTable } from './nest.ts';
 import type { NestWalker } from './nest-walk.ts';
-import { rand, systemKey, SystemId } from './rng.ts';
+import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { TickContext } from './scheduler.ts';
 import type { LayeredSpatialHash } from './spatial-hash.ts';
@@ -157,8 +157,13 @@ export class UndertakerTask {
         c.taskTimer[i] = 0;
         return;
       }
-      const word = rand(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 21);
-      nests.pointInChamber(nest, word, pt);
+      randTo(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 21);
+      nests.pointInChamberHalves(
+        nest,
+        (randCell[0] as number) & 0xffff,
+        (randCell[0] as number) >>> 16,
+        pt,
+      );
       this.#steerTo(i, dt, id, ctx, pt[0] as number, pt[1] as number);
       return;
     }

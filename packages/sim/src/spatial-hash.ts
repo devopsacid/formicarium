@@ -166,14 +166,14 @@ export class LayeredSpatialHash {
     const start = this.bucketStart;
     const counts = this.counts;
     const nb = this.bucketTotal;
+    const cursor = this.#cursor;
     let run = 0;
     for (let b = 0; b < nb; b++) {
       start[b] = run;
+      cursor[b] = run; // a loop, not `cursor.set(start.subarray(...))`: a view per tick allocates
       run += counts[b] as number;
     }
     start[nb] = run;
-    const cursor = this.#cursor;
-    cursor.set(start.subarray(0, nb));
     const entries = this.entries;
     const bucketOf = this.#bucketOf;
     for (let i = 0, hwm = this.#hwm; i < hwm; i++) {

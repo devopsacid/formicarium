@@ -5,7 +5,7 @@
  * No allocation.
  */
 import { atan2Bam, headingDiff } from './detmath/angle.ts';
-import { rand } from './rng.ts';
+import { randCell, randTo } from './rng.ts';
 import type { TickContext } from './scheduler.ts';
 import type { RuntimeAnt } from './tuning.ts';
 import { Flag, type AntColumns } from './store.ts';
@@ -36,7 +36,8 @@ export class NestWalker {
   steer(i: number, dt: number, id: number, ctx: TickContext, dx: number, dy: number): void {
     const c = this.#cols;
     const a = this.#a;
-    const u = rand(ctx.seed, this.#key, ctx.tick, id, 16);
+    randTo(ctx.seed, this.#key, ctx.tick, id, 16);
+    const u = randCell[0] as number;
     let h = c.heading[i] as number;
     if (dx !== 0 || dy !== 0) {
       const diff = headingDiff(h, atan2Bam(dy, dx));

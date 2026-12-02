@@ -241,6 +241,24 @@ export class NestTable {
     return true;
   }
 
+  /** `pointInZone` of the word `hi << 16 | lo` (halves are small integers, so no heap number). */
+  pointInZoneHalves(nest: number, kind: number, lo: number, hi: number, out: Int32Array): boolean {
+    const z = this.zoneIndexOfKind(nest, kind);
+    if (z < 0) return false;
+    const at = nest * NEST_ZONES + z;
+    const x0 = this.zoneX0[at] as number;
+    const y0 = this.zoneY0[at] as number;
+    out[0] = x0 + Math.floor((lo * ((this.zoneX1[at] as number) - x0)) / 65_536);
+    out[1] = y0 + Math.floor((hi * ((this.zoneY1[at] as number) - y0)) / 65_536);
+    return true;
+  }
+
+  /** `pointInChamber` of the word `hi << 16 | lo`. */
+  pointInChamberHalves(nest: number, lo: number, hi: number, out: Int32Array): void {
+    out[0] = Math.floor((lo * (this.widthPu[nest] as number)) / 65_536);
+    out[1] = Math.floor((hi * (this.heightPu[nest] as number)) / 65_536);
+  }
+
   /** A point anywhere in the chamber chosen by a 32-bit word (low half scales x, high half y). */
   pointInChamber(nest: number, word: number, out: Int32Array): void {
     out[0] = Math.floor(((word & 0xffff) * (this.widthPu[nest] as number)) / 65_536);
