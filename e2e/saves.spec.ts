@@ -383,8 +383,10 @@ test.describe('real scenario without a save writer', () => {
     await expect(row(page, 'auto-1')).toHaveCount(0);
     // a save that still reaches the worker is refused with a toast, not the crash card
     const rejected = await page.evaluate(() =>
-      (globalThis as unknown as { __formicarium: { client: { save(): Promise<unknown> } } })
-        .__formicarium.client.save()
+      (
+        globalThis as unknown as { __formicarium: { client: { save(): Promise<unknown> } } }
+      ).__formicarium.client
+        .save()
         .then(
           () => false,
           () => true,

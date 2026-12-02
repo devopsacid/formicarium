@@ -848,8 +848,7 @@ export const en = {
   'tutorial.end.learned.trail': 'A scent trail moves a whole colony.',
   'tutorial.end.learned.noEntry': 'No entry turns ants back, until it fades.',
   'tutorial.end.learned.alarm': 'Alarm brings help to a fight, and numbers win it.',
-  'tutorial.end.hintsNote':
-    'Tips will turn up now and then. You can switch them off in the Menu.',
+  'tutorial.end.hintsNote': 'Tips will turn up now and then. You can switch them off in the Menu.',
   'tutorial.end.war': 'Start a war',
   'tutorial.end.trailToy': 'Play the trail toy',
   'tutorial.end.retryDuel': 'Try the duel again',
