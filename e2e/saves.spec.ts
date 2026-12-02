@@ -259,6 +259,19 @@ test.describe('saves', () => {
     await expect(row(page, 'auto-1')).toHaveAttribute('data-filled', 'true');
   });
 
+  test('after saving to a new slot focus stays in the dialog and Escape closes it', async ({
+    page,
+  }) => {
+    await start(page);
+    await pauseSim(page);
+    await openSaves(page);
+    await page.locator('#saves-new-slot').click();
+    await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'info');
+    await expect(page.locator('#saves-dialog :focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#saves-dialog')).toHaveCount(0);
+  });
+
   test('autosave switch is remembered', async ({ page }) => {
     await start(page);
     await openSaves(page);

@@ -313,6 +313,15 @@ export function SavesDialog(props: {
   useEffect(() => {
     if (state.open) title.current?.focus();
   }, [state.open]);
+  // A button that was just used can become disabled (busy) or vanish (the slot fills): focus
+  // would drop to the page and Escape would stop reaching the dialog. Keep it inside.
+  useEffect(() => {
+    if (!state.open) return;
+    const dlg = document.getElementById('saves-dialog');
+    const active = document.activeElement;
+    if (dlg !== null && (!dlg.contains(active) || (active as HTMLButtonElement).disabled === true))
+      title.current?.focus();
+  });
   if (!state.open) return null;
   const close = (): void => {
     store.set({ open: false, confirm: null, renaming: null, offer: null });
