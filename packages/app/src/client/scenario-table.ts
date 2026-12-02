@@ -55,8 +55,12 @@ export const WAR_SCENARIO_TABLE = [
  */
 export const WAR_SCENARIOS_ENABLED = true;
 
-/** Flip when the living sim is merged and the colony UI exists (F2 to F4). */
-export const LIVING_SCENARIOS_ENABLED = false;
+/**
+ * The living sim and the colony UI are merged and the ADR-008 k exit gate passes (balance log
+ * Pass 6, 2026-12-02): `?scenario=m1-colony` (and the other living ids) is accepted. The menu
+ * offers `m1-colony` only; the lean, cut, removed and bench ones are for the tools.
+ */
+export const LIVING_SCENARIOS_ENABLED = true;
 
 /**
  * The tutorial's two worlds (docs/design/tutorial-and-hints.md section 1.6). `?scenario=` accepts
