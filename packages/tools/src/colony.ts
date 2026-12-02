@@ -575,7 +575,11 @@ export function buildColonyReport(
 ): { code: number; report: ColonyReport } {
   const groups = groupsOf(o.scenario);
   const sorted = [...seedMeasures].sort((a, b) => a.seed - b.seed);
-  const rows = BANDS.filter((b) => groups.has(b.group)).map((band) => {
+  // A cut run reads the growth rows (B...) at the event, at the cut's colony size: they are context,
+  // not the gate (the growth run judges them).
+  const cut = groups.size > 1;
+  const rows = BANDS.filter((b) => groups.has(b.group)).map((b) => {
+    const band = cut && b.group === undefined ? { ...b, info: true } : b;
     const values = sorted.map((m) => m.values[band.id] ?? null);
     return { band, values, judgement: judge(band, values, o.days) };
   });
