@@ -23,31 +23,51 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 The MVP is the spec's one playable species, *Lasius niger*, in the garden. MS is post-MVP content
 (owner decision O1, 2026-11-29; ADR-009 addendum 2026-11-29); it does not move the MVP date.
 
-## Status (2026-11-29)
+## Status (2026-12-02)
 
 | Milestone | State | Evidence |
 | --- | --- | --- |
-| M0 Trail toy | Built; review fixes in progress; preview deploy pending | Sim, fields, ants, worker bridge, renderer, UI on `main`. CI green at `5220a8a` (three-browser e2e, golden replay in Node and three browsers, emergence, 20k bench under 25 ms). Review findings fixed in sim (`7eb211a`); app/UI fixes (CSP, error handling, intent validation, first-run guidance, layout) in a running lane. |
-| M1 Living colony | **Exit phase.** Balance pass merged; lane M1-COLONY-FIX running | ADR-005, ADR-008 (with its as-built addendum) and `docs/design/m1-colony-numbers.md`. Systems, panel, nest view, sliders and inspect on `main` (`1f42b76`). Balance pass and exit scenarios merged (`c99ad5a` and the commits before it; `docs/design/m1-balance-log.md`). M1-COLONY-FIX works on the structural gaps the log names: several nurses feed the queen at once, and a forager give-up rule for empty prey searches. Client capacity cap 65,536 for `bench-20k-living` (`8f59abc`). |
-| M2 Nest | Designed: ADR-006 and ADR-007 (2026-11-29, proposed) | Starts after the M1 exit gate. Lane split in ADR-006 §15 and ADR-007 §9; P2 (protocol) and C2 (nest numbers) may start before. |
-| M3–M5 | Not started | |
+| M0 Trail toy | **Done**; in production | CI green; production on `formicarium-11i.pages.dev` since 2026-11-29 (`cfd1fc0`), redeployed 2026-11-30 (`7e4842b`). |
+| M1 Living colony | **Exit gate passed (2026-12-02); living scenarios enabled in the client.** X1 and the WebAssembly decision still open | ADR-008 §k passes on `m1-colony` (20 seeds) and the three cut scenarios (balance log Pass 6, `0239e5e`); S2 is report-only and B9 is proved by `trophallaxis.test.ts` (ADR-008 addendum 2026-12-02). `LIVING_SCENARIOS_ENABLED` is true (`199a700`) and the World dialog offers `m1-colony` (`6503606`). Not yet deployed. |
+| War slice (M4 preview) | **Done** | ADR-011. Protocol C1 (`11361c6`), WAR-S with `fm war` and the war-duel golden, WAR-C2 client, real backend and war golden in three browsers (`cc83941`). |
+| UX overhaul | **Done** | `docs/design/ux-direction.md`. Palette P2 and themes (`d08a526`), top bar, menu, World and Help dialogs (`531989b`). |
+| Tutorial and hints | **Done** | `docs/design/tutorial-and-hints.md`. Mission and contextual tips (`11dce8a`, `c53e077`), tutorial scenarios (`f170e2b`). |
+| Mobile (phone and tablet) | **Done** | `docs/design/ux-mobile.md`. Dock, sheets, safe areas and gestures (`ad8c288`), device-emulation geometry e2e (`0171e3a`), tutorial on phones (`578b3e8`). |
+| M2 Nest | **Client side and design done; sim lanes start now** | ADR-006, ADR-007. Done: P2 protocol 5 (`620d8dc`), C2 nest numbers (`6367b70`, `b9773a2`), F-S saves UI and storage (`c3f813e`, `c9f541a`), F-N nest view and blueprint on the stub (`3bdb595`, `cc136a1`). Not started: M2-D, M2-K, M2-N, M2-G, M2-S, M2-H, M2-F, M2-C, M2-E. |
+| M3–M5 | Not started (tutorial pulled forward from M5) | |
 | MS Species roster | Wave 0 done; the rest after M5 | P0 protocol contract merged (`66c075e`, `33832d0`), two-nest spike done (`d05a44f`), species numbers files (`ddcca5d`). ADR-009 addendum 2026-11-29. |
 
-M1 exit gate (ADR-008 §k, 20 seeds, median in band and ≥ 18 of 20 seeds in the wide band):
+M1 exit gate (ADR-008 §k, 20 seeds, median in band and ≥ 18 of 20 seeds in the wide band), Pass 6
+of `docs/design/m1-balance-log.md`:
 
-| Plan criterion | Tests | State after the balance pass (`docs/design/m1-balance-log.md`) |
+| Plan criterion | Tests | State |
 | --- | --- | --- |
-| Grows from 10 to 1,000 workers | B2 (and B1, B3, B10) | B1 passes (7.3 game days); B2 median 20.1 game days but 17 of 20 seeds (needs 18); B3 16 of 20; B10 plateau 578 against 1,300–2,300 |
-| Sugar cut: forager deaths rise, brood continues | S1–S4 | S2–S4 pass; S1 fails (first starvation death at t = 0.1 from background starvation) |
-| Protein cut: workforce survives, no new brood | P1–P4 | P2 passes; P1 0.34 (≤ 0.2), P3 0.68 (≤ 0.5), P4a 0.73 (< 0.01) fail |
-| Queen removed: no new workers after one brood cycle | Q1–Q4 | all pass |
-| 30–40 % idle in a fed colony | B4 | median 0.48, 15 of 20 (fails) |
-| Colony shape | B5–B8 | fail (forager share 0.50, brood : worker 0.41) |
-| Tick budget | X1: `fm bench bench-20k-living --gate --max-ms 10`, idle runner | 18.7 ms mean measured under load after the nurse search fix; re-measure idle |
-| M0 regression | X2: emergence unchanged, golden replay in three browsers and Node | passes on `main` |
-| Rust/WebAssembly decision | final, against ADR-008 §h | after X1 on an idle machine |
+| Grows from 10 to 1,000 workers | B2 (and B1, B3, B10) | pass: B1 7.10, B2 18.29, B3 3.33 game days; B10 plateau 1,675 (all 20/20) |
+| Sugar cut: forager deaths rise, brood continues | S1–S4 | S1, S3, S4 pass; S2 report-only (owner, 2026-11-30): the first deaths are nurses and idle ants |
+| Protein cut: workforce survives, no new brood | P1–P4 | pass (P1 0.116, P2a 0.032, P2b 0, P3 0.032, P4a 0) |
+| Queen removed: no new workers after one brood cycle | Q1–Q4 | pass |
+| 30–40 % idle in a fed colony | B4 | pass: median 0.3987, 19/20 (after `taskQuitPerEvaluationProb` 0.007) |
+| Colony shape | B5–B8 | pass (B8 now net intake at the piles, band 1.8–2.8: 2.30) |
+| Trophallaxis spread | B9 | proved by the sim test `trophallaxis.test.ts` |
+| Tick budget | X1: `fm bench bench-20k-living --gate --max-ms 10`, idle runner | **open**: 26.55 ms mean at load 17 (Pass 5); no idle-machine run yet |
+| M0 regression | X2: emergence unchanged, golden replay in three browsers and Node | pass; goldens unchanged |
+| Rust/WebAssembly decision | final, against ADR-008 §h | **open**, after X1 on an idle machine |
 
-The gate is met when every row passes; M2 sim lanes start then.
+The colony gate is met, so the M2 sim lanes may start (ADR-006 §15 wave 0 is closed). X1 and the
+WebAssembly decision are carried as an M1 tail item: run X1 on an idle machine before M2-K, so
+that `bench-20k-nest` (≤ 1 ms over `bench-20k-living`) has a clean baseline. Other M1 tail items
+(ADR-008 addendum 2026-12-02, item 11): activity factor about 2.7 against the 2.2 budget, and
+nurse-swing damping (numbers file D3.4).
+
+### Next milestones (2026-12-02)
+
+1. **M2 Nest, sim side**, in the ADR-006 §15 order: wave 1 **M2-D** (data schemas, and C2's
+   content rows after it); wave 2 **M2-K** (layout 3, soil grid, `StateSection`); wave 3 **M2-N**
+   then **M2-G**, with **M2-S** and **M2-H** in parallel; wave 4 **M2-F**, **M2-C**; wave 5
+   **M2-E** and the M2 balance pass. F-N and F-S then move from the stub to the real backend.
+2. **M1 tail**, alongside M2-D: X1 on an idle machine and the WebAssembly decision; an approved
+   deploy of the living colony (preview first).
+3. **M3 Ecosystem** after the M2 exit gate; then M4 (which absorbs the war slice) and M5; MS after M5.
 
 M0 exit gate:
 
@@ -124,7 +144,7 @@ ADR-009 says. Combat values come from `docs/design/war-numbers.md` (lane WAR-D).
   - a war golden replay in Node and three browsers;
   - `war-bench-10k` ≤ 10 ms on an idle machine;
   - the trail-toy golden unchanged.
-- **Status:** designed (2026-11-30); not started.
+- **Status:** done (2026-11-30): C1, WAR-S, WAR-C2 and C2 merged; war scenarios in production since `7e4842b`.
 
 ## 2. Decisions needed before or during the build
 

@@ -446,3 +446,12 @@ Saves need not stay compatible before M2 (ADR-008 §j).
 5. Design values in sim units (`Sec`, `GameDays`) are a deliberate class. Each one documents in
    the numbers file why it is not converted from a real duration: for example the death-cue
    delay (N§0.1 C5), the satiety window, the policy ramp and corpse decay.
+
+## Addendum 2026-12-02: resting cost per visit
+
+The §5 loader assertion "at N§1.3 values it is 27.8 ng" used a resting metabolism of 20 µg of
+sugar per real day. Since the *L. niger* revision (`docs/design/m1-colony-numbers.md` R.1; ADR-008
+addendum 2026-11-30, part 1) the worker rests at 28 µg per real day
+(`packages/data/src/species/lasius_niger.json`, `castes.worker.metabolismRestUgSugarPerRealDay`).
+One physiology period of 10 ticks therefore costs 28,000 × 10 / 7,200 = **38.9 ng** at rest. The
+assertion itself (at least 16 ng per period) is unchanged.

@@ -1417,3 +1417,137 @@ and the `costQ12` formula).**
 S2 and Q3 are open to owner review (D2.6 questions 1–2). Lane M1-COLONY-FIX2 changes the gate in
 `packages/tools/src/colony.ts` accordingly. Nothing else in §k changes; the cut events stay at
 `whenWorkersAtLeastCount: 1000` (D2.4).
+
+## Addendum 2026-12-02: M1 exit gate passed, living scenarios enabled
+
+Sources: `docs/design/m1-balance-log.md` Passes 3–6; `docs/design/m1-colony-numbers.md` Revision
+2026-11-30 (D2) and Revision 2026-11-30 (b) (D3.1–D3.8); git log `aa95a96..d5ec1a3`. Each item
+was checked against main `d5ec1a3` (`packages/data/src/tuning.json`, `scenarios-living.json`,
+`species/lasius_niger.json`, `packages/sim/src/{brood,ants,nurse,queen,allocation}.ts`,
+`packages/tools/src/colony.ts`, `packages/app/src/client/scenario-table.ts`,
+`packages/ui/src/world/world-choices.ts`). The text above and the earlier addenda are not
+changed; where they disagree with this addendum, this addendum wins. The trail-toy golden
+(`62dd5d6171510ed3`) and the war-duel golden (`5c5b41aa8cca2385`) did not move through any of
+these changes, because toy and war scenarios never load the living rules.
+
+### 1. D2 rules as built (part 4 of the 2026-11-30 addendum), with the FIX2 data changes
+
+Part 4 (4.1–4.5) is in the code as written there (lane M1-COLONY-FIX2, commits up to `aa95a96`),
+except for three data values. The numbers file accepted all three (D3.4):
+
+| Key | Part 4 text | As built | Why (balance log Pass 3, numbers file D3.4) |
+| --- | --- | --- | --- |
+| `colony.larvaePerNurseCount` | 12 (part 3) | **2** | With 12, a young colony with 5–12 hungry larvae never recruits a nurse, so the brake and triage deadlock it (214–283 workers at gd 40). A nurse keeps about 2.7 larvae fed at 4 portions per trip |
+| `colony.layBrakeHungryShareStartFraction` / `…FullFraction` | 0.3 / 0.6 | **0.45 / 0.75** (floor 0.25 unchanged) | Nurses feed in cohorts, so a healthy colony measures 0.30–0.45 hungry; h0 belongs at the top of that range |
+| Sugar piles of `m1-colony` and the three cut scenarios | ×1.5 over R.3 (D2.4) | **×1.25**: stock and cap 93,750 µg, renew 46,875 µg per game day per pile | ×1.5 gave a median B10 of 2,326, over the band |
+
+`m1-colony-lean` keeps one third of the old supply.
+
+### 2. §k B8 redefined: net intake at the piles
+
+- **B8** is now the sugar : prey ratio of the **net intake over the 2 game days that end at the
+  1,000-worker sample**, counted at the piles. Net intake is the amount taken from the piles minus
+  the growth of what the colony holds over the same 2 gd (sugar: store, crops, reserves, loads in
+  hand; prey: store, loads in hand). Code: `netIntakeRatio` and `PileTakeCounter` in
+  `packages/tools/src/colony.ts` (commit `7dd3d36`).
+- Target 2.25 (re-derived from the pupation flow, D3.1). Band **1.8–2.8**, wide band **1.5–3.3**
+  (were 1.2–2.2 and 1.0–2.8). This replaces the B8 row of part 5 of the 2026-11-30 addendum.
+- Two info rows, not judged: **B8cum** (the old cumulative delivery ratio up to 1,000 workers) and
+  **Wburn** (implied sugar burn per worker per game day over the same 2 gd).
+- No change to `storeBufferGameDays`: at the mark the sugar store is falling, not growing (D3.1).
+
+### 3. §c.5 famine triage, income clause (replaces the famine clear rule)
+
+- The famine flag clears **only on prey delivered from outside** since it was set. The two old
+  clear branches (store at `famineClearPortionsCount` portions; no brood and one portion) are
+  deleted. Protein that cannibalism and triage return to the store does not count.
+- New ledger word **`famineIncomeNg`** (Uint32 per colony, `queen.ts`), hashed in COLONY right
+  after `famine`. It is reset to 0 when the flag goes from 0 to 1 (`brood.ts` `updateFamine`). At a
+  forager UNLOAD of a `PREY_LOAD` while the flag is set, the load amount is added, saturating at
+  2^31 − 1 (`ants.ts`). The flag clears when `famineIncomeNg ≥ larvaFeedPortionNg ×
+  famineClearPortionsCount` = 15 µg × 20 = 300 µg.
+- `LEDGER_WORDS_PER_COLONY` is **16** (was 15 after the brake word of part 4.4), so the COLONY hash
+  section is 16 words per colony. The hash change only reaches living scenarios.
+
+### 4. §c.5 famine feeding clause
+
+During a famine a nurse accepts a larva as a target only when its `broodProgress` is at least
+**`colony.famineFeedMinLarvaProgressFraction` 0.8** (Q16 52,429; `nurse.ts`). The queen is
+already not hungry during a famine (part 2). The census still counts the excluded larvae as
+hungry, so the laying brake sees them. The recipe's value was 0.7; at 0.7 P2a measured 0.2007
+(fail, 8 seeds), so the recipe's data-only fallback 0.8 was taken (commit `27b18cd`; P2a 0.035).
+
+### 5. Forager fuel rule: built, then reverted
+
+D3.4's forager fuel rule (a forager drinks only to `colony.forageFuelFillFraction` 0.3 of its
+crop at LEAVE and at the entrance) was built in `756546c` and `bc9d5c8` and reverted in
+`8751877` and `a892632` (owner decision, 2026-11-30). It did not move S2 (every early starvation
+victim had an empty crop; the order of death is by who holds the last sugar, not the size of the
+foragers' fuel). The tuning key, its schema entry, the generated type and the wiring are gone. The
+"drink at the entrance" rule of part 3 stands. Reverting it raised the B4 median from 0.43 to
+0.4412 and dropped B4 to 17/20 (Pass 5), which item 8 then fixed.
+
+### 6. §k S2 is report-only
+
+Owner decision, 2026-11-30: S2 (share of foragers or surface ants among the first
+`ceil(0.02 × workersAtCut)` starvation deaths after a sugar cut) is an info row and is not judged
+(`colony.ts`, commits `b7289e4`, `077a28c`). It measures 0.05–0.08. The model's answer is that the
+first deaths are nurses and idle ants inside the nest. If a later pass wants foragers to die
+first, the lever is who holds the last sugar, for example no entrance drink when the store is
+under one game day of demand (balance log Pass 4). The 2026-11-30 addendum's S2 row, "open to
+owner review", is closed.
+
+### 7. §k B9 is proved by a sim test, not by `fm colony`
+
+`fm colony` does not measure B9: it would need a scratch counter that the sim does not keep. The
+B9 row in `colony.ts` is an info row that points to the test. The proof is
+`packages/sim/src/trophallaxis.test.ts`, "spread from returning foragers (B9 mechanism)": foragers
+landing at one edge of a 14 × 11 cm chamber with 154 workers reach 0.932 of the workers at
+0.25 gd and 1.0 at 1 gd. The test asserts only the wide band (≥ 0.4 / ≥ 0.7). It uses the
+existing `onExchange` test hook, so it does not touch the hash.
+
+### 8. §k B4 closed by a data nudge
+
+Owner decision, 2026-12-02: no band change, no change to the 18/20 rule, no fuel rule; nudge a
+rule value instead. `colony.taskQuitPerEvaluationProb` **0.008 → 0.007** (`tuning.json`, range
+0.004–0.02; Q16 459 in `allocation.ts`; commit `0239e5e`). This lengthens the mean in-nest task
+bout from 125 s to 143 s and touches no stimulus or threshold. Result (Pass 6, 20 seeds, 40 gd):
+B4 median **0.3987**, **19/20** in the wide band. No other row moved beyond seed noise. The value
+is a design estimate with no measured source (numbers file §8).
+
+### 9. Exit gate result (Pass 6, main `0239e5e` data)
+
+Every judged row passes on the 20-seed `m1-colony` run (B1 7.10, B2 18.29, B3 3.33, B4 0.3987,
+B5 0.285, B6 1.25, B7 0.349 / 0.401 / 0.251, B8 2.30, B10 1,675, all 20/20 except B4 19/20) and
+on the three 8-seed cut scenarios (S1, S3, S4; P1–P4a; Q1–Q4). S2 is report-only (item 6) and B9
+is proved by the sim test (item 7). The cut events stay at `whenWorkersAtLeastCount: 1000`.
+
+- **`m1-colony-lean` is a plateau check only.** It reaches 327–428 workers at gd 32 on one third of
+  the supply. The `m1-colony` bands B2–B8 do not apply to it, because by design it never reaches
+  1,000 workers (Pass 5). `colony.ts` has no lean-specific band; the result is reported, not
+  judged.
+- **X1 (performance) is not met** and is not part of the passed gate (see open items).
+
+### 10. Living scenarios enabled in the client
+
+`LIVING_SCENARIOS_ENABLED` is `true` (`packages/app/src/client/scenario-table.ts`, commit
+`199a700`). Every living id (`m1-colony`, `m1-colony-lean`, the cut and removal scenarios,
+`bench-20k-living`) is accepted from `?scenario=`. The World dialog offers **only `m1-colony`**
+("Living colony", en + sk; `packages/ui/src/world/world-choices.ts`, commit `6503606`). The lean,
+cut, removal and bench scenarios are for the tools. No protocol, snapshot layout or input-log
+version changed.
+
+### 11. Open items (not blocking the gate)
+
+1. **Activity factor about 2.7 against the 2.2 budget.** Wburn reads 76.5 µg per worker per game
+   day (Pass 6; rest 28 µg), against the 62 µg budget of part 4.1. It is an implied value, not a
+   per-ant reading. Candidates: nurses working non-stop and foragers (28 % of workers) at about
+   3.5 × rest. Next step: a per-task mean factor from the physiology system.
+2. **Nurse swing.** The nurse count still swings from 0 to about 400 of 1,500 workers within a game
+   day. No band depends on it. The damping rule (nurse stimulus capped by the trips the prey store
+   can fill) is recorded in numbers file D3.4 and deferred to M1 polish.
+3. **20k living bench over the 10 ms WASM threshold.** `fm bench bench-20k-living --ants 20000
+   --ticks 200 --warmup 100` measured 26.55 ms mean at load average 17 (Pass 5) and 44.2 ms at
+   16–18 (Pass 4). Neither is an idle-machine number. The Rust/WebAssembly decision of §h stays
+   open until X1 runs on an idle machine.
+4. B8 is 2.30 against the 2.5–2.7 that D3.1 expected; the band holds. Not investigated.

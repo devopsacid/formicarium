@@ -197,3 +197,13 @@ this addendum wins.
 6. **Age bands.** The spec §4 bands (first 20 % and last 40 % of lifespan) are replaced by
    absolute ages in the life-history class: callow to 5, nurse bias to 30, forager bias from 60
    real days (ADR-008 §e.3). The duration class of age is unchanged.
+
+## Addendum 2026-12-02: real load after the L. niger revision
+
+Point 3 of the 2026-11-28 addendum gives "×120 means 12 mg of sugar per trip", from a real load
+of 100 µg. Since the *L. niger* revision (`docs/design/m1-colony-numbers.md` R.1; ADR-008
+addendum 2026-11-30, part 1) the real load is 150 µg for sugar and prey
+(`packages/data/src/species/lasius_niger.json`, `sugarLoadUgSugar` and `preyLoadUgPrey`), so the
+literal ×120 load would be **18 mg** per trip, about 12 × the 1.54 mg body mass. The argument and
+the decision (load = real load × k, not ×120) are unchanged. As built k is
+`loadMultiplier.sugarRatio` 2 and `preyRatio` 3 in `tuning.json`, so game loads are 300 and 450 µg.
