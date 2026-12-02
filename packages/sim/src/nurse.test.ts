@@ -276,6 +276,15 @@ describe('D3.3: in a famine a nurse feeds only larvae near pupation', () => {
     expect(wasFed(late)).toBe(true);
   });
 
+  it('the fraction is 0.8: a larva at 0.79 is skipped, one at 0.81 is fed', () => {
+    const below = famineNest(Math.floor(0.79 * Q), true);
+    run(below.c, 2000);
+    expect(wasFed(below)).toBe(false);
+    const above = famineNest(Math.ceil(0.81 * Q), true);
+    run(above.c, 2000);
+    expect(wasFed(above)).toBe(true);
+  });
+
   it('outside a famine the nurse takes the larva at progress 0.5', () => {
     const f = famineNest(Q / 2, false);
     run(f.c, 2000);

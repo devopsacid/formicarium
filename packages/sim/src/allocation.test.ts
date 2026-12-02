@@ -156,6 +156,26 @@ describe('engagement of idle workers', () => {
   });
 });
 
+describe('taskQuitPerEvaluationProb', () => {
+  it('is the share of engaged workers that quit at one evaluation (0.007: neither 0 nor 0.05)', () => {
+    const n = 3000;
+    let quit = 0;
+    for (const seed of [1, 2]) {
+      const c = pool(n / 2, seed);
+      const cols = c.sim.world.ants.cols;
+      const ws = workersOf(c);
+      // a stimulus of 255 keeps every worker above its threshold: only the quit draw can end it
+      for (const i of ws) c.tasks!.setTask(i, TaskId.UNDERTAKE, 0);
+      c.allocation!.setStimulus(0, Lane.UNDERTAKE, 255);
+      run(c, 10); // one evaluation each (period 10); a quitter stays idle until the next one
+      quit += ws.filter((i) => cols.task[i] !== TaskId.UNDERTAKE).length;
+    }
+    // 0.007 x 3,000 = 21 (sd 4.6); 0.05 would give 150, 0 would give 0
+    expect(quit).toBeGreaterThan(8);
+    expect(quit).toBeLessThan(40);
+  });
+});
+
 describe('forager decision after a trip (quit or continue)', () => {
   const ctxOf = (c: ReturnType<typeof pool>, tick: number): TickContext => ({
     tick,
