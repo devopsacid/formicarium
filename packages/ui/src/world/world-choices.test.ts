@@ -9,15 +9,25 @@ describe('worldChoices', () => {
     expect(all.slice(0, 3)).toEqual(['trail-toy', 'two-sources', 'bench-20k']);
     expect(all).toContain('war-duel');
   });
+  it('adds the living colony only when the living sim is enabled', () => {
+    expect(worldChoices(true, false).map((c) => c.id)).not.toContain('m1-colony');
+    const on = worldChoices(true, true).map((c) => c.id);
+    expect(on).toContain('m1-colony');
+    expect(on).not.toContain('m1-sugar-cut');
+    expect(on).not.toContain('m1-queen-removed');
+    expect(on).not.toContain('bench-20k-living');
+    expect(on.indexOf('m1-colony')).toBeLessThan(on.indexOf('war-symmetric'));
+  });
   it('tags the watched wars and the benchmark', () => {
-    const by = Object.fromEntries(worldChoices(true).map((c) => [c.id, c.tag]));
+    const by = Object.fromEntries(worldChoices(true, true).map((c) => [c.id, c.tag]));
     expect(by['war-symmetric']).toBe('war');
     expect(by['war-symmetric-watch']).toBe('watch');
     expect(by['war-duel']).toBe('watch');
     expect(by['bench-20k']).toBe('bench');
+    expect(by['m1-colony']).toBe('colony');
   });
   it('only names messages that exist', () => {
-    for (const c of worldChoices(true)) {
+    for (const c of worldChoices(true, true)) {
       expect(en).toHaveProperty(c.title);
       expect(en).toHaveProperty(c.desc);
       expect(en).toHaveProperty(TAG_KEY[c.tag]);
