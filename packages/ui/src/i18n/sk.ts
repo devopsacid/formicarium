@@ -649,6 +649,37 @@ export const sk: Record<MessageKey, string> = {
   'blueprint.mode.seal.hint.touch': 'Ťukni na otvorený vchod na línii povrchu.',
   'saves.import.hint.touch':
     'Vyber súbor .fmsave. Uložené hry zostávajú v tvojom prehliadači, nič sa nenahráva.',
+  // --- TOUCH-COPY: phone wording for tutorial steps and tips (dock, Layers sheet, Menu sheet) ---
+  'tutorial.m3.stuckTool.touch': 'Štetec nájdeš v paneli dole.',
+  'tutorial.m4.stuck.touch': 'Ovládanie času je v paneli dole. Pauza zastaví a znova spustí čas.',
+  'tutorial.m5.stuck.touch': 'Ťukni na Vrstvy: nájdeš tam Potravu, Domov a Zákaz vstupu.',
+  'tutorial.m8.goal.touch':
+    'Ťukni na Štetec, vyber Zákaz vstupu a nakresli krátku čiaru naprieč stopou, v polovici cesty k bobuli.',
+  'tutorial.m8.stuck.touch':
+    'Po ťuknutí na Štetec je Zákaz vstupu vedľa Potravnej stopy nad panelom. Kresli naprieč stopou, ďalej od mraveniska.',
+  'tutorial.m9.stuck.touch': 'Uloženia nájdeš v Ponuke vľavo hore.',
+  'tutorial.d2.goal.touch':
+    'Spusti čas. Keď sa mravce zrazia, ťukni na Štetec, vyber Poplach a nakresli ho na bitku.',
+  'tutorial.d2.stuck.touch':
+    'Bitka je tam, kde sa mravce zvierajú v klbku. Po ťuknutí na Štetec je Poplach vedľa Potravnej stopy nad panelom.',
+  'tutorial.end.meadow.touch': 'Súboj si môžeš zahrať neskôr: Ponuka, potom Svet.',
+  'tutorial.end.hintsNote.touch': 'Občas sa objaví tip. Vypnúť ich môžeš v Ponuke.',
+  'hint.tutorialOffer.touch':
+    'Si tu nový? Tutoriál trvá asi 7 minút: Ponuka, potom Zahrať tutoriál.', // TODO(sk-review)
+  'hint.brushFirst.touch':
+    'Ťukni na Štetec a nakresli potravnú stopu z mraveniska k potrave. Mravce ju prijmú.',
+  'hint.overlays.touch':
+    'Ťukni na Vrstvy a uvidíš, čo mravce cítia: potravnú stopu, domov a zákaz vstupu.',
+  'hint.saveFirst.touch':
+    'Hra sa sama ukladá každých 5 minút hrania. V Uloženiach, v Ponuke, nájdeš rýchle uloženie, kedykoľvek chceš.',
+  'hint.quickload.touch': 'Uložené. V Uloženiach, v Ponuke, načítaš svoje rýchle uloženie.',
+  'hint.lang.touch': 'Formicarium hovorí aj po anglicky: vyber EN v časti Jazyk v Ponuke.',
+  'hint.warFirst.touch':
+    'Vedieš kolóniu A. Počet vojny vpravo hore otvorí panel so živými, bojujúcimi aj mŕtvymi na oboch stranách.', // TODO(sk-review)
+  'hint.warAlarm.touch':
+    'Tvoje mravce bojujú. Ťukni na Štetec, vyber Poplach a nakresli ho na bitku, aby k nej prišli družky.',
+  'hint.warObserver.touch':
+    'Pozoruješ. Prepínač A/B vo Vrstvách ukáže poplach a územie najprv jednej, potom druhej kolónie.',
   // --- UX-M: phone dock, brush strip, zoom stack, layers sheet ---
   'layers.button': 'Vrstvy',
   'layers.title': 'Vrstvy',
@@ -772,7 +803,7 @@ export const sk: Record<MessageKey, string> = {
   'tutorial.m5.goal':
     'Mravce sa riadia čuchom. Stlač 1 a skry pach potravnej stopy, potom znova 1 a ukáž ho.',
   'tutorial.m5.goal.touch':
-    'Mravce sa riadia čuchom. Ťukni na Potrava pri feromónoch a skry pach, potom ťukni znova.',
+    'Mravce sa riadia čuchom. Ťukni na Vrstvy, potom na Potrava a skry pach, a ťukni znova, aby sa ukázal.',
   'tutorial.m5.stuck': 'Zoznam feromónov je pri pohľade: Potrava, Domov a Zákaz vstupu.',
   'tutorial.m5.done': 'Domov vedie mravce späť do mraveniska, Potrava ich vedie von k potrave.',
   'tutorial.m6.title': 'Zrýchli',

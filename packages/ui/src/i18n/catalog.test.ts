@@ -71,3 +71,48 @@ describe('touch wording (UX-M M9)', () => {
     }
   });
 });
+
+describe('touch wording audit (TOUCH-COPY)', () => {
+  // Wording that only makes sense with a mouse, a keyboard or the desktop layout.
+  const DESKTOP =
+    /\b(press|click|wheel|scroll|hover|right-click|keys? \d|Tools panel|pheromone list|under Pheromones?|next to Food trail|by the view|F5|F9|Space|Esc(ape)?)\b|\((?:B|I)\)/i;
+  const scope = /^(tutorial\.(m|d|end|stale|saves)|hint\.|intro\.(step|what))/;
+  // Desktop-flavoured text that is still true on a phone.
+  const OK = new Set([
+    'hint.warLosing', // plural message; names only buttons that exist on a phone
+    'tutorial.m3.stuck', // "Press Show me": a button
+    'tutorial.m2.stuck', // has its own .touch twin already
+    'tutorial.m6.goal', // has its own .touch twin already
+    'hint.speedUp', // dock 3x and 10x
+    'hint.zoomIn', // has its own .touch twin already
+    'tutorial.m6.doneNoSpeed',
+    'tutorial.m9.goal', // has its own .touch twin already
+    'tutorial.d2.stuckPlay',
+    'hint.pin.offscreen',
+  ]);
+  const flagged = keys(en).filter(
+    (k) =>
+      !k.endsWith('.touch') &&
+      scope.test(k) &&
+      DESKTOP.test(en[k as keyof typeof en]) &&
+      !OK.has(k),
+  );
+
+  it('flags desktop wording in tutorial, hint and intro text', () => {
+    expect(flagged.length).toBeGreaterThan(10);
+  });
+
+  it('gives every flagged key a .touch variant in English and Slovak', () => {
+    const missing = flagged.filter((k) => !(`${k}.touch` in en) || !(`${k}.touch` in sk));
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps the phone texts free of desktop wording', () => {
+    const bad = keys(en)
+      .filter((k) => k.endsWith('.touch') && scope.test(k))
+      .filter((k) =>
+        /\b(press|click|wheel|Tools panel|pheromone list|F5|F9)\b/i.test(en[k as keyof typeof en]),
+      );
+    expect(bad).toEqual([]);
+  });
+});

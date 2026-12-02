@@ -621,6 +621,38 @@ export const en = {
   'blueprint.mode.seal.hint.touch': 'Tap an open entrance on the ground line.',
   'saves.import.hint.touch':
     'Choose a .fmsave file. Saves stay in your browser; nothing is uploaded.',
+  // --- TOUCH-COPY: phone wording for tutorial steps and tips (dock, Layers sheet, Menu sheet) ---
+  'tutorial.m3.stuckTool.touch': 'The Brush is in the dock at the bottom.',
+  'tutorial.m4.stuck.touch':
+    'The time controls are in the dock at the bottom. Pause stops and resumes time.',
+  'tutorial.m5.stuck.touch': 'Tap Layers: Food, Home and No entry are listed there.',
+  'tutorial.m8.goal.touch':
+    'Tap Brush, choose No entry and draw a short line across the trail, halfway to the berry.',
+  'tutorial.m8.stuck.touch':
+    'After you tap Brush, No entry sits next to Food trail above the dock. Draw across the trail, away from the nest.',
+  'tutorial.m9.stuck.touch': 'Saves is in the Menu, at the top left.',
+  'tutorial.d2.goal.touch':
+    'Start time. When the ants clash, tap Brush, choose Alarm and draw over the fight.',
+  'tutorial.d2.stuck.touch':
+    'The fight is where ants grapple in a knot. After you tap Brush, Alarm sits next to Food trail above the dock.',
+  'tutorial.end.meadow.touch': 'You can play the duel later: Menu, then World.',
+  'tutorial.end.hintsNote.touch':
+    'Tips will turn up now and then. You can switch them off in the Menu.',
+  'hint.tutorialOffer.touch':
+    'New here? The tutorial takes about 7 minutes: Menu, then Play the tutorial.',
+  'hint.brushFirst.touch':
+    'Tap Brush and draw a food trail from the nest to food. The ants will take it.',
+  'hint.overlays.touch': 'Tap Layers to show what the ants smell: food trail, home and no entry.',
+  'hint.saveFirst.touch':
+    'The game autosaves every 5 minutes of play. Saves, in the Menu, has a quicksave whenever you like.',
+  'hint.quickload.touch': 'Saved. Saves, in the Menu, loads your quicksave back.',
+  'hint.lang.touch': 'Formicarium also speaks Slovak: choose SK under Language in the Menu.',
+  'hint.warFirst.touch':
+    'You lead colony A. The war count at the top right opens a panel with the living, the fighting and the dead on both sides.',
+  'hint.warAlarm.touch':
+    'Your ants are fighting. Tap Brush, choose Alarm and draw over the fight to call nestmates to it.',
+  'hint.warObserver.touch':
+    "You are watching. The A/B switch in Layers shows each colony's alarm and territory in turn.",
   // --- UX-M: phone dock, brush strip, zoom stack, layers sheet ---
   'layers.button': 'Layers',
   'layers.title': 'Layers',
@@ -741,7 +773,7 @@ export const en = {
   'tutorial.m5.goal':
     'Ants smell their way. Press 1 to hide the food-trail scent, then 1 again to show it.',
   'tutorial.m5.goal.touch':
-    'Ants smell their way. Tap Food under Pheromones to hide the scent, then tap it again.',
+    'Ants smell their way. Tap Layers, then tap Food to hide the scent, and tap it again to show it.',
   'tutorial.m5.stuck': 'The pheromone list sits by the view: Food, Home and No entry.',
   'tutorial.m5.done': 'Home leads ants back to the nest; Food leads them out to food.',
   'tutorial.m6.title': 'Speed up',

@@ -844,3 +844,21 @@ for (const d of PHONES) {
     });
   });
 }
+
+test.describe('tutorial wording on a phone', () => {
+  test('a step names the dock and Layers, not the Tools panel or a key', async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+    const { ctx, page } = await device(browser, browserName, { w: 390, h: 844 }, { lang: 'en' });
+    await page.goto('/?scenario=tutorial-meadow&seed=1&tutorial=meadow&step=m5&hintScale=30');
+    await expect(page.locator('#mission')).toBeVisible({ timeout: 20_000 });
+    const hint = page.locator('.hint');
+    await expect(hint).toBeVisible({ timeout: 30_000 });
+    await expect(hint).toContainText('Tap Layers');
+    await expect(hint).not.toContainText(/Press 1|Pheromones/);
+    await expect(page.locator('#btn-layers')).toBeVisible();
+    await ctx.close();
+  });
+});
