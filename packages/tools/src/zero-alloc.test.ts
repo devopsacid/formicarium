@@ -15,7 +15,7 @@ function allocatedPerTick(
   scenario = 'bench-20k',
   antCount = 5000,
 ): { median: number; p90: number } {
-  const c = createScenarioSim({ seed: 1, scenario, antCount });
+  const c = createScenarioSim(antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario });
   if (reduced) {
     c.sim.applyIntent({
       kind: 'focus',
@@ -95,4 +95,17 @@ describe('zero allocation in the agent tick path', () => {
     const r = allocatedPerTick(false, 150, 3, 2000, 'war-bench-10k', 2000);
     expect(r.median).toBeGreaterThan(300);
   }, 120_000);
+
+  it('the living colony allocates (almost) nothing: m1-colony at 1x and 10x, bench-20k-living', () => {
+    for (const [scenario, reduced] of [
+      ['m1-colony', false],
+      ['m1-colony', true],
+      ['bench-20k-living', false],
+      ['bench-20k-living', true],
+    ] as const) {
+      const r = allocatedPerTick(reduced, 150, 4, 0, scenario, 0);
+      expect(r.median, `${scenario} reduced=${reduced}`).toBeLessThan(300);
+      expect(r.p90, `${scenario} reduced=${reduced}`).toBeLessThan(3000);
+    }
+  }, 600_000);
 });
