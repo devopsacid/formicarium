@@ -150,7 +150,8 @@ summary:focus-visible {
 }
 kbd {
   font: var(--fs-xs) / 1 var(--font-num);
-  color: var(--ink-muted);
+  /* --ink, not --ink-muted: a 12 px chip on a raised or pressed button needs 4.5:1 */
+  color: var(--ink);
   border: 1px solid color-mix(in srgb, currentcolor 60%, transparent);
   border-radius: var(--r-sm);
   padding: 1px 3px;

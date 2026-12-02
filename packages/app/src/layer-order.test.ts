@@ -33,3 +33,11 @@ describe('layer order', () => {
     }
   });
 });
+
+describe('key-hint chips', () => {
+  it('use the full ink colour (12 px text needs 4.5:1 on raised and pressed buttons)', () => {
+    const app = readFileSync(fileURLToPath(new URL('./style.css', import.meta.url)), 'utf8');
+    const rule = /\nkbd \{([^}]*)\}/.exec(app);
+    expect(rule?.[1]).toMatch(/color:\s*var\(--ink\)\s*;/);
+  });
+});

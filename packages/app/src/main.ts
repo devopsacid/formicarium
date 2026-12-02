@@ -1477,9 +1477,10 @@ async function boot(): Promise<void> {
         if (action.type === PheromoneType.Alarm && !store.get().warActive) return;
         store.set({ overlays: toggleOverlay(store.get().overlays, action.type) });
       } else if (action.kind === 'view') r?.fitContent(coveredAtTop());
-      else if (action.kind === 'nest')
-        toggleView(); // N: the same switch as the button
-      else if (action.kind === 'colony') {
+      else if (action.kind === 'nest') {
+        // N: the same switch as the button, but not behind an open menu, Layers or phone drawer
+        if (document.querySelector('.hud-layout[data-sheet="true"]') === null) toggleView();
+      } else if (action.kind === 'colony') {
         if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
       } else if (action.tool === 'blueprint') {
         const st = store.get();

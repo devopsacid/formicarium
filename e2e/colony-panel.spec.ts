@@ -269,3 +269,30 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+test.describe('colony drawer on a phone', () => {
+  test('Escape closes it, and N does not switch the view behind it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(V2);
+    await expect(page.locator('#hud-status')).toBeVisible({ timeout: 15_000 });
+    const toggle = page.locator('#btn-colony-toggle');
+    await page.locator('#hud-status').click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const layer = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (
+            globalThis as unknown as {
+              __formicarium: { store: { get(): { viewLayer: number } } };
+            }
+          ).__formicarium.store.get().viewLayer,
+      );
+    const before = await layer();
+    await page.keyboard.press('n');
+    expect(await layer()).toBe(before);
+    await page.keyboard.press('Escape');
+    await expect(toggle).not.toBeVisible();
+    await page.keyboard.press('n'); // with the drawer closed, N works again
+    await expect.poll(layer).not.toBe(before);
+  });
+});
