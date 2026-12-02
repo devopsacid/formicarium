@@ -34,7 +34,7 @@ function unloadPrey(c: Colony, ng: number): number {
 }
 
 describe('D3.2: a famine ends only on protein from outside', () => {
-  it('is a hashed ledger word, 16 per colony, that starts at 0', () => {
+  it('is a hashed ledger word, 17 per colony, that starts at 0', () => {
     const c = inFamine(0);
     const L = handles(c).ledger;
     expect(L.famineIncomeNg[0]).toBe(0);
@@ -52,11 +52,40 @@ describe('D3.2: a famine ends only on protein from outside', () => {
     expect(L.famineIncomeNg[0]).toBe(0);
   });
 
-  it('stays set with no brood left and 1 mg in the store (the old second branch cleared it)', () => {
+  it('stays set with no brood left and 1 mg in the store, inside the floor (the old second branch cleared it)', () => {
     const c = inFamine(0);
     c.nests.storePrey[0] = 1_000_000;
     run(c, 600);
     expect(handles(c).ledger.famine[0]).toBe(1);
+  });
+
+  it('clears after famineMaxDurationGameDays (3) with no prey delivered, and not a window before', () => {
+    const c = inFamine(0);
+    c.nests.storePrey[0] = 1_000_000;
+    const L = handles(c).ledger;
+    run(c, 3 * DAY - 20);
+    expect(L.famine[0]).toBe(1);
+    run(c, 40);
+    expect(L.famine[0]).toBe(0);
+    expect(L.famineIncomeNg[0]).toBe(0);
+  });
+
+  it('a prey-free colony clears the famine at the floor and its queen is fed again', () => {
+    const c = colonyOf(
+      variant({ workers: 8, queens: 1, eggs: 0, larvae: 0, pupae: 0, piles: false }),
+    );
+    const L = handles(c).ledger;
+    const [queen] = slotsOf(c, Kind.QUEEN) as [number];
+    const cols = c.sim.world.ants.cols;
+    cols.broodFed[queen] = 0; // she is hungry; the store has prey; only the famine keeps her unfed
+    c.nests.storePrey[0] = 50 * PORTION;
+    L.famine[0] = 1;
+    run(c, 3 * DAY - 200);
+    expect(L.famine[0]).toBe(1);
+    expect(cols.broodFed[queen]).toBe(0); // nobody fed her during the famine
+    run(c, DAY / 2);
+    expect(L.famine[0]).toBe(0);
+    expect(cols.broodFed[queen]).toBeGreaterThan(0); // a nurse brought her protein after the floor
   });
 
   it('a forager unloading one prey load of 450 ug clears it at the next update', () => {
