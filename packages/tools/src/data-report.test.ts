@@ -3,6 +3,7 @@ import {
   BIBLIOGRAPHY,
   DATA_FILES,
   FOODS,
+  MATERIALS,
   SPECIES,
   TUNING,
   type DataFiles,
@@ -15,22 +16,25 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 describe('fm data-report', () => {
   const r = buildDataReport(DATA_FILES, BIBLIOGRAPHY);
 
-  it('counts every sourced value by confidence code (species and foods)', () => {
+  it('counts every sourced value by confidence code (species, foods and materials)', () => {
     const sourced =
       SPECIES.reduce((n, s) => n + Object.keys(s.sources).length, 0) +
-      Object.keys(FOODS.sources).length;
+      Object.keys(FOODS.sources).length +
+      Object.keys(MATERIALS.sources).length;
     expect(r.counts.total).toBe(sourced);
     expect(
       r.counts.byConf.Ln + r.counts.byConf.rel + r.counts.byConf.gen + r.counts.byConf.des,
     ).toBe(sourced);
-    expect(r.counts.byConf.Ln).toBe(5); // body lengths, queen lifespan, worker mass and lifespan (R.1)
+    // body lengths, queen lifespan, worker mass and lifespan (R.1), founding brood ratio (M2-D)
+    expect(r.counts.byConf.Ln).toBe(6);
     expect(r.counts.byConf.des).toBeGreaterThan(30);
   });
 
   it('lists exactly the rows with verify: true, each with value, unit, keys and source status', () => {
     const verifyEntries =
       SPECIES.reduce((n, s) => n + Object.values(s.sources).filter((x) => x.verify).length, 0) +
-      Object.values(FOODS.sources).filter((x) => x.verify).length;
+      Object.values(FOODS.sources).filter((x) => x.verify).length +
+      Object.values(MATERIALS.sources).filter((x) => x.verify).length;
     expect(r.review).toHaveLength(verifyEntries);
     expect(r.counts.verify).toBe(verifyEntries);
     const speed = r.review.find((x) => x.pointer === '/castes/worker/speedCmS');
@@ -46,6 +50,18 @@ describe('fm data-report', () => {
     expect(
       r.review.find((x) => x.pointer === '/castes/worker/reserveCapacityUgSugar'),
     ).toBeUndefined();
+  });
+
+  it('lists the M2 rows: materials, the species founding block and the M2 tuning sections', () => {
+    const span = r.review.find((x) => x.pointer === '/materials/topsoil/spanMoistCm');
+    expect(span).toMatchObject({ file: 'materials', value: 8, unit: 'Cm', conf: 'des' });
+    const shaft = r.review.find((x) => x.pointer === '/foundingParams/foundingShaftDepthCm');
+    expect(shaft).toMatchObject({ file: 'species/lasius_niger', value: 10, conf: 'des' });
+    const rows = r.tuningReview.map((x) => x.pointer);
+    expect(rows).toContain('/water/drownHazardPerGameHour');
+    expect(rows).toContain('/founding/foundingHazardPerGameHour');
+    expect(rows).toContain('/collapse/rainWetDepthCm');
+    expect(rows).not.toContain('/soil/grainsPerCellCount');
   });
 
   it('lists the tuning rows the numbers file marks for review', () => {
