@@ -81,7 +81,7 @@ describe('fm CLI', () => {
   it('data-report prints the review list', () => {
     const r = fm('data-report');
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/values by confidence: Ln 5,/);
+    expect(r.out).toMatch(/values by confidence: Ln 6,/);
     expect(r.out).toMatch(/values to review \(\d+\):/);
   });
 });
