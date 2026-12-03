@@ -771,3 +771,59 @@ and `code-reviewer`. ADR-007 §9 lists the save WPs (M2-S, F-S); they are in the
 | N2 | Underground climate without an occupancy term (§10.2) | Accept for M2; revisit after playing (risk 8). |
 | N3 | Founding hazard as a stand-in for predators until M3/M4 (§8) | Accept; M3.5 replaces it. |
 | N4 | Section size default 256 × 200 cm, maximum 512 × 200 | Accept; the content lane may set the garden default. |
+
+---
+
+## Addendum 2026-12-03: M2-D data schemas as built
+
+M2-D (`packages/data`, `packages/sim/src/runtime`) built the §15 row. Where the schema differs
+from the text above or from `docs/design/m2-nest-numbers.md` §12:
+
+1. **Species.** `founding` already names the founding mode (`claustral`, M0 data, hashed), so the
+   block is **`foundingParams`**; `ceilingSpanRatio` is a top-level species key. Both are
+   `x-sourced`. `foundingShaftDepthCm` is an integer (cells). The nanitic mass ratio is derived
+   (size ratio cubed, `naniticMassQ16`), not a data key. `foundingQueenMassLossFraction` is not
+   in data: it is a field-guide value, and the M1 queen block is hashed by the legacy scenarios.
+2. **Materials** (`materials.schema.json`, `materials.json`, `MATERIALS`): nine named entries in
+   id order, `anchorFlag` added (ROOT, STONE, WOOD, BEDROCK; WOOD is an anchor as §9.1 says, its
+   spans are kept for a carpenter species), and the moisture dig factors are per material
+   (`moistureDigFactorDryQ8`, `…MoistQ8`, `…WetQ8`) in this file, not in `tuning.dig`. `sources`
+   covers drainage and heat store (`x-sourced`) and, as optional entries, the dig and span rows.
+3. **Tuning sections.** `soil`, `dig`, `collapse`, `water`, `climate`, `founding`, `tunnel`, with
+   the C2 values. Moved or renamed: `entranceMinSpacingCm`, `moundHalfWidthCm`, the room rule
+   (`roomMinWidthCount`, `roomMinCellsCount`) are in `soil`; `moundRadiusCm` in `dig`;
+   `moistThresholdFraction` in `collapse`; `environmentPeriodTicks` (the 50-tick cadence) and
+   `dailyDampingDepthCm` in `climate`; `foundingSealCellsCount` in `founding`; the tunnel key is
+   `tunnelAntsPerCmWidthCount`; fractional Q8 gains are `humidityDepthGain`, `co2LoadGain`,
+   `co2ExitGain` (unit `Gain`, Q8 per unit). Not in data: `collapseOnTriggerFraction` (the rule is
+   deterministic, N7), `broodHumidityMaxQ8` (dropped, N1), the Q16 `depthCurveQ16` table (to be
+   generated offline from `dailyDampingDepthCm`; the sim may not call `exp`), the optional split
+   founding hazard and `pleometrosisAllowed`.
+4. **Units.** New suffixes `PerGameHour`, `CmPerGameDay`, `CmPerGameHour`, `Q16` (diel class and
+   the Q16 scale). The confidence code stays `Ln` (ADR-009's `sp` is not in the enum yet), and the
+   pseudo bibliography key `design-m2-numbers` is generated next to `design-m1-numbers`.
+5. **Scenario.** `soil` (bands with `materialWeights` over topsoil, clay, sand, loose; stones;
+   roots; `groundwaterDepthCm`; `moistureBaseFraction`) and the `nest` keys `mode` (`prebuilt` or
+   `founding`), `sectionWidthCm`, `sectionDepthCm`, `maxNestsCount`, `landingXCm`, `landingYCm`
+   (founding), `anchorXCm`, `anchorYCm`, `sectionAxisBam`, `carve` and `entranceXCm` (prebuilt:
+   rectangles carved to air at load, with a zone tag, and ground-row entrance cells). The four
+   legacy chamber keys are now optional and all-or-none; an M2 nest has none of them and a legacy
+   nest none of the M2 keys. `entrances` may be empty (an M2 nest registers its own). Events gain
+   `rain` (`durationGameDays`, `intensityFraction`) and `vibration` (`nest`); both need a soil
+   block. A founding colony starts with one queen and nothing else.
+6. **Hashing.** A scenario with a `soil` block hashes the full tuning, the full species file and
+   `materials`; every other scenario hashes the tuning without the seven M2 sections and the
+   species without `foundingParams` and `ceilingSpanRatio`, so every legacy data hash and golden is
+   unchanged (`canonical.ts`, `M2_TUNING_SECTIONS`, `M2_SPECIES_KEYS`).
+7. **Scenarios.** `m2-founding`, `m2-nest`, `m2-rain-collapse` and `bench-20k-nest` are in
+   `scenarios-nest.json`, exported as `NEST_SCENARIOS`. They are **not** in `ALL_SCENARIOS`: the
+   app's scenario-table test and `fm budget` iterate it, and the sim cannot run them yet.
+   `M2_DATA_FILES` and `dataFilesFor(id)` give a bundle that has them; `loadDefaultRuntime` and
+   `dataHashFor` use it for these ids. `DataFiles` gains `materials`.
+8. **Runtime** (`packages/sim/src/runtime`): `Runtime.materials` (`materials.ts`),
+   `RuntimeTuning.nest` (`nest-tuning.ts`; diel hazards are Q32 per physiology visit, diel rates
+   per climate update), `RuntimeSpecies.founding` and `ceilingSpanQ8`, `RuntimeScenario.nestM2`
+   (section in cells, landing and anchor in pu, soil bands as cumulative Q16 thresholds, carve
+   rectangles with `ZoneKind` tags), `EventKind.RAIN` 4 and `VIBRATION` 5 with optional
+   `durationTicks`, `intensityQ8`, `nest`, and `NestMode`. For an M2 nest `RuntimeScenario.nest`
+   (the legacy chamber) is null. `events.ts` does not handle kinds 4 and 5 yet (M2-G).

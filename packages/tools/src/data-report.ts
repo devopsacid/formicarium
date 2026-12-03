@@ -1,6 +1,6 @@
 /**
  * `fm data-report`: the myrmecologist review list (N12.2, ADR-005 section 4), generated from the
- * `sources` maps of the species and foods files, the `x-verify` rows of the tuning schema and the
+ * `sources` maps of the species, foods and materials files, the `x-verify` rows of the tuning schema and the
  * bibliography status. M5.14 requires every `verify` row to be reviewed and every `to-verify`
  * key to be checked; until then they are legal but visible.
  */
@@ -8,6 +8,7 @@ import {
   BIBLIOGRAPHY,
   DATA_FILES,
   FOODS_SCHEMA,
+  MATERIALS_SCHEMA,
   SPECIES_SCHEMA,
   TUNING_SCHEMA,
   resolvePointer,
@@ -21,7 +22,7 @@ import {
 export type Conf = 'Ln' | 'rel' | 'gen' | 'des';
 
 export interface ReviewRow {
-  /** `species/<id>` or `foods`. */
+  /** `species/<id>`, `foods` or `materials`. */
   file: string;
   pointer: string;
   value: unknown;
@@ -124,6 +125,7 @@ export function buildDataReport(
   };
   for (const sp of files.species) add(`species/${sp.id}`, SPECIES_SCHEMA, sp);
   add('foods', FOODS_SCHEMA, files.foods);
+  add('materials', MATERIALS_SCHEMA, files.materials);
   const keysToVerify = [...cited.keys()]
     .filter((k) => bibliography.entries[k]?.status === 'to-verify')
     .sort()
