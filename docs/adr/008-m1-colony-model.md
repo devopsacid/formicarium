@@ -1594,3 +1594,161 @@ a small colony needs 4,000 ticks of warm-up before V8 optimises its per-ant code
 ### Addendum 2026-12-03: X1 on an idle machine
 
 `fm bench bench-20k-living --gate --max-ms 10`, load 0.01 before the run, Node 22.22.1, commit `a1a47cd`: 20,000 ants, 1,000 ticks after 1,500 warm-up ticks. Tick mean **14.08 ms**, p95 17.22 ms, max 23.0 ms. By stage (mean): decision 6.80, interactions 2.27, physiology 1.77, movement 1.67, sensing 0.82, intents 0.34, colony 0.21, fields 0.18 ms. **X1 is not met** (limit 10 ms). Under §h this triggers the Rust/WASM prototype; the decision itself is still open.
+
+## Addendum 2026-12-03: Rust/WebAssembly decision (architect review of X1)
+
+**Decision.** No Rust/WebAssembly prototype now. Run a time-boxed JavaScript pass first (option
+b), keep the 10 ms Node target (no relaxation), and measure the browser worker tick directly.
+The §h rule "if the target is missed, prototype WASM" is deferred, not dropped: it comes back with
+the conditions in part 5. The spec ties the final WASM decision to the end of M1 (spec §14,
+plan §1), so the owner confirms the deferral (part 6).
+
+### 1. Where the 14 ms goes (profile, 2026-12-03)
+
+`node --cpu-prof` on `fm bench bench-20k-living --ants 20000 --ticks 1000 --warmup 1500`, main
+`195a996` (sim code as `a1a47cd`), load 0.39 before and 1.43 after the run. With the profiler
+on, the tick mean was 15.35 ms (decision 7.25); the shares below are applied to the idle
+14.08 ms run. A census of the same scenario and seed (deterministic, so the same states; every
+50th tick over ticks 1,500–2,500) gives the mix the costs come from:
+
+| Slots (mean hwm 45,828) | Count |
+| --- | --- |
+| Brood (never decide) | 24,437 |
+| Foragers on the surface: RETURN_EMPTY / RETURN_LOAD / SEARCH / FOLLOW / FEED_AT_SOURCE | 7,184 / 2,379 / 1,413 / 92 / 115 = **11,183** |
+| Foragers in the nest: UNLOAD / LEAVE | 404 / 66 |
+| Nurses: GO / SEEK / FETCH | 4,854 / 1,521 / 1,017 = 7,392 |
+| Idle REST / MILL | 1,758 / 302 |
+
+Decision (6.80 ms) splits as:
+
+| Part | Share of decision | ms | Per ant |
+| --- | --- | --- | --- |
+| Forage decide, all states (11,650 foragers) | 53 % | 3.6 | 0.31 µs |
+| … of which `#explore` (1,505 SEARCH/FOLLOW) | 22 % | 1.5 | **≈ 1.0 µs** |
+| … of which `#goHome` (9,563 RETURN_*) | 17 % | 1.2 | 0.12 µs |
+| Nurse decide (7,392) | 20 % | 1.3 | 0.18 µs |
+| Allocation (`allocation.ts`, scan of all 45,828 slots, 1/10 evaluated) | 17 % | 1.2 | — |
+| `#decideLiving` loop and dispatch (45,828 slots, 24,437 of them brood) | 9 % | 0.6 | — |
+
+Outside decision, `#move` costs about 0.09 µs per mover, and the staggered systems (allocation,
+physiology, brood, death) each scan all 45,828 slots every tick to act on one tenth of them.
+
+**Reading.** The overrun is mostly algorithmic, not arithmetic:
+
+1. **Population mix.** §h budgeted about 4,600 surface foragers (23 % of adults) and nest
+   behaviour for movers only. The bench has **11,183 on the surface (53 % of 21,000 workers)**,
+   64 % of them in RETURN_EMPTY after the 150 s search limit (`forageSearchMaxS`; the bench's
+   one pile never runs empty), plus 7,392 working nurses. About 19,500 workers run a decide
+   every tick, against 4,600 surface foragers plus the nest movers in the table. That alone
+   explains most of decision at 6.8 ms against the 2.6 ms of the §h rows.
+   `m1-colony` runs at about 28 % foragers (addendum 2026-12-02, item 11.1), so the bench is a
+   stress mix, not the play mix. It stays as it is: tuning the bench to pass would hide cost.
+2. **Scans over brood.** Every per-tick system walks the full high-water mark, which is more
+   than half brood. Decision, movement and interactions dispatch only to workers, and the
+   staggered systems test `due()` (two `%`) on every slot to act on 1 in 10.
+3. **Per-ant kernels are already tight**, except `#explore`. 0.1–0.3 µs per ant is a few hundred
+   cycles including field samples, two murmur draws and an `atan2Bam`; WASM gains little there.
+   `#explore` at about 1 µs per searching ant is 8× `#goHome` and needs a line-level look.
+
+### 2. Budget: what the speeds need
+
+- 1× runs 10 ticks per second, so a tick has 100 ms of wall time. 3× has 33 ms, 10× has 10 ms.
+- §h's "browser ≈ 2.5× Node" is an M0 estimate that was never re-measured. With it, 14.08 ms in
+  Node is about 35 ms in a browser worker.
+- **1×** fits easily (about 35 % of one worker core).
+- **3×** is the binding case: spec §13 sets ≤ 25 ms at 1× "so 3× fits in real time". 35 ms is
+  over the 33 ms of a 3× tick, so at 20,000 ants 3× would run at about 2.8× real speed with no
+  headroom for GC. The 10 ms Node target is exactly this case (25 ms browser = 75 % duty at 3×).
+- **10×** depends on reduced detail (ADR-003): only far agents step every fifth tick, and the
+  O(hwm) scans, the hash rebuild and the fields run every tick. Measured against 1× in the same
+  run (part 7): 0.86 of the 1× tick with the default focus (whole surface near, nest far) and
+  0.43 with the focus on one chunk. From the idle 14.08 ms that is about 12.1 and 6.1 ms in Node,
+  or 30 and 15 ms in a browser, against 10 ms of wall time per 10× tick. So at 20,000 ants 10×
+  delivers about 3.3× to 6.7× today. At the 10 ms target the one-chunk case lands at about
+  4.3 ms Node, about 11 ms browser: 10× needs the target as much as 3× does. 10× real time at
+  the cap also needs a focus the client actually narrows (default `DEFAULT_FOCUS_MAX_CHUNK`).
+- **Relaxing the target is not justified.** A 20 ms Node target (the plan §8 risk row says
+  "M1 over 20 ms") would mean about 50 ms per tick in a browser, so 3× could not reach real time
+  at 20,000 ants, against spec §13. The plan row and §h disagree; §h's 10 ms wins, and the plan
+  row should be corrected (developer or coordinator, plan owner).
+- **Mitigation, not relaxation:** 20,000 is the cap across all colonies (spec §13), and
+  `m1-colony` plateaus at about 1,675 (B10, 40 game days). Play reaches 20,000 late, if at
+  all, in M1–M2. The bench guards the late game.
+
+### 3. Options
+
+| Option | Expected tick | Cost | Risk |
+| --- | --- | --- | --- |
+| **(a) Rust/WASM prototype now** | Full sim port at 1.5–2× per kernel: 7–9.5 ms. Decision only: 14.1 − 3.4 = 10.7 ms at best (Amdahl: decision is 48 % of the tick; the rest is spread over seven phases). | The sim is 13,836 lines of source (no tests). A useful prototype moves the column store into a `WebAssembly.Memory` and ports at least forage decide, movement and `Fields.sampleInto`: 1–2 weeks; full port months, with a TS reference kept for cross-checks. New toolchain in CI (cargo, wasm target), CSP gains `'wasm-unsafe-eval'` (`_headers` has `script-src 'self'` today), ADR-004 snapshot copy reads from WASM memory, the `TaskRegistry` closures become a Rust dispatch. | Bit-identical hashes need every `Math.fround` and table lookup mirrored (ADR-002 §3 already allows `f32`, bans `mul_add` and relaxed SIMD). Two implementations of every rule while balance work continues (M2, M3) doubles the cost of every sim change. The per-ant state machines branch per ant, so SIMD barely applies. |
+| **(b) JS pass, time-boxed** | 14.1 → about 11–12 ms with hash-preserving changes; about 9–10.5 ms if one behaviour-changing cadence item is accepted. | 3–4 developer days (sim lane). | Low. Hash-preserving items need no golden update; the cadence item needs `pnpm golden:update`, the emergence gate and `fm colony` re-run. |
+| **(c) Relax to 20 ms** | — | none | Breaks the 3× promise of spec §13 at the cap (part 2). Rejected. |
+
+### 4. The JS pass (option b), in order
+
+Each item lands with the bench numbers (idle machine, load quoted) and the golden hash check.
+Stop when the bench is ≤ 10 ms or at the end of the time box.
+
+1. **Hash-preserving: an active-worker list.** Build an ascending list of slots with
+   `stepDt > 0` that are workers and not IDLE/REST once per tick (in the step pre-pass or
+   the sensing rebuild, which already walks every slot). Decision, movement and interactions
+   iterate the list instead of 45,828 slots. Ascending order keeps the hash. Expected 0.8–1.2 ms
+   (the dispatch loops in decision and interactions, the brood tests in `#move`).
+2. **Hash-preserving: strided stagger.** With dt = 1 for every slot (1× and 3×, or no far
+   agents), `due(i, tick, 1, n)` is `(i + tick) % n === 0`, so allocation, physiology, brood
+   and death can loop `i = (n − tick % n) % n; i += n`. At 10× keep the full scan (dt up to 5).
+   Visit order is unchanged. Expected 0.4–0.8 ms.
+3. **Hash-preserving: `#explore`.** Find why a searching forager costs 1 µs (line-level
+   profile; suspects: the no-entry and food `fieldChunkCount` checks and samples on every tick,
+   the refused/scout tests, a deopt). Expected 0.5–1 ms.
+4. **Behaviour-changing, needs approval: decide cadence for straight walkers.** `#goHome` and
+   nurse `walker.steer` re-steer every tick toward a fixed vector. Re-steering every second tick
+   with `dt`-scaled turn limits (the same maths as reduced detail) halves 9,563 + about 5,000
+   calls. Expected 0.8–1.2 ms. Changes the hash; needs a golden update, the emergence gate and
+   the §k bands re-run, so it goes last and only if 1–3 leave the bench over 10 ms.
+5. **Measure the browser.** Add the `bench-20k-living` mean tick to the browser perf report that
+   X1 already asks for (§k X1, "browser perf e2e reported") in Chromium and WebKit, to replace the
+   2.5× estimate. On this host only CPU ms per tick are meaningful (CLAUDE.md).
+
+Not in the pass: changing the bench mix, the search limit or other balance values to save time.
+Those are game-design questions (the empty-return share is worth a look in the next balance pass
+for its own sake).
+
+### 5. When WASM would pay off
+
+All of these must hold before a WASM prototype is started:
+
+1. The JS pass (items 1–3, and 4 if approved) is done and `bench-20k-living` is still over
+   10 ms on an idle machine, or the measured browser tick is over 25 ms at 20,000 ants.
+2. A kernel micro-prototype (forage decide plus `sampleInto` and movement on the shared column
+   memory, one call per phase, same hash as TS) shows **at least 2× per ant** against the JS
+   kernel after the JS pass. Below 2×, a full port cannot reach 10 ms from 12 ms once boundary
+   and copy costs are paid.
+3. The sim rules are stable enough that a second implementation is not rewritten each milestone:
+   at the earliest after the M2 balance pass, better at M3 entry, when the ecosystem systems add
+   load and the pay-off is larger.
+4. The owner accepts the CSP change (`'wasm-unsafe-eval'`) and a Rust toolchain in CI.
+
+Re-check points: after the JS pass; after M2-E (`bench-20k-nest`, ≤ 1 ms over
+`bench-20k-living`, ADR-006 Summary row 10); at M3 entry.
+
+### 6. Owner choice
+
+The spec makes the WASM decision a milestone decision, so the owner confirms:
+
+- **Deferral of WASM** in favour of the JS pass (recommended), or a prototype now per §h.
+- **Item 4** (cadence change, new golden hash): allowed or not.
+- Until the pass lands, 3× at 20,000 ants may run slightly under real time in browsers; normal
+  play is far below 20,000 ants.
+
+### 7. Measurements
+
+- Profile and census: as part 1. Census and the 10× runs used throwaway scripts outside the repo
+  that call `createScenarioSim` and step `bench-20k-living` (seed 1, 1,500 warm-up ticks).
+- 1× against 10× (`world.reducedDetail = true`), 600 ticks each in one process, main `195a996`,
+  load 3.0 before and 2.8 after (a developer lane was running): 1× mean 20.70 ms, 10× default
+  focus 17.83 ms, 10× focus on chunk (9, 9) 8.95 ms. Only the ratios are used; the absolute
+  numbers are load-inflated (CLAUDE.md: 3–10× under load).
+- The X1 bench itself was not re-run for this addendum; 14.08 ms (idle, previous addendum) is
+  the base. A run at load 6.8 gave 24.3 ms, which shows again why only idle numbers count.
+- `fm bench` has no speed option; adding `--reduced-detail` (and a focus) to it is part of item 5
+  of the pass, so the 10× ratio becomes a reported number.
