@@ -362,7 +362,7 @@ Changes to `protocol` or to a schema in `data` go through `architect` first. Eac
 
 | Risk | Signal | Response |
 | --- | --- | --- |
-| Tick budget missed | M0 benchmark over 10 ms, or M1 over 20 ms at 20,000 ants | Move fields and the agent step to Rust/WebAssembly behind the existing module boundary; lower the default ant cap |
+| Tick budget missed | M0 benchmark over 10 ms, or M1 `bench-20k-living` over 10 ms mean at 20,000 ants on an idle machine (ADR-008 §h; X1 measured 14.08 ms on 2026-12-03, see the ADR-008 decision addendum) | Move fields and the agent step to Rust/WebAssembly behind the existing module boundary; lower the default ant cap |
 | Replay hashes differ between browsers | Golden replay fails in CI | Bisect by per-system hash; the lint rules in section 4 should make this rare |
 | Shortest-path test passes only at tuned values | Pass rate drops when seeds or distances change | Test over 20 seeds and three layouts from the start |
 | Client lane blocked by sim changes | Snapshot layout changes weekly | Version the snapshot layout in `protocol`; keep recorded fixtures per version |
