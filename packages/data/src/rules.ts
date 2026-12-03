@@ -6,6 +6,7 @@ import { MAX_FOOD_PILES } from './limits.ts';
 import type {
   BibliographyDef,
   FoodsDef,
+  MaterialsDef,
   PileDef,
   ScenarioDef,
   SourceRecord,
@@ -46,10 +47,36 @@ export function ruleTrophallaxisBands(t: Tuning): void {
     fail('colony.slowBelowReserveFraction', 'must be below reserveRefillThresholdFraction');
 }
 
+/** M2 digging: size clamp ordered, the auto-mark window fits its cap, the auto room is a room. */
+export function ruleDigTuning(t: Tuning): void {
+  const d = t.dig;
+  if (!(d.digSizeFactorMinRatio < d.digSizeFactorMaxRatio))
+    fail('dig.digSizeFactorMinRatio', 'must be below digSizeFactorMaxRatio');
+  if (d.autoMarkCellsPerWindowCount > d.autoMarkCellsMaxCount)
+    fail('dig.autoMarkCellsPerWindowCount', 'must not exceed autoMarkCellsMaxCount');
+  if (d.autoRoomBlockWidthCm * d.autoRoomBlockHeightCm < t.soil.roomMinCellsCount)
+    fail(
+      'dig.autoRoomBlockWidthCm',
+      'the auto room block (width x height) is below soil.roomMinCellsCount',
+    );
+}
+
+/** M2 climate: the humidity bases rise from dry to wet, the CO2 slowdown starts below its end. */
+export function ruleClimateTuning(t: Tuning): void {
+  const c = t.climate;
+  if (!(c.humidityBaseDryQ8 <= c.humidityBaseMoistQ8))
+    fail('climate.humidityBaseDryQ8', 'must not exceed humidityBaseMoistQ8');
+  if (!(c.humidityBaseMoistQ8 <= c.humidityBaseWetQ8))
+    fail('climate.humidityBaseMoistQ8', 'must not exceed humidityBaseWetQ8');
+  if (c.co2OnsetQ8 >= 255) fail('climate.co2OnsetQ8', 'must be below 255');
+}
+
 export const TUNING_RULES: readonly ((t: Tuning) => void)[] = [
   ruleFieldTypeIdsDistinct,
   ruleAntSpeedFitsUint16,
   ruleTrophallaxisBands,
+  ruleDigTuning,
+  ruleClimateTuning,
 ];
 
 // -------------------------------------------------------------- scenario
@@ -93,7 +120,7 @@ export function ruleEmergenceNearPile(s: ScenarioDef): void {
 /** Toy scenarios carry no living blocks; living scenarios carry all of them and no toy piles. */
 export function ruleColonyModelBlocks(s: ScenarioDef): void {
   const living = (s.colonyModel ?? 'toy') === 'living';
-  const livingOnly = ['species', 'nest', 'founders', 'events', 'piles'] as const;
+  const livingOnly = ['species', 'nest', 'founders', 'events', 'piles', 'soil'] as const;
   if (!living) {
     for (const k of livingOnly)
       if (s[k] !== undefined) fail(at(s, k), 'is only allowed with colonyModel living');
@@ -114,13 +141,18 @@ const ZONE_KINDS_REQUIRED = ['queen', 'brood', 'store', 'entry'] as const;
 
 export function ruleNestZones(s: ScenarioDef): void {
   const n = s.nest;
-  if (n === undefined) return;
-  if (n.portalXCm > n.chamberWidthCm) fail(at(s, 'nest.portalXCm'), 'lies outside the chamber');
-  n.zones.forEach((z, i) => {
+  if (n?.zones === undefined || n.chamberWidthCm === undefined || n.chamberHeightCm === undefined)
+    return;
+  const chamberWidthCm = n.chamberWidthCm;
+  const chamberHeightCm = n.chamberHeightCm;
+  const zones = n.zones;
+  if (n.portalXCm !== undefined && n.portalXCm > chamberWidthCm)
+    fail(at(s, 'nest.portalXCm'), 'lies outside the chamber');
+  zones.forEach((z, i) => {
     const p = at(s, `nest.zones[${i}]`);
-    if (z.xCm + z.widthCm > n.chamberWidthCm || z.yCm + z.heightCm > n.chamberHeightCm)
+    if (z.xCm + z.widthCm > chamberWidthCm || z.yCm + z.heightCm > chamberHeightCm)
       fail(p, 'lies outside the chamber');
-    n.zones.forEach((o, j) => {
+    zones.forEach((o, j) => {
       if (j <= i) return;
       const apart =
         z.xCm + z.widthCm <= o.xCm ||
@@ -131,15 +163,30 @@ export function ruleNestZones(s: ScenarioDef): void {
     });
   });
   for (const kind of ZONE_KINDS_REQUIRED)
-    if (!n.zones.some((z) => z.kind === kind)) fail(at(s, 'nest.zones'), `needs a ${kind} zone`);
+    if (!zones.some((z) => z.kind === kind)) fail(at(s, 'nest.zones'), `needs a ${kind} zone`);
 }
 
 export function ruleNestSizing(s: ScenarioDef, t: Tuning): void {
   const n = s.nest;
   if (n === undefined) return;
   const need = s.capacityAnts * t.colony.nestAreaPerEntityCm2;
-  if (n.chamberWidthCm * n.chamberHeightCm < need)
-    fail(at(s, 'nest'), `chamber area is below ${need} cm2 (capacityAnts x nestAreaPerEntityCm2)`);
+  if (n.chamberWidthCm !== undefined && n.chamberHeightCm !== undefined) {
+    if (n.chamberWidthCm * n.chamberHeightCm < need)
+      fail(
+        at(s, 'nest'),
+        `chamber area is below ${need} cm2 (capacityAnts x nestAreaPerEntityCm2)`,
+      );
+    return;
+  }
+  // M2 prebuilt: the carved rectangles (overlaps counted twice) must hold the capacity.
+  if (n.carve !== undefined) {
+    const area = n.carve.reduce((a, c) => a + c.widthCm * c.heightCm, 0);
+    if (area < need)
+      fail(
+        at(s, 'nest.carve'),
+        `carved area is below ${need} cm2 (capacityAnts x nestAreaPerEntityCm2)`,
+      );
+  }
 }
 
 export function ruleMiddenDistance(s: ScenarioDef, t: Tuning): void {
@@ -178,9 +225,24 @@ export function ruleEvents(s: ScenarioDef): void {
     const triggers = [e.atGameDays, e.whenWorkersAtLeastCount].filter((x) => x !== undefined);
     if (triggers.length !== 1)
       fail(p, 'needs exactly one trigger: atGameDays or whenWorkersAtLeastCount');
-    const need = { cutNutrient: 'nutrient', removeQueen: 'colony', addPile: 'pile' } as const;
-    for (const k of ['nutrient', 'colony', 'pile'] as const) {
-      if (k === need[e.kind]) {
+    const need = {
+      cutNutrient: ['nutrient'],
+      removeQueen: ['colony'],
+      addPile: ['pile'],
+      rain: ['durationGameDays', 'intensityFraction'],
+      vibration: ['nest'],
+    } as const;
+    if ((e.kind === 'rain' || e.kind === 'vibration') && s.soil === undefined)
+      fail(p, `${e.kind} needs a soil block (an M2 nest)`);
+    for (const k of [
+      'nutrient',
+      'colony',
+      'pile',
+      'durationGameDays',
+      'intensityFraction',
+      'nest',
+    ] as const) {
+      if ((need[e.kind] as readonly string[]).includes(k)) {
         if (e[k] === undefined) fail(`${p}.${k}`, `is required for ${e.kind}`);
       } else if (e[k] !== undefined) fail(`${p}.${k}`, `is not used by ${e.kind}`);
     }
@@ -234,12 +296,132 @@ export function ruleWarScenario(s: ScenarioDef, ctx: ScenarioContext = {}): void
   }
 }
 
+const M2_NEST_KEYS = [
+  'mode',
+  'sectionWidthCm',
+  'sectionDepthCm',
+  'landingXCm',
+  'landingYCm',
+  'maxNestsCount',
+  'sectionAxisBam',
+  'anchorXCm',
+  'anchorYCm',
+  'carve',
+  'entranceXCm',
+] as const;
+const LEGACY_NEST_KEYS = ['chamberWidthCm', 'chamberHeightCm', 'portalXCm', 'zones'] as const;
+
+/**
+ * The nest block (ADR-006 sections 4.3, 8, 15). Without a `soil` block it is the M1 chamber: the
+ * four chamber keys come together and no M2 key is set. With one it is an M2 section: the section
+ * size and `maxNestsCount` are required, no legacy chamber key is allowed, a founding nest has a
+ * landing point and a queen-only start, a prebuilt nest has carved rectangles inside the section
+ * and entrances on carved ground cells.
+ */
+export function ruleNestM2(s: ScenarioDef): void {
+  const n = s.nest;
+  if (n === undefined) {
+    if (s.soil !== undefined) fail(at(s, 'soil'), 'needs a nest block');
+    return;
+  }
+  const legacy = LEGACY_NEST_KEYS.filter((k) => n[k] !== undefined);
+  const m2 = M2_NEST_KEYS.filter((k) => n[k] !== undefined);
+  if (s.soil === undefined) {
+    const first = m2[0];
+    if (first !== undefined) fail(at(s, 'soil'), `is required (nest.${first} is set)`);
+    const missing = LEGACY_NEST_KEYS.find((k) => n[k] === undefined);
+    if (missing !== undefined)
+      fail(at(s, `nest.${missing}`), 'is required: the legacy chamber keys come together');
+    return;
+  }
+  for (const k of ['mode', 'sectionWidthCm', 'sectionDepthCm', 'maxNestsCount'] as const)
+    if (n[k] === undefined) fail(at(s, `nest.${k}`), 'is required with a soil block');
+  const w = n.sectionWidthCm as number;
+  const d = n.sectionDepthCm as number;
+  const first = legacy[0];
+  if (first !== undefined)
+    fail(at(s, `nest.${first}`), 'a legacy chamber key is not allowed in an M2 nest');
+  const inside = (x: number, y: number): boolean =>
+    x >= 0 && x <= s.worldWidthCm && y >= 0 && y <= s.worldHeightCm;
+  if (n.mode === 'founding') {
+    for (const k of ['carve', 'entranceXCm', 'anchorXCm', 'anchorYCm'] as const)
+      if (n[k] !== undefined) fail(at(s, `nest.${k}`), 'is only for a prebuilt nest');
+    for (const k of ['landingXCm', 'landingYCm'] as const)
+      if (n[k] === undefined) fail(at(s, `nest.${k}`), 'is required for mode founding');
+    if (!inside(n.landingXCm as number, n.landingYCm as number))
+      fail(at(s, 'nest.landingYCm'), 'the landing point lies outside the world');
+    const f = s.founders;
+    if (
+      f !== undefined &&
+      !(f.queenCount === 1 && f.workerCount + f.eggCount + f.larvaCount + f.pupaCount === 0)
+    )
+      fail(at(s, 'founders'), 'a founding colony starts with one queen and nothing else');
+  } else {
+    for (const k of ['landingXCm', 'landingYCm'] as const)
+      if (n[k] !== undefined) fail(at(s, `nest.${k}`), 'is only for mode founding');
+    for (const k of ['carve', 'entranceXCm', 'anchorXCm', 'anchorYCm'] as const)
+      if (n[k] === undefined) fail(at(s, `nest.${k}`), 'is required for a prebuilt M2 nest');
+    if (!inside(n.anchorXCm as number, n.anchorYCm as number))
+      fail(at(s, 'nest.anchorXCm'), 'the section anchor lies outside the world');
+    const carve = n.carve as NonNullable<typeof n.carve>;
+    carve.forEach((c, i) => {
+      if (c.xCm + c.widthCm > w || c.yCm + c.heightCm > d)
+        fail(at(s, `nest.carve[${i}]`), `lies outside the section (${w} x ${d} cm)`);
+    });
+    const xs = n.entranceXCm as number[];
+    xs.forEach((x, i) => {
+      if (x >= w) fail(at(s, `nest.entranceXCm[${i}]`), 'lies outside the section');
+      if (!carve.some((c) => c.yCm === 0 && x >= c.xCm && x < c.xCm + c.widthCm))
+        fail(at(s, `nest.entranceXCm[${i}]`), 'is not a carved ground-row cell');
+      if (xs.indexOf(x) !== i) fail(at(s, `nest.entranceXCm[${i}]`), 'repeats an entrance');
+    });
+  }
+  (s.events ?? []).forEach((e, i) => {
+    if (e.kind === 'vibration' && e.nest !== undefined && e.nest >= (n.maxNestsCount as number))
+      fail(at(s, `events[${i}].nest`), 'is not a nest row (maxNestsCount)');
+  });
+}
+
+const SOIL_MATERIALS = ['topsoil', 'clay', 'sand', 'loose'] as const;
+
+/** The soil block (ADR-006 section 3.3): bands cover the section and their weights sum to 1. */
+export function ruleSoilBlock(s: ScenarioDef): void {
+  const soil = s.soil;
+  const depth = s.nest?.sectionDepthCm;
+  if (soil === undefined || depth === undefined) return;
+  soil.bands.forEach((b, i) => {
+    const p = at(s, `soil.bands[${i}]`);
+    const above = soil.bands[i - 1];
+    if (above !== undefined && b.toDepthCm <= above.toDepthCm)
+      fail(`${p}.toDepthCm`, 'must be below the band above');
+    let sum = 0;
+    for (const [k, w] of Object.entries(b.materialWeights)) {
+      if (!(SOIL_MATERIALS as readonly string[]).includes(k))
+        fail(`${p}.materialWeights.${k}`, `${k} is not a diggable soil material`);
+      sum += w;
+    }
+    if (Math.abs(sum - 1) > 1e-6) fail(`${p}.materialWeights`, `weights must sum to 1, got ${sum}`);
+  });
+  const last = soil.bands[soil.bands.length - 1];
+  if (last !== undefined && last.toDepthCm < depth)
+    fail(
+      at(s, `soil.bands[${soil.bands.length - 1}].toDepthCm`),
+      `the bands must reach the section depth (${depth} cm)`,
+    );
+  if (soil.stones.radiusMinCm > soil.stones.radiusMaxCm)
+    fail(at(s, 'soil.stones.radiusMinCm'), 'must not exceed radiusMaxCm');
+  if (soil.roots.lengthMinCm > soil.roots.lengthMaxCm)
+    fail(at(s, 'soil.roots.lengthMinCm'), 'must not exceed lengthMaxCm');
+}
+
 export const SCENARIO_RULES: readonly ((s: ScenarioDef) => void)[] = [
   ruleAntCountWithinCapacity,
   rulePlacementsInsideWorld,
   rulePileCount,
   ruleEmergenceNearPile,
   ruleColonyModelBlocks,
+  ruleNestM2,
+  ruleSoilBlock,
   ruleNestZones,
   ruleFounders,
   rulePilesCoherent,
@@ -326,6 +508,12 @@ export function ruleCannibalismOrder(sp: SpeciesDef): void {
   if (new Set(o).size !== o.length) fail('brood.cannibalismOrder', 'must not repeat a stage');
 }
 
+export function ruleFoundingParams(sp: SpeciesDef): void {
+  const f = sp.foundingParams;
+  if (f.naniticsToOpenCount > f.naniticCountCount)
+    fail('foundingParams.naniticsToOpenCount', 'must not exceed naniticCountCount');
+}
+
 export const SPECIES_RULES: readonly ((s: SpeciesDef) => void)[] = [
   ruleActivityTemps,
   ruleActivityFactorsOrdered,
@@ -333,7 +521,43 @@ export const SPECIES_RULES: readonly ((s: SpeciesDef) => void)[] = [
   ruleLoadFitsCrop,
   ruleEggRates,
   ruleCannibalismOrder,
+  ruleFoundingParams,
 ];
+
+// ----------------------------------------------------------------- materials
+
+export const MATERIAL_NAMES = [
+  'air',
+  'topsoil',
+  'clay',
+  'sand',
+  'loose',
+  'root',
+  'stone',
+  'wood',
+  'bedrock',
+] as const;
+
+/** Ids are fixed forever (ADR-006 3.1); a diggable material has a dig time and spans. */
+export function ruleMaterials(m: MaterialsDef): void {
+  MATERIAL_NAMES.forEach((name, id) => {
+    const x = m.materials[name];
+    const p = `materials.${name}`;
+    if (x.materialId !== id) fail(`${p}.materialId`, `must be ${id}`);
+    if (name === 'air') {
+      if (x.diggableFlag) fail(`${p}.diggableFlag`, 'air is not diggable');
+      if (!x.passableWhenDugFlag) fail(`${p}.passableWhenDugFlag`, 'air is passable');
+      return;
+    }
+    if (x.anchorFlag && x.diggableFlag) fail(`${p}.diggableFlag`, 'an anchor cannot be dug');
+    if (x.diggableFlag) {
+      if (!(x.grainDigS > 0))
+        fail(`${p}.grainDigS`, 'a diggable material needs a dig time above 0');
+      for (const k of ['spanDryCm', 'spanMoistCm', 'spanWetCm'] as const)
+        if (x[k] < 1) fail(`${p}.${k}`, 'a diggable material needs a span of at least 1 cell');
+    }
+  });
+}
 
 // ----------------------------------------------------------------- foods
 

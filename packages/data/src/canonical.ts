@@ -6,9 +6,17 @@
  * so those are `[]`, `null` and the tuning without `colony`: editing living-model data never
  * invalidates a toy golden replay. Adding a scenario never changes another scenario's hash.
  */
-import type { FoodsDef, ScenarioDef, SpeciesDef, Tuning, WarDef } from './generated/types.ts';
+import type {
+  FoodsDef,
+  MaterialsDef,
+  ScenarioDef,
+  SpeciesDef,
+  Tuning,
+  WarDef,
+} from './generated/types.ts';
 import {
   FOODS_SCHEMA,
+  MATERIALS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
   TUNING_SCHEMA,
@@ -22,12 +30,34 @@ export interface DataFiles {
   species: readonly SpeciesDef[];
   scenarios: readonly ScenarioDef[];
   war: WarDef;
+  /** Hashed only by M2 scenarios (those with a `soil` block). */
+  materials: MaterialsDef;
+}
+
+/** Tuning sections that only M2 scenarios hash (ADR-006 section 15); legacy bytes stay as they were. */
+export const M2_TUNING_SECTIONS = [
+  'soil',
+  'dig',
+  'collapse',
+  'water',
+  'climate',
+  'founding',
+  'tunnel',
+] as const;
+/** Species keys that only M2 scenarios hash. `founding` (the mode) is older and always hashed. */
+export const M2_SPECIES_KEYS = ['foundingParams', 'ceilingSpanRatio'] as const;
+
+function without(o: object, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(o)) if (!keys.includes(k)) out[k] = (o as Record<string, unknown>)[k];
+  return out;
 }
 
 export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   const scenario = files.scenarios.find((s) => s.id === scenarioId);
   if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const living = (scenario.colonyModel ?? 'toy') === 'living';
+  const m2 = scenario.soil !== undefined;
   let species: SpeciesDef[] = [];
   if (living) {
     const sp = files.species.find((x) => x.id === scenario.species);
@@ -35,7 +65,9 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
     species = [sp];
   }
   const tuning: unknown = living
-    ? files.tuning
+    ? m2
+      ? files.tuning
+      : without(files.tuning, M2_TUNING_SECTIONS)
     : {
         schemaVersion: files.tuning.schemaVersion,
         fields: files.tuning.fields,
@@ -44,12 +76,17 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   const base = {
     foods: living ? stripNoHash(FOODS_SCHEMA, files.foods) : null,
     scenario: stripNoHash(SCENARIO_SCHEMA, scenario),
-    species: species.map((sp) => stripNoHash(SPECIES_SCHEMA, sp)),
+    species: species.map((sp) =>
+      stripNoHash(SPECIES_SCHEMA, m2 ? sp : without(sp, M2_SPECIES_KEYS)),
+    ),
     tuning: stripNoHash(TUNING_SCHEMA, tuning),
   };
   // ADR-011 section 2.3: war data is hashed only by scenarios that have a war block, so every
   // other scenario keeps its bytes.
-  return scenario.war === undefined ? base : { ...base, war: stripNoHash(WAR_SCHEMA, files.war) };
+  const withWar =
+    scenario.war === undefined ? base : { ...base, war: stripNoHash(WAR_SCHEMA, files.war) };
+  // ADR-006 section 15: materials are hashed only by scenarios with a soil block.
+  return m2 ? { ...withWar, materials: stripNoHash(MATERIALS_SCHEMA, files.materials) } : withWar;
 }
 
 export function canonicalDataFor(files: DataFiles, scenarioId: string): string {

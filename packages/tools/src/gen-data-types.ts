@@ -20,6 +20,7 @@ export const SCHEMA_NAMES = [
   'tuning',
   'scenario',
   'war',
+  'materials',
   'bibliography',
 ] as const;
 
@@ -186,6 +187,12 @@ const PSEUDO: BibRow[] = [
     reference: 'Design estimate; reasoning in docs/design/m1-colony-numbers.md.',
     status: 'verified',
     usedFor: 'Values the game designer estimated; the numbers file shows the reasoning.',
+  },
+  {
+    key: 'design-m2-numbers',
+    reference: 'Design estimate; reasoning in docs/design/m2-nest-numbers.md.',
+    status: 'verified',
+    usedFor: 'M2 values (soil, digging, founding, climate) that the game designer estimated.',
   },
   {
     key: 'derived',

@@ -163,5 +163,72 @@
       "searchLossS": 20,
       "avgMetabolismUgSugarPerRealDay": 62
     }
+  },
+  "soil": {
+    "grainsPerCellCount": 8,
+    "entranceMinSpacingCm": 8,
+    "moundHalfWidthCm": 40,
+    "roomMinWidthCount": 3,
+    "roomMinCellsCount": 16
+  },
+  "dig": {
+    "refSizeMm": 4,
+    "digSizeExponentRatio": 1.0,
+    "digSizeFactorMinRatio": 0.5,
+    "digSizeFactorMaxRatio": 1.5,
+    "cellsPerDiggerCount": 2,
+    "digForagerBiasFraction": 0.5,
+    "moundRadiusCm": 3,
+    "autoMarkCellsPerWindowCount": 4,
+    "autoMarkCellsMaxCount": 24,
+    "autoTunnelCm": 6,
+    "autoRoomBlockWidthCm": 6,
+    "autoRoomBlockHeightCm": 4,
+    "expandAboveRatio": 0.1
+  },
+  "collapse": {
+    "moistThresholdFraction": 0.4,
+    "rainWetDepthCm": 10,
+    "rainCollapseCheckTicks": 720,
+    "vibrationSpanRatio": 1.0
+  },
+  "water": {
+    "rainGroundwaterRiseCm": 40,
+    "groundwaterRiseCmPerGameHour": 5,
+    "clayPondRowsPerGameHour": 1,
+    "drownHazardPerGameHour": 0.05,
+    "broodDrownHazardPerGameHour": 0.1
+  },
+  "climate": {
+    "environmentPeriodTicks": 50,
+    "dailyDampingDepthCm": 12,
+    "deepCoolingC": 8,
+    "moundBonusC": 2,
+    "moundRefCm": 8,
+    "stoneBonusC": 3,
+    "stoneNearCeilingCm": 2,
+    "stoneReachDepthCm": 5,
+    "broodOptimumC": 28,
+    "pupaPreferredC": 28,
+    "humidityBaseDryQ8": 160,
+    "humidityBaseMoistQ8": 230,
+    "humidityBaseWetQ8": 250,
+    "humidityDepthGain": 2,
+    "humidityGroundwaterGainQ8": 20,
+    "humidityEntranceDryingQ8": 20,
+    "broodHumidityMinQ8": 153,
+    "airCellsPerEntranceCm2": 2000,
+    "co2LoadGain": 64,
+    "co2ExitGain": 0.25,
+    "co2OnsetQ8": 128,
+    "co2MinSpeedQ8": 192
+  },
+  "founding": {
+    "foundingPickTimeoutS": 120,
+    "foundingHazardPerGameHour": 0.002,
+    "foundingSealCellsCount": 2
+  },
+  "tunnel": {
+    "tunnelAntsPerCmWidthCount": 5
   }
 }

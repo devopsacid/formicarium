@@ -93,6 +93,24 @@
     "raidSizeRatio": 3
   },
   "traits": ["aphid_farmer", "mass_recruiter", "hibernates"],
+  "foundingParams": {
+    "foundingShaftDepthCm": 10,
+    "foundingChamberWidthCm": 4,
+    "foundingChamberHeightCm": 4,
+    "foundingReserveUgSugar": 1100,
+    "foundingProteinUgPrey": 750,
+    "foundingEggBatchCount": 15,
+    "foundingFirstEggRealDays": 2,
+    "naniticCountCount": 10,
+    "naniticSizeRatio": 0.7,
+    "naniticLifespanRatio": 0.7,
+    "naniticsToOpenCount": 3,
+    "queenWalkSpeedCmS": 1.5,
+    "queenDigRatio": 1.5,
+    "foundingQueenMetabolismRatio": 0.75,
+    "foundingBroodDurationRatio": 0.833
+  },
+  "ceilingSpanRatio": 1.0,
   "sources": {
     "/maxColonySizeCount": {
       "keys": ["seifert2007", "boomsma1982", "seifert2017", "bwars2026a"],
@@ -391,6 +409,86 @@
     },
     "/aggression/raidSizeRatio": {
       "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingShaftDepthCm": {
+      "keys": ["tschinkel2003"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingChamberWidthCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/foundingParams/foundingChamberHeightCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/foundingParams/foundingReserveUgSugar": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingProteinUgPrey": {
+      "keys": ["derived"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingEggBatchCount": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingFirstEggRealDays": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/naniticCountCount": {
+      "keys": ["spec", "design-m2-numbers"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/foundingParams/naniticSizeRatio": {
+      "keys": ["holldobler1990"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/naniticLifespanRatio": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/naniticsToOpenCount": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/foundingParams/queenWalkSpeedCmS": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/queenDigRatio": {
+      "keys": ["holldobler1990"],
+      "conf": "des",
+      "verify": true
+    },
+    "/foundingParams/foundingQueenMetabolismRatio": {
+      "keys": ["tschinkel1993", "porter1993"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/foundingParams/foundingBroodDurationRatio": {
+      "keys": ["szabo2023", "tschinkel1993"],
+      "conf": "Ln",
+      "verify": true
+    },
+    "/ceilingSpanRatio": {
+      "keys": ["design-m2-numbers"],
       "conf": "des",
       "verify": true
     }

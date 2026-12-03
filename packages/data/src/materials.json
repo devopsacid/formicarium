@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "materials": {
+    "air": {
+      "materialId": 0,
+      "grainDigS": 0,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 0,
+      "spanMoistCm": 0,
+      "spanWetCm": 0,
+      "drainageCmPerGameDay": 0,
+      "heatStoreRatio": 0,
+      "diggableFlag": false,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "topsoil": {
+      "materialId": 1,
+      "grainDigS": 2,
+      "moistureDigFactorDryQ8": 384,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 320,
+      "spanDryCm": 5,
+      "spanMoistCm": 8,
+      "spanWetCm": 4,
+      "drainageCmPerGameDay": 20,
+      "heatStoreRatio": 1.0,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "clay": {
+      "materialId": 2,
+      "grainDigS": 4,
+      "moistureDigFactorDryQ8": 768,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 512,
+      "spanDryCm": 10,
+      "spanMoistCm": 12,
+      "spanWetCm": 8,
+      "drainageCmPerGameDay": 4,
+      "heatStoreRatio": 1.2,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "sand": {
+      "materialId": 3,
+      "grainDigS": 1.5,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 2,
+      "spanMoistCm": 5,
+      "spanWetCm": 3,
+      "drainageCmPerGameDay": 80,
+      "heatStoreRatio": 0.9,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "loose": {
+      "materialId": 4,
+      "grainDigS": 1,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 320,
+      "spanDryCm": 1,
+      "spanMoistCm": 3,
+      "spanWetCm": 1,
+      "drainageCmPerGameDay": 40,
+      "heatStoreRatio": 0.6,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "root": {
+      "materialId": 5,
+      "grainDigS": 0,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 0,
+      "spanMoistCm": 0,
+      "spanWetCm": 0,
+      "drainageCmPerGameDay": 20,
+      "heatStoreRatio": 0.8,
+      "diggableFlag": false,
+      "passableWhenDugFlag": false,
+      "anchorFlag": true
+    },
+    "stone": {
+      "materialId": 6,
+      "grainDigS": 0,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 0,
+      "spanMoistCm": 0,
+      "spanWetCm": 0,
+      "drainageCmPerGameDay": 0,
+      "heatStoreRatio": 2.0,
+      "diggableFlag": false,
+      "passableWhenDugFlag": false,
+      "anchorFlag": true
+    },
+    "wood": {
+      "materialId": 7,
+      "grainDigS": 8,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 20,
+      "spanMoistCm": 20,
+      "spanWetCm": 15,
+      "drainageCmPerGameDay": 5,
+      "heatStoreRatio": 0.5,
+      "diggableFlag": false,
+      "passableWhenDugFlag": true,
+      "anchorFlag": true
+    },
+    "bedrock": {
+      "materialId": 8,
+      "grainDigS": 0,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 0,
+      "spanMoistCm": 0,
+      "spanWetCm": 0,
+      "drainageCmPerGameDay": 0,
+      "heatStoreRatio": 2.0,
+      "diggableFlag": false,
+      "passableWhenDugFlag": false,
+      "anchorFlag": true
+    }
+  },
+  "sources": {
+    "/materials/air/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/air/heatStoreRatio": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/topsoil/drainageCmPerGameDay": {
+      "keys": ["hillel1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/topsoil/heatStoreRatio": {
+      "keys": ["campbell1998", "hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/topsoil/grainDigS": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/topsoil/spanDryCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/topsoil/spanMoistCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/topsoil/spanWetCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/topsoil/moistureDigFactorDryQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/topsoil/moistureDigFactorMoistQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/topsoil/moistureDigFactorWetQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/clay/drainageCmPerGameDay": {
+      "keys": ["hillel1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/clay/heatStoreRatio": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/clay/grainDigS": {
+      "keys": ["toffin2010"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/clay/spanDryCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/clay/spanMoistCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/clay/spanWetCm": {
+      "keys": ["spec"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/clay/moistureDigFactorDryQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/clay/moistureDigFactorMoistQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/clay/moistureDigFactorWetQ8": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/materials/sand/drainageCmPerGameDay": {
+      "keys": ["hillel1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/sand/heatStoreRatio": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/sand/grainDigS": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/sand/spanDryCm": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/sand/spanMoistCm": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/sand/spanWetCm": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/loose/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/loose/heatStoreRatio": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/loose/grainDigS": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/loose/spanDryCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/loose/spanMoistCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/loose/spanWetCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/root/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/root/heatStoreRatio": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/stone/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/stone/heatStoreRatio": {
+      "keys": ["campbell1998", "spec"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/materials/wood/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/wood/heatStoreRatio": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/materials/wood/grainDigS": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/wood/spanDryCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/wood/spanMoistCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/wood/spanWetCm": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/bedrock/drainageCmPerGameDay": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/materials/bedrock/heatStoreRatio": {
+      "keys": ["design-m2-numbers"],
+      "conf": "des",
+      "verify": false
+    }
+  }
+}

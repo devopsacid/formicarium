@@ -9,9 +9,11 @@ export { UNIT_SUFFIXES } from './units.ts';
 
 import bibliographyJson from './bibliography.json';
 import foodsJson from './foods.json';
+import materialsJson from './materials.json';
 import lasiusNigerJson from './species/lasius_niger.json';
 import scenariosJson from './scenarios.json';
 import livingScenariosJson from './scenarios-living.json';
+import nestScenariosJson from './scenarios-nest.json';
 import tuningJson from './tuning.json';
 import warJson from './war.json';
 import warScenariosJson from './scenarios-war.json';
@@ -19,6 +21,7 @@ import { asciiBytes, canonicalDataFor, type DataFiles } from './canonical.ts';
 import type {
   BibliographyDef,
   FoodsDef,
+  MaterialsDef,
   ScenarioDef,
   SpeciesDef,
   Tuning,
@@ -27,6 +30,7 @@ import type {
 import {
   validateBibliography,
   validateFoods,
+  validateMaterials,
   validateScenario,
   validateSpecies,
   validateTuning,
@@ -35,6 +39,9 @@ import {
 
 /** Validated bibliography (not hashed). */
 export const BIBLIOGRAPHY: BibliographyDef = validateBibliography(bibliographyJson);
+
+/** Validated soil materials (`materials.json`, ADR-006 section 3.1). */
+export const MATERIALS: MaterialsDef = validateMaterials(materialsJson, BIBLIOGRAPHY);
 
 /** Validated gameplay tunables. */
 export const TUNING: Tuning = validateTuning(tuningJson);
@@ -74,6 +81,15 @@ export const WAR_SCENARIOS: readonly ScenarioDef[] = (warScenariosJson as unknow
   validateScenario(s, context),
 );
 
+/**
+ * Validated M2 nest scenarios (`scenarios-nest.json`, ADR-006 section 15). Not in `ALL_SCENARIOS`
+ * and not in any client or bench table until the M2 sim can run them (M2-K onward): the app's
+ * scenario-table test and `fm budget` iterate `ALL_SCENARIOS`. `M2_DATA_FILES` carries them.
+ */
+export const NEST_SCENARIOS: readonly ScenarioDef[] = (nestScenariosJson as unknown[]).map((s) =>
+  validateScenario(s, context),
+);
+
 export const ALL_SCENARIOS: readonly ScenarioDef[] = [
   ...SCENARIOS,
   ...LIVING_SCENARIOS,
@@ -82,14 +98,14 @@ export const ALL_SCENARIOS: readonly ScenarioDef[] = [
 
 (() => {
   const ids = new Set<string>();
-  for (const s of ALL_SCENARIOS) {
+  for (const s of [...ALL_SCENARIOS, ...NEST_SCENARIOS]) {
     if (ids.has(s.id)) throw new Error(`duplicate scenario id ${s.id}`);
     ids.add(s.id);
   }
 })();
 
 export function getScenario(id: string): ScenarioDef {
-  const s = ALL_SCENARIOS.find((x) => x.id === id);
+  const s = ALL_SCENARIOS.find((x) => x.id === id) ?? NEST_SCENARIOS.find((x) => x.id === id);
   if (s === undefined) throw new Error(`unknown scenario ${id}`);
   return s;
 }
@@ -107,11 +123,26 @@ export const DATA_FILES: DataFiles = {
   species: SPECIES,
   scenarios: ALL_SCENARIOS,
   war: WAR,
+  materials: MATERIALS,
+};
+
+/** `DATA_FILES` plus the M2 nest scenarios; what a run of an M2 scenario loads. */
+export const M2_DATA_FILES: DataFiles = {
+  ...DATA_FILES,
+  scenarios: [...ALL_SCENARIOS, ...NEST_SCENARIOS],
 };
 
 /** Canonical data bytes of a run of `scenarioId` (ADR-005 section 8); the sim hashes them. */
-export function dataBytesFor(scenarioId: string, files: DataFiles = DATA_FILES): Uint8Array {
+export function dataBytesFor(
+  scenarioId: string,
+  files: DataFiles = dataFilesFor(scenarioId),
+): Uint8Array {
   return asciiBytes(canonicalDataFor(files, scenarioId));
+}
+
+/** The shipped bundle that holds `scenarioId` (the M2 bundle for the nest scenarios). */
+export function dataFilesFor(scenarioId: string): DataFiles {
+  return NEST_SCENARIOS.some((s) => s.id === scenarioId) ? M2_DATA_FILES : DATA_FILES;
 }
 
 /**

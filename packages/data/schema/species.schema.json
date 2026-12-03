@@ -650,6 +650,145 @@
       },
       "description": "Species traits (field guide, M3 and later)."
     },
+    "foundingParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Founding phase of a new colony (ADR-006 8, numbers file 3); the key founding stays the mode.",
+      "properties": {
+        "foundingShaftDepthCm": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 20,
+          "description": "Depth of the founding shaft (numbers file 3.2).",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "foundingChamberWidthCm": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 8,
+          "description": "Width of the founding chamber; at most the wet topsoil span so it stands in rain.",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "foundingChamberHeightCm": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 8,
+          "description": "Height of the founding chamber; 4 x 4 is the smallest room (16 cells).",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "foundingReserveUgSugar": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 10000,
+          "description": "Sugar the founding queen holds in her reserve, above the normal cap while founding; counted as initial stock.",
+          "x-unit": "UgSugar",
+          "x-sourced": true,
+          "x-class": "stock"
+        },
+        "foundingProteinUgPrey": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 10000,
+          "description": "Protein buffer of the founding queen in dry-prey equivalent (broodFed); counted as initial stock.",
+          "x-unit": "UgPrey",
+          "x-sourced": true,
+          "x-class": "stock"
+        },
+        "foundingEggBatchCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Eggs of the first batch; laying pauses until the first nanitic ecloses.",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "foundingFirstEggRealDays": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 10,
+          "description": "Real days from sealing to the first egg (life-history class).",
+          "x-unit": "RealDays",
+          "x-sourced": true,
+          "x-class": "lifeHistory"
+        },
+        "naniticCountCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "The first this-many eclosions are nanitics (ADR-006 8).",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "naniticSizeRatio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1,
+          "description": "Nanitic body length over worker length (size column, 0.1 mm).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "naniticLifespanRatio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1,
+          "description": "Nanitic lifespan over worker lifespan.",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "naniticsToOpenCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Workers that exist when the colony marks the seal for digging.",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "queenWalkSpeedCmS": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 5,
+          "description": "Walking speed of the landed queen on the surface.",
+          "x-unit": "CmS",
+          "x-sourced": true,
+          "x-class": "speed"
+        },
+        "queenDigRatio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 3,
+          "description": "Queen dig rate over the worker rate.",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "foundingQueenMetabolismRatio": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1,
+          "description": "Sealed queen metabolism over her resting rate; ends at OPEN.",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "foundingBroodDurationRatio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1,
+          "description": "Stage durations of brood laid while sealed over the M1 stage table; ends at OPEN.",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        }
+      }
+    },
+    "ceilingSpanRatio": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "description": "Species multiplier on the material ceiling spans (ADR-006 9.1).",
+      "x-unit": "Ratio",
+      "x-sourced": true
+    },
     "sources": {
       "type": "object",
       "x-values": {

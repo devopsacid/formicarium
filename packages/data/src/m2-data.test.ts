@@ -80,11 +80,14 @@ describe('materials.json (ADR-006 3.1, numbers file 1)', () => {
     ['sand', 1.5, 2, 5, 3, 80, 0.9],
     ['loose', 1, 1, 3, 1, 40, 0.6],
     ['stone', 0, 0, 0, 0, 0, 2.0],
-  ] as const)('%s: dig time, spans, drainage, heat store as the numbers file 1.1', (m, g, d, mo, w, dr, h) => {
-    const x = MATERIALS.materials[m];
-    expect([x.grainDigS, x.spanDryCm, x.spanMoistCm, x.spanWetCm]).toEqual([g, d, mo, w]);
-    expect([x.drainageCmPerGameDay, x.heatStoreRatio]).toEqual([dr, h]);
-  });
+  ] as const)(
+    '%s: dig time, spans, drainage, heat store as the numbers file 1.1',
+    (m, g, d, mo, w, dr, h) => {
+      const x = MATERIALS.materials[m];
+      expect([x.grainDigS, x.spanDryCm, x.spanMoistCm, x.spanWetCm]).toEqual([g, d, mo, w]);
+      expect([x.drainageCmPerGameDay, x.heatStoreRatio]).toEqual([dr, h]);
+    },
+  );
   it('orders dig times as the spec: loose fastest, clay slowest of the diggable', () => {
     const g = (m: (typeof MATERIAL_NAMES)[number]): number => MATERIALS.materials[m].grainDigS;
     expect(g('loose')).toBeLessThan(g('sand'));
@@ -117,7 +120,7 @@ describe('materials.json (ADR-006 3.1, numbers file 1)', () => {
       /materials\.sand\.spanMoistCm: must be in/,
     );
     const d = clone(MATERIALS);
-    d.materials.clay.grainDigS = 0.001;
+    d.materials.clay.grainDigS = 99;
     expect(() => validateMaterials(d, BIBLIOGRAPHY)).toThrow(/grainDigS/);
   });
   it('rejects a material whose id is out of its slot', () => {
@@ -138,7 +141,11 @@ describe('materials.json (ADR-006 3.1, numbers file 1)', () => {
   });
   it('cites a bibliography key that exists, and covers the drainage and heat values', () => {
     const m = clone(MATERIALS);
-    m.sources['/materials/clay/heatStoreRatio'] = { keys: ['nobody1999'], conf: 'gen', verify: false };
+    m.sources['/materials/clay/heatStoreRatio'] = {
+      keys: ['nobody1999'],
+      conf: 'gen',
+      verify: false,
+    };
     expect(() => validateMaterials(m, BIBLIOGRAPHY)).toThrow(/nobody1999/);
     const n = clone(MATERIALS);
     delete n.sources['/materials/sand/drainageCmPerGameDay'];
@@ -213,7 +220,9 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
     expect(() => validateTuning(c)).toThrow(/tuning\.water\.drownHazardPerGameHour/);
     const d = clone(TUNING) as unknown as { founding: Record<string, unknown> };
     delete d.founding['foundingHazardPerGameHour'];
-    expect(() => validateTuning(d)).toThrow(/tuning\.founding\.foundingHazardPerGameHour: is missing/);
+    expect(() => validateTuning(d)).toThrow(
+      /tuning\.founding\.foundingHazardPerGameHour: is missing/,
+    );
     const e = clone(TUNING) as unknown as { tunnel: Record<string, unknown> };
     e.tunnel['antsPerCm'] = 5;
     expect(() => validateTuning(e)).toThrow(/tuning\.tunnel\.antsPerCm: is unknown/);
@@ -303,8 +312,14 @@ describe('the four M2 scenarios', () => {
   it('load and validate, and are listed in NEST_SCENARIOS only', () => {
     expect(NEST_SCENARIOS.map((s) => s.id)).toEqual(NEST_IDS);
     for (const id of NEST_IDS) {
-      expect(ALL_SCENARIOS.some((s) => s.id === id), id).toBe(false);
-      expect(SCENARIOS.some((s) => s.id === id), id).toBe(false);
+      expect(
+        ALL_SCENARIOS.some((s) => s.id === id),
+        id,
+      ).toBe(false);
+      expect(
+        SCENARIOS.some((s) => s.id === id),
+        id,
+      ).toBe(false);
       expect(() => validateScenario(clone(getScenario(id)), ctx), id).not.toThrow();
     }
   });
@@ -351,7 +366,7 @@ describe('the four M2 scenarios', () => {
       expect(r.durationGameDays).toBeLessThanOrEqual(0.3);
     }
     expect(rains.filter((r) => r.intensityFraction === 1)).toHaveLength(1);
-    expect(s.piles.length).toBeGreaterThan(0);
+    expect(s.piles?.length).toBeGreaterThan(0);
   });
   it('m2-rain-collapse: 128 x 64 topsoil, three rooms, one rain event at tick 100', () => {
     const s = getScenario('m2-rain-collapse');
@@ -464,10 +479,20 @@ describe('scenario rules of the M2 blocks', () => {
       /section/,
     );
     expect(() =>
-      run((s) => ((s.soil?.bands[0] as { materialWeights: Record<string, number> }).materialWeights = { topsoil: 0.5 })),
+      run(
+        (s) =>
+          ((s.soil?.bands[0] as { materialWeights: Record<string, number> }).materialWeights = {
+            topsoil: 0.5,
+          }),
+      ),
     ).toThrow(/sum to 1/);
     expect(() =>
-      run((s) => ((s.soil?.bands[0] as { materialWeights: Record<string, number> }).materialWeights = { stone: 1 })),
+      run(
+        (s) =>
+          ((s.soil?.bands[0] as { materialWeights: Record<string, number> }).materialWeights = {
+            stone: 1,
+          }),
+      ),
     ).toThrow(/stone/);
     expect(() => run((s) => ((s.soil!.stones as { radiusMinCm: number }).radiusMinCm = 9))).toThrow(
       /radiusMinCm/,
@@ -492,7 +517,9 @@ describe('scenario rules of the M2 blocks', () => {
     ).toThrow(/intensityFraction.*not used/);
     expect(() => ruleEvents(ev({ kind: 'vibration', atGameDays: 3 }))).toThrow(/nest/);
     expect(() =>
-      ruleEvents(ev({ kind: 'cutNutrient', atGameDays: 1, nutrient: 'sugar', durationGameDays: 1 })),
+      ruleEvents(
+        ev({ kind: 'cutNutrient', atGameDays: 1, nutrient: 'sugar', durationGameDays: 1 }),
+      ),
     ).toThrow(/durationGameDays.*not used/);
     const bad = nest();
     bad.events = [{ kind: 'vibration', atGameDays: 3, nest: 5 }];
@@ -509,7 +536,9 @@ describe('scenario rules of the M2 blocks', () => {
   it('checkSchema still names the path of a wrong enum', () => {
     const s = nest();
     (s.nest as { mode: string }).mode = 'open';
-    expect(() => checkSchema(SCHEMAS.scenario, s, 'scenario(m2-nest)')).toThrow(/nest\.mode: must be one of/);
+    expect(() => checkSchema(SCHEMAS.scenario, s, 'scenario(m2-nest)')).toThrow(
+      /nest\.mode: must be one of/,
+    );
   });
 });
 

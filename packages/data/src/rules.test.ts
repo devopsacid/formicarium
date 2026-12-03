@@ -127,13 +127,13 @@ describe('scenario rules', () => {
     it('zones lie inside the chamber and do not overlap; the four main zones exist', () => {
       ruleNestZones(living());
       const out = living();
-      out.nest!.zones[0]!.widthCm = 100;
+      out.nest!.zones![0]!.widthCm = 100;
       expect(() => ruleNestZones(out)).toThrow(/outside the chamber/);
       const over = living();
-      over.nest!.zones[1] = { ...over.nest!.zones[0]! };
+      over.nest!.zones![1] = { ...over.nest!.zones![0]! };
       expect(() => ruleNestZones(over)).toThrow(/overlaps/);
       const missing = living();
-      missing.nest!.zones = missing.nest!.zones.filter((z) => z.kind !== 'store');
+      missing.nest!.zones = missing.nest!.zones!.filter((z) => z.kind !== 'store');
       expect(() => ruleNestZones(missing)).toThrow(/store zone/);
       const portal = living();
       portal.nest!.portalXCm = 99;

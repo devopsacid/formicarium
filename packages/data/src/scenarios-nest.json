@@ -1,0 +1,712 @@
+[
+  {
+    "id": "m2-founding",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 0,
+    "capacityAnts": 8192,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [],
+    "foodPiles": [],
+    "piles": [
+      {
+        "xCm": 163,
+        "yCm": 300,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 128,
+        "yCm": 345,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 90,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 83,
+        "yCm": 340,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      },
+      {
+        "xCm": 178,
+        "yCm": 262,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      },
+      {
+        "xCm": 128,
+        "yCm": 240,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      }
+    ],
+    "nest": {
+      "mode": "founding",
+      "sectionWidthCm": 256,
+      "sectionDepthCm": 200,
+      "maxNestsCount": 2,
+      "landingXCm": 128,
+      "landingYCm": 300,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 0,
+      "workerAgeMinRealDays": 0,
+      "workerAgeMaxRealDays": 0,
+      "eggCount": 0,
+      "larvaCount": 0,
+      "pupaCount": 0
+    },
+    "soil": {
+      "bands": [
+        {
+          "toDepthCm": 25,
+          "materialWeights": {
+            "topsoil": 0.92,
+            "sand": 0.05,
+            "clay": 0.03
+          }
+        },
+        {
+          "toDepthCm": 60,
+          "materialWeights": {
+            "topsoil": 0.55,
+            "clay": 0.35,
+            "sand": 0.1
+          }
+        },
+        {
+          "toDepthCm": 200,
+          "materialWeights": {
+            "clay": 0.65,
+            "topsoil": 0.2,
+            "sand": 0.15
+          }
+        }
+      ],
+      "stones": {
+        "perSquareMetreCount": 6,
+        "radiusMinCm": 1,
+        "radiusMaxCm": 6
+      },
+      "roots": {
+        "perMetreCount": 2,
+        "lengthMinCm": 10,
+        "lengthMaxCm": 40,
+        "maxDepthCm": 50
+      },
+      "groundwaterDepthCm": 150,
+      "moistureBaseFraction": 0.6
+    }
+  },
+  {
+    "id": "m2-nest",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 0,
+    "capacityAnts": 8192,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [],
+    "foodPiles": [],
+    "piles": [
+      {
+        "xCm": 163,
+        "yCm": 300,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 128,
+        "yCm": 345,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 90,
+        "yCm": 272,
+        "radiusCm": 15,
+        "food": "sugar",
+        "stockUg": 93750,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 46875,
+        "capUg": 93750
+      },
+      {
+        "xCm": 83,
+        "yCm": 340,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      },
+      {
+        "xCm": 178,
+        "yCm": 262,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      },
+      {
+        "xCm": 128,
+        "yCm": 240,
+        "radiusCm": 40,
+        "food": "prey",
+        "stockUg": 45000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 22500,
+        "capUg": 45000
+      }
+    ],
+    "nest": {
+      "mode": "founding",
+      "sectionWidthCm": 256,
+      "sectionDepthCm": 200,
+      "maxNestsCount": 2,
+      "landingXCm": 128,
+      "landingYCm": 300,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 0,
+      "workerAgeMinRealDays": 0,
+      "workerAgeMaxRealDays": 0,
+      "eggCount": 0,
+      "larvaCount": 0,
+      "pupaCount": 0
+    },
+    "soil": {
+      "bands": [
+        {
+          "toDepthCm": 25,
+          "materialWeights": {
+            "topsoil": 0.92,
+            "sand": 0.05,
+            "clay": 0.03
+          }
+        },
+        {
+          "toDepthCm": 60,
+          "materialWeights": {
+            "topsoil": 0.55,
+            "clay": 0.35,
+            "sand": 0.1
+          }
+        },
+        {
+          "toDepthCm": 200,
+          "materialWeights": {
+            "clay": 0.65,
+            "topsoil": 0.2,
+            "sand": 0.15
+          }
+        }
+      ],
+      "stones": {
+        "perSquareMetreCount": 6,
+        "radiusMinCm": 1,
+        "radiusMaxCm": 6
+      },
+      "roots": {
+        "perMetreCount": 2,
+        "lengthMinCm": 10,
+        "lengthMaxCm": 40,
+        "maxDepthCm": 50
+      },
+      "groundwaterDepthCm": 150,
+      "moistureBaseFraction": 0.6
+    },
+    "events": [
+      {
+        "kind": "rain",
+        "atGameDays": 3,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.4
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 8,
+        "durationGameDays": 0.15,
+        "intensityFraction": 0.6
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 12,
+        "durationGameDays": 0.3,
+        "intensityFraction": 1
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 17,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.5
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 21,
+        "durationGameDays": 0.25,
+        "intensityFraction": 0.7
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 25,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.3
+      }
+    ]
+  },
+  {
+    "id": "m2-rain-collapse",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 20,
+    "capacityAnts": 256,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [],
+    "foodPiles": [],
+    "piles": [],
+    "nest": {
+      "mode": "prebuilt",
+      "sectionWidthCm": 128,
+      "sectionDepthCm": 64,
+      "maxNestsCount": 2,
+      "anchorXCm": 236,
+      "anchorYCm": 300,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50,
+      "carve": [
+        {
+          "xCm": 10,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 4,
+          "tag": "general"
+        },
+        {
+          "xCm": 10,
+          "yCm": 4,
+          "widthCm": 12,
+          "heightCm": 4,
+          "tag": "brood"
+        },
+        {
+          "xCm": 50,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 4,
+          "tag": "general"
+        },
+        {
+          "xCm": 50,
+          "yCm": 4,
+          "widthCm": 4,
+          "heightCm": 4,
+          "tag": "queen"
+        },
+        {
+          "xCm": 90,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 30,
+          "tag": "general"
+        },
+        {
+          "xCm": 90,
+          "yCm": 30,
+          "widthCm": 8,
+          "heightCm": 4,
+          "tag": "store"
+        }
+      ],
+      "entranceXCm": [10, 50, 90]
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 20,
+      "workerAgeMinRealDays": 5,
+      "workerAgeMaxRealDays": 90,
+      "eggCount": 0,
+      "larvaCount": 0,
+      "pupaCount": 0
+    },
+    "soil": {
+      "bands": [
+        {
+          "toDepthCm": 64,
+          "materialWeights": {
+            "topsoil": 1
+          }
+        }
+      ],
+      "stones": {
+        "perSquareMetreCount": 0,
+        "radiusMinCm": 1,
+        "radiusMaxCm": 1
+      },
+      "roots": {
+        "perMetreCount": 0,
+        "lengthMinCm": 1,
+        "lengthMaxCm": 1,
+        "maxDepthCm": 1
+      },
+      "groundwaterDepthCm": 200,
+      "moistureBaseFraction": 0.6
+    },
+    "events": [
+      {
+        "kind": "rain",
+        "atGameDays": 0.0138889,
+        "durationGameDays": 0.2,
+        "intensityFraction": 1
+      }
+    ]
+  },
+  {
+    "id": "bench-20k-nest",
+    "colonyModel": "living",
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "colonyCount": 1,
+    "antCount": 20000,
+    "capacityAnts": 65536,
+    "spawn": {
+      "mode": "nest",
+      "scatterRadiusCm": 0
+    },
+    "species": "lasius_niger",
+    "entrances": [],
+    "foodPiles": [],
+    "piles": [
+      {
+        "xCm": 360,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 1000000000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      },
+      {
+        "xCm": 230,
+        "yCm": 370,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 1000000000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      },
+      {
+        "xCm": 300,
+        "yCm": 450,
+        "radiusCm": 8,
+        "food": "sugar",
+        "stockUg": 1000000000,
+        "qualityQ8": 255,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      },
+      {
+        "xCm": 240,
+        "yCm": 230,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 1000000000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      },
+      {
+        "xCm": 400,
+        "yCm": 380,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 1000000000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      },
+      {
+        "xCm": 150,
+        "yCm": 300,
+        "radiusCm": 8,
+        "food": "prey",
+        "stockUg": 1000000000,
+        "qualityQ8": 220,
+        "renewUgPerGameDay": 50000000,
+        "capUg": 1000000000
+      }
+    ],
+    "nest": {
+      "mode": "prebuilt",
+      "sectionWidthCm": 512,
+      "sectionDepthCm": 200,
+      "maxNestsCount": 1,
+      "anchorXCm": 44,
+      "anchorYCm": 300,
+      "middenOffsetXCm": 0,
+      "middenOffsetYCm": -50,
+      "carve": [
+        {
+          "xCm": 16,
+          "yCm": 8,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "entry"
+        },
+        {
+          "xCm": 144,
+          "yCm": 8,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "brood"
+        },
+        {
+          "xCm": 272,
+          "yCm": 8,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "brood"
+        },
+        {
+          "xCm": 400,
+          "yCm": 8,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "pupa"
+        },
+        {
+          "xCm": 16,
+          "yCm": 68,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "brood"
+        },
+        {
+          "xCm": 144,
+          "yCm": 68,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "brood"
+        },
+        {
+          "xCm": 272,
+          "yCm": 68,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "store"
+        },
+        {
+          "xCm": 400,
+          "yCm": 68,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "store"
+        },
+        {
+          "xCm": 16,
+          "yCm": 128,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "queen"
+        },
+        {
+          "xCm": 144,
+          "yCm": 128,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "store"
+        },
+        {
+          "xCm": 272,
+          "yCm": 128,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "store"
+        },
+        {
+          "xCm": 400,
+          "yCm": 128,
+          "widthCm": 40,
+          "heightCm": 48,
+          "tag": "guard"
+        },
+        {
+          "xCm": 0,
+          "yCm": 57,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 0,
+          "yCm": 62,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 0,
+          "yCm": 117,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 0,
+          "yCm": 122,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 0,
+          "yCm": 177,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 0,
+          "yCm": 190,
+          "widthCm": 512,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 4,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 198,
+          "tag": "general"
+        },
+        {
+          "xCm": 100,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 198,
+          "tag": "general"
+        },
+        {
+          "xCm": 228,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 198,
+          "tag": "general"
+        },
+        {
+          "xCm": 356,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 198,
+          "tag": "general"
+        },
+        {
+          "xCm": 484,
+          "yCm": 0,
+          "widthCm": 1,
+          "heightCm": 198,
+          "tag": "general"
+        }
+      ],
+      "entranceXCm": [4, 100, 228, 356]
+    },
+    "founders": {
+      "queenCount": 1,
+      "workerCount": 20000,
+      "workerAgeMinRealDays": 5,
+      "workerAgeMaxRealDays": 90,
+      "eggCount": 8840,
+      "larvaCount": 9880,
+      "pupaCount": 7020
+    },
+    "soil": {
+      "bands": [
+        {
+          "toDepthCm": 200,
+          "materialWeights": {
+            "topsoil": 1
+          }
+        }
+      ],
+      "stones": {
+        "perSquareMetreCount": 0,
+        "radiusMinCm": 1,
+        "radiusMaxCm": 1
+      },
+      "roots": {
+        "perMetreCount": 0,
+        "lengthMinCm": 1,
+        "lengthMaxCm": 1,
+        "maxDepthCm": 1
+      },
+      "groundwaterDepthCm": 300,
+      "moistureBaseFraction": 0.6
+    }
+  }
+]

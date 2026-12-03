@@ -5,6 +5,7 @@
 import type {
   BibliographyDef,
   FoodsDef,
+  MaterialsDef,
   ScenarioDef,
   SpeciesDef,
   Tuning,
@@ -14,6 +15,7 @@ import {
   SCENARIO_RULES,
   SPECIES_RULES,
   TUNING_RULES,
+  ruleMaterials,
   WAR_RULES,
   ruleWarProfilesMatchSpecies,
   ruleWarScenario,
@@ -27,6 +29,7 @@ import {
 import {
   BIBLIOGRAPHY_SCHEMA,
   FOODS_SCHEMA,
+  MATERIALS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
   TUNING_SCHEMA,
@@ -110,4 +113,13 @@ export function validateFoods(raw: unknown, bibliography: BibliographyDef): Food
   ruleFoodComposition(f);
   ruleSources(FOODS_SCHEMA, f, bibliography, 'foods');
   return f;
+}
+
+/** Validate `materials.json` (ADR-006 3.1): schema, fixed ids, dig times and spans, sources. */
+export function validateMaterials(raw: unknown, bibliography: BibliographyDef): MaterialsDef {
+  checkSchema(MATERIALS_SCHEMA, raw, 'materials');
+  const m = raw as MaterialsDef;
+  ruleMaterials(m);
+  ruleSources(MATERIALS_SCHEMA, m, bibliography, 'materials');
+  return m;
 }

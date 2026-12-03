@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "MaterialsDef",
+  "description": "Per-material soil values (ADR-006 3.1, ADR-005 pattern). Values of docs/design/m2-nest-numbers.md section 1; sources where a number describes nature.",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "materials": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One entry per material, in id order.",
+      "properties": {
+        "air": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "topsoil": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "clay": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "sand": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "loose": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "root": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "stone": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "wood": {
+          "$ref": "#/$defs/MaterialDef"
+        },
+        "bedrock": {
+          "$ref": "#/$defs/MaterialDef"
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "description": "JSON Pointer of a number to its source record (ADR-005 section 4).",
+      "x-nohash": true
+    }
+  },
+  "$defs": {
+    "MaterialDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "MaterialDef",
+      "description": "One soil material (ADR-006 3.1). Dig time in sim seconds at 25 C and the reference worker; spans in cells; drainage in the diel class.",
+      "properties": {
+        "materialId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Material id of the soil byte, fixed forever (ADR-006 3.1).",
+          "x-unit": "Id"
+        },
+        "grainDigS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Sim seconds for one reference worker to loosen one grain; 0 for materials nobody digs.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "moistureDigFactorDryQ8": {
+          "type": "number",
+          "minimum": 128,
+          "maximum": 1024,
+          "description": "Dig time factor in dry soil (256 = x1).",
+          "x-unit": "Q8"
+        },
+        "moistureDigFactorMoistQ8": {
+          "type": "number",
+          "minimum": 128,
+          "maximum": 1024,
+          "description": "Dig time factor in moist soil (256 = x1).",
+          "x-unit": "Q8"
+        },
+        "moistureDigFactorWetQ8": {
+          "type": "number",
+          "minimum": 128,
+          "maximum": 1024,
+          "description": "Dig time factor in wet soil (256 = x1).",
+          "x-unit": "Q8"
+        },
+        "spanDryCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "description": "Stable ceiling span in dry soil, in cells; 0 for anchors.",
+          "x-unit": "Cm"
+        },
+        "spanMoistCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "description": "Stable ceiling span in moist soil, in cells; 0 for anchors.",
+          "x-unit": "Cm"
+        },
+        "spanWetCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "description": "Stable ceiling span in wet soil, in cells; 0 for anchors.",
+          "x-unit": "Cm"
+        },
+        "drainageCmPerGameDay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 400,
+          "description": "Groundwater recession and perched-water clearing rate (diel class).",
+          "x-unit": "CmPerGameDay",
+          "x-class": "design",
+          "x-sourced": true
+        },
+        "heatStoreRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Heat capacity and conduction relative to topsoil (1 = topsoil).",
+          "x-unit": "Ratio",
+          "x-sourced": true
+        },
+        "diggableFlag": {
+          "type": "boolean",
+          "description": "Workers can dig it (WOOD only with a species mechanic, so false)."
+        },
+        "passableWhenDugFlag": {
+          "type": "boolean",
+          "description": "Ants can walk the cell once it is air or the material is passable."
+        },
+        "anchorFlag": {
+          "type": "boolean",
+          "description": "Splits ceiling runs: roots, stones, wood and bedrock hold the soil around them (ADR-006 9.1)."
+        }
+      }
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}

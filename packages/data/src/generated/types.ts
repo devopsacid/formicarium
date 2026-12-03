@@ -30,6 +30,10 @@ export interface SpeciesDef {
   aggression: { neutralGroundFraction: number; homeGroundFraction: number; raidSizeRatio: number };
   /** Species traits (field guide, M3 and later). */
   traits: string[];
+  /** Founding phase of a new colony (ADR-006 8, numbers file 3); the key founding stays the mode. */
+  foundingParams: { foundingShaftDepthCm: number; foundingChamberWidthCm: number; foundingChamberHeightCm: number; foundingReserveUgSugar: number; foundingProteinUgPrey: number; foundingEggBatchCount: number; foundingFirstEggRealDays: number; naniticCountCount: number; naniticSizeRatio: number; naniticLifespanRatio: number; naniticsToOpenCount: number; queenWalkSpeedCmS: number; queenDigRatio: number; foundingQueenMetabolismRatio: number; foundingBroodDurationRatio: number };
+  /** Species multiplier on the material ceiling spans (ADR-006 9.1). Unit Ratio, needs a sources entry. */
+  ceilingSpanRatio: number;
   /** JSON Pointer of a number to its source record (ADR-005 section 4). */
   sources: Record<string, SourceRecord>;
 }
@@ -169,6 +173,20 @@ export interface Tuning {
   ant: AntTuning;
   /** Parameters of the living colony model (ADR-008). Ignored by toy scenarios. */
   colony: ColonyTuning;
+  /** Soil grid structure rules (ADR-006 sections 3, 5, 7.2, 10.1). Values from docs/design/m2-nest-numbers.md; read by scenarios of the M2 nest model only. */
+  soil: { grainsPerCellCount: number; entranceMinSpacingCm: number; moundHalfWidthCm: number; roomMinWidthCount: number; roomMinCellsCount: number };
+  /** Digging (ADR-006 7.1-7.3, docs/design/m2-nest-numbers.md 1.2 and 4.2). The dig time per grain is in materials.json. */
+  dig: { refSizeMm: number; digSizeExponentRatio: number; digSizeFactorMinRatio: number; digSizeFactorMaxRatio: number; cellsPerDiggerCount: number; digForagerBiasFraction: number; moundRadiusCm: number; autoMarkCellsPerWindowCount: number; autoMarkCellsMaxCount: number; autoTunnelCm: number; autoRoomBlockWidthCm: number; autoRoomBlockHeightCm: number; expandAboveRatio: number };
+  /** Collapse triggers and moisture classes (ADR-006 9.1, numbers file 1.5). */
+  collapse: { moistThresholdFraction: number; rainWetDepthCm: number; rainCollapseCheckTicks: number; vibrationSpanRatio: number };
+  /** Groundwater, perched water and drowning (ADR-006 9.2, numbers file 2.2). Diel class: a real hour of weather is a game hour. */
+  water: { rainGroundwaterRiseCm: number; groundwaterRiseCmPerGameHour: number; clayPondRowsPerGameHour: number; drownHazardPerGameHour: number; broodDrownHazardPerGameHour: number };
+  /** Climate per room and brood placement (ADR-006 10.2, 10.3, numbers file 5). Structural: no occupancy term. */
+  climate: { environmentPeriodTicks: number; dailyDampingDepthCm: number; deepCoolingC: number; moundBonusC: number; moundRefCm: number; stoneBonusC: number; stoneNearCeilingCm: number; stoneReachDepthCm: number; broodOptimumC: number; pupaPreferredC: number; humidityBaseDryQ8: number; humidityBaseMoistQ8: number; humidityBaseWetQ8: number; humidityDepthGain: number; humidityGroundwaterGainQ8: number; humidityEntranceDryingQ8: number; broodHumidityMinQ8: number; airCellsPerEntranceCm2: number; co2LoadGain: number; co2ExitGain: number; co2OnsetQ8: number; co2MinSpeedQ8: number };
+  /** Founding phase (ADR-006 8, numbers file 3). The species block foundingParams holds the per-species rows. */
+  founding: { foundingPickTimeoutS: number; foundingHazardPerGameHour: number; foundingSealCellsCount: number };
+  /** Tunnel congestion (ADR-006 6.1, numbers file 6.2). The slowdown factor is ant.crowdSpeedFraction. */
+  tunnel: { tunnelAntsPerCmWidthCount: number };
 }
 
 /** Pheromone field engine settings. */
@@ -477,6 +495,7 @@ export interface ScenarioDef {
   spawn: { mode: 'nest' | 'scatter'; scatterRadiusCm: number };
   /** Species id of the colonies (living). */
   species?: string;
+  /** Surface entrances at tick 0. M2 nests have none: founding creates one, and prebuilt nests register theirs from nest.entranceXCm. */
   entrances: EntranceDef[];
   /** Toy-model food piles, in food units. */
   foodPiles: FoodPileDef[];
@@ -489,6 +508,7 @@ export interface ScenarioDef {
   /** Marks a scenario as one layout of an emergence test group. */
   emergence?: { group: string; nearPile: number; role?: 'gate' | 'reported' | 'equal' };
   war?: WarBlockDef;
+  soil?: SoilDef;
 }
 
 export interface EntranceDef {
@@ -532,19 +552,42 @@ export interface PileDef {
   capUg?: number;
 }
 
-/** One flat rectangular chamber with zones (ADR-008 b.1). */
+/** The scenario's nest. M1: one flat rectangular chamber with zones (ADR-008 b.1). M2 (ADR-006 4.3, 8, 15): a section of soil, with mode founding (a queen digs it) or prebuilt (rooms carved at load). */
 export interface NestDef {
-  /** Chamber width. Unit Cm. */
-  chamberWidthCm: number;
-  /** Chamber height (depth). Unit Cm. */
-  chamberHeightCm: number;
-  /** Portal x on the top edge of the chamber. Unit Cm. */
-  portalXCm: number;
+  /** Chamber width. Legacy chamber; absent in M2 nests. Unit Cm. */
+  chamberWidthCm?: number;
+  /** Chamber height (depth). Legacy chamber; absent in M2 nests. Unit Cm. */
+  chamberHeightCm?: number;
+  /** Portal x on the top edge of the chamber. Legacy chamber; absent in M2 nests. Unit Cm. */
+  portalXCm?: number;
   /** Midden x offset from the entrance, on the surface. Unit Cm. */
   middenOffsetXCm: number;
   /** Midden y offset from the entrance, on the surface. Unit Cm. */
   middenOffsetYCm: number;
-  zones: ZoneDef[];
+  /** Legacy zone rectangles; absent in M2 nests. */
+  zones?: ZoneDef[];
+  /** prebuilt: the nest exists at tick 0 (legacy chamber or carved rooms). founding: a queen lands, digs and seals in (ADR-006 8). */
+  mode?: 'prebuilt' | 'founding';
+  /** Width of the soil section (ADR-006 2, up to 512). Unit Cm. */
+  sectionWidthCm?: number;
+  /** Depth of the soil section below the ground line (up to 200). Unit Cm. */
+  sectionDepthCm?: number;
+  /** Founding: surface x where the queen lands. Unit Cm. */
+  landingXCm?: number;
+  /** Founding: surface y where the queen lands. Unit Cm. */
+  landingYCm?: number;
+  /** Nest rows whose planes are allocated at load (ADR-006 3.3). Unit Count. */
+  maxNestsCount?: number;
+  /** Prebuilt: surface x of the left end of the ground line. Unit Cm. */
+  anchorXCm?: number;
+  /** Prebuilt: surface y of the left end of the ground line. Unit Cm. */
+  anchorYCm?: number;
+  /** Heading of the section axis on the surface, binary angle (0 = east). Unit Bam. */
+  sectionAxisBam?: number;
+  /** Prebuilt: rectangles carved to air at load, in order (cells of 1 cm, section frame). */
+  carve?: CarveDef[];
+  /** Prebuilt: ground-row cells registered as entrances; each must lie in a carved rectangle that touches the ground. */
+  entranceXCm?: number[];
 }
 
 /** The colony at tick 0 (ADR-008 k). */
@@ -567,8 +610,8 @@ export interface FoundersDef {
 
 /** A scripted event with exactly one trigger. */
 export interface EventDef {
-  /** cutNutrient: stock and renewal of every pile of the nutrient go to 0 (prey: the nest prey store too). removeQueen: the queen dies (REMOVED). addPile: adds a pile. */
-  kind: 'cutNutrient' | 'removeQueen' | 'addPile';
+  /** cutNutrient: stock and renewal of every pile of the nutrient go to 0 (prey: the nest prey store too). removeQueen: the queen dies (REMOVED). addPile: adds a pile. rain: rain starts (a collapse trigger, ADR-006 9.1) and lasts durationGameDays at intensityFraction. vibration: a collapse trigger in nest `nest`. */
+  kind: 'cutNutrient' | 'removeQueen' | 'addPile' | 'rain' | 'vibration';
   /** Trigger: game day (design class). Unit GameDays, class design. */
   atGameDays?: number;
   /** Trigger: when the colony has at least this many workers. Unit Count. */
@@ -578,6 +621,12 @@ export interface EventDef {
   /** removeQueen: which colony. Unit -. */
   colony?: number;
   pile?: PileDef;
+  /** rain: how long it rains (design class). Unit GameDays, class design. */
+  durationGameDays?: number;
+  /** rain: intensity 0..1; scales the groundwater rise. Unit Fraction. */
+  intensityFraction?: number;
+  /** vibration: nest row. Unit -. */
+  nest?: number;
 }
 
 /** Marks a two-colony war scenario (ADR-011 section 2.2). */
@@ -588,6 +637,18 @@ export interface WarBlockDef {
   colonies: WarColonyDef[];
   /** True: spawn scattered as EXPLORE, for the Lanchester test. */
   arena: boolean;
+}
+
+/** How a section is filled when its nest row becomes active (ADR-006 3.3; ADR-009 D1 moves it into biome files). */
+export interface SoilDef {
+  /** Depth bands, top first, ascending. */
+  bands: BandDef[];
+  stones: StonesDef;
+  roots: RootsDef;
+  /** Base groundwater depth below the ground line. Unit Cm. */
+  groundwaterDepthCm: number;
+  /** Base moisture of the soil, 0..1; at or above tuning.collapse.moistThresholdFraction it is moist. Unit Fraction. */
+  moistureBaseFraction: number;
 }
 
 export interface ZoneDef {
@@ -603,11 +664,55 @@ export interface ZoneDef {
   heightCm: number;
 }
 
+/** A rectangle of air in the section (ADR-006 4.3), tagged with a zone kind. */
+export interface CarveDef {
+  /** Left edge, from the left end of the ground line. Unit Cm. */
+  xCm: number;
+  /** Top edge, depth below the ground line (0 = the ground row). Unit Cm. */
+  yCm: number;
+  /** Width in cells. Unit Cm. */
+  widthCm: number;
+  /** Height in cells. Unit Cm. */
+  heightCm: number;
+  /** Zone kind painted on the cells (ADR-006 4.1). */
+  tag: 'general' | 'queen' | 'brood' | 'store' | 'entry' | 'pupa' | 'guard';
+}
+
 export interface WarColonyDef {
   /** Profile id of war.json. */
   profile: string;
   /** Workers at tick 0. Unit -. */
   ants: number;
+}
+
+/** A depth band of the soil profile (ADR-006 3.3). */
+export interface BandDef {
+  /** Bottom of the band, depth below the ground line. Unit Cm. */
+  toDepthCm: number;
+  /** Weight of each diggable material (topsoil, clay, sand, loose); the weights sum to 1. */
+  materialWeights: Record<string, number>;
+}
+
+/** Stones (STONE cells) scattered in the section. */
+export interface StonesDef {
+  /** Stones per square metre of section. Unit Count. */
+  perSquareMetreCount: number;
+  /** Smallest stone radius. Unit Cm. */
+  radiusMinCm: number;
+  /** Largest stone radius. Unit Cm. */
+  radiusMaxCm: number;
+}
+
+/** Woody roots (ROOT cells) hanging from the ground line. */
+export interface RootsDef {
+  /** Roots per metre of section width. Unit Count. */
+  perMetreCount: number;
+  /** Shortest root. Unit Cm. */
+  lengthMinCm: number;
+  /** Longest root. Unit Cm. */
+  lengthMaxCm: number;
+  /** A root starts no deeper than this. Unit Cm. */
+  maxDepthCm: number;
 }
 
 /** Combat, alarm, raid, AI and the fighter profiles of the two-colony war slice (ADR-011 section 2.1). */
@@ -802,6 +907,46 @@ export interface AlarmField {
   maxUnits: number;
   /** A brush stroke of strength 255 deposits this much per cell. Unit Units. */
   brushMaxDepositUnits: number;
+}
+
+/** Per-material soil values (ADR-006 3.1, ADR-005 pattern). Values of docs/design/m2-nest-numbers.md section 1; sources where a number describes nature. */
+export interface MaterialsDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** One entry per material, in id order. */
+  materials: { air: MaterialDef; topsoil: MaterialDef; clay: MaterialDef; sand: MaterialDef; loose: MaterialDef; root: MaterialDef; stone: MaterialDef; wood: MaterialDef; bedrock: MaterialDef };
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+/** One soil material (ADR-006 3.1). Dig time in sim seconds at 25 C and the reference worker; spans in cells; drainage in the diel class. */
+export interface MaterialDef {
+  /** Material id of the soil byte, fixed forever (ADR-006 3.1). Unit Id. */
+  materialId: number;
+  /** Sim seconds for one reference worker to loosen one grain; 0 for materials nobody digs. Unit S, class behaviour. */
+  grainDigS: number;
+  /** Dig time factor in dry soil (256 = x1). Unit Q8. */
+  moistureDigFactorDryQ8: number;
+  /** Dig time factor in moist soil (256 = x1). Unit Q8. */
+  moistureDigFactorMoistQ8: number;
+  /** Dig time factor in wet soil (256 = x1). Unit Q8. */
+  moistureDigFactorWetQ8: number;
+  /** Stable ceiling span in dry soil, in cells; 0 for anchors. Unit Cm. */
+  spanDryCm: number;
+  /** Stable ceiling span in moist soil, in cells; 0 for anchors. Unit Cm. */
+  spanMoistCm: number;
+  /** Stable ceiling span in wet soil, in cells; 0 for anchors. Unit Cm. */
+  spanWetCm: number;
+  /** Groundwater recession and perched-water clearing rate (diel class). Unit CmPerGameDay, class design, needs a sources entry. */
+  drainageCmPerGameDay: number;
+  /** Heat capacity and conduction relative to topsoil (1 = topsoil). Unit Ratio, needs a sources entry. */
+  heatStoreRatio: number;
+  /** Workers can dig it (WOOD only with a species mechanic, so false). */
+  diggableFlag: boolean;
+  /** Ants can walk the cell once it is air or the material is passable. */
+  passableWhenDugFlag: boolean;
+  /** Splits ceiling runs: roots, stones, wood and bedrock hold the soil around them (ADR-006 9.1). */
+  anchorFlag: boolean;
 }
 
 /** Bibliography (ADR-005 section 4). Not hashed. */

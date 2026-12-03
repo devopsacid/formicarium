@@ -12,7 +12,8 @@
     "founders",
     "events",
     "emergence",
-    "war"
+    "war",
+    "soil"
   ],
   "properties": {
     "id": {
@@ -85,11 +86,12 @@
     },
     "entrances": {
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 16,
       "items": {
         "$ref": "#/$defs/EntranceDef"
-      }
+      },
+      "description": "Surface entrances at tick 0. M2 nests have none: founding creates one, and prebuilt nests register theirs from nest.entranceXCm."
     },
     "foodPiles": {
       "type": "array",
@@ -150,6 +152,9 @@
     },
     "war": {
       "$ref": "#/$defs/WarBlockDef"
+    },
+    "soil": {
+      "$ref": "#/$defs/SoilDef"
     }
   },
   "$defs": {
@@ -332,27 +337,27 @@
       "type": "object",
       "additionalProperties": false,
       "title": "NestDef",
-      "description": "One flat rectangular chamber with zones (ADR-008 b.1).",
+      "description": "The scenario's nest. M1: one flat rectangular chamber with zones (ADR-008 b.1). M2 (ADR-006 4.3, 8, 15): a section of soil, with mode founding (a queen digs it) or prebuilt (rooms carved at load).",
       "properties": {
         "chamberWidthCm": {
           "type": "number",
           "minimum": 5,
           "maximum": 2000,
-          "description": "Chamber width.",
+          "description": "Chamber width. Legacy chamber; absent in M2 nests.",
           "x-unit": "Cm"
         },
         "chamberHeightCm": {
           "type": "number",
           "minimum": 5,
           "maximum": 2000,
-          "description": "Chamber height (depth).",
+          "description": "Chamber height (depth). Legacy chamber; absent in M2 nests.",
           "x-unit": "Cm"
         },
         "portalXCm": {
           "type": "number",
           "minimum": 0,
           "maximum": 2000,
-          "description": "Portal x on the top edge of the chamber.",
+          "description": "Portal x on the top edge of the chamber. Legacy chamber; absent in M2 nests.",
           "x-unit": "Cm"
         },
         "middenOffsetXCm": {
@@ -375,9 +380,110 @@
           "maxItems": 8,
           "items": {
             "$ref": "#/$defs/ZoneDef"
-          }
+          },
+          "description": "Legacy zone rectangles; absent in M2 nests."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["prebuilt", "founding"],
+          "description": "prebuilt: the nest exists at tick 0 (legacy chamber or carved rooms). founding: a queen lands, digs and seals in (ADR-006 8)."
+        },
+        "sectionWidthCm": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 512,
+          "description": "Width of the soil section (ADR-006 2, up to 512).",
+          "x-unit": "Cm"
+        },
+        "sectionDepthCm": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 200,
+          "description": "Depth of the soil section below the ground line (up to 200).",
+          "x-unit": "Cm"
+        },
+        "landingXCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8000,
+          "description": "Founding: surface x where the queen lands.",
+          "x-unit": "Cm"
+        },
+        "landingYCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8000,
+          "description": "Founding: surface y where the queen lands.",
+          "x-unit": "Cm"
+        },
+        "maxNestsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Nest rows whose planes are allocated at load (ADR-006 3.3).",
+          "x-unit": "Count"
+        },
+        "anchorXCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8000,
+          "description": "Prebuilt: surface x of the left end of the ground line.",
+          "x-unit": "Cm"
+        },
+        "anchorYCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8000,
+          "description": "Prebuilt: surface y of the left end of the ground line.",
+          "x-unit": "Cm"
+        },
+        "sectionAxisBam": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Heading of the section axis on the surface, binary angle (0 = east).",
+          "x-unit": "Bam"
+        },
+        "carve": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/CarveDef"
+          },
+          "description": "Prebuilt: rectangles carved to air at load, in order (cells of 1 cm, section frame)."
+        },
+        "entranceXCm": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511,
+            "description": "Ground-row cell.",
+            "x-unit": "Cm"
+          },
+          "description": "Prebuilt: ground-row cells registered as entrances; each must lie in a carved rectangle that touches the ground."
         }
-      }
+      },
+      "x-optional": [
+        "chamberWidthCm",
+        "chamberHeightCm",
+        "portalXCm",
+        "zones",
+        "mode",
+        "sectionWidthCm",
+        "sectionDepthCm",
+        "landingXCm",
+        "landingYCm",
+        "maxNestsCount",
+        "sectionAxisBam",
+        "carve",
+        "entranceXCm",
+        "anchorXCm",
+        "anchorYCm"
+      ]
     },
     "FoundersDef": {
       "type": "object",
@@ -443,12 +549,21 @@
       "additionalProperties": false,
       "title": "EventDef",
       "description": "A scripted event with exactly one trigger.",
-      "x-optional": ["atGameDays", "whenWorkersAtLeastCount", "nutrient", "colony", "pile"],
+      "x-optional": [
+        "atGameDays",
+        "whenWorkersAtLeastCount",
+        "nutrient",
+        "colony",
+        "pile",
+        "durationGameDays",
+        "intensityFraction",
+        "nest"
+      ],
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["cutNutrient", "removeQueen", "addPile"],
-          "description": "cutNutrient: stock and renewal of every pile of the nutrient go to 0 (prey: the nest prey store too). removeQueen: the queen dies (REMOVED). addPile: adds a pile."
+          "enum": ["cutNutrient", "removeQueen", "addPile", "rain", "vibration"],
+          "description": "cutNutrient: stock and renewal of every pile of the nutrient go to 0 (prey: the nest prey store too). removeQueen: the queen dies (REMOVED). addPile: adds a pile. rain: rain starts (a collapse trigger, ADR-006 9.1) and lasts durationGameDays at intensityFraction. vibration: a collapse trigger in nest `nest`."
         },
         "atGameDays": {
           "type": "number",
@@ -479,6 +594,28 @@
         },
         "pile": {
           "$ref": "#/$defs/PileDef"
+        },
+        "durationGameDays": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 10,
+          "description": "rain: how long it rains (design class).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "intensityFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "rain: intensity 0..1; scales the groundwater rise.",
+          "x-unit": "Fraction"
+        },
+        "nest": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "vibration: nest row.",
+          "x-unit": "-"
         }
       }
     },
@@ -529,6 +666,173 @@
           "maximum": 65535,
           "description": "Workers at tick 0.",
           "x-unit": "-"
+        }
+      }
+    },
+    "CarveDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "CarveDef",
+      "description": "A rectangle of air in the section (ADR-006 4.3), tagged with a zone kind.",
+      "properties": {
+        "xCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511,
+          "description": "Left edge, from the left end of the ground line.",
+          "x-unit": "Cm"
+        },
+        "yCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 199,
+          "description": "Top edge, depth below the ground line (0 = the ground row).",
+          "x-unit": "Cm"
+        },
+        "widthCm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512,
+          "description": "Width in cells.",
+          "x-unit": "Cm"
+        },
+        "heightCm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Height in cells.",
+          "x-unit": "Cm"
+        },
+        "tag": {
+          "type": "string",
+          "enum": ["general", "queen", "brood", "store", "entry", "pupa", "guard"],
+          "description": "Zone kind painted on the cells (ADR-006 4.1)."
+        }
+      }
+    },
+    "BandDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BandDef",
+      "description": "A depth band of the soil profile (ADR-006 3.3).",
+      "properties": {
+        "toDepthCm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Bottom of the band, depth below the ground line.",
+          "x-unit": "Cm"
+        },
+        "materialWeights": {
+          "type": "object",
+          "x-values": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Weight of each diggable material (topsoil, clay, sand, loose); the weights sum to 1."
+        }
+      }
+    },
+    "StonesDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "StonesDef",
+      "description": "Stones (STONE cells) scattered in the section.",
+      "properties": {
+        "perSquareMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Stones per square metre of section.",
+          "x-unit": "Count"
+        },
+        "radiusMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Smallest stone radius.",
+          "x-unit": "Cm"
+        },
+        "radiusMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Largest stone radius.",
+          "x-unit": "Cm"
+        }
+      }
+    },
+    "RootsDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "RootsDef",
+      "description": "Woody roots (ROOT cells) hanging from the ground line.",
+      "properties": {
+        "perMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Roots per metre of section width.",
+          "x-unit": "Count"
+        },
+        "lengthMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Shortest root.",
+          "x-unit": "Cm"
+        },
+        "lengthMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Longest root.",
+          "x-unit": "Cm"
+        },
+        "maxDepthCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "A root starts no deeper than this.",
+          "x-unit": "Cm"
+        }
+      }
+    },
+    "SoilDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SoilDef",
+      "description": "How a section is filled when its nest row becomes active (ADR-006 3.3; ADR-009 D1 moves it into biome files).",
+      "properties": {
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/BandDef"
+          },
+          "description": "Depth bands, top first, ascending."
+        },
+        "stones": {
+          "$ref": "#/$defs/StonesDef"
+        },
+        "roots": {
+          "$ref": "#/$defs/RootsDef"
+        },
+        "groundwaterDepthCm": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 400,
+          "description": "Base groundwater depth below the ground line.",
+          "x-unit": "Cm"
+        },
+        "moistureBaseFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Base moisture of the soil, 0..1; at or above tuning.collapse.moistThresholdFraction it is moist.",
+          "x-unit": "Fraction"
         }
       }
     }

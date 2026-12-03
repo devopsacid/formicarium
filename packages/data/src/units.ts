@@ -37,6 +37,11 @@ export const UNIT_SUFFIXES = [
   // added by S1-A: area and force, used by the nest and (M4) bite
   'Cm2',
   'Mn',
+  // added by M2-D (docs/design/m2-nest-numbers.md section 0): diel class and Q16 scale
+  'PerGameHour',
+  'CmPerGameDay',
+  'CmPerGameHour',
+  'Q16',
 ] as const;
 
 export type UnitSuffix = (typeof UNIT_SUFFIXES)[number];

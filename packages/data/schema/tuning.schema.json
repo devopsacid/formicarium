@@ -1005,6 +1005,445 @@
       },
       "title": "ColonyTuning",
       "description": "Parameters of the living colony model (ADR-008). Ignored by toy scenarios."
+    },
+    "soil": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Soil grid structure rules (ADR-006 sections 3, 5, 7.2, 10.1). Values from docs/design/m2-nest-numbers.md; read by scenarios of the M2 nest model only.",
+      "properties": {
+        "grainsPerCellCount": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 8,
+          "description": "Grains in a full cell (spec 5, ADR-006 3.2). A format constant: the soil byte holds 0..8.",
+          "x-unit": "Count"
+        },
+        "entranceMinSpacingCm": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 20,
+          "description": "An entrance cell needs this distance to every other entrance of its nest (ADR-006 5).",
+          "x-unit": "Cm"
+        },
+        "moundHalfWidthCm": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 60,
+          "description": "A mound cell is placed within this distance of the entrance column (ADR-006 7.2).",
+          "x-unit": "Cm"
+        },
+        "roomMinWidthCount": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 5,
+          "description": "Cells of the air block that make a cell open (ADR-006 10.1, the 3 x 3 rule).",
+          "x-unit": "Count"
+        },
+        "roomMinCellsCount": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 64,
+          "description": "Open cells a connected region needs to be a room (ADR-006 10.1).",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "dig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Digging (ADR-006 7.1-7.3, docs/design/m2-nest-numbers.md 1.2 and 4.2). The dig time per grain is in materials.json.",
+      "properties": {
+        "refSizeMm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Worker size at which grainDigS applies (the M1 worker length).",
+          "x-unit": "Mm"
+        },
+        "digSizeExponentRatio": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "description": "Dig time is multiplied by (refSizeMm / size) to this exponent: bigger heads cut faster.",
+          "x-unit": "Ratio",
+          "x-verify": true
+        },
+        "digSizeFactorMinRatio": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1,
+          "description": "Lower clamp of the size factor on the dig rate (x worker rate).",
+          "x-unit": "Ratio"
+        },
+        "digSizeFactorMaxRatio": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "Upper clamp of the size factor on the dig rate (x worker rate).",
+          "x-unit": "Ratio"
+        },
+        "cellsPerDiggerCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Marked face cells per engaged digger at which the DIG stimulus saturates (ADR-006 7.1).",
+          "x-unit": "Count"
+        },
+        "digForagerBiasFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the forager age bias that DIG uses (ADR-006 7.1: digging is a middle-age job).",
+          "x-unit": "Fraction"
+        },
+        "moundRadiusCm": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 6,
+          "description": "A diggers drop point lies within this distance of the entrance (ADR-006 7.1).",
+          "x-unit": "Cm"
+        },
+        "autoMarkCellsPerWindowCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Cells the colony marks per colony window when it is crowded (ADR-006 7.3).",
+          "x-unit": "Count"
+        },
+        "autoMarkCellsMaxCount": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 64,
+          "description": "The colony marks no new cells while this many face cells are marked (ADR-006 7.3).",
+          "x-unit": "Count"
+        },
+        "autoTunnelCm": {
+          "type": "number",
+          "minimum": 3,
+          "maximum": 12,
+          "description": "Tunnel length from the queen room to a room the colony creates (ADR-006 7.3).",
+          "x-unit": "Cm"
+        },
+        "autoRoomBlockWidthCm": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 8,
+          "description": "Width of the block the colony digs for a missing room kind (ADR-006 7.3).",
+          "x-unit": "Cm"
+        },
+        "autoRoomBlockHeightCm": {
+          "type": "number",
+          "minimum": 3,
+          "maximum": 5,
+          "description": "Height of the block the colony digs for a missing room kind (ADR-006 7.3).",
+          "x-unit": "Cm"
+        },
+        "expandAboveRatio": {
+          "type": "number",
+          "minimum": 0.06,
+          "maximum": 0.2,
+          "description": "Crowding ratio (entities x nestAreaPerEntityCm2 / room air) above which the colony digs (ADR-006 7.3, numbers file N5).",
+          "x-unit": "Ratio"
+        }
+      }
+    },
+    "collapse": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Collapse triggers and moisture classes (ADR-006 9.1, numbers file 1.5).",
+      "properties": {
+        "moistThresholdFraction": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 0.5,
+          "description": "A soil block moistureBaseFraction at or above this makes cells moist by default, below it dry.",
+          "x-unit": "Fraction"
+        },
+        "rainWetDepthCm": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 30,
+          "description": "While rain lasts, cells within this depth of the ground or of an open entrance are wet.",
+          "x-unit": "Cm",
+          "x-verify": true
+        },
+        "rainCollapseCheckTicks": {
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 1800,
+          "description": "Ticks between collapse checks while rain lasts; one more check runs at rain start (diel class, 720 = 0.1 game day).",
+          "x-unit": "Ticks"
+        },
+        "vibrationSpanRatio": {
+          "type": "number",
+          "minimum": 0.6,
+          "maximum": 1,
+          "description": "A vibration event multiplies every span by this ratio; 1 keeps the ADR-006 rule.",
+          "x-unit": "Ratio"
+        }
+      }
+    },
+    "water": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Groundwater, perched water and drowning (ADR-006 9.2, numbers file 2.2). Diel class: a real hour of weather is a game hour.",
+      "properties": {
+        "rainGroundwaterRiseCm": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 80,
+          "description": "Groundwater rises by this much at rain intensity 1 (scaled by the event intensity).",
+          "x-unit": "Cm",
+          "x-verify": true
+        },
+        "groundwaterRiseCmPerGameHour": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 10,
+          "description": "Groundwater rise rate while rain is active.",
+          "x-unit": "CmPerGameHour",
+          "x-class": "design"
+        },
+        "clayPondRowsPerGameHour": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "description": "Rows per game hour that perched water fills on a clay-floored room an open entrance reaches.",
+          "x-unit": "PerGameHour",
+          "x-class": "design"
+        },
+        "drownHazardPerGameHour": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.2,
+          "description": "Probability per game hour that an adult in a flooded cell drowns (diel class).",
+          "x-unit": "PerGameHour",
+          "x-class": "design",
+          "x-verify": true
+        },
+        "broodDrownHazardPerGameHour": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.3,
+          "description": "Probability per game hour that a brood item in a flooded cell drowns (diel class).",
+          "x-unit": "PerGameHour",
+          "x-class": "design",
+          "x-verify": true
+        }
+      }
+    },
+    "climate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Climate per room and brood placement (ADR-006 10.2, 10.3, numbers file 5). Structural: no occupancy term.",
+      "properties": {
+        "environmentPeriodTicks": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200,
+          "description": "Ticks between climate and groundwater updates, staggered by nest row (spec 13 step 2).",
+          "x-unit": "Ticks"
+        },
+        "dailyDampingDepthCm": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 16,
+          "description": "Damping depth of the daily temperature wave; builds the Q16 depth curve table offline (no exp in the sim).",
+          "x-unit": "Cm",
+          "x-verify": true
+        },
+        "deepCoolingC": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 12,
+          "description": "M2: Tdeep = Tsurf minus this (M3.1 replaces it with the annual wave).",
+          "x-unit": "C",
+          "x-verify": true
+        },
+        "moundBonusC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Warming of a room under a full mound.",
+          "x-unit": "C",
+          "x-verify": true
+        },
+        "moundRefCm": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 16,
+          "description": "Mound cells above a room at which the mound bonus is full.",
+          "x-unit": "Cm"
+        },
+        "stoneBonusC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Warming of a room whose ceiling is near a surface-reaching stone.",
+          "x-unit": "C",
+          "x-verify": true
+        },
+        "stoneNearCeilingCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "A stone counts when it lies within this many cells of the ceiling.",
+          "x-unit": "Cm"
+        },
+        "stoneReachDepthCm": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 10,
+          "description": "A stone counts when it reaches within this depth of the surface.",
+          "x-unit": "Cm"
+        },
+        "broodOptimumC": {
+          "type": "number",
+          "minimum": 26,
+          "maximum": 31,
+          "description": "Temperature the preferred BROOD room is closest to (numbers file 5.1).",
+          "x-unit": "C",
+          "x-verify": true
+        },
+        "pupaPreferredC": {
+          "type": "number",
+          "minimum": 27,
+          "maximum": 31,
+          "description": "Temperature the preferred PUPA room is closest to (M3; M2 takes the warmest).",
+          "x-unit": "C",
+          "x-verify": true
+        },
+        "humidityBaseDryQ8": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Room humidity at the surface row in dry soil (255 = 100 %).",
+          "x-unit": "Q8"
+        },
+        "humidityBaseMoistQ8": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Room humidity at the surface row in moist soil.",
+          "x-unit": "Q8"
+        },
+        "humidityBaseWetQ8": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Room humidity at the surface row in wet soil.",
+          "x-unit": "Q8"
+        },
+        "humidityDepthGain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Humidity added per cm of depth (Q8 per cm), clamped at 255.",
+          "x-unit": "Gain"
+        },
+        "humidityGroundwaterGainQ8": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Humidity added within 10 cm of the groundwater, linear to 0 at 10 cm.",
+          "x-unit": "Q8"
+        },
+        "humidityEntranceDryingQ8": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Humidity removed from a room within 5 cm of path to an open entrance.",
+          "x-unit": "Q8"
+        },
+        "broodHumidityMinQ8": {
+          "type": "number",
+          "minimum": 128,
+          "maximum": 180,
+          "description": "Lowest humidity of a preferred brood room (spec 3: 60 %). There is no upper limit.",
+          "x-unit": "Q8",
+          "x-verify": true
+        },
+        "airCellsPerEntranceCm2": {
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 4000,
+          "description": "Section air (cm2) one open entrance serves at CO2 index 64.",
+          "x-unit": "Cm2"
+        },
+        "co2LoadGain": {
+          "type": "number",
+          "minimum": 32,
+          "maximum": 96,
+          "description": "CO2 index per unit of ventilation load (Q8 per unit).",
+          "x-unit": "Gain"
+        },
+        "co2ExitGain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "CO2 index added per cm of path from the room to the nearest open entrance (Q8 per cm).",
+          "x-unit": "Gain"
+        },
+        "co2OnsetQ8": {
+          "type": "number",
+          "minimum": 96,
+          "maximum": 192,
+          "description": "CO2 index below which nothing slows (ADR-006 10.2).",
+          "x-unit": "Q8"
+        },
+        "co2MinSpeedQ8": {
+          "type": "number",
+          "minimum": 128,
+          "maximum": 256,
+          "description": "Nest-layer speed factor (256 = 1) at CO2 index 255: too few shafts in a big nest slow everything.",
+          "x-unit": "Q8"
+        }
+      }
+    },
+    "founding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Founding phase (ADR-006 8, numbers file 3). The species block foundingParams holds the per-species rows.",
+      "properties": {
+        "foundingPickTimeoutS": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 300,
+          "description": "The landed queen waits this long for a nestSite intent, then digs where she is.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "foundingHazardPerGameHour": {
+          "type": "number",
+          "minimum": 0.0005,
+          "maximum": 0.01,
+          "description": "Probability per game hour that the queen dies on the surface or in an open shaft before she seals in (diel class).",
+          "x-unit": "PerGameHour",
+          "x-class": "design",
+          "x-verify": true
+        },
+        "foundingSealCellsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Top shaft cells filled to seal the chamber.",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "tunnel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tunnel congestion (ADR-006 6.1, numbers file 6.2). The slowdown factor is ant.crowdSpeedFraction.",
+      "properties": {
+        "tunnelAntsPerCmWidthCount": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 8,
+          "description": "Ants per cm of tunnel width in one 4 cm bucket before the crowd slowdown applies.",
+          "x-unit": "Count"
+        }
+      }
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

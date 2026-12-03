@@ -134,16 +134,21 @@ export function convertScenario(
 ): RuntimeScenario {
   const living = (s.colonyModel ?? 'toy') === 'living';
   const where = `scenario(${s.id})`;
+  // The legacy chamber (ADR-008 b.1); an M2 nest has no chamber keys (ADR-006 section 4.3).
+  const legacy = s.nest;
   const nest: RuntimeNest | null =
-    s.nest === undefined
+    legacy?.chamberWidthCm === undefined ||
+    legacy.chamberHeightCm === undefined ||
+    legacy.portalXCm === undefined ||
+    legacy.zones === undefined
       ? null
       : {
-          wPu: Math.round(s.nest.chamberWidthCm * PU_PER_CM),
-          hPu: Math.round(s.nest.chamberHeightCm * PU_PER_CM),
-          portalXPu: Math.round(s.nest.portalXCm * PU_PER_CM),
-          middenOffsetXPu: Math.round(s.nest.middenOffsetXCm * PU_PER_CM),
-          middenOffsetYPu: Math.round(s.nest.middenOffsetYCm * PU_PER_CM),
-          zones: s.nest.zones.map((z) => ({
+          wPu: Math.round(legacy.chamberWidthCm * PU_PER_CM),
+          hPu: Math.round(legacy.chamberHeightCm * PU_PER_CM),
+          portalXPu: Math.round(legacy.portalXCm * PU_PER_CM),
+          middenOffsetXPu: Math.round(legacy.middenOffsetXCm * PU_PER_CM),
+          middenOffsetYPu: Math.round(legacy.middenOffsetYCm * PU_PER_CM),
+          zones: legacy.zones.map((z) => ({
             kind: ZONE_BY_NAME[z.kind],
             xPu: Math.round(z.xCm * PU_PER_CM),
             yPu: Math.round(z.yCm * PU_PER_CM),
