@@ -124,3 +124,33 @@ export function q32(p: number, path: string): number {
   if (q >= TWO32) fail(path, 'probability of 1 does not fit Q32');
   return q;
 }
+
+/** Ticks in one game hour (diel class, ADR-006 numbers file section 0.1): 7,200 / 24. */
+export const TICKS_PER_GAME_HOUR = TICKS_PER_DAY / 24;
+
+/**
+ * diel hazard: a probability per game hour as a Q32 probability per visit of `periodTicks`
+ * ticks, round(p x periodTicks x 2^32 / 300). A real hour of weather is a game hour; no
+ * life-history scaling.
+ */
+export function dielHazardPerVisitQ32(
+  perGameHour: number,
+  periodTicks: number,
+  path: string,
+): number {
+  return q32((perGameHour * periodTicks) / TICKS_PER_GAME_HOUR, path);
+}
+
+/** diel amount per game hour spread over an update of `periodTicks`: round(v x scale x period / 300). */
+export function dielPerUpdate(perGameHour: number, scale: number, periodTicks: number): number {
+  return Math.round((perGameHour * scale * periodTicks) / TICKS_PER_GAME_HOUR);
+}
+
+/** diel amount per game day spread over an update of `periodTicks`: round(v x scale x period / 7200). */
+export function dielPerUpdatePerDay(
+  perGameDay: number,
+  scale: number,
+  periodTicks: number,
+): number {
+  return Math.round((perGameDay * scale * periodTicks) / TICKS_PER_DAY);
+}

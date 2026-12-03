@@ -3,7 +3,7 @@
  * Toy scenarios keep their M0 shape in `def`; living scenarios add the nest, founders, events and
  * piles (ADR-008 b, k).
  */
-import type { PileDef, ScenarioDef } from '@formicarium/data';
+import type { PileDef, ScenarioDef, SoilDef } from '@formicarium/data';
 import {
   designGameDaysTicks,
   designPerGameDayNgPerTickQ8,
@@ -28,6 +28,7 @@ export const ZoneKind = {
   GUARD: 7,
 } as const;
 const ZONE_BY_NAME = {
+  general: ZoneKind.GENERAL,
   queen: ZoneKind.QUEEN,
   brood: ZoneKind.BROOD,
   store: ZoneKind.STORE,
@@ -36,7 +37,16 @@ const ZONE_BY_NAME = {
   guard: ZoneKind.GUARD,
 } as const;
 
-export const EventKind = { CUT_NUTRIENT: 1, REMOVE_QUEEN: 2, ADD_PILE: 3 } as const;
+export const EventKind = {
+  CUT_NUTRIENT: 1,
+  REMOVE_QUEEN: 2,
+  ADD_PILE: 3,
+  RAIN: 4,
+  VIBRATION: 5,
+} as const;
+
+/** `nest.mode` of an M2 nest (ADR-006 section 8). */
+export const NestMode = { PREBUILT: 0, FOUNDING: 1 } as const;
 
 export interface RuntimeZone {
   kind: number;
@@ -91,6 +101,60 @@ export interface RuntimeEvent {
   nutrient: NutrientId;
   colony: number;
   pile: RuntimePile | null;
+  /** rain: how long it rains, in ticks (design class). 0 for other kinds. */
+  durationTicks?: number;
+  /** rain: intensity, Q8 (256 = 1). 0 for other kinds. */
+  intensityQ8?: number;
+  /** vibration: the nest row. 0 for other kinds. */
+  nest?: number;
+}
+
+/** A rectangle carved to air at load (cells of 1 cm, section frame). */
+export interface RuntimeCarve {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tag: number;
+}
+
+export interface RuntimeSoilBand {
+  /** Bottom of the band in cells below the ground line. */
+  toDepth: number;
+  /** Cumulative weights, Q16, in the order topsoil, clay, sand, loose (material ids 1..4); the last is 65,536. */
+  cumQ16: [number, number, number, number];
+}
+
+/** The soil block in integers (ADR-006 section 3.3): draws compare against these thresholds. */
+export interface RuntimeSoil {
+  bands: RuntimeSoilBand[];
+  stoneCount: number;
+  stoneRadiusMinPu: number;
+  stoneRadiusMaxPu: number;
+  rootCount: number;
+  rootLengthMin: number;
+  rootLengthMax: number;
+  rootMaxDepth: number;
+  groundwaterDepth: number;
+  moistureBaseQ8: number;
+}
+
+/** The M2 nest block (ADR-006 sections 2, 4.3, 8): a soil section, founded or prebuilt. */
+export interface RuntimeNestM2 {
+  mode: number;
+  sectionW: number;
+  sectionD: number;
+  maxNests: number;
+  /** Founding: where the queen lands, in pu. 0 for a prebuilt nest. */
+  landingXPu: number;
+  landingYPu: number;
+  /** Prebuilt: surface point of the left end of the ground line, in pu. 0 when founding (the site). */
+  anchorXPu: number;
+  anchorYPu: number;
+  axisBam: number;
+  carve: RuntimeCarve[];
+  entranceX: number[];
+  soil: RuntimeSoil;
 }
 
 export interface RuntimeScenario {
@@ -101,6 +165,8 @@ export interface RuntimeScenario {
   /** Index in `Runtime.species` of the scenario's species, or -1 for toy scenarios. */
   speciesIndex: number;
   nest: RuntimeNest | null;
+  /** The M2 section (scenarios with a soil block), else null. A scenario has `nest` or `nestM2`, not both. */
+  nestM2: RuntimeNestM2 | null;
   founders: RuntimeFounders | null;
   events: RuntimeEvent[];
   /** Living piles in file order; empty for toy scenarios. */
@@ -123,6 +189,32 @@ function pileOf(p: PileDef, foods: RuntimeFoods, where: string): RuntimePile {
         ? 0
         : designPerGameDayNgPerTickQ8(p.renewUgPerGameDay, `${where}.renewUgPerGameDay`),
     qualityQ8: p.qualityQ8,
+  };
+}
+
+const SOIL_ORDER = ['topsoil', 'clay', 'sand', 'loose'] as const;
+
+function soilOf(soil: SoilDef, sectionW: number, sectionD: number): RuntimeSoil {
+  return {
+    bands: soil.bands.map((b) => {
+      const cum: number[] = [];
+      let acc = 0;
+      for (const m of SOIL_ORDER) {
+        acc += b.materialWeights[m] ?? 0;
+        cum.push(Math.round(acc * 65_536));
+      }
+      cum[3] = 65_536;
+      return { toDepth: b.toDepthCm, cumQ16: cum as RuntimeSoilBand['cumQ16'] };
+    }),
+    stoneCount: Math.round((soil.stones.perSquareMetreCount * sectionW * sectionD) / 10_000),
+    stoneRadiusMinPu: Math.round(soil.stones.radiusMinCm * PU_PER_CM),
+    stoneRadiusMaxPu: Math.round(soil.stones.radiusMaxCm * PU_PER_CM),
+    rootCount: Math.round((soil.roots.perMetreCount * sectionW) / 100),
+    rootLengthMin: Math.round(soil.roots.lengthMinCm),
+    rootLengthMax: Math.round(soil.roots.lengthMaxCm),
+    rootMaxDepth: Math.round(soil.roots.maxDepthCm),
+    groundwaterDepth: soil.groundwaterDepthCm,
+    moistureBaseQ8: Math.round(soil.moistureBaseFraction * 256),
   };
 }
 
@@ -156,6 +248,33 @@ export function convertScenario(
             hPu: Math.round(z.heightCm * PU_PER_CM),
           })),
         };
+  const m2 = s.nest;
+  const nestM2: RuntimeNestM2 | null =
+    s.soil === undefined ||
+    m2?.sectionWidthCm === undefined ||
+    m2.sectionDepthCm === undefined ||
+    m2.maxNestsCount === undefined
+      ? null
+      : {
+          mode: m2.mode === 'founding' ? NestMode.FOUNDING : NestMode.PREBUILT,
+          sectionW: m2.sectionWidthCm,
+          sectionD: m2.sectionDepthCm,
+          maxNests: m2.maxNestsCount,
+          landingXPu: Math.round((m2.landingXCm ?? 0) * PU_PER_CM),
+          landingYPu: Math.round((m2.landingYCm ?? 0) * PU_PER_CM),
+          anchorXPu: Math.round((m2.anchorXCm ?? 0) * PU_PER_CM),
+          anchorYPu: Math.round((m2.anchorYCm ?? 0) * PU_PER_CM),
+          axisBam: m2.sectionAxisBam ?? 0,
+          carve: (m2.carve ?? []).map((c) => ({
+            x: c.xCm,
+            y: c.yCm,
+            w: c.widthCm,
+            h: c.heightCm,
+            tag: ZONE_BY_NAME[c.tag],
+          })),
+          entranceX: [...(m2.entranceXCm ?? [])],
+          soil: soilOf(s.soil, m2.sectionWidthCm, m2.sectionDepthCm),
+        };
   const f = s.founders;
   const founders: RuntimeFounders | null =
     f === undefined
@@ -170,14 +289,21 @@ export function convertScenario(
           pupae: f.pupaCount,
         };
   const piles = (s.piles ?? []).map((p, i) => pileOf(p, foods, `${where}.piles[${i}]`));
+  const EVENT_BY_NAME = {
+    cutNutrient: EventKind.CUT_NUTRIENT,
+    removeQueen: EventKind.REMOVE_QUEEN,
+    addPile: EventKind.ADD_PILE,
+    rain: EventKind.RAIN,
+    vibration: EventKind.VIBRATION,
+  } as const;
   const events: RuntimeEvent[] = (s.events ?? []).map((e, i) => ({
-    kind: EventKind[
-      e.kind === 'cutNutrient'
-        ? 'CUT_NUTRIENT'
-        : e.kind === 'removeQueen'
-          ? 'REMOVE_QUEEN'
-          : 'ADD_PILE'
-    ],
+    kind: EVENT_BY_NAME[e.kind],
+    durationTicks:
+      e.durationGameDays === undefined
+        ? 0
+        : designGameDaysTicks(e.durationGameDays, `${where}.events[${i}].durationGameDays`),
+    intensityQ8: Math.round((e.intensityFraction ?? 0) * 256),
+    nest: e.nest ?? 0,
     atTick:
       e.atGameDays === undefined
         ? -1
@@ -196,6 +322,7 @@ export function convertScenario(
     def: s,
     speciesIndex,
     nest,
+    nestM2,
     founders,
     events,
     piles,

@@ -2,11 +2,12 @@
  * `loadRuntime`: the one place where data becomes simulation units (ADR-005 section 5). No
  * system reads a `@formicarium/data` object inside a tick.
  */
-import { DATA_FILES, type DataFiles } from '@formicarium/data';
+import { dataFilesFor, type DataFiles } from '@formicarium/data';
 import { DEFAULT_DAYS_PER_SEASON } from '../time.ts';
 import { timeBasis, type TimeBasis } from './convert.ts';
 import { dataHashFor } from './data-hash.ts';
 import { loadFoods, type RuntimeFoods } from './foods.ts';
+import { loadMaterials, type RuntimeMaterials } from './materials.ts';
 import { convertScenario, type RuntimeScenario } from './scenario.ts';
 import { loadSpecies, type RuntimeSpecies } from './species.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
@@ -15,6 +16,8 @@ export interface Runtime {
   readonly basis: TimeBasis;
   readonly tuning: RuntimeTuning;
   readonly foods: RuntimeFoods;
+  /** Soil materials by id (ADR-006 3.1); read only by scenarios with a soil block. */
+  readonly materials: RuntimeMaterials;
   /** The species the scenario uses (empty for toy scenarios), sorted by id. */
   readonly species: readonly RuntimeSpecies[];
   readonly scenario: RuntimeScenario;
@@ -41,6 +44,7 @@ export function loadRuntime(
   const basis = timeBasis(options.daysPerSeason ?? DEFAULT_DAYS_PER_SEASON);
   const tuning = loadTuning(bundle.tuning);
   const foods = loadFoods(bundle.foods);
+  const materials = loadMaterials(bundle.materials, tuning.nest.climate.environmentPeriodTicks);
   const living = (scenario.colonyModel ?? 'toy') === 'living';
   const species: RuntimeSpecies[] = [];
   if (living) {
@@ -61,10 +65,18 @@ export function loadRuntime(
     );
   }
   const rs = convertScenario(scenario, living ? 0 : -1, foods, basis);
-  return { basis, tuning, foods, species, scenario: rs, dataHash: dataHashFor(scenarioId, bundle) };
+  return {
+    basis,
+    tuning,
+    foods,
+    materials,
+    species,
+    scenario: rs,
+    dataHash: dataHashFor(scenarioId, bundle),
+  };
 }
 
-/** `loadRuntime` over the shipped data. */
+/** `loadRuntime` over the shipped data (the M2 bundle for the M2 nest scenarios). */
 export function loadDefaultRuntime(scenarioId: string, options: LoadOptions = {}): Runtime {
-  return loadRuntime(DATA_FILES, scenarioId, options);
+  return loadRuntime(dataFilesFor(scenarioId), scenarioId, options);
 }

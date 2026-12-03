@@ -402,7 +402,7 @@ describe('loader coverage: each x-class field is read by the loader', () => {
     expect(fields.filter((f) => f.file === 'species').length).toBeGreaterThan(20);
     expect(fields.filter((f) => f.file === 'tuning').length).toBeGreaterThan(20);
     expect(fields.filter((f) => f.file === 'scenario').length).toBeGreaterThan(5);
-    expect(Object.keys(SCHEMAS)).toHaveLength(6);
+    expect(Object.keys(SCHEMAS)).toHaveLength(7); // M2-D added materials
   });
 
   it.each(fields.map((f) => [`${f.file}${f.pointer} (${f.schema['x-class']})`, f] as const))(

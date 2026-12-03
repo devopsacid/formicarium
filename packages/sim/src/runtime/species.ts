@@ -122,6 +122,62 @@ export interface RuntimeSpecies {
   pheromoneHalfLifeTicks: { foodTrail: number; home: number; noEntry: number };
   /** Diet preference by food index, Q8. Sugar water takes the nectar preference (spec 13 has no entry). */
   dietQ8: Uint16Array;
+  /** Species multiplier on the material ceiling spans, Q8 (ADR-006 9.1). */
+  ceilingSpanQ8: number;
+  /** The founding phase (ADR-006 8, numbers file 3). */
+  founding: RuntimeFounding;
+}
+
+/** `foundingParams` in runtime units. Ratios are Q8 (256 = 1); stocks are Amount64 ng. */
+export interface RuntimeFounding {
+  shaftDepthCells: number;
+  chamberWidthCells: number;
+  chamberHeightCells: number;
+  /** Sugar in the founding queen's reserve and dry-prey equivalent in her protein buffer (stock). */
+  reserveNg: number;
+  proteinNg: number;
+  eggBatch: number;
+  /** Life history: sealing to the first egg. */
+  firstEggTicks: number;
+  naniticCount: number;
+  naniticSizeQ8: number;
+  /** Size ratio cubed, Q16: the scale of nanitic crop, reserve, larval cost and rest metabolism. */
+  naniticMassQ16: number;
+  naniticLifespanQ8: number;
+  naniticsToOpen: number;
+  /** Speed units of 1/4,096 cm per tick. */
+  queenWalkSpeedUnits: number;
+  queenDigQ8: number;
+  queenMetabolismQ8: number;
+  broodDurationQ8: number;
+}
+
+function loadFounding(sp: SpeciesDef, basis: TimeBasis): RuntimeFounding {
+  const f = sp.foundingParams;
+  const where = (k: string): string => `species(${sp.id}).foundingParams.${k}`;
+  return {
+    shaftDepthCells: f.foundingShaftDepthCm,
+    chamberWidthCells: f.foundingChamberWidthCm,
+    chamberHeightCells: f.foundingChamberHeightCm,
+    reserveNg: toInt32(where('foundingReserveUgSugar'), stockNg(f.foundingReserveUgSugar)),
+    proteinNg: toInt32(where('foundingProteinUgPrey'), stockNg(f.foundingProteinUgPrey)),
+    eggBatch: f.foundingEggBatchCount,
+    firstEggTicks: toTicks(
+      where('foundingFirstEggRealDays'),
+      lifeHistoryTicksOf(f.foundingFirstEggRealDays, basis),
+    ),
+    naniticCount: f.naniticCountCount,
+    naniticSizeQ8: q8(f.naniticSizeRatio),
+    naniticMassQ16: Math.round(
+      f.naniticSizeRatio * f.naniticSizeRatio * f.naniticSizeRatio * 65_536,
+    ),
+    naniticLifespanQ8: q8(f.naniticLifespanRatio),
+    naniticsToOpen: f.naniticsToOpenCount,
+    queenWalkSpeedUnits: speedUnits(f.queenWalkSpeedCmS, where('queenWalkSpeedCmS')),
+    queenDigQ8: q8(f.queenDigRatio),
+    queenMetabolismQ8: q8(f.foundingQueenMetabolismRatio),
+    broodDurationQ8: q8(f.foundingBroodDurationRatio),
+  };
 }
 
 export function loadSpecies(
@@ -350,5 +406,7 @@ export function loadSpecies(
       ],
       (r) => q8(r),
     ),
+    ceilingSpanQ8: q8(sp.ceilingSpanRatio),
+    founding: loadFounding(sp, basis),
   };
 }

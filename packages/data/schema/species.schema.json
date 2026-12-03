@@ -656,7 +656,7 @@
       "description": "Founding phase of a new colony (ADR-006 8, numbers file 3); the key founding stays the mode.",
       "properties": {
         "foundingShaftDepthCm": {
-          "type": "number",
+          "type": "integer",
           "minimum": 5,
           "maximum": 20,
           "description": "Depth of the founding shaft (numbers file 3.2).",

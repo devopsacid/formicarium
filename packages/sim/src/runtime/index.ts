@@ -4,6 +4,8 @@ export * from './convert.ts';
 export * from './data-hash.ts';
 export * from './foods.ts';
 export * from './load.ts';
+export * from './materials.ts';
+export * from './nest-tuning.ts';
 export * from './scenario.ts';
 export * from './species.ts';
 export * from './tuning.ts';

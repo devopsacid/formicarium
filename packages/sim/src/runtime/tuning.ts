@@ -6,6 +6,7 @@ import { TUNING, type Tuning } from '@formicarium/data';
 import { buildEvaporation, type EvaporationTable } from '../detmath/evap.ts';
 import { behaviourTicks } from '../time.ts';
 import { loadColonyTuning, type RuntimeColonyTuning } from './colony-tuning.ts';
+import { loadNestTuning, type RuntimeNestTuning } from './nest-tuning.ts';
 
 const PU_PER_CM = 256;
 
@@ -70,6 +71,8 @@ export interface RuntimeTuning {
   ant: RuntimeAnt;
   /** The living-colony parameters (ADR-008); unused by toy scenarios. */
   colony: RuntimeColonyTuning;
+  /** The M2 nest sections (ADR-006); unused by scenarios without a soil block. */
+  nest: RuntimeNestTuning;
 }
 
 const q16 = (p: number): number => Math.round(p * 65536);
@@ -148,5 +151,6 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       sqrtDtQ8,
     },
     colony: loadColonyTuning(t),
+    nest: loadNestTuning(t),
   };
 }
