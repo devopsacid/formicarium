@@ -1590,3 +1590,7 @@ wrapped birth tick passed to the larva visit, a typed-array view per tick in
 re-reads. Behaviour is unchanged (same hash). `zero-alloc.test.ts` probes the living colony too;
 a small colony needs 4,000 ticks of warm-up before V8 optimises its per-ant code.
 
+
+### Addendum 2026-12-03: X1 on an idle machine
+
+`fm bench bench-20k-living --gate --max-ms 10`, load 0.01 before the run, Node 22.22.1, commit `a1a47cd`: 20,000 ants, 1,000 ticks after 1,500 warm-up ticks. Tick mean **14.08 ms**, p95 17.22 ms, max 23.0 ms. By stage (mean): decision 6.80, interactions 2.27, physiology 1.77, movement 1.67, sensing 0.82, intents 0.34, colony 0.21, fields 0.18 ms. **X1 is not met** (limit 10 ms). Under §h this triggers the Rust/WASM prototype; the decision itself is still open.

@@ -49,9 +49,9 @@ of `docs/design/m1-balance-log.md`:
 | 30–40 % idle in a fed colony | B4 | pass: median 0.3987, 19/20 (after `taskQuitPerEvaluationProb` 0.007) |
 | Colony shape | B5–B8 | pass (B8 now net intake at the piles, band 1.8–2.8: 2.30) |
 | Trophallaxis spread | B9 | proved by the sim test `trophallaxis.test.ts` |
-| Tick budget | X1: `fm bench bench-20k-living --gate --max-ms 10`, idle runner | **open**: 26.55 ms mean at load 17 (Pass 5); no idle-machine run yet |
+| Tick budget | X1: `fm bench bench-20k-living --gate --max-ms 10`, idle runner | **not met**: 14.08 ms mean, p95 17.2 ms, on an idle machine (2026-12-03, load 0.01, Node 22.22.1, `a1a47cd`); decision 6.8 ms, interactions 2.3 ms, physiology 1.8 ms, movement 1.7 ms |
 | M0 regression | X2: emergence unchanged, golden replay in three browsers and Node | pass; goldens unchanged |
-| Rust/WebAssembly decision | final, against ADR-008 §h | **open**, after X1 on an idle machine |
+| Rust/WebAssembly decision | final, against ADR-008 §h | **open**: X1 is over 10 ms, so ADR-008 §h points at a Rust/WASM prototype; architect review of a JS-first option pending |
 
 The colony gate is met, so the M2 sim lanes may start (ADR-006 §15 wave 0 is closed). X1 and the
 WebAssembly decision are carried as an M1 tail item: run X1 on an idle machine before M2-K, so
