@@ -485,3 +485,7 @@ log record or entity column.
 ### Addendum 2026-11-30: intents stamped at the end tick
 
 The strict reader refused `intent stamped N is not before the end tick N`, so a log exported right after pausing and painting could not be replayed. The worker stamps an intent with the next tick and the live state at export has not applied it yet, so the end tick equals the stamp. The invariant is now: every intent is stamped at or before the end tick (`tick > end` is the error). The replayer already handles this order (intent queued, then the end hash is compared at N ticks). No byte of the format changed: `INPUT_LOG_VERSION` stays, golden hashes are unchanged.
+
+### Addendum 2026-12-02: optional `canSave` on `ready`
+
+The worker's `ready` message has an optional `canSave?: boolean` (`packages/protocol/src/messages.ts`). The real (living) backend has no `saveState` yet, so it sends `canSave: false`; the client then turns autosave off, and F5 and the save buttons show an info toast (`saves.toast.notYet`) instead of asking the worker. A `save_failed` reply is no longer fatal. A missing field means `true`, so an older worker reads as before. The field is additive and optional: `PROTOCOL_VERSION` is unchanged, and no snapshot or input-log byte changed.
