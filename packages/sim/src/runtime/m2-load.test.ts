@@ -43,7 +43,7 @@ describe('legacy scenarios load unchanged', () => {
   it('every legacy data hash is the one of main before M2-D', () => {
     expect(ALL_SCENARIOS.map((s) => s.id)).toEqual(Object.keys(LEGACY_DATA_HASH));
     for (const s of ALL_SCENARIOS)
-      expect(dataHashFor(s.id).toString(16), s.id).toBe(LEGACY_DATA_HASH[s.id]);
+      expect((dataHashFor(s.id) >>> 0).toString(16), s.id).toBe(LEGACY_DATA_HASH[s.id]);
   });
   it('a legacy living scenario keeps its chamber and has no M2 block', () => {
     const rt = loadDefaultRuntime('m1-colony');
@@ -268,7 +268,9 @@ describe('M2 scenarios in runtime units', () => {
     const files: DataFiles = clone(M2_DATA_FILES);
     files.materials.materials.sand.spanWetCm = 2;
     expect(dataHashFor('m2-nest', files)).not.toBe(dataHashFor('m2-nest'));
-    expect(dataHashFor('m1-colony', files).toString(16)).toBe(LEGACY_DATA_HASH['m1-colony']);
+    expect((dataHashFor('m1-colony', files) >>> 0).toString(16)).toBe(
+      LEGACY_DATA_HASH['m1-colony'],
+    );
   });
   it('the shipped DATA_FILES cannot load an M2 scenario but M2_DATA_FILES can', () => {
     expect(() => loadRuntime(DATA_FILES, 'm2-nest')).toThrow(/unknown scenario/);
