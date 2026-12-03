@@ -33,7 +33,7 @@ The MVP is the spec's one playable species, *Lasius niger*, in the garden. MS is
 | UX overhaul | **Done** | `docs/design/ux-direction.md`. Palette P2 and themes (`d08a526`), top bar, menu, World and Help dialogs (`531989b`). |
 | Tutorial and hints | **Done** | `docs/design/tutorial-and-hints.md`. Mission and contextual tips (`11dce8a`, `c53e077`), tutorial scenarios (`f170e2b`). |
 | Mobile (phone and tablet) | **Done** | `docs/design/ux-mobile.md`. Dock, sheets, safe areas and gestures (`ad8c288`), device-emulation geometry e2e (`0171e3a`), tutorial on phones (`578b3e8`). |
-| M2 Nest | **Client side and design done; sim lanes start now** | ADR-006, ADR-007. Done: P2 protocol 5 (`620d8dc`), C2 nest numbers (`6367b70`, `b9773a2`), F-S saves UI and storage (`c3f813e`, `c9f541a`), F-N nest view and blueprint on the stub (`3bdb595`, `cc136a1`). Not started: M2-D, M2-K, M2-N, M2-G, M2-S, M2-H, M2-F, M2-C, M2-E. |
+| M2 Nest | **Client side, design and data schemas done; sim lanes start now** | ADR-006, ADR-007. Done: P2 protocol 5 (`620d8dc`), C2 nest numbers (`6367b70`, `b9773a2`), F-S saves UI and storage (`c3f813e`, `c9f541a`), F-N nest view and blueprint on the stub (`3bdb595`, `cc136a1`), M2-D data schemas (`69d4f1e` data, `843b1df` runtime; ADR-006 addendum 2026-12-03; the four M2 scenarios load but are in `NEST_SCENARIOS` only, not in `ALL_SCENARIOS`, client tables or benches until the sim runs them). Not started: M2-K, M2-N, M2-G, M2-S, M2-H, M2-F, M2-C, M2-E. |
 | M3–M5 | Not started (tutorial pulled forward from M5) | |
 | MS Species roster | Wave 0 done; the rest after M5 | P0 protocol contract merged (`66c075e`, `33832d0`), two-nest spike done (`d05a44f`), species numbers files (`ddcca5d`). ADR-009 addendum 2026-11-29. |
 
