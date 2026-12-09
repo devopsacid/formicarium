@@ -414,7 +414,10 @@ export class FieldSet {
     const dt = tick - (this.#slotLast[s] as number);
     if (dt > 0) {
       const evap = (this.#typeOfIndex[field % this.#typeCount] as RuntimeFieldType).evap;
-      v = Math.fround(v * (dt < 16 ? (evap.kSmall[dt] as number) : evapFactor(evap, dt)));
+      // two multiplies, not a ternary factor: a phi of an array double and a non-inlined call result is
+      // tagged, and Maglev (Node 26) then boxes the array double on every sample
+      if (dt < 16) v = Math.fround(v * (evap.kSmall[dt] as number));
+      else v = Math.fround(v * evapFactor(evap, dt));
     }
     out[at] = v;
   }
