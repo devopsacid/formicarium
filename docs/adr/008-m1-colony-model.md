@@ -1894,3 +1894,31 @@ brood) is bound by per-slot memory traffic, not by per-ant arithmetic, so furthe
 reject tricks do not move X1. What is left is option (b) (take brood out of the walked slot range,
 about 0.7 ms, changes slot assignment and hashes; **not approved**) or a layout change (fewer
 columns touched per slot). X1 stays at 10.7 to 11.0 ms mean with the gate passing only from a cold idle machine.
+
+### Addendum 2026-12-09: CI-FIX-CADENCE (war gate G5 and Node 26 zero-alloc, both red since `476d9c0`)
+
+**War gate G5.** `ant.walkerSteerCadenceTicks = 2` (`35d1651`) shortened the battle of
+`war-symmetric-watch` to a median of 112 s from first contact (band 180-600 s; ADR-011 and
+`docs/design/war-numbers.md`, bands unchanged). Bisected by switching each cadence off in turn: the
+cause is `#goHome` (returners, and the carriers of raid loot); `NestWalker.steer` has no effect on
+G5. Rule now: **`Ants` takes the cadence only when `stats.colonyCount === 1`**; a scenario with two
+or more colonies (every war scenario) steers its straight walkers every tick, as before 35d1651.
+Living-colony scenarios are single-colony, so `bench-20k-living` keeps the whole gain, and the
+`trail-toy` and `m1-colony` hashes do not move. G5 is back to a median of 589 s (the same value
+that cadence 1 gives; the band edge is 600 s, so the margin is small but deterministic).
+`NestWalker.steer` still uses the cadence in war nests. Deliberate hash change
+(`pnpm golden:update:war`): war-duel seed 7 6000 ticks `f20547a504d04c2f` -> `f7beaaa297ace49c`.
+Test: `steer-cadence.test.ts` (a war-scenario returner changes heading on ticks a cadence would
+skip). No tuning key or schema change was needed, so option (b) (per-scenario data override) was not used.
+
+**Node 26 zero-alloc.** Root cause, found with the inspector sampling heap profiler on Node 26.14
+(10.4 MB over 600 ticks, all in `Ants.#sense` with `Fields.sampleInto` inlined, growing with the
+number of chunks): `v * (dt < 16 ? evap.kSmall[dt] : evapFactor(evap, dt))`. The ternary merges an
+array double with the result of a call V8 does not inline, so the phi is tagged and Maglev boxes
+the array double on every sample of a stale chunk. `sampleInto` now multiplies in each branch
+(`if (dt < 16) v = fround(v * kSmall[dt]); else v = fround(v * evapFactor(...))`): identical
+arithmetic, hash-identical, 10.4 MB -> 0 in the profile. The warm-up stays at 1200 ticks (it was
+not raised again). Verified on Node v26.14.0 installed with `npm i node@26 --prefix ~/.tmp/...`
+and put first on `PATH`: `vitest run packages/tools/src/zero-alloc.test.ts`, 5/5 passed (it failed
+with the p90 of 6504 before the change). The pattern to remember: never let a double flow through a
+phi with a non-inlined call result in the tick path.
