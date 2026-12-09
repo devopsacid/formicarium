@@ -60,15 +60,18 @@ function allocatedPerTick(
   c.sim.run(warmupTicks);
   sampling = true;
   // Several windows, the quietest one is reported: a concurrent GC or JIT burst under machine load
-  // lands in one window, a per-entity allocation lands in every window.
+  // (or JIT tier-up still finishing right after warm-up, seen on Node 26.13) lands in one window,
+  // a per-entity allocation lands in every window.
   let best = { median: Infinity, p90: Infinity };
   for (let w = 0; w < windows; w++) {
     samples = [];
     c.sim.run(windowTicks);
     samples.sort((a, b) => a - b);
     const median = samples[samples.length >> 1] as number;
-    if (median < best.median)
-      best = { median, p90: samples[Math.floor(samples.length * 0.9)] as number };
+    const p90 = samples[Math.floor(samples.length * 0.9)] as number;
+    // the quietest window: lowest median, and on a tie (steady ticks all measure 0) the lowest p90,
+    // so the first window after warm-up does not win a tie just by coming first
+    if (median < best.median || (median === best.median && p90 < best.p90)) best = { median, p90 };
   }
   return best;
 }
