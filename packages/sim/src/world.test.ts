@@ -46,6 +46,32 @@ describe('WorldTables', () => {
     for (let i = 0; i < MAX_ENTRANCES; i++) w.addEntrance(0, 0, 0, 0);
     expect(() => w.addEntrance(0, 0, 0, 0)).toThrow(/16/);
   });
+  it('pileNear never rejects a point inside a pile disc and rejects most far points', () => {
+    const w = new WorldTables(256_000, 128_000);
+    w.addPile(10_000, 20_000, 0, 3000, 50, 200);
+    w.addPile(250_000, 120_000, 0, 5000, 50, 200);
+    w.addPile(-500, 300, 0, 2000, 50, 200); // disc partly off the map
+    let far = 0;
+    let rejected = 0;
+    for (let x = -4000; x <= 262_000; x += 997) {
+      for (let y = -4000; y <= 132_000; y += 991) {
+        let inside = false;
+        for (let p = 0; p < w.pileCount; p++) {
+          const dx = x - (w.pileX[p] as number);
+          const dy = y - (w.pileY[p] as number);
+          const r = w.pileRadiusPu[p] as number;
+          if (dx * dx + dy * dy <= r * r) inside = true;
+        }
+        const near = w.pileNear(x, y);
+        if (inside) expect(near).toBe(true);
+        else {
+          far++;
+          if (!near) rejected++;
+        }
+      }
+    }
+    expect(rejected / far).toBeGreaterThan(0.9);
+  });
   it('takeFromPile hands out at most the remainder', () => {
     const w = new WorldTables(1, 1);
     w.addPile(0, 0, 0, 1, 5, 255);
