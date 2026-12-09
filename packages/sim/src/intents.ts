@@ -14,6 +14,11 @@ export class IntentQueue {
     return this.#items.length - this.#head;
   }
 
+  /** The waiting intents in (tick, seq) order (a copy; a save writes them as PENDING). */
+  pending(): Intent[] {
+    return this.#items.slice(this.#head);
+  }
+
   /** Insert an intent; false if it is stamped for a tick that already ran. */
   add(intent: Intent, nextTick: number): boolean {
     if (intent.tick < nextTick) return false;

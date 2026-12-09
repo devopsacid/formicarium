@@ -32,7 +32,6 @@
  */
 import type { PolicyIntent } from '@formicarium/protocol';
 import { PolicyKey, POLICY_KEY_COUNT } from '@formicarium/protocol';
-import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import type { IdleHooks } from './idle.ts';
 import type { NurseHooks } from './nurse.ts';
@@ -41,7 +40,7 @@ import type { Runtime } from './runtime/load.ts';
 import { Nutrient } from './runtime/foods.ts';
 import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
-import type { HashSection, World } from './sim.ts';
+import type { StateSection, WordSink, WordSource, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
@@ -49,7 +48,7 @@ import { BroodStage } from './brood.ts';
 import { CorpseState } from './death.ts';
 import { Carried, ForageState, IdleState, TaskId, type TaskRegistry } from './tasks.ts';
 import { emaStep } from './queen.ts';
-import { amount64Words } from './world.ts';
+import { amount64Read, amount64Words } from './world.ts';
 
 /** Lanes (task id = lane + 1, ADR-008 e.1). */
 export const Lane = {
@@ -348,7 +347,7 @@ export class AllocationState {
     );
   }
 
-  write(h: StateHasher): void {
+  write(h: WordSink): void {
     h.word(this.colonyCount);
     for (let k = 0; k < this.stimulus.length; k++) h.word(this.stimulus[k] as number);
     for (let k = 0; k < this.biasEffQ16.length; k++) h.word(this.biasEffQ16[k] as number);
@@ -358,14 +357,32 @@ export class AllocationState {
     for (let k = 0; k < this.tripEmaQ16.length; k++) h.word(this.tripEmaQ16[k] as number);
     for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.total(k));
   }
+
+  /**
+   * Restore what `write` wrote. The window sums come back folded (`total` is what was written),
+   * with the running additions empty; the next `flush` gives the same sums.
+   */
+  read(src: WordSource): void {
+    if (src.word() !== this.colonyCount) throw new Error('save has another colony count');
+    for (let k = 0; k < this.stimulus.length; k++) this.stimulus[k] = src.word();
+    for (let k = 0; k < this.biasEffQ16.length; k++) this.biasEffQ16[k] = src.word() | 0;
+    for (let k = 0; k < this.policy.length; k++) this.policy[k] = src.word() | 0;
+    for (let k = 0; k < this.trailWeightQ8.length; k++) this.trailWeightQ8[k] = src.word();
+    for (let k = 0; k < this.needQ8.length; k++) this.needQ8[k] = src.word();
+    for (let k = 0; k < this.tripEmaQ16.length; k++) this.tripEmaQ16[k] = src.word() | 0;
+    for (let k = 0; k < this.acc.length; k++) this.acc[k] = amount64Read(src);
+    this.side.fill(0);
+  }
 }
 
 /** Hash section ALLOC (tag 10). */
-export function allocationSection(s: AllocationState): HashSection {
+export function allocationSection(s: AllocationState): StateSection {
   return {
     tag: ALLOC_HASH_TAG,
+    version: 1,
     wordCount: () => s.wordCount(),
     write: (h) => s.write(h),
+    read: (src) => s.read(src),
   };
 }
 
@@ -437,6 +454,26 @@ export class AllocationSystem implements System<World> {
     o.registry.trailWeightQ8 = this.state.trailWeightQ8;
     o.registry.pickupNeedQ8 = this.state.needQ8;
     o.registry.afterTrip = (i, ctx) => this.#afterTrip(i, ctx);
+  }
+
+  /**
+   * After a load: `#queenSlot`, the slot of each colony's queen as of her last visit. A queen is
+   * visited once per task-evaluation period, so after the first period every living queen has
+   * been; inside it only those whose first due tick (>= 1: the founders commit at the end of
+   * tick 0) has passed. A dead queen's stale slot is not rebuilt: every reader checks `kind` and
+   * `ALIVE`.
+   */
+  restoreDerived(ants: AntStore, nextTick: number): void {
+    this.#queenSlot.fill(-1);
+    if (!this.#reg.allocationEnabled) return;
+    const period = this.#ct.taskEvaluationPeriodTicks;
+    const { flags, kind, colony } = ants.cols;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+      if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+      if (kind[i] !== Kind.QUEEN) continue;
+      const first = (period - (i % period)) % period || period; // first tick >= 1 with (i + t) % period = 0
+      if (first <= nextTick - 1) this.#queenSlot[colony[i] as number] = i;
+    }
   }
 
   // ---- readers ----

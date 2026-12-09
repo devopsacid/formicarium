@@ -307,6 +307,11 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     this.spawnArgs = new Int32Array(this.#sqCap * SPAWN_ARGS);
   }
 
+  /** True at a tick boundary: no slot is DYING and the spawn queue is empty (a save needs it). */
+  get quiescent(): boolean {
+    return this.#dying === 0 && this.#sqLen === 0;
+  }
+
   /** Id of the entity currently in slot `index` (`NONE` if the slot is free). */
   idOf(index: number): number {
     const c = this.#core;

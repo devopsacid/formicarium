@@ -6,12 +6,11 @@
  * is already true (list time-triggered events in time order). Worker-count triggers are checked
  * on ticks divisible by 10, the tick after a colony window closes.
  */
-import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { EventKind, type RuntimeEvent } from './runtime/scenario.ts';
 import { SystemId } from './rng.ts';
 import type { TickContext } from './scheduler.ts';
-import type { HashSection, World } from './sim.ts';
+import type { StateSection, WordSink, WordSource, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { WorldTables } from './world.ts';
@@ -123,12 +122,16 @@ export function eventsSystem(events: ScenarioEvents): {
 }
 
 /** Hash section EVENTS (tag 7): the index of the next event. */
-export function eventsSection(events: ScenarioEvents): HashSection {
+export function eventsSection(events: ScenarioEvents): StateSection {
   return {
     tag: HashTag.EVENTS,
+    version: 1,
     wordCount: () => 1,
-    write(h: StateHasher) {
+    write(h: WordSink) {
       h.word(events.next);
+    },
+    read(src: WordSource) {
+      events.next = src.word();
     },
   };
 }

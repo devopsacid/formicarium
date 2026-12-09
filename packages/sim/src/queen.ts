@@ -20,14 +20,13 @@
  * - Per-colony state lives in `ColonyLedger`, hashed in the COLONY section (colony.ts, `writeLedger`).
  */
 import { QueenState } from '@formicarium/protocol';
-import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { SPAWN_ROLE_LAID_EGG } from './newborn.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { System, TickContext } from './scheduler.ts';
-import type { World } from './sim.ts';
+import type { WordSink, WordSource, World } from './sim.ts';
 import { Flag, Kind } from './store.ts';
 import type { NestStores } from './stores.ts';
 import { ZoneKind } from '@formicarium/protocol';
@@ -160,7 +159,7 @@ export function sugarBrakeQ16(storeSugar: number, bufferNg: number, fractionQ16:
 }
 
 /** Hash the ledger of every colony, in the order of the former section 8. */
-export function writeLedger(l: ColonyLedger, h: StateHasher): void {
+export function writeLedger(l: ColonyLedger, h: WordSink): void {
   for (let c = 0; c < l.colonyCount; c++) {
     h.word(l.acc[c] as number);
     h.word(l.protSatQ16[c] as number);
@@ -179,6 +178,29 @@ export function writeLedger(l: ColonyLedger, h: StateHasher): void {
     h.word(l.cannibalised[c] as number);
     h.word(l.brakeQ16[c] as number);
     h.word(l.triagePeriod[c] as number);
+  }
+}
+
+/** Restore the ledger of every colony from the words `writeLedger` wrote. */
+export function readLedger(l: ColonyLedger, src: WordSource): void {
+  for (let c = 0; c < l.colonyCount; c++) {
+    l.acc[c] = src.word();
+    l.protSatQ16[c] = src.word();
+    l.sugarSatQ16[c] = src.word();
+    l.targetRateQ24[c] = src.word();
+    l.layRateQ24[c] = src.word();
+    l.queenState[c] = src.word();
+    l.queenId[c] = src.word();
+    l.queenLostTick[c] = src.word();
+    l.workers[c] = src.word();
+    l.famine[c] = src.word();
+    l.famineIncomeNg[c] = src.word();
+    l.famineSinceTick[c] = src.word();
+    l.eggsLaid[c] = src.word();
+    l.eclosed[c] = src.word();
+    l.cannibalised[c] = src.word();
+    l.brakeQ16[c] = src.word();
+    l.triagePeriod[c] = src.word();
   }
 }
 
@@ -215,6 +237,25 @@ export class QueenSystem implements System<World> {
     this.#ledger = ledger;
     this.#slot = new Int32Array(ledger.colonyCount).fill(-1);
     this.#count = new Uint32Array(ledger.colonyCount);
+  }
+
+  /**
+   * After a load: the per-colony queen slot that `#lay` reads between two evaluations (every
+   * `physiologyPeriodTicks`). It is rescanned from the loaded columns; before the first
+   * evaluation that found a queen (a save within the first period) it stays empty, as in the
+   * saved run. `#count` is refilled by every evaluation before it is read.
+   */
+  restoreDerived(w: World, nextTick: number): void {
+    this.#slot.fill(-1);
+    this.#count.fill(0);
+    if (nextTick <= this.#rt.tuning.colony.physiologyPeriodTicks) return;
+    const ants = w.ants;
+    const { flags, kind, colony } = ants.cols;
+    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+      if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+      if (kind[i] === Kind.QUEEN && (this.#slot[colony[i] as number] as number) < 0)
+        this.#slot[colony[i] as number] = i;
+    }
   }
 
   run = (ctx: TickContext, w: World): void => {

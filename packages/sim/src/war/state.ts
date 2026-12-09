@@ -3,8 +3,7 @@
  * section version 1). Header words, then one block of `COLONY_WORDS` per colony. The holder
  * counts, damage buffers and runtime constants are derived and not hashed.
  */
-import type { StateHasher } from '../hash.ts';
-import { type HashSection } from '../sim.ts';
+import type { StateSection, WordSink, WordSource } from '../sim.ts';
 import type { ColonyStats } from '../world.ts';
 import { NO_COLONY, WarPhase } from './tasks.ts';
 
@@ -136,14 +135,19 @@ export class WarState {
     );
   }
 
-  hashSection(): HashSection {
+  hashSection(): StateSection {
     const words = this.words;
     return {
       tag: WAR_HASH_TAG,
+      version: WAR_SECTION_VERSION,
       wordCount: () => 1 + words.length,
-      write(h: StateHasher) {
+      write(h: WordSink) {
         h.word(WAR_SECTION_VERSION);
         for (let k = 0; k < words.length; k++) h.word(words[k] as number);
+      },
+      read(src: WordSource) {
+        if (src.word() !== WAR_SECTION_VERSION) throw new Error('save has another war layout');
+        for (let k = 0; k < words.length; k++) words[k] = src.word() | 0;
       },
     };
   }

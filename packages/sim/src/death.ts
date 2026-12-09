@@ -15,17 +15,16 @@
  * written here.
  */
 import { DeathCause } from '@formicarium/protocol';
-import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { becomeCorpse } from './physiology.ts';
 import { SystemId } from './rng.ts';
 import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
-import type { HashSection, World } from './sim.ts';
+import type { StateSection, WordSink, WordSource, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, idIndex, type AntStore } from './store.ts';
 import { Carried } from './tasks.ts';
-import { amount64Words } from './world.ts';
+import { amount64Read, amount64Words } from './world.ts';
 
 /** Hash tag of the death counters (tags 1-7 are the kernel, 8 is the queen ledger of S1-C). */
 export const DEATH_HASH_TAG: number = HashTag.EVENTS + 2;
@@ -92,7 +91,7 @@ export class DeathCounters {
     return 1 + this.colonyCount * (6 * DEATH_CAUSES + 3);
   }
 
-  write(h: StateHasher): void {
+  write(h: WordSink): void {
     h.word(this.colonyCount);
     for (const a of [
       this.adultCum,
@@ -108,6 +107,24 @@ export class DeathCounters {
       amount64Words(h, this.foodLostNg[c] as number);
     }
   }
+
+  /** Restore what `write` wrote. */
+  read(src: WordSource): void {
+    if (src.word() !== this.colonyCount) throw new Error('save has another colony count');
+    for (const a of [
+      this.adultCum,
+      this.broodCum,
+      this.adultDay,
+      this.broodDay,
+      this.adultPrev,
+      this.broodPrev,
+    ])
+      for (let k = 0; k < a.length; k++) a[k] = src.word();
+    for (let c = 0; c < this.colonyCount; c++) {
+      this.starveSurfaceCum[c] = src.word();
+      this.foodLostNg[c] = amount64Read(src);
+    }
+  }
 }
 
 function sumCauses(a: Uint32Array, colony: number): number {
@@ -117,11 +134,13 @@ function sumCauses(a: Uint32Array, colony: number): number {
 }
 
 /** Hash section DEATH (tag 9): the counters. */
-export function deathSection(counters: DeathCounters): HashSection {
+export function deathSection(counters: DeathCounters): StateSection {
   return {
     tag: DEATH_HASH_TAG,
+    version: 1,
     wordCount: () => counters.wordCount(),
     write: (h) => counters.write(h),
+    read: (src) => counters.read(src),
   };
 }
 

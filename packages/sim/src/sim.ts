@@ -69,7 +69,7 @@ export interface HashSection {
   /** Bumped when the words change (ADR-007 section 6). Sections that do not save yet omit it. */
   readonly version?: number;
   wordCount(w: World): number;
-  write(h: StateHasher, w: World): void;
+  write(sink: WordSink, w: World): void;
   /** Restore exactly what `write` wrote (ADR-007 section 2.1). Absent until the section saves. */
   read?(src: WordSource, w: World): void;
 }
@@ -204,6 +204,17 @@ export class Sim {
     return this.#sections.filter(
       (s): s is HashSection & StateSection => s.read !== undefined && s.version !== undefined,
     );
+  }
+
+  /** Tags of registered hash sections that cannot save yet (no `read`): a save needs none. */
+  unsavedSectionTags(): number[] {
+    const saved = new Set(this.stateSections().map((s) => s.tag));
+    return this.#sections.filter((s) => !saved.has(s.tag)).map((s) => s.tag);
+  }
+
+  /** Intents queued for ticks not run yet, in application order (copied, allocates). */
+  pendingIntents(): Intent[] {
+    return this.#queue.pending();
   }
 
   /** Replace the handler of an intent kind (brush has none until the fields lane adds one). */

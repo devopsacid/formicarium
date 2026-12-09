@@ -13,9 +13,8 @@
  */
 import type { BrushIntent } from '@formicarium/protocol';
 import { evapFactor } from './detmath/evap.ts';
-import type { StateHasher } from './hash.ts';
 import { SystemId } from './rng.ts';
-import { HashTag, type HashSection, type Sim } from './sim.ts';
+import { HashTag, type Sim, type StateSection, type WordSink, type WordSource } from './sim.ts';
 import type { RuntimeFieldType, RuntimeTuning } from './tuning.ts';
 
 export const CHUNK_CELLS = 64;
@@ -832,12 +831,36 @@ export class FieldSet {
 
   // ---- hash --------------------------------------------------------------------------------
 
-  /** Hash section 4: chunk count, dropped deposits, then per chunk (ascending key) key, tick, data. */
-  hashSection(): HashSection {
+  /**
+   * Free every chunk and drop the queued deposits (before a load reads the chunks back). The pool
+   * is zeroed, so a slot allocated later starts clean.
+   */
+  #clear(): void {
+    this.#pool.fill(0);
+    this.#slotUsed.fill(0);
+    this.#slotDirty.fill(0);
+    this.#grid.fill(NO_CHUNK);
+    this.#fieldChunks.fill(0);
+    this.chunkCount = 0;
+    this.#freeHint = 0;
+    this.#freedCount = 0;
+    this.#pendCount = 0;
+  }
+
+  /**
+   * Hash and save section FIELDS (tag 4): chunk count, dropped deposits, queued deposit count,
+   * then per chunk (ascending key) key, tick and the 4,096 stored Float32 cells as bit patterns,
+   * then the queued deposits. `read` allocates the chunks in ascending key order, so pool slots
+   * may differ from the saved run; no result depends on a slot (ADR-007 section 2.1). The row
+   * extents are an optimisation that only has to be a superset, so a loaded chunk gets the full
+   * extent.
+   */
+  hashSection(): StateSection {
     return {
       tag: HashTag.FIELDS,
+      version: 1,
       wordCount: () => 3 + this.chunkCount * (3 + CHUNK_AREA) + this.#pendCount * 4,
-      write: (h: StateHasher) => {
+      write: (h: WordSink) => {
         h.word(this.chunkCount);
         h.word(this.droppedDeposits);
         h.word(this.#pendCount);
@@ -859,7 +882,44 @@ export class FieldSet {
           h.word(this.#u32tmp[0] as number);
         }
       },
+      read: (src: WordSource) => {
+        this.#clear();
+        const count = src.word();
+        this.droppedDeposits = src.word();
+        const pending = src.word();
+        if (count > this.maxChunks)
+          throw new Error(`save has ${count} field chunks, pool is ${this.maxChunks}`);
+        if (pending > this.#pendSlot.length) throw new Error(`save has ${pending} queued deposits`);
+        for (let k = 0; k < count; k++) {
+          const key = this.#readKey(src);
+          const d = decodeChunkKey(key);
+          const field = this.fieldIndex(d.colony, d.type);
+          if (field < 0 || d.layer !== 0 || d.cx >= this.#gw || d.cy >= this.#gh)
+            throw new Error(`save has a field chunk outside this world (key ${key})`);
+          const last = src.word();
+          const s = this.#slotFor(field, d.cx, d.cy, last);
+          if (s < 0) throw new Error('save has more field chunks than the pool');
+          this.#slotLast[s] = last;
+          src.bytes(this.#poolU8, s * CHUNK_AREA * 4, CHUNK_AREA * 4);
+          this.#extLo.fill(0, s * CHUNK_CELLS, (s + 1) * CHUNK_CELLS);
+          this.#extHi.fill(CHUNK_CELLS - 1, s * CHUNK_CELLS, (s + 1) * CHUNK_CELLS);
+        }
+        for (let k = 0; k < pending; k++) {
+          const slot = this.#slotOfKey(this.#readKey(src));
+          if (slot < 0) throw new Error('save queues a deposit into a chunk that is not saved');
+          this.#pendSlot[k] = slot;
+          this.#pendCell[k] = src.word();
+          this.#u32tmp[0] = src.word();
+          this.#pendAmount[k] = this.#f32[0] as number;
+        }
+        this.#pendCount = pending;
+      },
     };
+  }
+
+  #readKey(src: WordSource): number {
+    const lo = src.word() >>> 0;
+    return (src.word() >>> 0) * TWO32 + lo;
   }
 }
 

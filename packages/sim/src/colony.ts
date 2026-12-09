@@ -24,23 +24,23 @@
 import { CorpseState } from './death.ts';
 import { DeathCause, QueenState } from '@formicarium/protocol';
 import type { BroodSystem } from './brood.ts';
-import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { System, TickContext } from './scheduler.ts';
-import type { HashSection, World } from './sim.ts';
+import type { StateSection, WordSink, WordSource, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
 import { Carried } from './tasks.ts';
-import { amount64Words } from './world.ts';
+import { amount64Read, amount64Words } from './world.ts';
 import type { ColonyLedger } from './queen.ts';
 import {
   LEDGER_WORDS_PER_COLONY,
   emaStep,
   layBrakeQ16,
   sugarBrakeQ16,
+  readLedger,
   writeLedger,
 } from './queen.ts';
 import { Nutrient } from './runtime/foods.ts';
@@ -155,7 +155,7 @@ export class FallbackDeaths implements DeathCountersView {
     return 6 * this.colonyCount * DEATH_CAUSES + this.colonyCount;
   }
 
-  write(h: StateHasher): void {
+  write(h: WordSink): void {
     for (const a of [
       this.adultCum,
       this.broodCum,
@@ -166,6 +166,19 @@ export class FallbackDeaths implements DeathCountersView {
       this.starveSurfaceCum,
     ])
       for (let k = 0; k < a.length; k++) h.word(a[k] as number);
+  }
+
+  read(src: WordSource): void {
+    for (const a of [
+      this.adultCum,
+      this.broodCum,
+      this.adultDay,
+      this.broodDay,
+      this.adultPrev,
+      this.broodPrev,
+      this.starveSurfaceCum,
+    ])
+      for (let k = 0; k < a.length; k++) a[k] = src.word();
   }
 }
 
@@ -476,9 +489,10 @@ export function livingColonySection(
   ledger: ColonyLedger,
   book: ColonyBook,
   stores: NestStores,
-): HashSection {
+): StateSection {
   return {
     tag: HashTag.COLONY,
+    version: 1,
     wordCount: () =>
       1 +
       stats.colonyCount +
@@ -487,7 +501,7 @@ export function livingColonySection(
       5 * book.colonyCount +
       stores.loads.length +
       (book.fallback?.wordCount() ?? 0),
-    write(h: StateHasher) {
+    write(h: WordSink) {
       h.word(stats.colonyCount);
       for (let c = 0; c < stats.colonyCount; c++) h.word(stats.foodDelivered[c] as number);
       writeLedger(ledger, h);
@@ -501,6 +515,21 @@ export function livingColonySection(
       }
       for (let k = 0; k < stores.loads.length; k++) h.word(stores.loads[k] as number);
       book.fallback?.write(h);
+    },
+    read(src: WordSource) {
+      if (src.word() !== stats.colonyCount) throw new Error('save has another colony count');
+      for (let c = 0; c < stats.colonyCount; c++) stats.foodDelivered[c] = src.word() | 0;
+      readLedger(ledger, src);
+      for (let k = 0; k < book.census.length; k++) book.census[k] = amount64Read(src);
+      for (let c = 0; c < book.colonyCount; c++) {
+        book.dayLaid0[c] = src.word();
+        book.dayEclosed0[c] = src.word();
+        book.prevLaid[c] = src.word();
+        book.prevEclosed[c] = src.word();
+        book.orphan[c] = src.word();
+      }
+      for (let k = 0; k < stores.loads.length; k++) stores.loads[k] = src.word();
+      book.fallback?.read(src);
     },
   };
 }
