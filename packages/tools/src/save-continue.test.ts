@@ -1,0 +1,143 @@
+/**
+ * The save-continue guarantee (ADR-007 section 4): load(save(state at T)) followed by n ticks gives
+ * the checkpoint hashes of the uninterrupted run for every tick after T, through the full file
+ * path (header, deflate, checksum). Save points sit mid-window, on checkpoints and in the middle
+ * of the first dig/rain of the nest scenarios; one variant runs at speed 10 with a focus rectangle
+ * (reduced detail) and intents that are still pending at the save.
+ */
+import { describe, expect, it } from 'vitest';
+import { SaveFlag, type Intent } from '@formicarium/protocol';
+import { InputLogWriter, applyAndLogIntent, captureSave, hex16, type Colony } from '@formicarium/sim';
+import { buildColony } from './run.ts';
+import { loadSaveFile } from './load.ts';
+import { packSave } from './save.ts';
+
+const TOTAL = 3000;
+const SAVE_TICKS = [1, 99, 100, 437, 1009, 2222];
+
+const hashOf = (c: Colony): string => {
+  const l = c.sim.hash();
+  return hex16(l[0] as number, l[1] as number);
+};
+
+interface Run {
+  checkpoints: Map<number, string>;
+  end: string;
+}
+
+function runTo(
+  c: Colony,
+  until: number,
+  into: Map<number, string>,
+  at: (t: number) => void = () => undefined,
+): void {
+  c.sim.onCheckpoint = (t, a, b) => void into.set(t, hex16(a, b));
+  while (c.sim.nextTick < until) {
+    at(c.sim.nextTick);
+    c.sim.step();
+  }
+}
+
+const boundsOf = (c: Colony) => ({
+  widthPu: c.tables.widthPu,
+  heightPu: c.tables.heightPu,
+  colonyCount: c.scenario.colonyCount,
+});
+
+interface Variant {
+  name: string;
+  scenario: string;
+  seed: number;
+  script?: Intent[];
+}
+
+const REDUCED: Intent[] = [
+  { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 3, cy1: 3, tick: 50, seq: 1 },
+  { kind: 'speed', level: 10, tick: 50, seq: 2 },
+  { kind: 'speed', level: 1, tick: 1500, seq: 3 },
+  { kind: 'speed', level: 10, tick: 2300, seq: 4 },
+];
+
+const VARIANTS: Variant[] = [
+  { name: 'trail-toy', scenario: 'trail-toy', seed: 7 },
+  { name: 'war-duel', scenario: 'war-duel', seed: 7 },
+  { name: 'm1-colony', scenario: 'm1-colony', seed: 3 },
+  { name: 'm2-nest', scenario: 'm2-nest', seed: 3 },
+  { name: 'm2-rain-collapse', scenario: 'm2-rain-collapse', seed: 3 },
+  { name: 'm2-founding', scenario: 'm2-founding', seed: 3 },
+  { name: 'm1-colony at 10x reduced detail', scenario: 'm1-colony', seed: 3, script: REDUCED },
+  { name: 'm2-nest at 10x reduced detail', scenario: 'm2-nest', seed: 3, script: REDUCED },
+  { name: 'trail-toy at 10x reduced detail', scenario: 'trail-toy', seed: 7, script: REDUCED },
+];
+
+/** Queue the script into a fresh colony and its log, as the worker does at the start. */
+function prepare(v: Variant): { colony: Colony; log: InputLogWriter } {
+  const colony = buildColony({ seed: v.seed, scenario: v.scenario });
+  const log = new InputLogWriter({
+    seed: v.seed,
+    dataHash: colony.sim.world.dataHash,
+    capacity: colony.sim.world.ants.capacity,
+    antCount: colony.scenario.antCount,
+    scenario: v.scenario,
+  });
+  for (const i of v.script ?? []) applyAndLogIntent(colony.sim, log, i, boundsOf(colony));
+  return { colony, log };
+}
+
+describe('save-continue through the file path', () => {
+  for (const v of VARIANTS) {
+    it(
+      `${v.name}: a loaded save continues to the uninterrupted checkpoint hashes`,
+      { timeout: 240_000 },
+      () => {
+        // the uninterrupted reference
+        const ref = prepare(v);
+        const refCp = new Map<number, string>();
+        runTo(ref.colony, TOTAL, refCp);
+        const refEnd = hashOf(ref.colony);
+
+        // the same run, saving at each point (saving must not disturb it)
+        const run = prepare(v);
+        const cp = new Map<number, string>();
+        const files = new Map<number, Uint8Array>();
+        runTo(run.colony, TOTAL, cp, (t) => {
+          if (SAVE_TICKS.includes(t))
+            files.set(
+              t,
+              packSave(
+                captureSave(run.colony, { antCount: run.colony.scenario.antCount, log: run.log }),
+              ),
+            );
+        });
+        run.colony.sim.onCheckpoint = null;
+        expect(hashOf(run.colony)).toBe(refEnd);
+        expect([...cp]).toEqual([...refCp]);
+        expect([...files.keys()]).toEqual(SAVE_TICKS);
+
+        for (const t of SAVE_TICKS) {
+          const loaded = loadSaveFile(files.get(t) as Uint8Array);
+          expect(loaded.colony.sim.nextTick).toBe(t);
+          expect(hex16(loaded.result.hashA, loaded.result.hashB)).toBe(hashOf(loaded.colony));
+          const got = new Map<number, string>();
+          runTo(loaded.colony, TOTAL, got);
+          const want = [...refCp].filter(([tick]) => tick >= t);
+          expect([...got], `save at ${t}`).toEqual(want);
+          expect(hashOf(loaded.colony), `save at ${t}`).toBe(refEnd);
+        }
+      },
+    );
+  }
+
+  it('the file is compressed, its header names the run, and the log is not rebased', () => {
+    const { colony, log } = prepare({ name: 'x', scenario: 'm1-colony', seed: 3 });
+    colony.sim.run(250);
+    const snapshot = captureSave(colony, { antCount: colony.scenario.antCount, log });
+    const file = packSave(snapshot);
+    const raw = packSave(snapshot, { compress: false });
+    expect(file.length).toBeLessThan(raw.length);
+    const loaded = loadSaveFile(file);
+    expect(loaded.header).toMatchObject({ id: 'm1-colony', seed: 3, tick: 250 });
+    expect(loaded.header.flags & SaveFlag.LOG_REBASED).toBe(0);
+    expect(loadSaveFile(raw).result.hashA).toBe(loaded.result.hashA);
+  });
+});
