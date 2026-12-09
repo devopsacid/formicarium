@@ -134,7 +134,7 @@ export class CollapseSystem {
     nests.collapses[row] = (nests.collapses[row] as number) + 1;
     nests.cellsCollapsed[row] = (nests.cellsCollapsed[row] as number) + count;
     syncEntranceFlags(nests, row);
-    this.#buryOccupants(row);
+    this.buryOccupants(row);
     return count;
   }
 
@@ -145,7 +145,7 @@ export class CollapseSystem {
   }
 
   /** Everything alive on the layer whose cell is now solid dies; corpses are removed. */
-  #buryOccupants(row: number): void {
+  buryOccupants(row: number): void {
     const o = this.#o;
     const soil = o.nests.soil;
     const plane = soil.soil(row);

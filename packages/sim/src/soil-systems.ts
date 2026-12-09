@@ -7,10 +7,12 @@ import { DeathCause } from '@formicarium/protocol';
 import { CollapseSystem } from './collapse.ts';
 import { Moisture } from './climate.ts';
 import { Field } from './flowfield.ts';
+import { DigSystem } from './dig.ts';
+import type { NestWalker } from './nest-walk.ts';
 import type { Colony } from './scenario.ts';
 import { SoilMoisture, WaterSystem } from './water.ts';
 
-export function installSoilSystems(c: Colony): void {
+export function installSoilSystems(c: Colony, walker: NestWalker): void {
   const living = c.living;
   const rt = c.runtime;
   const rain = living?.rain ?? null;
@@ -31,6 +33,7 @@ export function installSoilSystems(c: Colony): void {
     exitCost: (row, cx, cy) => nav.fields.cost(row, Field.EXIT, cx, cy),
   });
   const death = c.death;
+  let dig: DigSystem | null = null;
   const species = rt.species[rt.scenario.speciesIndex];
   const collapse = new CollapseSystem({
     nests,
@@ -58,6 +61,32 @@ export function installSoilSystems(c: Colony): void {
   });
   living.water = water;
   c.sim.register('physiology', water);
+  const allocation = c.allocation;
+  const tasks = c.tasks;
+  if (allocation !== null && tasks !== null) {
+    dig = new DigSystem({
+      ants: c.sim.world.ants,
+      nests,
+      nav,
+      registry: tasks,
+      rt,
+      walker,
+      moisture,
+      collapse,
+      entranceRadiusPu: c.tuning.ant.entranceRadiusPu,
+    });
+    living.dig = dig;
+    allocation.dig = dig;
+    c.sim.setIntentHandler('blueprint', (intent) => void dig?.applyBlueprint(intent));
+    // a carrier's grain goes back on the mound whatever kills it (every caller reaches `die` by property)
+    if (death !== null) {
+      const die = death.die.bind(death);
+      death.die = (i, cause) => {
+        dig?.release(i);
+        return die(i, cause);
+      };
+    }
+  }
   const events = c.events;
   if (events !== null) {
     events.onRainStart = (t) => void collapse.triggerAll(t);

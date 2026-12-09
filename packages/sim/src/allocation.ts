@@ -35,6 +35,7 @@ import { PolicyKey, POLICY_KEY_COUNT } from '@formicarium/protocol';
 import type { NestTable } from './nest.ts';
 import type { IdleHooks } from './idle.ts';
 import type { NurseHooks } from './nurse.ts';
+import type { DigHooks } from './dig.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import { Nutrient } from './runtime/foods.ts';
@@ -72,6 +73,7 @@ const CROP_FULL_ENOUGH_Q8 = 154;
 const NURSE_FETCH = 0;
 const NURSE_SEEK = 1;
 const UNDERTAKE_SEEK = 0;
+const DIG_TO_FACE = 0;
 
 /** Ages (ticks) at which the age bias changes. */
 export interface AgeBounds {
@@ -96,8 +98,13 @@ export function ageBiasQ8(
   b: AgeBounds,
   biasQ8: number,
   callowExtraQ8: number,
+  digBiasQ8 = 128,
 ): number {
-  const cls = laneClass(lane);
+  // DIG goes from the inside to the outside: the forager bias at `digBiasQ8` of its size
+  // (`tuning.dig.digForagerBiasFraction`, ADR-006 section 7.1)
+  const dig = lane === Lane.DIG;
+  const cls = dig ? 1 : laneClass(lane);
+  if (dig) biasQ8 = (biasQ8 * digBiasQ8) >> 8;
   const span = b.forageStart - b.nurseEnd;
   let v: number;
   if (cls === 2) {
@@ -237,7 +244,11 @@ const A_OLD = 11;
 const A_FORAGERS = 12;
 const A_EMPTY = 13;
 const A_DELIVERIES_PREY = 14;
-const ACC_N = 15;
+/** Engaged diggers (M2-G); hashed and saved only in a scenario with a soil block. */
+const A_DIGGERS = 15;
+const ACC_N = 16;
+/** Window sums every scenario hashes; the digger count is the 16th, hashed with `withDig`. */
+const ACC_BASE = 15;
 const SIDE_BITS = 24;
 const SIDE_LIMB = 1 << SIDE_BITS;
 
@@ -292,8 +303,12 @@ export class AllocationState {
   /** Sugar buffer per colony of the last window, ng (derived, not hashed). */
   readonly bufferNg: Float64Array;
 
-  constructor(colonyCount: number) {
+  /** Hash and save the digger count too (a scenario with a soil block; legacy hashes stay as they were). */
+  readonly withDig: boolean;
+
+  constructor(colonyCount: number, withDig = false) {
     this.colonyCount = colonyCount;
+    this.withDig = withDig;
     this.stimulus = new Uint8Array(colonyCount * LANE_COUNT);
     this.biasEffQ16 = new Int32Array(colonyCount * LANE_COUNT);
     this.policy = new Int8Array(colonyCount * POLICY_KEY_COUNT);
@@ -303,6 +318,10 @@ export class AllocationState {
     this.needQ8 = new Uint8Array(colonyCount * 2).fill(255);
     this.tripEmaQ16 = new Int32Array(colonyCount * 3);
     this.bufferNg = new Float64Array(colonyCount);
+  }
+
+  get #accHashed(): number {
+    return this.withDig ? ACC_N : ACC_BASE;
   }
 
   /** Add `delta` (an integer below 2^29) to acc index `k` without touching the Float64Array. */
@@ -343,7 +362,7 @@ export class AllocationState {
       this.trailWeightQ8.length +
       this.needQ8.length +
       this.tripEmaQ16.length +
-      2 * this.acc.length
+      2 * this.colonyCount * this.#accHashed
     );
   }
 
@@ -355,7 +374,8 @@ export class AllocationState {
     for (let k = 0; k < this.trailWeightQ8.length; k++) h.word(this.trailWeightQ8[k] as number);
     for (let k = 0; k < this.needQ8.length; k++) h.word(this.needQ8[k] as number);
     for (let k = 0; k < this.tripEmaQ16.length; k++) h.word(this.tripEmaQ16[k] as number);
-    for (let k = 0; k < this.acc.length; k++) amount64Words(h, this.total(k));
+    for (let col = 0; col < this.colonyCount; col++)
+      for (let j = 0; j < this.#accHashed; j++) amount64Words(h, this.total(col * ACC_N + j));
   }
 
   /**
@@ -370,7 +390,9 @@ export class AllocationState {
     for (let k = 0; k < this.trailWeightQ8.length; k++) this.trailWeightQ8[k] = src.word();
     for (let k = 0; k < this.needQ8.length; k++) this.needQ8[k] = src.word();
     for (let k = 0; k < this.tripEmaQ16.length; k++) this.tripEmaQ16[k] = src.word() | 0;
-    for (let k = 0; k < this.acc.length; k++) this.acc[k] = amount64Read(src);
+    this.acc.fill(0);
+    for (let col = 0; col < this.colonyCount; col++)
+      for (let j = 0; j < this.#accHashed; j++) this.acc[col * ACC_N + j] = amount64Read(src);
     this.side.fill(0);
   }
 }
@@ -393,6 +415,8 @@ export interface AllocationOptions {
   registry: TaskRegistry;
   rt: Runtime;
   colonyCount: number;
+  /** Hash and save the digger count (a scenario with a soil block). */
+  withDig?: boolean;
 }
 
 export class AllocationSystem implements System<World> {
@@ -402,6 +426,8 @@ export class AllocationSystem implements System<World> {
   nurse: NurseHooks | null = null;
   /** Idle REST, MILL and FEED (idle.ts); null = idle ants stay where they are. */
   idle: IdleHooks | null = null;
+  /** The digging (dig.ts): marked faces for the DIG stimulus; null = DIG stimulus 0. */
+  dig: DigHooks | null = null;
   /** Test switch: keep the stimuli as set (`setStimulus`) instead of recomputing them. */
   freezeStimuli = false;
 
@@ -419,13 +445,15 @@ export class AllocationSystem implements System<World> {
   readonly #n: number;
   readonly #portionNg: number;
   readonly #speciesRestQ8: number;
+  readonly #digBiasQ8: number;
 
   constructor(o: AllocationOptions) {
     this.#ants = o.ants;
     this.#nests = o.nests;
     this.#stores = o.stores;
     this.#reg = o.registry;
-    this.state = new AllocationState(o.colonyCount);
+    this.state = new AllocationState(o.colonyCount, o.withDig === true);
+    this.#digBiasQ8 = o.rt.tuning.nest.dig.foragerBiasQ8;
     this.#queenSlot = new Int32Array(o.colonyCount).fill(-1);
     const ct = o.rt.tuning.colony;
     this.#ct = ct;
@@ -538,6 +566,7 @@ export class AllocationSystem implements System<World> {
         this.#ageBounds[sp] as AgeBounds,
         this.#ct.thresholdAgeBiasQ8,
         this.#ct.callowExtraBiasQ8,
+        this.#digBiasQ8,
       ) +
       ((this.state.biasEffQ16[(c.colony[i] as number) * LANE_COUNT + lane] as number) >> 8);
     return t < 1 ? 1 : t > 255 ? 255 : t;
@@ -601,6 +630,7 @@ export class AllocationSystem implements System<World> {
     if (task === TaskId.FORAGE) accs.bump(base + A_FORAGERS, 1);
     else if (task === TaskId.NURSE) accs.bump(base + A_NURSES, 1);
     else if (task === TaskId.UNDERTAKE) accs.bump(base + A_UNDERTAKERS, 1);
+    else if (task === TaskId.DIG) accs.bump(base + A_DIGGERS, 1);
     if (this.#nests.nestOfLayer(c.layer[i] as number) < 0) return;
     accs.bump(base + A_CROP, c.crop[i] as number);
     accs.bump(base + A_CROP_CAP, this.#cropCap[c.species[i] as number] as number);
@@ -619,7 +649,9 @@ export class AllocationSystem implements System<World> {
       (task === TaskId.NURSE &&
         ((state === NURSE_FETCH && c.carriedType[i] === Carried.NONE) ||
           (state === NURSE_SEEK && c.taskTarget[i] === 0))) ||
-      (task === TaskId.UNDERTAKE && state === UNDERTAKE_SEEK);
+      (task === TaskId.UNDERTAKE && state === UNDERTAKE_SEEK) ||
+      // a digger is evaluable while it walks to a face with nothing in its mandibles
+      (task === TaskId.DIG && state === DIG_TO_FACE && c.carriedType[i] === Carried.NONE);
     if (!evaluable) return;
     const lane = task - 1;
     randTo(ctx.seed, this.#key, tick, id, 0);
@@ -821,8 +853,15 @@ export class AllocationSystem implements System<World> {
     const ucap = ((a[base + A_UNDERTAKERS] as number) + 1) * ct.corpsesPerUndertaker;
     out[at + Lane.UNDERTAKE] = cue >= ucap ? 255 : Math.floor((255 * cue) / ucap);
 
-    // GUARD, DIG, STORE, SCOUT, FIGHT: nothing to respond to in M1
+    // GUARD, DIG, STORE, SCOUT, FIGHT: nothing to respond to in M1; DIG answers the marked faces
     for (let lane = Lane.GUARD; lane < LANE_COUNT; lane++) out[at + lane] = 0;
+    const dig = this.dig;
+    if (dig !== null) {
+      // ADR-006 section 7.1: 255 * min(1, faces / ((engaged + 1) * cellsPerDigger))
+      const faces = dig.markedFaceCells(nest);
+      const cap = ((a[base + A_DIGGERS] as number) + 1) * dig.cellsPerDigger;
+      out[at + Lane.DIG] = faces >= cap ? 255 : Math.floor((255 * faces) / cap);
+    }
   }
 }
 

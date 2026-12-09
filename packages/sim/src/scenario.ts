@@ -25,6 +25,7 @@ import { Moisture } from './climate.ts';
 import { UndertakerTask } from './undertaker.ts';
 import { RainState, type SoilMoisture, type WaterSystem } from './water.ts';
 import type { CollapseSystem } from './collapse.ts';
+import type { DigSystem } from './dig.ts';
 import { installSoilSystems } from './soil-systems.ts';
 import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
@@ -176,6 +177,8 @@ export interface LivingHandles {
   moisture: SoilMoisture | null;
   /** Groundwater, perched water and drowning (M2-G); null without a soil block. */
   water: WaterSystem | null;
+  /** Digging, the mound, fills and the blueprint intent (M2-G); null without a soil block. */
+  dig: DigSystem | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -509,6 +512,7 @@ function loadLiving(
     collapse: null,
     moisture: null,
     water: null,
+    dig: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -525,6 +529,7 @@ function loadLiving(
     registry: tasks,
     rt,
     colonyCount: scenario.colonyCount,
+    withDig: nestM2 !== null,
   });
   sim.registerHashSection(allocationSection(allocation.state));
   // `die()` is the only place deaths are counted: the bookkeeping reads its counters, and the
@@ -713,7 +718,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     },
   });
   sim.register('interactions', commit);
-  installSoilSystems(c); // M2-G: collapse, digging and water of a scenario with a soil block
+  installSoilSystems(c, walker); // M2-G: collapse, digging and water of a scenario with a soil block
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
