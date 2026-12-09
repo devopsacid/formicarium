@@ -39,4 +39,35 @@ describe('walker steer cadence', () => {
     expect(changedOnTick).toBeGreaterThan(0);
     expect(changedOffTick).toBe(0);
   });
+
+  it('a returning ant in a two-colony war scenario steers every tick (battle length band, ADR-011)', () => {
+    const rt = loadDefaultRuntime('war-symmetric');
+    expect(rt.tuning.ant.walkerSteerCadenceTicks).toBeGreaterThan(1);
+    const c = createScenarioSim({ seed: 5, scenario: 'war-symmetric', runtime: rt });
+    c.sim.run(5);
+    const cols = c.sim.world.ants.cols;
+    const picked: number[] = [];
+    for (let i = 0; i < c.sim.world.ants.hwm && picked.length < 20; i++) {
+      cols.task[i] = Task.RETURN_EMPTY;
+      cols.taskState[i] = 0;
+      cols.homeX[i] = 6_000_000;
+      cols.homeY[i] = 6_000_000;
+      picked.push(i);
+    }
+    let offTick = 0;
+    for (let k = 0; k < 40; k++) {
+      const tick = c.sim.nextTick;
+      const before = picked.map((i) => cols.heading[i] as number);
+      c.sim.step();
+      picked.forEach((i, n) => {
+        if (
+          !due(i, tick, 1, rt.tuning.ant.walkerSteerCadenceTicks) &&
+          cols.heading[i] !== before[n]
+        )
+          offTick++;
+      });
+    }
+    // with a per-tick steer, some heading changes land on the ticks a cadence would skip
+    expect(offTick).toBeGreaterThan(0);
+  });
 });
