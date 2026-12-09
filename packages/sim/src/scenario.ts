@@ -30,6 +30,7 @@ import { DeathSystem, deathSection } from './death.ts';
 import { NO_ENTRANCE, NestTable, addLegacyNest, legacySection, nestsSection } from './nest.ts';
 import { SoilGrid, soilSection } from './soil.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
+import { DiseaseSystem } from './disease.ts';
 import { PhysiologySystem } from './physiology.ts';
 import { TrophCounters, TrophallaxisSystem, storeReachGate } from './trophallaxis.ts';
 import { ColonyLedger, QueenSystem } from './queen.ts';
@@ -74,7 +75,7 @@ export const LIVING_PHASE_ORDER: Readonly<Record<TickPhase, readonly SystemId[]>
   decision: [SystemId.TASKS, SystemId.DECISION],
   movement: [SystemId.MOVEMENT],
   interactions: [SystemId.INTERACT, SystemId.TROPH, SystemId.SOIL],
-  physiology: [SystemId.PHYSIO, SystemId.BROOD, SystemId.DEATH, SystemId.QUEEN],
+  physiology: [SystemId.DISEASE, SystemId.PHYSIO, SystemId.BROOD, SystemId.DEATH, SystemId.QUEEN],
   colony: [SystemId.COLONY],
   population: [],
   commit: [],
@@ -100,6 +101,11 @@ export interface ScenarioSimOptions {
   runtime?: Runtime;
   /** Override the war data (tests); defaults to `war.json`. */
   war?: WarDef;
+  /**
+   * Run the disease system (M2-H). Default: on in M2 scenarios (a `soil` block), off in every
+   * other scenario, whose data and hashes stay as they were.
+   */
+  disease?: boolean;
 }
 
 /** A sim with a scenario loaded. */
@@ -153,6 +159,8 @@ export interface LivingHandles {
   readonly trophallaxis: TrophallaxisSystem;
   /** The ant systems (decision, movement, interactions); set when the living systems install. */
   ants: AntSystem | null;
+  /** Disease (M2-H); null when the scenario runs without it. */
+  disease: DiseaseSystem | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -329,7 +337,7 @@ function loadLiving(
   sim: Sim,
   scenario: ScenarioDef,
   rt: Runtime,
-  options: Pick<ScenarioSimOptions, 'maxFieldChunks'>,
+  options: Pick<ScenarioSimOptions, 'maxFieldChunks' | 'disease'>,
 ): Colony {
   const rs = rt.scenario;
   const nestDef = rs.nest;
@@ -466,6 +474,7 @@ function loadLiving(
     }),
     physiology: new PhysiologySystem(rt, nests, stores),
     ants: null,
+    disease: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -508,7 +517,7 @@ function loadLiving(
     living,
     war: null,
   };
-  installLivingSystems(colony, fields);
+  installLivingSystems(colony, fields, options.disease ?? rs.nestM2 !== null);
   spawnFounders(colony);
   return colony;
 }
@@ -517,7 +526,7 @@ function loadLiving(
  * Register the systems of a living colony in `LIVING_PHASE_ORDER`. Later work packages append
  * their systems here, in phase order (ADR-008 section l, conflict note 2).
  */
-function installLivingSystems(c: Colony, fields: FieldSet): void {
+function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean): void {
   const { sim, tables, hash } = c;
   const events = c.events as ScenarioEvents;
   sim.register('intents', eventsSystem(events));
@@ -539,6 +548,22 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   const physiology = living.physiology;
   const death = c.death as DeathSystem;
   physiology.onDeath = (i, cause) => void death.die(i, cause);
+  if (withDisease) {
+    // M2-H: source counts first, then the per-ant visit inside physiology, contacts from trophallaxis
+    const disease = new DiseaseSystem({
+      ants: sim.world.ants,
+      nests: c.nests,
+      tuning: rt.tuning.nest.disease,
+      periodTicks: rt.tuning.colony.physiologyPeriodTicks,
+      seed: sim.world.seed,
+      clock: () => sim.nextTick,
+      die: (i, cause) => death.die(i, cause),
+    });
+    living.disease = disease;
+    physiology.visitHook = disease.visit;
+    living.trophallaxis.onExchange = (donor, recipient) => disease.onContact(donor, recipient);
+    sim.register('physiology', disease);
+  }
   sim.register('physiology', physiology);
   // S2-C: task allocation (TASKS, before the ant systems), then S2-B: the ant systems (decision,
   // movement, interactions); FORAGE unloads through `StoreApi`, implemented by `NestStores`.

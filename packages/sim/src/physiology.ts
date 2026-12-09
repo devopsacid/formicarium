@@ -62,6 +62,7 @@ export function becomeCorpse(cols: AntColumns, i: number, cause: number, tick: n
   cols.kind[i] = Kind.CORPSE;
   cols.deathCause[i] = cause;
   cols.deathTick[i] = tick;
+  cols.infection[i] = 0; // a corpse's spores are its age, not a state (disease.ts)
   cols.speed[i] = 0;
   cols.task[i] = 0;
   cols.taskState[i] = 0;
@@ -80,6 +81,12 @@ export class PhysiologySystem implements System<World> {
    * hazard call it instead of `becomeCorpse`, so that the deaths are counted and loads released.
    */
   onDeath: ((i: number, cause: number) => void) | null = null;
+  /**
+   * The disease visit of M2-H (`DiseaseSystem.visit`), called once per period for each living
+   * worker and queen after ageing and the outside hazard; true means the ant died of it and the
+   * rest of its visit is skipped. Null (default) in every scenario without disease.
+   */
+  visitHook: ((i: number, tick: number) => boolean) | null = null;
   /**
    * Where an ant with an empty crop may drink straight from the nest store: `(nest, x, y)` in
    * the chamber. The drink is the fallback for ants that trophallaxis (trophallaxis.ts) did not
@@ -122,6 +129,7 @@ export class PhysiologySystem implements System<World> {
     const stores = this.#stores;
     const species0 = this.#rt.species;
     const access = this.storeAccess;
+    const visitHook = this.visitHook;
 
     const reduced = ctx.reducedDetail;
     const step = reduced ? 1 : period;
@@ -151,6 +159,7 @@ export class PhysiologySystem implements System<World> {
           continue;
         }
       }
+      if (visitHook !== null && visitHook(i, tick)) continue;
 
       // metabolism
       const cropCap = queen ? ct.queenCropCapNg : sp.worker.cropCapNg;

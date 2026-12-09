@@ -59,13 +59,15 @@ function plant(c: Colony, n: number, kind: number, ageTicks: number): number[] {
 const state = (c: Colony, i: number): number => (c.sim.world.ants.cols.infection[i] as number) & 3;
 
 /** Visit `i` once per period over `ticks`, as physiology does. */
+const clocks = new WeakMap<Colony, number>();
 function visits(c: Colony, i: number, ticks: number): void {
   const d = c.living!.disease!;
-  const t0 = c.sim.nextTick;
+  const t0 = clocks.get(c) ?? c.sim.nextTick;
   for (let t = t0; t < t0 + ticks; t += 10) {
     d.refreshSources(t);
     d.visit(i, t);
   }
+  clocks.set(c, t0 + ticks);
 }
 
 describe('disease tuning conversion', () => {
@@ -75,7 +77,7 @@ describe('disease tuning conversion', () => {
     expect(d.exposedCarryTicks).toBe(552);
     expect(d.infectionLethalTicks).toBe(1657);
     // 0.02 per real day = 0.261 per game day: per tick x 10 ticks = 3.62e-4 per visit
-    expect((d.roomExposurePerCorpsePerTickQ32 * 10) / 2 ** 32).toBeCloseTo(3.62e-4, 6);
+    expect((d.roomExposurePerCorpsePerTickQ32 * 10) / 4_294_967_296).toBeCloseTo(3.62e-4, 6);
   });
 });
 
@@ -143,8 +145,9 @@ describe('room exposure', () => {
 });
 
 describe('progression: exposed -> infected -> dies or recovers', () => {
-  const expose = (c: Colony, w: number, contact = false): void =>
+  const expose = (c: Colony, w: number, contact = false): void => {
     c.living!.disease!.expose(w, contact);
+  };
 
   it('an exposed ant becomes infected after exposedCarryTicks and dies after infectionLethalTicks (kill fraction 1)', () => {
     const c = colonyWith({ killQ32: CERTAIN, selfGroomPerTickQ32: 0 });
@@ -243,14 +246,24 @@ describe('contact spread and grooming', () => {
   });
 
   it('spreads through the colony by real trophallaxis contacts', () => {
-    const c = colonyWith({ contactTransmissionQ32: CERTAIN / 4, groomClearQ32: 0, selfGroomPerTickQ32: 0 });
-    c.tasks!.allocationEnabled = true;
+    const c = colonyWith({
+      contactTransmissionQ32: CERTAIN / 2,
+      groomClearQ32: 0,
+      selfGroomPerTickQ32: 0,
+    });
     const cols = c.sim.world.ants.cols;
-    const [w] = workersOf(c);
-    c.living!.disease!.expose(w!, false);
-    run(c, 600);
-    const exposed = workersOf(c).filter((i) => ((cols.infection[i] as number) & 3) !== 0).length;
-    expect(exposed).toBeGreaterThanOrEqual(2);
+    // empty crops beside full ones: the workers feed each other (trophallaxis is the contact)
+    workersOf(c).forEach((i, k) => {
+      place(c, i, ZoneKind.BROOD);
+      cols.speed[i] = 0;
+      cols.crop[i] = k % 2 === 1 ? 0 : base.species[0]!.worker.cropCapNg;
+    });
+    // the empty-crop half is exposed; the full-crop half can only catch it by contact
+    workersOf(c).forEach((w, k) => {
+      if (k % 2 === 1) c.living!.disease!.expose(w, false);
+    });
+    run(c, 200);
+    expect(c.living!.disease!.counters.exposedContact).toBeGreaterThanOrEqual(1);
   });
 });
 
