@@ -630,13 +630,38 @@ export class NestNavigation {
     const ax = dx < 0 ? -dx : dx;
     const ay = dy < 0 ? -dy : dy;
     const steps = ((ax > ay ? ax : ay) >> 6) + 1;
+    // integer stepping (one division up front): no heap numbers in a cold, unoptimised function
+    const qx = Math.trunc(dx / steps);
+    const qy = Math.trunc(dy / steps);
+    const rx = dx - qx * steps;
+    const ry = dy - qy * steps;
+    let px = x0;
+    let py = y0;
+    let ex = 0;
+    let ey = 0;
     for (let k = 0; k <= steps; k++) {
-      const px = x0 + Math.trunc((dx * k) / steps);
-      const py = y0 + Math.trunc((dy * k) / steps);
       const cx = px >> 8;
       const cy = py >> 8;
       if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return false;
       if (((state[(cy + HEAD) * stride + cx] as number) & AIR) === 0) return false;
+      px += qx;
+      py += qy;
+      ex += rx;
+      ey += ry;
+      if (ex >= steps) {
+        px++;
+        ex -= steps;
+      } else if (ex <= -steps) {
+        px--;
+        ex += steps;
+      }
+      if (ey >= steps) {
+        py++;
+        ey -= steps;
+      } else if (ey <= -steps) {
+        py--;
+        ey += steps;
+      }
     }
     return true;
   }

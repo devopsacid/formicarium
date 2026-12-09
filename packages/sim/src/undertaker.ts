@@ -190,7 +190,7 @@ export class UndertakerTask {
         return;
       }
       randTo(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 21);
-      this.#seekPoint(i, dt, id, ctx, nest, randCell[0] as number);
+      this.#seekPoint(i, dt, id, ctx, nest);
       return;
     }
     // GO
@@ -219,19 +219,13 @@ export class UndertakerTask {
    * 8) a point of a tagged room reached along that room's field, so that every room is cleaned.
    * An ant in a tunnel heads for the QUEEN room's field until it is in a room.
    */
-  #seekPoint(
-    i: number,
-    dt: number,
-    id: number,
-    ctx: TickContext,
-    nest: number,
-    word: number,
-  ): void {
+  #seekPoint(i: number, dt: number, id: number, ctx: TickContext, nest: number): void {
     const { ants, nests, nav } = this.#o;
     const c = ants.cols;
     const pt = this.#pt;
-    const lo = word & 0xffff;
-    const hi = word >>> 16;
+    // the draw stays in `randCell` (a uint32 passed as an argument would be boxed)
+    const lo = (randCell[0] as number) & 0xffff;
+    const hi = (randCell[0] as number) >>> 16;
     const rooms = nav.rooms;
     if (rooms.count(nest) <= 1) {
       nests.pointInChamberHalves(nest, lo, hi, pt);
