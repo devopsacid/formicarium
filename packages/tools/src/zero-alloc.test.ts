@@ -112,6 +112,8 @@ describe('zero allocation in the agent tick path', () => {
       ['m1-colony', true, 4000],
       ['bench-20k-living', false, 2500],
       ['bench-20k-living', true, 2500],
+      // an M2 scenario: the disease system is on (source scan and the per-ant visit)
+      ['bench-20k-nest', false, 2500],
     ] as const) {
       const r = allocatedPerTick(reduced, 150, 4, 0, scenario, 0, warmup);
       expect(r.median, `${scenario} reduced=${reduced}`).toBeLessThan(300);

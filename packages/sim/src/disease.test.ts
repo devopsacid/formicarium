@@ -278,6 +278,16 @@ describe('no effect when there is no source', () => {
     expect(on.living!.disease!.counters.exposedContact).toBe(0);
   });
 
+  it('D1: m2-nest for one game day has 0 exposures and the same hash with disease off', () => {
+    const on = createScenarioSim({ seed: 2, scenario: 'm2-nest' });
+    const off = createScenarioSim({ seed: 2, scenario: 'm2-nest', disease: false });
+    run(on, DAY);
+    run(off, DAY);
+    const k = on.living!.disease!.counters;
+    expect(k.exposedRoom + k.exposedContact + k.infected).toBe(0);
+    expect(hashOf(on)).toBe(hashOf(off));
+  });
+
   it('is deterministic with a source: two runs agree', () => {
     const a = colonyWith({ roomExposurePerCorpsePerTickQ32: CERTAIN / 100 });
     const b = colonyWith({ roomExposurePerCorpsePerTickQ32: CERTAIN / 100 });
