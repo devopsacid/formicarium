@@ -7,15 +7,20 @@
  * renewal rate; stocks are ng held as exact integers in a Float64 (Amount64, ADR-002) and hashed
  * as two words, low word first.
  */
-import type { StateHasher } from './hash.ts';
-import type { HashSection } from './sim.ts';
+import type { StateSection, WordSink, WordSource } from './sim.ts';
 import { HashTag } from './sim.ts';
 
 export const MAX_FOOD_PILES = 64;
 
 /** Side of the pile reject grid (`WorldTables.pileNear`). */
 const PILE_GRID = 64;
-export const MAX_ENTRANCES = 16;
+/** ADR-006 section 5: up to 4 entrances per nest, 16 nests. */
+export const MAX_ENTRANCES = 64;
+export const MAX_ENTRANCES_PER_NEST = 4;
+/** `entranceFlags` bits. */
+export const EntranceFlag = { OPEN: 1, SEALED: 2, MAIN: 4 } as const;
+/** `entranceNest` value of an entrance that belongs to no nest row (toy scenarios). */
+export const ENTRANCE_NO_NEST = 255;
 export const MAX_COLONIES = 8;
 
 /** Optional pile fields (format 2). */
@@ -71,6 +76,12 @@ export class WorldTables {
   readonly entranceY = new Int32Array(MAX_ENTRANCES);
   readonly entranceLayer = new Uint8Array(MAX_ENTRANCES);
   readonly entranceColony = new Uint8Array(MAX_ENTRANCES);
+  /** Nest row the entrance leads to (255 = none), ground-row cell, `EntranceFlag` bits (ADR-006 s5). */
+  readonly entranceNest = new Uint8Array(MAX_ENTRANCES).fill(ENTRANCE_NO_NEST);
+  readonly entranceCellX = new Uint16Array(MAX_ENTRANCES);
+  readonly entranceFlags = new Uint8Array(MAX_ENTRANCES);
+  /** Grains dropped at the entrance that do not make a mound cell yet. */
+  readonly entranceMound = new Uint16Array(MAX_ENTRANCES);
 
   /** 1 = M0 table and hash layout, 2 = living (ADR-008). */
   readonly format: 1 | 2;
@@ -94,6 +105,12 @@ export class WorldTables {
     cx = cx < 0 ? 0 : cx >= PILE_GRID ? PILE_GRID - 1 : cx;
     cy = cy < 0 ? 0 : cy >= PILE_GRID ? PILE_GRID - 1 : cy;
     return this.#pileCells[cy * PILE_GRID + cx] === 1;
+  }
+
+  /** Rebuild the derived reject grid from the pile rows (after a load). */
+  rebuildPileGrid(): void {
+    this.#pileCells.fill(0);
+    for (let i = 0; i < this.pileCount; i++) this.#markPile(i);
   }
 
   #markPile(i: number): void {
@@ -136,13 +153,27 @@ export class WorldTables {
     return i;
   }
 
-  addEntrance(xPu: number, yPu: number, layer: number, colony: number): number {
+  /**
+   * Append an entrance row (never compacted, ADR-006 section 5). `xPu`, `yPu` is its surface
+   * point. M2 nests give the nest row, the ground-row cell and the flags.
+   */
+  addEntrance(
+    xPu: number,
+    yPu: number,
+    layer: number,
+    colony: number,
+    nest: { nest?: number; cellX?: number; flags?: number } = {},
+  ): number {
     const i = this.entranceCount;
     if (i >= MAX_ENTRANCES) throw new Error(`at most ${MAX_ENTRANCES} entrances`);
     this.entranceX[i] = xPu;
     this.entranceY[i] = yPu;
     this.entranceLayer[i] = layer;
     this.entranceColony[i] = colony;
+    this.entranceNest[i] = nest.nest ?? ENTRANCE_NO_NEST;
+    this.entranceCellX[i] = nest.cellX ?? 0;
+    this.entranceFlags[i] = nest.flags ?? 0;
+    this.entranceMound[i] = 0;
     this.entranceCount = i + 1;
     return i;
   }
@@ -206,17 +237,27 @@ export class ColonyStats {
 const TWO32 = 4_294_967_296;
 
 /** Write an Amount64 as two words, low first. */
-export function amount64Words(h: StateHasher, v: number): void {
+export function amount64Words(h: WordSink, v: number): void {
   h.word(v % TWO32);
   h.word(Math.floor(v / TWO32));
 }
 
-export function worldSection(t: WorldTables): HashSection {
-  const pileWords = t.format === 2 ? 12 : 6;
+/** Read an Amount64 written by `amount64Words`. */
+export function amount64Read(src: WordSource): number {
+  const lo = src.word() >>> 0;
+  return (src.word() >>> 0) * TWO32 + lo;
+}
+
+/** Hash and save section WORLD (tag 3): the tables as raw rows (ADR-007 section 2.1). */
+export function worldSection(t: WorldTables): StateSection {
+  const living = t.format === 2;
+  const pileWords = living ? 12 : 6;
+  const entranceWords = living ? 8 : 4;
   return {
     tag: HashTag.WORLD,
-    wordCount: () => 4 + t.pileCount * pileWords + t.entranceCount * 4,
-    write(h: StateHasher) {
+    version: 1,
+    wordCount: () => 4 + t.pileCount * pileWords + t.entranceCount * entranceWords,
+    write(h: WordSink) {
       h.word(t.widthPu);
       h.word(t.heightPu);
       h.word(t.pileCount);
@@ -226,10 +267,10 @@ export function worldSection(t: WorldTables): HashSection {
         h.word(t.pileY[i] as number);
         h.word(t.pileLayer[i] as number);
         h.word(t.pileRadiusPu[i] as number);
-        if (t.format === 2) amount64Words(h, t.pileStock[i] as number);
+        if (living) amount64Words(h, t.pileStock[i] as number);
         else h.word(t.pileStock[i] as number);
         h.word(t.pileQualityQ8[i] as number);
-        if (t.format === 2) {
+        if (living) {
           h.word(t.pileNutrient[i] as number);
           h.word(t.pileFood[i] as number);
           amount64Words(h, t.pileCap[i] as number);
@@ -241,18 +282,62 @@ export function worldSection(t: WorldTables): HashSection {
         h.word(t.entranceY[i] as number);
         h.word(t.entranceLayer[i] as number);
         h.word(t.entranceColony[i] as number);
+        if (living) {
+          h.word(t.entranceNest[i] as number);
+          h.word(t.entranceCellX[i] as number);
+          h.word(t.entranceFlags[i] as number);
+          h.word(t.entranceMound[i] as number);
+        }
       }
+    },
+    read(src: WordSource) {
+      src.word(); // widthPu: fixed by the scenario
+      src.word(); // heightPu
+      t.pileCount = src.word();
+      t.entranceCount = src.word();
+      for (let i = 0; i < t.pileCount; i++) {
+        t.pileX[i] = src.word() | 0;
+        t.pileY[i] = src.word() | 0;
+        t.pileLayer[i] = src.word();
+        t.pileRadiusPu[i] = src.word() | 0;
+        t.pileStock[i] = living ? amount64Read(src) : src.word();
+        t.pileQualityQ8[i] = src.word();
+        if (living) {
+          t.pileNutrient[i] = src.word();
+          t.pileFood[i] = src.word();
+          t.pileCap[i] = amount64Read(src);
+          t.pileRenewQ8[i] = src.word() | 0;
+        }
+      }
+      for (let i = 0; i < t.entranceCount; i++) {
+        t.entranceX[i] = src.word() | 0;
+        t.entranceY[i] = src.word() | 0;
+        t.entranceLayer[i] = src.word();
+        t.entranceColony[i] = src.word();
+        if (living) {
+          t.entranceNest[i] = src.word();
+          t.entranceCellX[i] = src.word();
+          t.entranceFlags[i] = src.word();
+          t.entranceMound[i] = src.word();
+        }
+      }
+      t.rebuildPileGrid();
     },
   };
 }
 
-export function colonySection(s: ColonyStats): HashSection {
+export function colonySection(s: ColonyStats): StateSection {
   return {
     tag: HashTag.COLONY,
+    version: 1,
     wordCount: () => 1 + s.colonyCount,
-    write(h: StateHasher) {
+    write(h: WordSink) {
       h.word(s.colonyCount);
       for (let c = 0; c < s.colonyCount; c++) h.word(s.foodDelivered[c] as number);
+    },
+    read(src: WordSource) {
+      const n = src.word();
+      for (let c = 0; c < n; c++) s.foodDelivered[c] = src.word() | 0;
     },
   };
 }

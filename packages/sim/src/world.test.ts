@@ -3,7 +3,13 @@ import { getScenario, TUNING } from '@formicarium/data';
 import { StateHasher, hex16 } from './hash.ts';
 import { loadTuning } from './tuning.ts';
 import { createScenarioSim } from './scenario.ts';
-import { MAX_ENTRANCES, MAX_FOOD_PILES, WorldTables, worldSection } from './world.ts';
+import {
+  EntranceFlag,
+  MAX_ENTRANCES,
+  MAX_FOOD_PILES,
+  WorldTables,
+  worldSection,
+} from './world.ts';
 import { float32Bits } from './detmath/evap.ts';
 import { Flag } from './store.ts';
 
@@ -39,12 +45,13 @@ describe('WorldTables', () => {
     expect(w.pileAmount[0]).toBe(50);
     expect(w.foodRemaining()).toBe(58);
   });
-  it('rejects the 65th pile and the 17th entrance', () => {
+  it('rejects the 65th pile and the 65th entrance', () => {
     const w = new WorldTables(1, 1);
     for (let i = 0; i < MAX_FOOD_PILES; i++) w.addPile(0, 0, 0, 1, 1, 1);
     expect(() => w.addPile(0, 0, 0, 1, 1, 1)).toThrow(/64/);
     for (let i = 0; i < MAX_ENTRANCES; i++) w.addEntrance(0, 0, 0, 0);
-    expect(() => w.addEntrance(0, 0, 0, 0)).toThrow(/16/);
+    expect(() => w.addEntrance(0, 0, 0, 0)).toThrow(/64/);
+    expect(MAX_ENTRANCES).toBe(64);
   });
   it('pileNear never rejects a point inside a pile disc and rejects most far points', () => {
     const w = new WorldTables(256_000, 128_000);
@@ -231,6 +238,44 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
     expect(hashOf((w) => void (w.pileNutrient[0] = 0))).not.toBe(base);
     expect(hashOf((w) => void (w.pileFood[0] = 0))).not.toBe(base);
     expect(hashOf((w) => void (w.pileRenewQ8[0] = 8))).not.toBe(base);
+    // ADR-006 section 12: per entrance row nest, cell x, flags and the mound accumulator
+    expect(hashOf((w) => void (w.entranceNest[0] = 3))).not.toBe(base);
+    expect(hashOf((w) => void (w.entranceCellX[0] = 9))).not.toBe(base);
+    expect(hashOf((w) => void (w.entranceFlags[0] = EntranceFlag.SEALED))).not.toBe(base);
+    expect(hashOf((w) => void (w.entranceMound[0] = 5))).not.toBe(base);
+  });
+
+  it('keeps the entrance rows of a nest: nest, cell, flags, mound', () => {
+    const w = tables();
+    const e = w.addEntrance(10, 20, 0, 1, { nest: 2, cellX: 40, flags: EntranceFlag.OPEN | EntranceFlag.MAIN });
+    expect(w.entranceNest[e]).toBe(2);
+    expect(w.entranceCellX[e]).toBe(40);
+    expect(w.entranceFlags[e]).toBe(5);
+    expect(w.entranceMound[e]).toBe(0);
+    const plain = w.addEntrance(1, 2, 0, 0);
+    expect(w.entranceNest[plain]).toBe(255);
+    expect(w.entranceFlags[plain]).toBe(0);
+  });
+
+  it('write then read restores every table (ADR-007 section 2.1)', () => {
+    const src = tables();
+    src.addPile(10, 20, 0, 30, 8_589_934_592 + 5, 255, { nutrient: 1, food: 2, cap: 17_179_869_184, renewQ8: 7 });
+    src.addPile(1, 2, 0, 3, 4, 5);
+    src.addEntrance(1, 2, 0, 1, { nest: 1, cellX: 7, flags: 5 });
+    src.entranceMound[0] = 6;
+    const words: number[] = [];
+    const sec = worldSection(src);
+    sec.write({ word: (v) => void words.push(v >>> 0), bytes: () => {} }, {} as never);
+    expect(words.length).toBe(sec.wordCount({} as never));
+    const dst = tables();
+    let at = 0;
+    worldSection(dst).read({ word: () => words[at++] as number, bytes: () => {} }, {} as never);
+    expect(at).toBe(words.length);
+    const again: number[] = [];
+    worldSection(dst).write({ word: (v) => void again.push(v >>> 0), bytes: () => {} }, {} as never);
+    expect(again).toEqual(words);
+    expect(dst.entranceMound[0]).toBe(6);
+    expect(dst.pileStock[0]).toBe(8_589_934_592 + 5);
   });
 
   it('format 1 (toy) keeps the M0 word layout: 4 + 6 per pile + 4 per entrance', () => {
@@ -241,6 +286,6 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
     const w2 = tables();
     w2.addPile(1, 2, 0, 3, 4, 5);
     w2.addEntrance(1, 1, 0, 0);
-    expect(worldSection(w2).wordCount({} as never)).toBe(4 + 12 + 4);
+    expect(worldSection(w2).wordCount({} as never)).toBe(4 + 12 + 8);
   });
 });
