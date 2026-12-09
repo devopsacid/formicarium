@@ -23,6 +23,7 @@ import { NestWalker } from './nest-walk.ts';
 import { NestNavigation } from './flowfield.ts';
 import { Moisture } from './climate.ts';
 import { UndertakerTask } from './undertaker.ts';
+import { RainState } from './water.ts';
 import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
@@ -165,6 +166,8 @@ export interface LivingHandles {
   ants: AntSystem | null;
   /** Disease (M2-H); null when the scenario runs without it. */
   disease: DiseaseSystem | null;
+  /** The rain clock (M2-G); null in a scenario without a soil block. */
+  rain: RainState | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -433,7 +436,14 @@ function loadLiving(
     });
   soil.commitTopology(); // derived tag boxes exist before the founders are placed
   const stats = new ColonyStats(scenario.colonyCount);
-  const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
+  const rain = nestM2 === null ? null : new RainState();
+  const events = new ScenarioEvents(
+    rs.events,
+    { tables, nests, ants: sim.world.ants },
+    rain === null
+      ? {}
+      : { rain, rainCheckTicks: rt.tuning.nest.collapse.rainCheckTicks },
+  );
   // S2-C: the single death path, its counters (hashed) and the queen-removal event on top of it
   const death = new DeathSystem(
     {
@@ -451,7 +461,7 @@ function loadLiving(
   sim.registerHashSection(worldSection(tables));
   sim.registerHashSection(nestsSection(nests));
   sim.registerHashSection(soilSection(soil));
-  sim.registerHashSection(eventsSection(events));
+  sim.registerHashSection(eventsSection(events, rain));
   const fields = new FieldSet({
     widthPu: tables.widthPu,
     heightPu: tables.heightPu,
@@ -489,6 +499,7 @@ function loadLiving(
     physiology: new PhysiologySystem(rt, nests, stores),
     ants: null,
     disease: null,
+    rain,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,

@@ -100,10 +100,10 @@ describe('rain events', () => {
 describe('rain in a scenario', () => {
   it('m2-rain-collapse starts raining at its event tick', () => {
     const c = createScenarioSim({ seed: 3, scenario: 'm2-rain-collapse' });
-    expect(c.rain).not.toBeNull();
+    expect(c.living?.rain).not.toBeNull();
     for (let t = 0; t < 99; t++) c.sim.step();
-    expect(c.rain?.active).toBe(0);
+    expect(c.living?.rain?.active).toBe(0);
     for (let t = 0; t < 3; t++) c.sim.step();
-    expect(c.rain?.active).toBe(1);
+    expect(c.living?.rain?.active).toBe(1);
   });
 });

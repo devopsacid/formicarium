@@ -14,6 +14,7 @@ import type { StateSection, WordSink, WordSource, World } from './sim.ts';
 import { HashTag } from './sim.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { WorldTables } from './world.ts';
+import type { RainState } from './water.ts';
 
 /** `DeathCause.REMOVED` (ADR-008 section f.1). The death system of S2-C owns the enum. */
 export const DEATH_CAUSE_REMOVED = 11;
@@ -26,9 +27,20 @@ export interface EventTargets {
   readonly ants: AntStore;
 }
 
+export interface ScenarioEventsOptions {
+  /** The rain state a `rain` event drives (hashed with the EVENTS section when given). */
+  rain?: RainState;
+  /** Ticks between collapse checks while it rains (`tuning.collapse.rainCollapseCheckTicks`). */
+  rainCheckTicks?: number;
+}
+
 export class ScenarioEvents {
   /** Index of the next event to fire (hashed). */
   next = 0;
+  /** Collapse trigger hooks of M2-G (ADR-006 section 9.1); no-ops until `collapse.ts` sets them. */
+  onRainStart: (tick: number) => void = () => undefined;
+  onRainCheck: (tick: number) => void = () => undefined;
+  onVibration: (nest: number, tick: number) => void = () => undefined;
   /**
    * Called for `removeQueen` with the queen's slot and the tick. The default records the cause
    * and the tick and kills her. S2-C replaces it with `die(queen, REMOVED)` so that she leaves a
@@ -38,10 +50,18 @@ export class ScenarioEvents {
 
   readonly #events: readonly RuntimeEvent[];
   readonly #t: EventTargets;
+  readonly #rain: RainState | null;
+  readonly #rainCheckTicks: number;
 
-  constructor(events: readonly RuntimeEvent[], targets: EventTargets) {
+  constructor(
+    events: readonly RuntimeEvent[],
+    targets: EventTargets,
+    options: ScenarioEventsOptions = {},
+  ) {
     this.#events = events;
     this.#t = targets;
+    this.#rain = options.rain ?? null;
+    this.#rainCheckTicks = options.rainCheckTicks ?? 0;
     this.onRemoveQueen = (index, tick) => {
       const c = targets.ants.cols;
       c.deathCause[index] = DEATH_CAUSE_REMOVED;
@@ -50,8 +70,22 @@ export class ScenarioEvents {
     };
   }
 
-  /** Fire every event that is next in line and due at `tick`. */
+  /** Fire every event that is next in line and due at `tick`, then run the rain clock. */
   update(tick: number): void {
+    this.#sequence(tick);
+    const rain = this.#rain;
+    if (rain !== null && rain.active !== 0) {
+      if (tick >= rain.endTick) rain.active = 0;
+      else if (
+        this.#rainCheckTicks > 0 &&
+        tick > rain.startTick &&
+        (tick - rain.startTick) % this.#rainCheckTicks === 0
+      )
+        this.onRainCheck(tick);
+    }
+  }
+
+  #sequence(tick: number): void {
     const events = this.#events;
     let workers = -1; // counted at most once per call, only for a worker-count trigger
     while (this.next < events.length) {
@@ -101,7 +135,24 @@ export class ScenarioEvents {
           break;
         }
       }
-    } else if (e.pile !== null) {
+    } else if (e.kind === EventKind.RAIN) {
+      const rain = this.#rain;
+      if (rain === null) return;
+      const end = tick + (e.durationTicks ?? 0);
+      const q = e.intensityQ8 ?? 0;
+      if (rain.active === 0) {
+        rain.active = 1;
+        rain.startTick = tick;
+        rain.endTick = end;
+        rain.intensityQ8 = q;
+      } else {
+        if (end > rain.endTick) rain.endTick = end;
+        if (q > rain.intensityQ8) rain.intensityQ8 = q;
+      }
+      this.onRainStart(tick);
+    } else if (e.kind === EventKind.VIBRATION) {
+      this.onVibration(e.nest ?? 0, tick);
+    } else if (e.kind === EventKind.ADD_PILE && e.pile !== null) {
       const p = e.pile;
       t.tables.addPile(p.xPu, p.yPu, 0, p.radiusPu, p.stockNg, p.qualityQ8, {
         nutrient: p.nutrient,
@@ -121,17 +172,34 @@ export function eventsSystem(events: ScenarioEvents): {
   return { id: SystemId.INTENTS, run: events.run };
 }
 
-/** Hash section EVENTS (tag 7): the index of the next event. */
-export function eventsSection(events: ScenarioEvents): StateSection {
+/**
+ * Hash section EVENTS (tag 7): the index of the next event and, in a scenario with a soil block,
+ * the rain state (four words; legacy scenarios hash the one word they always did).
+ */
+export function eventsSection(events: ScenarioEvents, rain: RainState | null = null): StateSection {
   return {
     tag: HashTag.EVENTS,
-    version: 1,
-    wordCount: () => 1,
+    version: rain === null ? 1 : 2,
+    wordCount: () => (rain === null ? 1 : 1 + RAIN_WORDS),
     write(h: WordSink) {
       h.word(events.next);
+      if (rain !== null) {
+        h.word(rain.active);
+        h.word(rain.startTick);
+        h.word(rain.endTick);
+        h.word(rain.intensityQ8);
+      }
     },
     read(src: WordSource) {
       events.next = src.word();
+      if (rain !== null) {
+        rain.active = src.word();
+        rain.startTick = src.word();
+        rain.endTick = src.word();
+        rain.intensityQ8 = src.word();
+      }
     },
   };
 }
+
+const RAIN_WORDS = 4;
