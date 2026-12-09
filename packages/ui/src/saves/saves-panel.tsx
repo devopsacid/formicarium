@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatNumber, getLocale, plural, t, tt, type MessageKey } from '../i18n/index.ts';
 import { useLocale } from '../i18n/use-locale.ts';
 import {
@@ -97,6 +97,52 @@ function focusables(root: HTMLElement): HTMLElement[] {
   ].filter((el) => el.tabIndex >= 0 && !el.hasAttribute('hidden') && el.offsetParent !== null);
 }
 
+/**
+ * The name editor of one slot. It is its own component so the draft starts from the current name
+ * when it mounts and the field is focused before the browser paints: an effect that ran after the
+ * first paint could reset the field to the old name over text the player had already typed.
+ */
+function RenameForm(props: { id: string; title: string; onDone(name: string | null): void }) {
+  const { id, title, onDone } = props;
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  return (
+    <form
+      class="saves-rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // the field's own value, not state: a fast Enter can arrive before a re-render
+        onDone(input.current?.value ?? title);
+      }}
+    >
+      <label class="sr-only" for={`saves-name-${id}`}>
+        {t('saves.rename.label', { slot: slotLabel(id) })}
+      </label>
+      <input
+        id={`saves-name-${id}`}
+        ref={input}
+        type="text"
+        maxLength={60}
+        defaultValue={title}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onDone(null);
+          }
+        }}
+      />
+      <button type="submit">{t('saves.rename.ok')}</button>
+      <button type="button" onClick={() => onDone(null)}>
+        {t('saves.cancel')}
+      </button>
+    </form>
+  );
+}
+
 function SlotRow(props: {
   id: string;
   slot: SlotView | undefined;
@@ -110,15 +156,6 @@ function SlotRow(props: {
   const busy = state.busy;
   const confirming = state.confirm?.id === id ? state.confirm.action : null;
   const renaming = state.renaming === id;
-  const [draft, setDraft] = useState(title);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (renaming) {
-      setDraft(title);
-      input.current?.focus();
-      input.current?.select();
-    }
-  }, [renaming]);
   const label = (action: MessageKey): string =>
     t('saves.aria.action', { action: t(action), slot: title });
   const ask = (action: 'delete' | 'overwrite'): void => store.set({ confirm: { id, action } });
@@ -127,38 +164,14 @@ function SlotRow(props: {
     <li class="saves-row" data-slot={id} data-filled={slot !== undefined}>
       <div class="saves-row-text">
         {renaming ? (
-          <form
-            class="saves-rename"
-            onSubmit={(e) => {
-              e.preventDefault();
+          <RenameForm
+            id={id}
+            title={title}
+            onDone={(name) => {
               store.set({ renaming: null });
-              // the field's own value: a fast Enter can arrive before the draft state has re-rendered
-              handlers.onRename(id, input.current?.value ?? draft);
+              if (name !== null) handlers.onRename(id, name);
             }}
-          >
-            <label class="sr-only" for={`saves-name-${id}`}>
-              {t('saves.rename.label', { slot: slotLabel(id) })}
-            </label>
-            <input
-              id={`saves-name-${id}`}
-              ref={input}
-              type="text"
-              maxLength={60}
-              value={draft}
-              onInput={(e) => setDraft(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  store.set({ renaming: null });
-                }
-              }}
-            />
-            <button type="submit">{t('saves.rename.ok')}</button>
-            <button type="button" onClick={() => store.set({ renaming: null })}>
-              {t('saves.cancel')}
-            </button>
-          </form>
+          />
         ) : (
           <strong class="saves-name">{title}</strong>
         )}

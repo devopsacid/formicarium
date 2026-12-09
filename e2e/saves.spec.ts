@@ -140,6 +140,22 @@ test.describe('saves', () => {
     await expect(page.locator('#saves-new-slot')).toHaveAttribute('data-slot', 'slot-1');
   });
 
+  test('typing right after Rename is not reset by the editor opening', async ({ page }) => {
+    await start(page);
+    await saveAt(page, 10, 'slot-1');
+    // click and type in one task: nothing can run in between, as with a fast typist
+    await page.evaluate(() => {
+      const row = document.querySelector('.saves-row[data-slot="slot-1"]');
+      row?.querySelector<HTMLButtonElement>('[data-action="rename"]')?.click();
+    });
+    await page.keyboard.type('Quick name');
+    await expect(page.locator('#saves-name-slot-1')).toBeFocused();
+    await page.waitForTimeout(300); // a few frames: the editor must not reset the field later
+    await expect(page.locator('#saves-name-slot-1')).toHaveValue('Quick name');
+    await page.keyboard.press('Enter');
+    await expect(row(page, 'slot-1').locator('.saves-name')).toHaveText('Quick name');
+  });
+
   test('export a save, import the same file, load it now', async ({ page }, info) => {
     const errors = watchErrors(page);
     await start(page);
