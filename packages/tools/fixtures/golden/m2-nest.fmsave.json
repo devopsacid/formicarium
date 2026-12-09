@@ -1,0 +1,10 @@
+{
+  "scenario": "m2-nest",
+  "seed": 7,
+  "capacity": 8192,
+  "antCount": 0,
+  "tick": 1200,
+  "hash": "d7de97a203720ea4",
+  "continueTicks": 600,
+  "finalHash": "fec4588422ddd0e2"
+}
