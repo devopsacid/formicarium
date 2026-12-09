@@ -43,6 +43,7 @@ export const M2_TUNING_SECTIONS = [
   'climate',
   'founding',
   'tunnel',
+  'disease',
 ] as const;
 /** Species keys that only M2 scenarios hash. `founding` (the mode) is older and always hashed. */
 export const M2_SPECIES_KEYS = ['foundingParams', 'ceilingSpanRatio'] as const;

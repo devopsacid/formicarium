@@ -42,7 +42,7 @@ export function loadRuntime(
   const scenario = bundle.scenarios.find((s) => s.id === scenarioId);
   if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const basis = timeBasis(options.daysPerSeason ?? DEFAULT_DAYS_PER_SEASON);
-  const tuning = loadTuning(bundle.tuning);
+  const tuning = loadTuning(bundle.tuning, basis);
   const foods = loadFoods(bundle.foods);
   const materials = loadMaterials(bundle.materials, tuning.nest.climate.environmentPeriodTicks);
   const living = (scenario.colonyModel ?? 'toy') === 'living';

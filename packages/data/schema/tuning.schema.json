@@ -1451,6 +1451,87 @@
           "x-unit": "Count"
         }
       }
+    },
+    "disease": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Disease (M2.7, numbers file 7). Spores from infectious corpses in rooms and from exposed nestmates; grooming clears them. Hashed only by M2 scenarios.",
+      "properties": {
+        "corpseInfectiousAfterRealDays": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "A corpse that is still in a room this long after its death sheds spores (numbers file 7.2; life-history class: 1 real day = 552 ticks at the default year).",
+          "x-unit": "RealDays",
+          "x-verify": true
+        },
+        "roomExposurePerCorpsePerRealDay": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 0.1,
+          "description": "Probability per real day that a healthy ant in a room with one infectious corpse is exposed (life-history rate, per visit 3.6e-4 at 0.02).",
+          "x-unit": "PerRealDay"
+        },
+        "contactTransmissionFraction": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 0.2,
+          "description": "Probability per trophallaxis contact with an exposed ant that a healthy partner is exposed.",
+          "x-unit": "Fraction"
+        },
+        "contactInfectionKillFraction": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.1,
+          "description": "Fraction of contact-route infections that die (low dose, konrad2012).",
+          "x-unit": "Fraction"
+        },
+        "groomingClearFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Probability per contact of an exposed ant with a healthy nestmate that its spores are groomed off (0 = no-grooming control).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "selfGroomClearPerRealDay": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 2,
+          "description": "Rate per real day at which an exposed ant clears itself (life-history rate).",
+          "x-unit": "PerRealDay"
+        },
+        "nurseBroodGroomClearFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Probability per nurse visit that an exposed brood item is cleaned (reserved: brood exposure is not modelled yet).",
+          "x-unit": "Fraction"
+        },
+        "exposedCarryRealDays": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2,
+          "description": "Real days an exposed ant carries spores (contagious) before it is infected.",
+          "x-unit": "RealDays",
+          "x-verify": true
+        },
+        "infectionLethalRealDays": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 5,
+          "description": "Real days from infection to death of those that die, or to recovery of the rest.",
+          "x-unit": "RealDays",
+          "x-verify": true
+        },
+        "infectionKillFraction": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 0.6,
+          "description": "Fraction of room-route infections that die; the draw is made once, at infection.",
+          "x-unit": "Fraction"
+        }
+      }
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -9,7 +9,12 @@ import {
   behaviourTicksOf,
   dielHazardPerVisitQ32,
   dielPerUpdate,
+  lifeHistoryRateQ32,
+  lifeHistoryTicksOf,
   q16,
+  q32,
+  timeBasis,
+  type TimeBasis,
   q8,
   toTicks,
   TICKS_PER_GAME_HOUR,
@@ -91,9 +96,29 @@ export interface RuntimeNestTuning {
   tunnel: {
     antsPerCmWidth: number;
   };
+  /**
+   * Disease (M2.7, numbers file section 7). Durations in ticks (life-history class), rates as Q32
+   * probabilities per tick, fractions as Q32 probabilities per event (a draw is `r < q`).
+   */
+  disease: RuntimeDisease;
 }
 
-export function loadNestTuning(t: Tuning): RuntimeNestTuning {
+export interface RuntimeDisease {
+  corpseInfectiousTicks: number;
+  /** Per tick, per infectious corpse in the room. */
+  roomExposurePerCorpsePerTickQ32: number;
+  contactTransmissionQ32: number;
+  contactKillQ32: number;
+  groomClearQ32: number;
+  /** Per tick. */
+  selfGroomPerTickQ32: number;
+  nurseBroodGroomClearQ32: number;
+  exposedCarryTicks: number;
+  infectionLethalTicks: number;
+  killQ32: number;
+}
+
+export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): RuntimeNestTuning {
   const visit = t.colony.physiologyPeriodTicks;
   const env = t.climate.environmentPeriodTicks;
   const p = (k: string): string => `tuning.${k}`;
@@ -186,5 +211,34 @@ export function loadNestTuning(t: Tuning): RuntimeNestTuning {
       sealCells: t.founding.foundingSealCellsCount,
     },
     tunnel: { antsPerCmWidth: t.tunnel.tunnelAntsPerCmWidthCount },
+    disease: {
+      corpseInfectiousTicks: lifeHistoryTicksOf(t.disease.corpseInfectiousAfterRealDays, basis),
+      roomExposurePerCorpsePerTickQ32: lifeHistoryRateQ32(
+        t.disease.roomExposurePerCorpsePerRealDay,
+        basis,
+        p('disease.roomExposurePerCorpsePerRealDay'),
+      ),
+      contactTransmissionQ32: q32(
+        t.disease.contactTransmissionFraction,
+        p('disease.contactTransmissionFraction'),
+      ),
+      contactKillQ32: q32(
+        t.disease.contactInfectionKillFraction,
+        p('disease.contactInfectionKillFraction'),
+      ),
+      groomClearQ32: q32(t.disease.groomingClearFraction, p('disease.groomingClearFraction')),
+      selfGroomPerTickQ32: lifeHistoryRateQ32(
+        t.disease.selfGroomClearPerRealDay,
+        basis,
+        p('disease.selfGroomClearPerRealDay'),
+      ),
+      nurseBroodGroomClearQ32: q32(
+        t.disease.nurseBroodGroomClearFraction,
+        p('disease.nurseBroodGroomClearFraction'),
+      ),
+      exposedCarryTicks: lifeHistoryTicksOf(t.disease.exposedCarryRealDays, basis),
+      infectionLethalTicks: lifeHistoryTicksOf(t.disease.infectionLethalRealDays, basis),
+      killQ32: q32(t.disease.infectionKillFraction, p('disease.infectionKillFraction')),
+    },
   };
 }

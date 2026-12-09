@@ -5,6 +5,7 @@
 import { TUNING, type Tuning } from '@formicarium/data';
 import { buildEvaporation, type EvaporationTable } from '../detmath/evap.ts';
 import { behaviourTicks } from '../time.ts';
+import type { TimeBasis } from './convert.ts';
 import { loadColonyTuning, type RuntimeColonyTuning } from './colony-tuning.ts';
 import { loadNestTuning, type RuntimeNestTuning } from './nest-tuning.ts';
 
@@ -96,7 +97,7 @@ export function fieldType(t: Tuning['fields']['types']['foodTrail']): RuntimeFie
   };
 }
 
-export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
+export function loadTuning(t: Tuning = TUNING, basis?: TimeBasis): RuntimeTuning {
   const a = t.ant;
   const f = t.fields.types;
   const sqrtDtQ8 = new Int32Array(6);
@@ -154,6 +155,6 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       sqrtDtQ8,
     },
     colony: loadColonyTuning(t),
-    nest: loadNestTuning(t),
+    nest: loadNestTuning(t, basis),
   };
 }
