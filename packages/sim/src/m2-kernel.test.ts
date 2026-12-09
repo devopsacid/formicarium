@@ -141,6 +141,18 @@ describe('bench-20k-nest: 20,000 ants in a prebuilt 512 x 200 section', () => {
   });
 });
 
+describe('section grids in the spatial hash (ADR-006 section 6.4)', () => {
+  it('has one 4 cm bucket grid per allocated nest row over its whole section', () => {
+    const c = load('bench-20k-nest', 1, 200);
+    expect([c.hash.bucketsX(2), c.hash.bucketsY(2)]).toEqual([128, 50]);
+    expect(c.hash.hasLayer(3)).toBe(false); // maxNests is 1
+    const m1 = load('m1-colony', 3);
+    // the legacy section is 256 wide and chamber + 32 deep: more buckets than the chamber alone
+    expect(m1.hash.bucketsX(2)).toBe(64);
+    expect(m1.hash.bucketsY(2)).toBeGreaterThanOrEqual(16);
+  });
+});
+
 describe('legacy scenarios keep working on the carved section', () => {
   it('m1-colony: ants stay in the chamber and the section hash covers the soil', () => {
     const c = load('m1-colony', 3);
