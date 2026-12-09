@@ -68,6 +68,15 @@ export function due(i: number, tick: number, dt: number, n: number): boolean {
   return (n - ((i + tick) % n)) % n < dt;
 }
 
+/**
+ * First slot of a strided scan at dt = 1: the smallest `i >= 0` with `(i + tick) % n === 0`
+ * (`due` for every slot with dt = 1). Visit `start, start + n, ...` in ascending order, which
+ * is the order of the full scan. Valid only while no slot has dt > 1 (no reduced detail).
+ */
+export function dueStart(tick: number, n: number): number {
+  return (n - (tick % n)) % n;
+}
+
 export function isFar(layer: number, posX: number, posY: number, focus: FocusRect): boolean {
   if (layer !== focus.layer) return true;
   const cx = posX >> 15;

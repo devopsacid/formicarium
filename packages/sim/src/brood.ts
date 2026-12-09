@@ -31,7 +31,7 @@ import { randInto, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import { CannibalStage, type RuntimeSpecies } from './runtime/species.ts';
-import { due } from './scheduler.ts';
+import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { World } from './sim.ts';
 import { Flag, Kind, type AntColumns, type AntStore } from './store.ts';
@@ -189,7 +189,9 @@ export class BroodSystem implements System<World> {
     const { flags, kind, stepDt } = cols;
     const tick = ctx.tick;
     const period = this.#rt.tuning.colony.physiologyPeriodTicks;
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    const reduced = ctx.reducedDetail;
+    const step = reduced ? 1 : period;
+    for (let i = reduced ? 0 : dueStart(tick, period), hwm = ants.hwm; i < hwm; i += step) {
       if (kind[i] !== Kind.BROOD) continue;
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       const dt = stepDt[i] as number;

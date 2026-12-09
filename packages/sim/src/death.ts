@@ -19,7 +19,7 @@ import type { StateHasher } from './hash.ts';
 import type { NestTable } from './nest.ts';
 import { becomeCorpse } from './physiology.ts';
 import { SystemId } from './rng.ts';
-import { due } from './scheduler.ts';
+import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { HashSection, World } from './sim.ts';
 import { HashTag } from './sim.ts';
@@ -197,7 +197,9 @@ export class DeathSystem implements System<World> {
     const { kind, flags, stepDt, deathTick, layer, taskState } = c;
     const tick = ctx.tick;
     const { cueDelayTicks, decayTicks, periodTicks, nests } = this.#o;
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    const reduced = ctx.reducedDetail;
+    const step = reduced ? 1 : periodTicks;
+    for (let i = reduced ? 0 : dueStart(tick, periodTicks), hwm = ants.hwm; i < hwm; i += step) {
       if (kind[i] !== Kind.CORPSE) continue;
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       const dt = stepDt[i] as number;

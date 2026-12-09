@@ -39,7 +39,7 @@ import type { NurseHooks } from './nurse.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import { Nutrient } from './runtime/foods.ts';
-import { due } from './scheduler.ts';
+import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { HashSection, World } from './sim.ts';
 import { HashTag } from './sim.ts';
@@ -517,7 +517,10 @@ export class AllocationSystem implements System<World> {
     const period = this.#ct.taskEvaluationPeriodTicks;
     const state = this.state;
     const hooks = this.nurse;
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    // dt = 1 for every stepping slot unless reduced detail: only every period-th slot is due
+    const reduced = ctx.reducedDetail;
+    const step = reduced ? 1 : period;
+    for (let i = reduced ? 0 : dueStart(tick, period), hwm = ants.hwm; i < hwm; i += step) {
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       const dt = stepDt[i] as number;
       if (dt === 0 || !due(i, tick, dt, period)) continue;

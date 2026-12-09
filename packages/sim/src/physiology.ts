@@ -17,7 +17,7 @@ import type { Runtime } from './runtime/load.ts';
 import type { RuntimeActivity } from './runtime/species.ts';
 import { Carried, ForageState, IdleState, TaskId } from './tasks.ts';
 import { Nutrient } from './runtime/foods.ts';
-import { due } from './scheduler.ts';
+import { due, dueStart } from './scheduler.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { World } from './sim.ts';
 import { Flag, Kind, type AntColumns } from './store.ts';
@@ -123,7 +123,9 @@ export class PhysiologySystem implements System<World> {
     const species0 = this.#rt.species;
     const access = this.storeAccess;
 
-    for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    const reduced = ctx.reducedDetail;
+    const step = reduced ? 1 : period;
+    for (let i = reduced ? 0 : dueStart(tick, period), hwm = ants.hwm; i < hwm; i += step) {
       if (((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       const k = kind[i] as number;
       if (k !== Kind.WORKER && k !== Kind.QUEEN) continue;

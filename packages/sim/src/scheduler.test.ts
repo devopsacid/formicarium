@@ -5,6 +5,7 @@ import {
   TICK_PHASES,
   createFocus,
   due,
+  dueStart,
   isFar,
   reducedDetailForSpeed,
   stepPrepass,
@@ -182,5 +183,18 @@ describe('stepPrepass', () => {
     store.cols.layer[0] = 1;
     stepPrepass(store.cols, store.hwm, 1, true, focus);
     expect(store.cols.flags[0]! & Flag.FAR).toBe(Flag.FAR);
+  });
+});
+
+describe('dueStart (strided scans at dt = 1)', () => {
+  it('visits exactly the slots that `due` selects, in ascending order', () => {
+    for (const n of [1, 2, 3, 10, 25])
+      for (const tick of [0, 1, 7, 9, 10, 11, 99, 1234, 2_147_483_653]) {
+        const strided: number[] = [];
+        for (let i = dueStart(tick, n); i < 200; i += n) strided.push(i);
+        const scanned: number[] = [];
+        for (let i = 0; i < 200; i++) if (due(i, tick, 1, n)) scanned.push(i);
+        expect(strided).toEqual(scanned);
+      }
   });
 });
