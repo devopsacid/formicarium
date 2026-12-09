@@ -1871,3 +1871,26 @@ Tried and dropped: hoisting the layer lookup in `SpatialHash.rebuild` and a no-f
 `stepPrepass` (hash-identical, no measurable change). WebAssembly stays deferred (addendum
 2026-12-03, part 5): the JS pass did not make the kernels the problem; the next re-check is after
 M2-E.
+
+### Addendum 2026-12-09: second JavaScript pass (PERF-JS2), X1 still 10.7 to 11.0 ms
+
+**X1 measurement rule (set by the lead).** Wait until the 1-minute load is below 1, run
+`fm bench bench-20k-living --ants 20000` three times back to back, and take the **median of the
+three means** as X1. Quote `uptime` with each number. Never kill processes you did not start. On
+2026-12-09 the 1-minute load never dropped below 1.0 (other lanes were running), so the numbers
+below are the best this host gave, with the load quoted; compare only within a paired run.
+
+Note: `fm bench ... --gate` prints two blocks (5,000 and 20,000 ants) and the gate reads the second;
+use `--ants 20000` for one run.
+
+| Step | Result |
+| --- | --- |
+| (d) Pile rejection in `#pickup`, `50fbe44` | **Landed, hash-identical** (all golden pins, m1-colony seed 3 `177af6b52a35b9dc`, unchanged; `pnpm test` of `sim` and `tools` 852 passed). `WorldTables.pileNear(x, y)` reads a 64 x 64 grid (`#pileCells`, cell = longest map side / 64, derived from the pile rows, not hashed or saved, rebuilt by `addPile`); a false answer means no pile disc contains the point, so `#pickup` returns before its pile loop. The test `world.test.ts` checks it never rejects a point inside a disc and rejects over 90 % of far points. X1 before (main `476d9c0`) 10.81, 10.82, 10.82 (median **10.82**, load 0.94 to 1.08); after 11.20, 10.70, 10.87 (median **10.87**, load 0.95 to 1.5, cadence key at 1 so only the grid differs): **no measurable change**. The estimate of 0.4 ms was too high: six distance tests per searcher cost under the 0.2 ms noise. 10x, one pair: 10.02 ms before, 10.48 after (noise; load 0.8 to 1.1). |
+| (c) Physiology stride at 10x | **Not done.** Striding is valid only when no slot has `stepDt > 1`. At 10x a slot is far (dt up to 5) when it is off the focused layer or outside the focus rectangle, and in every living scenario the nest layers are far from the surface focus, so the condition is false on every tick of the measured 10x run (and on any run with a populated nest). The stride would be hash-preserving but never taken. |
+| (a) Random-search steer cadence, `0535c9f` on branch `lane/perf-js2` (**not merged**) | **Implemented, measured, not landed.** `ant.searchSteerCadenceTicks` (schema 1..5, Ticks, default 2) made `#explore` SEARCH skip the draw, no-entry probe and trail detection on the off ticks (timer still runs every tick), noise scaled by the interval. A counter probe confirmed it: about 8,000 SEARCH calls per tick, half returned early. Paired 20k A/B, key 1 against 2, three alternations, load 0.95 to 1.5: tick 11.20 / 10.70 / 10.87 against 11.07 / 10.90 / 10.95 (median 10.87 against 10.95), decision phase 5.41 / 5.12 / 5.22 against 5.33 / 5.24 / 5.28 ms. **No gain.** The search ant's cost is memory traffic on the slot's columns, which movement reads next anyway, not the steering arithmetic. Landing it would move every golden hash and need the 25-minute colony gate, the three cut scenarios and the emergence gate for nothing, so it was not landed and the hashes are unchanged (trail-toy `83a14c0e207e2761`, war-duel `f20547a504d04c2f`, m1-colony `177af6b52a35b9dc`, bench-20k-living `3cdc4c29dd27d4b9`). The branch keeps the code and its tests for the owner to reconsider. |
+
+**Conclusion.** The decision phase (5.1 to 5.4 ms, about 45,800 slots walked once, half of them
+brood) is bound by per-slot memory traffic, not by per-ant arithmetic, so further cadence and
+reject tricks do not move X1. What is left is option (b) (take brood out of the walked slot range,
+about 0.7 ms, changes slot assignment and hashes; **not approved**) or a layout change (fewer
+columns touched per slot). X1 stays at 10.7 to 11.0 ms mean with the gate passing only from a cold idle machine.
