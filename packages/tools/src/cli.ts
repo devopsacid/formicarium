@@ -37,7 +37,7 @@ const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
   fm replay <log.flg>
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
-  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N]
+  fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
@@ -46,7 +46,14 @@ const USAGE = `usage:
 
 class UsageError extends Error {}
 
-const BOOLEAN_FLAGS = new Set(['gate', 'no-trail', 'no-controls', 'json', 'mirror']);
+const BOOLEAN_FLAGS = new Set([
+  'gate',
+  'no-trail',
+  'no-controls',
+  'json',
+  'mirror',
+  'reduced-detail',
+]);
 
 interface Parsed {
   positional: string[];
@@ -70,6 +77,14 @@ function parse(args: readonly string[]): Parsed {
     } else positional.push(a);
   }
   return { positional, flags };
+}
+
+/** `--focus cx0,cy0,cx1,cy1`: chunk rectangle (128 cm chunks) of the near area at 10x. */
+function focusFlag(raw: string): [number, number, number, number] {
+  const parts = raw.split(',');
+  if (parts.length !== 4 || !parts.every((v) => /^\d+$/.test(v)))
+    throw new UsageError('--focus must be cx0,cy0,cx1,cy1 (chunk indexes)');
+  return parts.map(Number) as [number, number, number, number];
 }
 
 function intFlag(flags: Map<string, string>, name: string, fallback?: number): number {
@@ -273,6 +288,8 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         antCounts: counts,
         warmupTicks: intFlag(flags, 'warmup', 1500),
         measureTicks: intFlag(flags, 'ticks', 1000),
+        reducedDetail: flags.has('reduced-detail'),
+        ...(flags.has('focus') ? { focus: focusFlag(flags.get('focus') as string) } : {}),
       });
       io.out(formatBench(r));
       const big = r.runs.find((x) => x.ants >= intFlag(flags, 'gate-ants', BENCH_THRESHOLD_ANTS));

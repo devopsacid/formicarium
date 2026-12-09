@@ -15,6 +15,10 @@ export interface BenchOptions {
   warmupTicks: number;
   measureTicks: number;
   seed?: number;
+  /** Measure at speed 10 (reduced detail, ADR-003) after the 1x warm-up. */
+  reducedDetail?: boolean;
+  /** Focus chunk rectangle `[cx0, cy0, cx1, cy1]` on the surface for the 10x run (default: all near). */
+  focus?: [number, number, number, number];
 }
 
 export interface PhaseStat {
@@ -33,6 +37,8 @@ export interface BenchRun {
   /** Mean of tick time minus the sum of phase times: checkpoint hashing and hook overhead. */
   otherMeanMs: number;
   chunks: number;
+  reducedDetail: boolean;
+  focus: [number, number, number, number] | null;
 }
 
 export interface BenchResult {
@@ -57,6 +63,16 @@ export function runBench(options: BenchOptions): BenchResult {
       antCount: ants,
     });
     c.sim.run(options.warmupTicks);
+    const reduced = options.reducedDetail === true;
+    if (reduced) {
+      // what a logged `speed 10` and `focus` intent set; the host may write them between ticks
+      const w = c.sim.world;
+      w.reducedDetail = true;
+      if (options.focus !== undefined) {
+        const [cx0, cy0, cx1, cy1] = options.focus;
+        Object.assign(w.focus, { layer: 0, cx0, cy0, cx1, cy1 });
+      }
+    }
     const n = options.measureTicks;
     const phaseMs = Array.from({ length: phaseCount }, () => new Float64Array(n));
     const tickMs = new Float64Array(n);
@@ -87,6 +103,8 @@ export function runBench(options: BenchOptions): BenchResult {
       phases,
       otherMeanMs: meanMs - phases.reduce((a, p) => a + p.meanMs, 0),
       chunks: c.fields.chunkCount,
+      reducedDetail: reduced,
+      focus: reduced && options.focus !== undefined ? options.focus : null,
     });
   }
   return { scenario: options.scenario, warmupTicks: options.warmupTicks, runs };
@@ -98,7 +116,10 @@ export function formatBench(r: BenchResult): string {
   const lines: string[] = [];
   for (const run of r.runs) {
     lines.push(
-      `bench ${r.scenario}: ${run.ants} ants, ${run.ticks} ticks after ${r.warmupTicks} warm-up ticks, ${run.chunks} field chunks`,
+      `bench ${r.scenario}: ${run.ants} ants, ${run.ticks} ticks after ${r.warmupTicks} warm-up ticks, ${run.chunks} field chunks` +
+        (run.reducedDetail
+          ? `, reduced detail (10x), focus ${run.focus === null ? 'whole surface' : `chunks ${run.focus.join(',')}`}`
+          : ''),
     );
     lines.push(
       `  tick   mean ${ms(run.meanMs)} ms   p95 ${ms(run.p95Ms)} ms   max ${ms(run.maxMs)} ms`,

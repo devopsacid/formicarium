@@ -39,4 +39,38 @@ describe('bench', () => {
     expect(text).toMatch(/decision/);
     expect(text).toMatch(/threshold/);
   });
+
+  it('measures at reduced detail (10x) after a 1x warm-up and says so', () => {
+    const r = runBench({
+      scenario: 'bench-20k',
+      antCounts: [300],
+      warmupTicks: 50,
+      measureTicks: 30,
+      reducedDetail: true,
+    });
+    expect(r.runs[0]!.reducedDetail).toBe(true);
+    expect(formatBench(r)).toMatch(/reduced detail \(10x\)/);
+    const plain = runBench({
+      scenario: 'bench-20k',
+      antCounts: [300],
+      warmupTicks: 50,
+      measureTicks: 30,
+    });
+    expect(plain.runs[0]!.reducedDetail).toBe(false);
+    expect(formatBench(plain)).not.toMatch(/reduced detail/);
+  });
+
+  it('a focus rectangle makes the rest far (fewer ants step)', () => {
+    const run = (focus?: [number, number, number, number]) =>
+      runBench({
+        scenario: 'bench-20k',
+        antCounts: [300],
+        warmupTicks: 20,
+        measureTicks: 10,
+        reducedDetail: true,
+        ...(focus === undefined ? {} : { focus }),
+      }).runs[0]!;
+    expect(run([0, 0, 0, 0]).focus).toEqual([0, 0, 0, 0]);
+    expect(run().focus).toBeNull();
+  });
 });
