@@ -35,9 +35,9 @@ describe('entity ids', () => {
   });
 });
 
-describe('column registry layout version 2', () => {
+describe('column registry layout version 3', () => {
   it('has the ADR-003 columns in order, then scratch', () => {
-    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(2);
+    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(3);
     const names = ANT_COLUMNS.filter((c) => !('scratch' in c)).map((c) => c.name);
     expect(names).toEqual([
       'gen',
@@ -78,14 +78,16 @@ describe('column registry layout version 2', () => {
       'destinedCaste',
       'deathCause',
       'deathTick',
+      // layout 3 (ADR-006 section 11.1): columns 39 and 40
+      'nest',
+      'contactTick',
     ]);
-    expect(ANT_COLUMNS.slice(-2)).toMatchObject([
-      { name: 'stepDt', scratch: true },
-      { name: 'contactTick', type: 'u32', scratch: true },
-    ]);
+    expect(ANT_COLUMNS.find((c) => c.name === 'nest')).toMatchObject({ type: 'u8' });
+    expect(ANT_COLUMNS.find((c) => c.name === 'contactTick')).toMatchObject({ type: 'u32' });
+    expect(ANT_COLUMNS.slice(-1)).toMatchObject([{ name: 'stepDt', scratch: true }]);
   });
 
-  it('lives in one ArrayBuffer with 8-byte-aligned columns, 95 hashed bytes per slot', () => {
+  it('lives in one ArrayBuffer with 8-byte-aligned columns, 100 hashed bytes per slot', () => {
     const s = ants(1024);
     let hashedBytes = 0;
     for (const c of s.columns) {
@@ -94,14 +96,39 @@ describe('column registry layout version 2', () => {
       expect(s.arrays[c.name]?.byteOffset).toBe(c.offset);
       if (c.hashed) hashedBytes += c.bytes;
     }
-    expect(hashedBytes / 1024).toBe(95);
-    expect(s.buffer.byteLength).toBeLessThan(100 * 1024 + 8);
-    // scratch is placed after the hashed block
-    const lastHashedEnd = Math.max(
-      ...s.columns.filter((c) => c.hashed).map((c) => c.offset + c.bytes),
+    expect(hashedBytes / 1024).toBe(100);
+    // columns do not overlap
+    const spans = s.columns.map((c) => [c.offset, c.offset + c.bytes] as const).sort((a, b) => a[0] - b[0]);
+    for (let k = 1; k < spans.length; k++)
+      expect((spans[k] as readonly number[])[0]).toBeGreaterThanOrEqual(
+        (spans[k - 1] as readonly number[])[1] as number,
+      );
+  });
+
+  it('keeps hash order (hashed columns in registry order, then scratch) whatever the placement', () => {
+    const s = ants(1024);
+    const registry = [
+      ...ANT_COLUMNS.filter((c) => !('scratch' in c)),
+      ...ANT_COLUMNS.filter((c) => 'scratch' in c),
+    ].map((c) => c.name);
+    expect(s.columns.map((c) => c.name)).toEqual(registry);
+  });
+
+  it('places the hot per-tick columns first and off the 4 KiB cache-set stride', () => {
+    // capacity 65,536 makes every column start on a 64 KiB multiple without a skew, so the ~16
+    // streams of a tick walk all fall in the same L1 and L2 sets
+    const s = ants(65_536);
+    const hot = s.columns.filter((c) => c.hot);
+    expect(hot.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['flags', 'kind', 'layer', 'posX', 'posY', 'task', 'heading', 'speed']),
     );
-    for (const c of s.columns.filter((c) => !c.hashed))
-      expect(c.offset).toBeGreaterThanOrEqual(lastHashedEnd);
+    const coldStart = Math.min(...s.columns.filter((c) => !c.hot).map((c) => c.offset));
+    for (const c of hot) expect(c.offset).toBeLessThan(coldStart);
+    const sets = new Set(hot.map((c) => (c.offset % 4096) >> 6));
+    expect(sets.size).toBe(hot.length);
+    for (const c of s.columns) {
+      expect(c.offset % 64).toBe(0);
+    }
   });
 
   it('exposes typed views with the declared types and lanes', () => {
@@ -113,6 +140,38 @@ describe('column registry layout version 2', () => {
     expect(s.cols.lastTrail).toBeInstanceOf(Float32Array);
     expect(s.cols.thresholds).toHaveLength(8 * 32);
     expect(s.cols.heading).toHaveLength(32);
+  });
+});
+
+describe('the nest column (layout 3)', () => {
+  it('is 255 (none) on the surface and layer - 2 on a nest layer, unless the spawn names a nest', () => {
+    const s = ants();
+    s.spawn(1, 0, 0, 0, 0, 0, 0); // surface
+    s.spawn(1, 0, 0, 2, 0, 0, 0); // layer 2 = nest row 0
+    s.spawn(1, 0, 0, 5, 0, 0, 0); // layer 5 = nest row 3
+    s.spawn(2, 0, 0, 0, 0, 0, 0, 7); // a queen on the surface that belongs to nest row 7
+    s.commit(0);
+    expect([0, 1, 2, 3].map((i) => s.cols.nest[i])).toEqual([255, 0, 3, 7]);
+  });
+
+  it('is reset to 0 with the rest of a freed slot and rewritten on reuse', () => {
+    const s = ants();
+    s.spawn(1, 0, 0, 3, 0, 0, 0);
+    s.commit(0);
+    expect(s.cols.nest[0]).toBe(1);
+    s.kill(0);
+    s.commit(1);
+    expect(s.cols.nest[0]).toBe(0);
+    s.spawn(1, 0, 0, 0, 0, 0, 0);
+    s.commit(2);
+    expect(s.cols.nest[0]).toBe(255);
+  });
+
+  it('contactTick is hashed state, stepDt is scratch', () => {
+    const s = ants();
+    const byName = new Map(s.columns.map((c) => [c.name, c]));
+    expect(byName.get('contactTick')?.hashed).toBe(true);
+    expect(byName.get('stepDt')?.hashed).toBe(false);
   });
 });
 

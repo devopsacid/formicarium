@@ -156,7 +156,7 @@ describe('determinism', () => {
     const stepped = createSim({ seed: 1 });
     stepped.step();
     expect(hashOf(stepped)).not.toBe(h0);
-    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(2);
+    expect(SIM_ENTITY_LAYOUT_VERSION).toBe(3);
     expect(hashOf(createSim({ seed: 1 }))).toBe(h0);
   });
 
