@@ -953,3 +953,42 @@ nest-layer tunnel slowdown and field steering are M2-N's.
   same code on `bench-20k-living` in the same session, inside the §13 budget of +1.0 ms. A first
   version of `pointInChamber` that scanned to the next air cell took 100 ms per tick there;
   the derived air and tag lists replaced it.
+
+### M2-H addendum: disease (2026-12-09)
+
+Implemented as `packages/sim/src/disease.ts` over docs/design/m2-nest-numbers.md section 7. Where
+the code differs from, or fills in, the text above:
+
+1. **State is two columns, no section.** `infection` (ADR-003 column 30): bits 0-1 healthy, exposed
+   or infected, bit 2 the route (contact), bit 3 the fatal draw. `deathTick` of a living ant holds
+   the tick its current state began (it is 0 for a living ant otherwise and `becomeCorpse`
+   overwrites it). Both are hashed with the store and saved with it, so no `StateSection` was
+   needed. `becomeCorpse` now clears `infection` (a corpse's age, not a state, makes it
+   infectious). The room source counts are derived and rebuilt every physiology period; the
+   `counters` (exposures by route, infections, recoveries, groomings) are diagnostics for tests
+   and bands: not state, not saved. Disease deaths are counted by `DeathCounters` (cause 8).
+2. **Where it runs.** `ScenarioSimOptions.disease` defaults to on in M2 scenarios (a `soil` block)
+   and off in every other scenario: `m1-colony`, `trail-toy` and the war scenarios do not
+   register the system, so their hashes and the ADR-008 section k bands are untouched. The
+   `disease` tuning section is in `M2_TUNING_SECTIONS`, so only M2 scenarios hash it.
+   `LIVING_PHASE_ORDER.physiology` starts with `DISEASE` (it rebuilds the source counts first).
+3. **Hooks, no change to M2-N files.** The per-ant step rides the physiology visit through
+   `PhysiologySystem.visitHook` (one call after ageing and the outside hazard). Contacts are the
+   existing trophallaxis exchanges: `living.trophallaxis.onExchange` is set to
+   `DiseaseSystem.onContact` in `scenario.ts` (the hook was documented "null in a game"; it is
+   now the disease contact in M2 scenarios and tests that set it replace it). `trophallaxis.ts`,
+   `ants.ts` and the task files are unchanged. A contact exists only where food moves, so a nest
+   without hungry ants and fed ants has no contact spread.
+4. **Rooms.** Rooms do not exist yet (M2-N). "In a room with a corpse" is `DiseaseSystem.roomOf`,
+   one replaceable function: the tag of the air cell under the point (`NestTable.zoneAt`), a
+   tagged non-general cell being a room, key `nest * 16 + tag`. A corpse in a tunnel (tag 0), on
+   the surface (the midden) or carried is not a source. M2-N or M2-G swap the function for
+   `rooms.ts` rooms; nothing else changes. An ant is exposed by the corpses of its own room only.
+5. **Waste** has no entities yet, so the only source is corpses, as in the numbers file 7.1.
+6. **Brood** is not modelled: only workers and queens carry the state. `nurseBroodGroomClearFraction`
+   is in the data and converted (`nurseBroodGroomClearQ32`) but unused until brood exposure
+   exists; a nurse call site would be in `nurse.ts` (M2-N's file).
+7. **Units.** `...RealDays` keys are life-history durations (`lifeHistoryTicksOf`: 2, 1 and 3 real
+   days are 1,105, 552 and 1,657 ticks at the default year) and `...PerRealDay` keys life-history
+   rates (`lifeHistoryRateQ32`, per tick; the room exposure is 3.62e-4 per corpse per 10-tick
+   visit). `loadTuning` takes the time basis for them (`loadRuntime` passes it).
