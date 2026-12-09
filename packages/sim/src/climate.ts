@@ -15,6 +15,11 @@ import { Material, Mark, SOIL_HEADROOM, type SoilGrid } from './soil.ts';
 import { MAX_ROOMS_PER_NEST, type RoomMap } from './rooms.ts';
 
 const SLOTS = MAX_ROOMS_PER_NEST + 1;
+const HEAD = SOIL_HEADROOM;
+const WET = Mark.WET;
+const STONE = Material.STONE;
+const BROOD = ZoneKind.BROOD;
+const PUPA = ZoneKind.PUPA;
 const MAX_DEPTH_INDEX = DEPTH_CURVE_Q16.length - 1;
 
 /** `roomFlags` bits (the wire layout of ADR-006 section 11.2 minus the shift: bit3 is M2-G's). */
@@ -161,8 +166,7 @@ export class NestClimate {
       // mound cells above the room's centre column
       const cx = rooms.centroidX(row, r);
       let mound = 0;
-      for (let k = 1; k <= SOIL_HEADROOM; k++)
-        if (soil[(SOIL_HEADROOM - k) * stride + cx] !== 0) mound++;
+      for (let k = 1; k <= HEAD; k++) if (soil[(HEAD - k) * stride + cx] !== 0) mound++;
       if (mound > 0)
         temp += Math.floor(
           (t.moundBonusCQ8 * (mound < t.moundRefCells ? mound : t.moundRefCells)) / t.moundRefCells,
@@ -179,7 +183,7 @@ export class NestClimate {
         const x = cell & 0xffff;
         const y = cell >> 16;
         if (
-          ((mark[(y + SOIL_HEADROOM) * stride + x] as number) & Mark.WET) !== 0 ||
+          ((mark[(y + HEAD) * stride + x] as number) & WET) !== 0 ||
           (gwPu > 0 && y * 256 + 128 >= gwPu)
         )
           wet++;
@@ -206,7 +210,7 @@ export class NestClimate {
       this.#flags[i] =
         ((this.#flags[i] as number) & RoomFlag.UNSTABLE) | (flooded ? RoomFlag.FLOODED : 0);
       // preferred BROOD room: the nearest to the optimum, eligible rooms first (not flooded, humid enough)
-      if (!flooded && rooms.tagCount(row, r, ZoneKind.BROOD) > 0) {
+      if (!flooded && rooms.tagCount(row, r, BROOD) > 0) {
         const tier = hum >= this.#minHumidity ? 2 : 1;
         const dist = temp > t.broodOptimumCQ8 ? temp - t.broodOptimumCQ8 : t.broodOptimumCQ8 - temp;
         if (tier > broodTier || (tier === broodTier && dist < broodDist)) {
@@ -216,7 +220,7 @@ export class NestClimate {
         }
       }
       // preferred PUPA room: the warmest, then the driest
-      if (!flooded && rooms.tagCount(row, r, ZoneKind.PUPA) > 0) {
+      if (!flooded && rooms.tagCount(row, r, PUPA) > 0) {
         if (pupaTier === 0 || temp > pupaTemp || (temp === pupaTemp && hum < pupaHum)) {
           bestPupa = r;
           pupaTier = 1;
@@ -254,20 +258,16 @@ export class NestClimate {
     for (let x = rooms.minX(row, room), x1 = rooms.maxX(row, room); x <= x1; x++) {
       let top = -1;
       for (let y = y0; y <= y1; y++)
-        if (ids[(y + SOIL_HEADROOM) * stride + x] === room) {
+        if (ids[(y + HEAD) * stride + x] === room) {
           top = y;
           break;
         }
       if (top < 0) continue;
       for (let k = 1; k <= this.#stoneNear && top - k >= 0; k++) {
         const y = top - k;
-        if ((soil[(y + SOIL_HEADROOM) * stride + x] as number) >> 4 !== Material.STONE) continue;
+        if ((soil[(y + HEAD) * stride + x] as number) >> 4 !== STONE) continue;
         let up = y;
-        while (
-          up > 0 &&
-          (soil[(up - 1 + SOIL_HEADROOM) * stride + x] as number) >> 4 === Material.STONE
-        )
-          up--;
+        while (up > 0 && (soil[(up - 1 + HEAD) * stride + x] as number) >> 4 === STONE) up--;
         if (up <= this.#stoneReach) return true;
         break;
       }

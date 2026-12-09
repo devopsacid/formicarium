@@ -36,6 +36,18 @@ export const FIELD_COUNT = 8;
 export const UNREACHABLE = 65_535;
 export const SATURATED = 65_534;
 
+/** Local copies of imported constants: hot loops then read a module variable, not an export getter. */
+const HEAD = SOIL_HEADROOM;
+const MARK_DIG = Mark.DIG;
+const MARK_FILL = Mark.FILL;
+const T_QUEEN = ZoneKind.QUEEN;
+const T_STORE = ZoneKind.STORE;
+const T_ENTRY = ZoneKind.ENTRY;
+const T_GUARD = ZoneKind.GUARD;
+const T_GRANARY = ZoneKind.GRANARY;
+const T_WINTER = ZoneKind.WINTER;
+const T_BROOD = ZoneKind.BROOD;
+const T_PUPA = ZoneKind.PUPA;
 const COST_ORTHO = 2;
 const COST_DIAG = 3;
 /** `state` plane bit: the cell is a passable air cell of the section; bits 0..7 are the seeds. */
@@ -104,7 +116,7 @@ export class FlowFields {
     return this.#prev[row] as Uint16Array;
   }
   cost(row: number, f: number, cx: number, cy: number): number {
-    return this.data(row, f)[(cy + SOIL_HEADROOM) * this.soil.stride + cx] as number;
+    return this.data(row, f)[(cy + HEAD) * this.soil.stride + cx] as number;
   }
 
   clear(row: number): void {
@@ -158,28 +170,27 @@ export class FlowFields {
     }
   }
 
-  /** Full recompute of field `f` of a row: seeds are the air cells whose state has bit `f`. */
-  recompute(row: number, f: number): void {
+  /**
+   * Full recompute of field `f` of a row: the seeds are the air cells (`air[0..n)`, as
+   * `cy << 16 | cx`) whose state has bit `f`.
+   */
+  recompute(row: number, f: number, air: Int32Array, n: number): void {
     const s = this.soil;
     const field = this.data(row, f);
     const state = this.state(row);
     const w = s.width(row);
-    const d = s.depth(row);
     const stride = s.stride;
     field.fill(UNREACHABLE);
     const bit = 1 << f;
     this.#head = 0;
     this.#tail = 0;
     this.#size = 0;
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * stride;
-      for (let cx = 0; cx < w; cx++) {
-        const i = base + cx;
-        const st = state[i] as number;
-        if ((st & AIR) !== 0 && (st & bit) !== 0) {
-          field[i] = 0;
-          this.#push(i);
-        }
+    for (let k = 0; k < n; k++) {
+      const cell = air[k] as number;
+      const i = ((cell >> 16) + HEAD) * stride + (cell & 0xffff);
+      if (((state[i] as number) & bit) !== 0) {
+        field[i] = 0;
+        this.#push(i);
       }
     }
     this.#drain(field, state, w);
@@ -260,8 +271,13 @@ export class NestNavigation {
   readonly stats: NavigationStats = { recomputes: 0, relaxations: 0 };
   readonly #raw: Uint8Array[] = [];
   readonly #list: Int32Array;
+  /** Per row: the raw seed counts QUEEN, STORE, ENTRY of the last scan. */
+  readonly #counts: Int32Array;
+  /** Per row: the plane indices of the EXIT seeds of the last scan, -1 = none. */
+  readonly #exitCells: Int32Array;
+  readonly #exitNew = new Int32Array(MAX_ENTRANCES_PER_NEST);
+  #exitGone = 0;
   #listN = 0;
-  #queenRoom = 0;
 
   constructor(nests: NestTable, tuning: RuntimeNestTuning, options: ClimateOptions) {
     this.nests = nests;
@@ -275,6 +291,8 @@ export class NestNavigation {
     this.climate = new NestClimate(nests, this.rooms, tuning, options);
     for (let r = 0; r < nests.soil.rows; r++) this.#raw.push(new Uint8Array(this.fields.planeSize));
     this.#list = new Int32Array(LIST_CAP);
+    this.#counts = new Int32Array(nests.soil.rows * 3);
+    this.#exitCells = new Int32Array(nests.soil.rows * MAX_ENTRANCES_PER_NEST).fill(-1);
     nests.soil.onTopologyCommit((row) => this.commit(row));
   }
 
@@ -287,15 +305,16 @@ export class NestNavigation {
       this.rooms.rebuild(row);
       this.fields.clear(row);
       this.climate.clear(row);
+      this.#exitCells.fill(-1, row * MAX_ENTRANCES_PER_NEST, (row + 1) * MAX_ENTRANCES_PER_NEST);
       return;
     }
     this.rooms.rebuild(row);
     this.fields.prev(row).set(this.fields.state(row));
-    const fullAll = this.#scanAirAndExit(row);
+    const full = this.#scanCells(row);
     // EXIT first: the room distances and the climate read it
-    this.#update(row, 1 << Field.EXIT, fullAll);
+    this.#update(row, 1 << Field.EXIT, full, this.#exitGone);
     this.#finishRooms(row);
-    this.#seedsAndFields(row, fullAll);
+    this.#seedsAndFields(row, full);
   }
 
   /**
@@ -311,87 +330,124 @@ export class NestNavigation {
     this.#seedsAndFields(row, false);
   }
 
-  /** AIR and the EXIT seeds into `state`; returns true when every field must be recomputed. */
-  #scanAirAndExit(row: number): boolean {
+  /**
+   * One pass over the section: the AIR bit of `state` (every seed bit cleared), the raw seed bits
+   * and their counts, and the diff of the air cells against the committed state: closed cells
+   * force a recompute, opened ones go to the relaxation list. The EXIT seeds (open entrance cells)
+   * are added after the pass. Returns true when every field must be recomputed.
+   */
+  #scanCells(row: number): boolean {
     const s = this.soil;
     const soil = s.soil(row);
+    const mark = s.mark(row);
     const state = this.fields.state(row);
     const prev = this.fields.prev(row);
+    const raw = this.#raw[row] as Uint8Array;
     const w = s.width(row);
     const d = s.depth(row);
     const stride = s.stride;
+    let full = false;
+    let n = 0;
+    let cQueen = 0;
+    let cStore = 0;
+    let cEntry = 0;
+    state.fill(0);
+    const air = this.rooms.airList(row);
+    for (let k = 0, na = this.rooms.airCount(row); k < na; k++) {
+      const cell = air[k] as number;
+      const cx = cell & 0xffff;
+      const cy = cell >> 16;
+      const i = (cy + HEAD) * stride + cx;
+      state[i] = AIR;
+      if (((prev[i] as number) & AIR) === 0) {
+        if (n < LIST_CAP) this.#list[n++] = i;
+        else full = true;
+      }
+      const m = mark[i] as number;
+      const tag = m >> 4;
+      let r = 0;
+      if (tag !== 0) {
+        if (tag === T_QUEEN) {
+          r = R_QUEEN;
+          cQueen++;
+        } else if (tag === T_STORE) {
+          r = R_STORE;
+          cStore++;
+        } else if (tag === T_ENTRY || tag === T_GUARD) {
+          r = R_ENTRY;
+          cEntry++;
+        } else if (tag === T_GRANARY || tag === T_WINTER) r = R_SPARE;
+        else if (tag === T_BROOD) r = R_BROOD;
+        else if (tag === T_PUPA) r = R_PUPA;
+      }
+      if (
+        (m & MARK_FILL) !== 0 ||
+        (cy > 0 && isDig(soil, mark, i - stride)) ||
+        (cx > 0 && isDig(soil, mark, i - 1)) ||
+        (cx + 1 < w && isDig(soil, mark, i + 1)) ||
+        (cy + 1 < d && isDig(soil, mark, i + stride))
+      )
+        r |= R_DIG;
+      raw[i] = r;
+    }
+    // a cell that was air and is rock now forces a recompute of every field
+    const pa = this.rooms.prevAirList(row);
+    for (let k = 0, np = this.rooms.prevAirCount(row); k < np && !full; k++) {
+      const cell = pa[k] as number;
+      if (soil[((cell >> 16) + HEAD) * stride + (cell & 0xffff)] !== 0) full = true;
+    }
+    const c = row * 3;
+    this.#counts[c] = cQueen;
+    this.#counts[c + 1] = cStore;
+    this.#counts[c + 2] = cEntry;
+    // open entrance cells seed EXIT (a sealed or filled one does not); they are remembered, so
+    // that a removed seed is found without a scan
     const nests = this.nests;
     const world = nests.world;
-    state.fill(0);
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * stride;
-      for (let cx = 0; cx < w; cx++) if (soil[base + cx] === 0) state[base + cx] = AIR;
-    }
-    // open entrance cells seed EXIT (a sealed or filled one does not)
     const lb = row * MAX_ENTRANCES_PER_NEST;
+    const old = this.#exitCells;
+    const fresh = this.#exitNew;
+    let k2 = 0;
     for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
       const e = nests.entranceList[lb + k] as number;
       if (e === NO_ENTRANCE || ((world.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0)
         continue;
-      const i = SOIL_HEADROOM * stride + (world.entranceCellX[e] as number);
-      if (((state[i] as number) & AIR) !== 0) state[i] = (state[i] as number) | 1;
-    }
-    // the diff against the committed state: closed cells force a recompute; opened cells are listed
-    let full = false;
-    let n = 0;
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * stride;
-      for (let cx = 0; cx < w; cx++) {
-        const i = base + cx;
-        const a = state[i] as number;
-        const b = prev[i] as number;
-        if (((a ^ b) & (AIR | 1)) === 0) continue;
-        if ((b & AIR) !== 0 && (a & AIR) === 0) full = true;
-        else if ((a & AIR) !== 0 && (b & AIR) === 0) {
-          if (n < LIST_CAP) this.#list[n++] = i;
-          else full = true;
-        } else if ((b & 1) !== 0 && (a & 1) === 0)
-          full = true; // EXIT seed removed
-        else if (n < LIST_CAP)
-          this.#list[n++] = i; // EXIT seed added on an old air cell
+      const i = HEAD * stride + (world.entranceCellX[e] as number);
+      if (((state[i] as number) & AIR) === 0) continue;
+      state[i] = (state[i] as number) | 1;
+      fresh[k2++] = i;
+      if (((prev[i] as number) & 1) === 0) {
+        if (n < LIST_CAP) this.#list[n++] = i;
         else full = true;
       }
     }
+    let gone = 0;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const oi = old[lb + k] as number;
+      if (oi < 0) continue;
+      let kept = false;
+      for (let q = 0; q < k2; q++) if (fresh[q] === oi) kept = true;
+      if (!kept) gone = 1; // an entrance sealed, removed or filled
+    }
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++)
+      old[lb + k] = k < k2 ? (fresh[k] as number) : -1;
+    this.#exitGone = gone;
     this.#listN = n;
     return full;
   }
 
   /** Bring the fields of `bits` up to date with the new state: recompute or relax. */
-  #update(row: number, bits: number, full: boolean): void {
-    const gone = full ? 0 : this.#goneMask(row);
+  #update(row: number, bits: number, full: boolean, gone: number): void {
     for (let f = 0; f < FIELD_COUNT; f++) {
       if ((bits & (1 << f)) === 0) continue;
       if (full || (gone & (1 << f)) !== 0) {
-        this.fields.recompute(row, f);
+        this.fields.recompute(row, f, this.rooms.airList(row), this.rooms.airCount(row));
         this.stats.recomputes++;
       } else if (this.#listN > 0) {
         this.fields.relax(row, f, this.#list, this.#listN);
         this.stats.relaxations++;
       }
     }
-  }
-
-  /** The seed bits that some cell had in the committed state and has no more. */
-  #goneMask(row: number): number {
-    const s = this.soil;
-    const state = this.fields.state(row);
-    const prev = this.fields.prev(row);
-    const w = s.width(row);
-    const d = s.depth(row);
-    let gone = 0;
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * s.stride;
-      for (let cx = 0; cx < w; cx++) {
-        const i = base + cx;
-        gone |= (prev[i] as number) & ~(state[i] as number) & 0xff;
-      }
-    }
-    return gone;
   }
 
   /** Room EXIT distances (min EXIT cost over the room's cells), then the climate. */
@@ -405,7 +461,7 @@ export class NestNavigation {
       const from = rooms.listStart(row, r);
       for (let k = from, e = from + rooms.cellCount(row, r); k < e; k++) {
         const cell = list[k] as number;
-        const v = exit[((cell >> 16) + SOIL_HEADROOM) * stride + (cell & 0xffff)] as number;
+        const v = exit[((cell >> 16) + HEAD) * stride + (cell & 0xffff)] as number;
         if (v < best) best = v;
       }
       rooms.setExitDistance(row, r, best);
@@ -413,50 +469,16 @@ export class NestNavigation {
     this.climate.recompute(row);
   }
 
-  /** Raw seeds from the marks, the effective seeds with the fallbacks, then the other fields. */
+  /** The effective seeds (fallbacks, preferred rooms) into `state`, then the other fields. */
   #seedsAndFields(row: number, fullAll: boolean): void {
     const s = this.soil;
     const raw = this.#raw[row] as Uint8Array;
     const state = this.fields.state(row);
     const prev = this.fields.prev(row);
-    const soil = s.soil(row);
-    const mark = s.mark(row);
-    const w = s.width(row);
-    const d = s.depth(row);
     const stride = s.stride;
-    let cQueen = 0;
-    let cStore = 0;
-    let cEntry = 0;
-    // raw seed bits per cell
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * stride;
-      for (let cx = 0; cx < w; cx++) {
-        const i = base + cx;
-        let r = 0;
-        if (soil[i] === 0) {
-          const m = mark[i] as number;
-          const tag = m >> 4;
-          if (tag === ZoneKind.QUEEN) r |= R_QUEEN;
-          else if (tag === ZoneKind.STORE) r |= R_STORE;
-          else if (tag === ZoneKind.ENTRY || tag === ZoneKind.GUARD) r |= R_ENTRY;
-          else if (tag === ZoneKind.GRANARY || tag === ZoneKind.WINTER) r |= R_SPARE;
-          else if (tag === ZoneKind.BROOD) r |= R_BROOD;
-          else if (tag === ZoneKind.PUPA) r |= R_PUPA;
-          if ((m & Mark.FILL) !== 0) r |= R_DIG;
-          else if (
-            (cy > 0 && isDig(soil, mark, i - stride)) ||
-            (cx > 0 && isDig(soil, mark, i - 1)) ||
-            (cx + 1 < w && isDig(soil, mark, i + 1)) ||
-            (cy + 1 < d && isDig(soil, mark, i + stride))
-          )
-            r |= R_DIG;
-        }
-        raw[i] = r;
-        if ((r & R_QUEEN) !== 0) cQueen++;
-        else if ((r & R_STORE) !== 0) cStore++;
-        else if ((r & R_ENTRY) !== 0) cEntry++;
-      }
-    }
+    const cQueen = this.#counts[row * 3] as number;
+    const cStore = this.#counts[row * 3 + 1] as number;
+    const cEntry = this.#counts[row * 3 + 2] as number;
     // QUEEN fallback: the room nearest the main entrance by EXIT distance (ties: lowest id)
     let queenRoom = 0;
     if (cQueen === 0) {
@@ -469,7 +491,6 @@ export class NestNavigation {
         }
       }
     }
-    this.#queenRoom = queenRoom;
     const ids = this.rooms.ids(row);
     const prefBrood = this.climate.preferredBrood(row);
     const prefPupa = this.climate.pupaRoom(row);
@@ -485,25 +506,27 @@ export class NestNavigation {
     const entryOwn = cEntry > 0;
     let n = this.#listN;
     let full = fullAll;
-    for (let cy = 0; cy < d; cy++) {
-      const base = (cy + SOIL_HEADROOM) * stride;
-      for (let cx = 0; cx < w; cx++) {
-        const i = base + cx;
-        const old = state[i] as number;
-        if ((old & AIR) === 0) continue;
-        const r = raw[i] as number;
-        let e = old & (AIR | 1); // AIR and EXIT as scanned
-        if (queenOwn ? (r & R_QUEEN) !== 0 : queenRoom > 0 ? ids[i] === queenRoom : (old & 1) !== 0)
-          e |= q;
-        if (prefBrood > 0 ? ids[i] === prefBrood && (r & R_BROOD) !== 0 : (e & q) !== 0) e |= b;
-        if (prefPupa > 0 ? ids[i] === prefPupa && (r & R_PUPA) !== 0 : (e & b) !== 0) e |= p;
-        if (storeOwn ? (r & R_STORE) !== 0 : (e & q) !== 0) e |= st;
-        if ((r & R_DIG) !== 0) e |= dg;
-        if (entryOwn ? (r & R_ENTRY) !== 0 : (old & 1) !== 0) e |= en;
-        if ((r & R_SPARE) !== 0) e |= sp;
-        state[i] = e;
+    let gone = 0;
+    const air = this.rooms.airList(row);
+    for (let k = 0, na = this.rooms.airCount(row); k < na; k++) {
+      const cell = air[k] as number;
+      const i = ((cell >> 16) + HEAD) * stride + (cell & 0xffff);
+      const old = state[i] as number;
+      const was = prev[i] as number;
+      const r = raw[i] as number;
+      let e = old & (AIR | 1); // AIR and EXIT as scanned
+      if (queenOwn ? (r & R_QUEEN) !== 0 : queenRoom > 0 ? ids[i] === queenRoom : (old & 1) !== 0)
+        e |= q;
+      if (prefBrood > 0 ? ids[i] === prefBrood && (r & R_BROOD) !== 0 : (e & q) !== 0) e |= b;
+      if (prefPupa > 0 ? ids[i] === prefPupa && (r & R_PUPA) !== 0 : (e & b) !== 0) e |= p;
+      if (storeOwn ? (r & R_STORE) !== 0 : (e & q) !== 0) e |= st;
+      if ((r & R_DIG) !== 0) e |= dg;
+      if (entryOwn ? (r & R_ENTRY) !== 0 : (old & 1) !== 0) e |= en;
+      if ((r & R_SPARE) !== 0) e |= sp;
+      state[i] = e;
+      if (e !== was) {
+        gone |= was & ~e & 0xfe;
         // seeds added on a cell that was air already: list it (new air cells are listed already)
-        const was = prev[i] as number;
         if ((was & AIR) !== 0 && (e & ~was & 0xfe) !== 0) {
           if (n < LIST_CAP) this.#list[n++] = i;
           else full = true;
@@ -511,8 +534,7 @@ export class NestNavigation {
       }
     }
     this.#listN = n;
-    const others = 0xff & ~(1 << Field.EXIT);
-    this.#update(row, others, full);
+    this.#update(row, 0xff & ~(1 << Field.EXIT), full, gone);
   }
 
   // ---- queries ----
@@ -546,7 +568,7 @@ export class NestNavigation {
     const w = s.width(row);
     if (cx < 0 || cy < 0 || cx >= w || cy >= s.depth(row)) return;
     const stride = s.stride;
-    const idx = (cy + SOIL_HEADROOM) * stride + cx;
+    const idx = (cy + HEAD) * stride + cx;
     if (!this.#air(row, idx)) return;
     const rid = this.rooms.ids(row)[idx] as number;
     if (rid !== 0 && rid === this.rooms.roomAt(row, tx >> 8, ty >> 8)) return;
@@ -620,7 +642,7 @@ export class NestNavigation {
       const cx = px >> 8;
       const cy = py >> 8;
       if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return false;
-      if (((state[(cy + SOIL_HEADROOM) * stride + cx] as number) & AIR) === 0) return false;
+      if (((state[(cy + HEAD) * stride + cx] as number) & AIR) === 0) return false;
     }
     return true;
   }
@@ -641,14 +663,9 @@ export class NestNavigation {
     const cy = y >> 8;
     const s = this.soil;
     if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return 0;
-    return this.rooms.tunnelCapacity(row)[(cy + SOIL_HEADROOM) * s.stride + cx] as number;
-  }
-
-  /** The room whose BROOD cells the BROOD field seeds (0 when none; the fallback applies). */
-  get queenFallbackRoom(): number {
-    return this.#queenRoom;
+    return this.rooms.tunnelCapacity(row)[(cy + HEAD) * s.stride + cx] as number;
   }
 }
 
 const isDig = (soil: Uint8Array, mark: Uint8Array, i: number): boolean =>
-  soil[i] !== 0 && ((mark[i] as number) & Mark.DIG) !== 0;
+  soil[i] !== 0 && ((mark[i] as number) & MARK_DIG) !== 0;

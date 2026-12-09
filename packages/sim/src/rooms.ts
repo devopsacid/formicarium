@@ -12,6 +12,7 @@
 import { SOIL_HEADROOM, type SoilGrid } from './soil.ts';
 
 export const MAX_ROOMS_PER_NEST = 64;
+const HEAD = SOIL_HEADROOM;
 const TAGS = 16;
 const SLOTS = MAX_ROOMS_PER_NEST + 1; // room 0 is "no room"
 
@@ -50,6 +51,10 @@ export class RoomMap {
   readonly #b: Uint16Array;
   readonly #c: Uint8Array;
   readonly #queue: Int32Array;
+  readonly #airList: Int32Array[] = [];
+  readonly #airPrev: Int32Array[] = [];
+  readonly #airN: Int32Array;
+  readonly #airPrevN: Int32Array;
   readonly #seen: Uint8Array;
   readonly #cursor = new Int32Array(SLOTS);
 
@@ -63,6 +68,8 @@ export class RoomMap {
       this.#ids.push(new Uint16Array(planeSize));
       this.#cap.push(new Uint8Array(planeSize));
       this.#list.push(new Int32Array(soil.maxW * soil.maxD));
+      this.#airList.push(new Int32Array(soil.maxW * soil.maxD));
+      this.#airPrev.push(new Int32Array(soil.maxW * soil.maxD));
     }
     const n = soil.rows * SLOTS;
     this.#count = new Int32Array(soil.rows);
@@ -80,6 +87,8 @@ export class RoomMap {
     this.#b = new Uint16Array(planeSize);
     this.#c = new Uint8Array(planeSize);
     this.#queue = new Int32Array(soil.maxW * soil.maxD);
+    this.#airN = new Int32Array(soil.rows);
+    this.#airPrevN = new Int32Array(soil.rows);
     this.#seen = new Uint8Array(planeSize);
   }
 
@@ -98,7 +107,7 @@ export class RoomMap {
   /** Room id of a cell (0 for tunnel, rock and cells outside the section). */
   roomAt(row: number, cx: number, cy: number): number {
     if (cx < 0 || cy < 0 || cx >= this.soil.width(row) || cy >= this.soil.depth(row)) return 0;
-    return (this.#ids[row] as Uint16Array)[(cy + SOIL_HEADROOM) * this.soil.stride + cx] as number;
+    return (this.#ids[row] as Uint16Array)[(cy + HEAD) * this.soil.stride + cx] as number;
   }
   cellCount(row: number, room: number): number {
     return this.#cells[row * SLOTS + room] as number;
@@ -189,7 +198,22 @@ export class RoomMap {
 
   // ---- rebuild ----
 
-  /** Rebuild the room ids, the room table and the tunnel capacities of one row from the planes. */
+  /** The air cells of a row in scan order as `cy << 16 | cx`, `airCount(row)` of them (derived). */
+  airList(row: number): Int32Array {
+    return this.#airList[row] as Int32Array;
+  }
+  airCount(row: number): number {
+    return this.#airN[row] as number;
+  }
+  /** The air cells of the row before the last `rebuild` (the commit's closed-cell test). */
+  prevAirList(row: number): Int32Array {
+    return this.#airPrev[row] as Int32Array;
+  }
+  prevAirCount(row: number): number {
+    return this.#airPrevN[row] as number;
+  }
+
+  /** Rebuild the air list, room ids, room table and tunnel capacities of one row from the planes. */
   rebuild(row: number): void {
     const s = this.soil;
     const ids = this.#ids[row] as Uint16Array;
@@ -202,6 +226,12 @@ export class RoomMap {
     this.#tags.fill(0, base * TAGS, (base + SLOTS) * TAGS);
     this.#exit.fill(65_535, base, base + SLOTS);
     this.#start.fill(0, row * (SLOTS + 1), (row + 1) * (SLOTS + 1));
+    // the old air list becomes the previous one
+    const old = this.#airList[row] as Int32Array;
+    this.#airList[row] = this.#airPrev[row] as Int32Array;
+    this.#airPrev[row] = old;
+    this.#airPrevN[row] = this.#airN[row] as number;
+    this.#airN[row] = 0;
     if (!s.isFilled(row)) return;
     const w = s.width(row);
     const d = s.depth(row);
@@ -212,44 +242,51 @@ export class RoomMap {
     const run = this.#a;
     const blk = this.#b;
     const open = this.#c;
-    const at0 = SOIL_HEADROOM * stride;
+    const at0 = HEAD * stride;
+    const air = this.#airList[row] as Int32Array;
 
-    // 1. ok[x,y]: a W x W block of air has its top-left cell at (x, y)
-    //    run: the length of the air run to the right of (x, y), capped at W
+    // 0. the air cells in scan order
+    let na = 0;
     for (let cy = 0; cy < d; cy++) {
       const rb = at0 + cy * stride;
-      let r = 0;
-      for (let cx = w - 1; cx >= 0; cx--) {
-        r = soil[rb + cx] === 0 ? (r < W ? r + 1 : W) : 0;
-        run[rb + cx] = r;
+      for (let cx = 0; cx < w; cx++) if (soil[rb + cx] === 0) air[na++] = (cy << 16) | cx;
+    }
+    this.#airN[row] = na;
+
+    // 1. run: the air run to the right of a cell, capped at W; blk: the number of rows below
+    //    (itself included) whose run is at least W, capped at W. A cell has a W x W block of air
+    //    with its top-left corner there when blk reaches W. Reverse scan order gives the right and
+    //    lower neighbours first; the planes are zero outside the air.
+    run.fill(0);
+    blk.fill(0);
+    open.fill(0);
+    for (let k = na - 1; k >= 0; k--) {
+      const cell = air[k] as number;
+      const cx = cell & 0xffff;
+      const cy = cell >> 16;
+      const i = at0 + cy * stride + cx;
+      const r = cx + 1 < w ? (run[i + 1] as number) + 1 : 1;
+      const rr = r < W ? r : W;
+      run[i] = rr;
+      if (rr >= W) {
+        const b = cy + 1 < d ? (blk[i + stride] as number) + 1 : 1;
+        blk[i] = b < W ? b : W;
       }
     }
-    // blk: vertical run of (run >= W), capped at W; block-ok when it reaches W
-    for (let cx = 0; cx < w; cx++) {
-      let r = 0;
-      for (let cy = d - 1; cy >= 0; cy--) {
-        const i = at0 + cy * stride + cx;
-        r = (run[i] as number) >= W ? (r < W ? r + 1 : W) : 0;
-        blk[i] = r;
-      }
-    }
-    // 2. open[x,y]: some block-ok top-left lies in [x - W + 1, x] x [y - W + 1, y]
-    //    horizontal dilation into `run` (distance since the last block-ok in the row), then vertical
-    for (let cy = 0; cy < d; cy++) {
-      const rb = at0 + cy * stride;
-      let since = W; // cells since the last block-ok top-left (>= W: none within reach)
-      for (let cx = 0; cx < w; cx++) {
-        since = (blk[rb + cx] as number) >= W ? 0 : since < W ? since + 1 : W;
-        run[rb + cx] = since < W ? 1 : 0;
-      }
-    }
-    for (let cx = 0; cx < w; cx++) {
-      let since = W;
-      for (let cy = 0; cy < d; cy++) {
-        const i = at0 + cy * stride + cx;
-        since = (run[i] as number) !== 0 ? 0 : since < W ? since + 1 : W;
-        open[i] = since < W && soil[i] === 0 ? 1 : 0;
-      }
+    // 2. an air cell is open when some block-ok top-left corner lies within W - 1 cells up and left
+    for (let k = 0; k < na; k++) {
+      const cell = air[k] as number;
+      const cx = cell & 0xffff;
+      const cy = cell >> 16;
+      const i = at0 + cy * stride + cx;
+      let o = 0;
+      for (let dy = 0; dy < W && o === 0 && dy <= cy; dy++)
+        for (let dx = 0; dx < W && dx <= cx; dx++)
+          if ((blk[i - dy * stride - dx] as number) >= W) {
+            o = 1;
+            break;
+          }
+      open[i] = o;
     }
 
     // 3. label the 4-connected components of open cells in scan order
@@ -259,72 +296,70 @@ export class RoomMap {
     const list = this.#list[row] as Int32Array;
     const minCells = this.#opt.minCells;
     let rooms = 0;
-    let listed = 0; // cells written to the list so far
-    // pass A counts per component; ids are assigned in scan order to the components that qualify
-    for (let cy = 0; cy < d; cy++)
-      for (let cx = 0; cx < w; cx++) {
-        const i0 = at0 + cy * stride + cx;
-        if (open[i0] === 0 || seen[i0] !== 0) continue;
-        let head = 0;
-        let tail = 0;
-        queue[tail++] = (cy << 16) | cx;
-        seen[i0] = 1;
-        while (head < tail) {
-          const cell = queue[head++] as number;
-          const x = cell & 0xffff;
-          const y = cell >> 16;
-          const i = at0 + y * stride + x;
-          if (x > 0 && open[i - 1] === 1 && seen[i - 1] === 0) {
-            seen[i - 1] = 1;
-            queue[tail++] = (y << 16) | (x - 1);
-          }
-          if (x + 1 < w && open[i + 1] === 1 && seen[i + 1] === 0) {
-            seen[i + 1] = 1;
-            queue[tail++] = (y << 16) | (x + 1);
-          }
-          if (y > 0 && open[i - stride] === 1 && seen[i - stride] === 0) {
-            seen[i - stride] = 1;
-            queue[tail++] = ((y - 1) << 16) | x;
-          }
-          if (y + 1 < d && open[i + stride] === 1 && seen[i + stride] === 0) {
-            seen[i + stride] = 1;
-            queue[tail++] = ((y + 1) << 16) | x;
-          }
+    for (let k0 = 0; k0 < na; k0++) {
+      const c0 = air[k0] as number;
+      const i0 = at0 + (c0 >> 16) * stride + (c0 & 0xffff);
+      if (open[i0] === 0 || seen[i0] !== 0) continue;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = c0;
+      seen[i0] = 1;
+      while (head < tail) {
+        const cell = queue[head++] as number;
+        const x = cell & 0xffff;
+        const y = cell >> 16;
+        const i = at0 + y * stride + x;
+        if (x > 0 && open[i - 1] === 1 && seen[i - 1] === 0) {
+          seen[i - 1] = 1;
+          queue[tail++] = (y << 16) | (x - 1);
         }
-        if (tail < minCells || rooms >= MAX_ROOMS_PER_NEST) continue;
-        rooms++;
-        const t = base + rooms;
-        this.#cells[t] = tail;
-        let minX = 1 << 30;
-        let minY = 1 << 30;
-        let maxX = -1;
-        let maxY = -1;
-        let sx = 0;
-        let sy = 0;
-        for (let k = 0; k < tail; k++) {
-          const cell = queue[k] as number;
-          const x = cell & 0xffff;
-          const y = cell >> 16;
-          const i = at0 + y * stride + x;
-          ids[i] = rooms;
-          sx += x;
-          sy += y;
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-          const tg = t * TAGS + ((mark[i] as number) >> 4);
-          this.#tags[tg] = (this.#tags[tg] as number) + 1;
+        if (x + 1 < w && open[i + 1] === 1 && seen[i + 1] === 0) {
+          seen[i + 1] = 1;
+          queue[tail++] = (y << 16) | (x + 1);
         }
-        this.#x0[t] = minX;
-        this.#y0[t] = minY;
-        this.#x1[t] = maxX;
-        this.#y1[t] = maxY;
-        this.#sumX[t] = sx;
-        this.#sumY[t] = sy;
-        listed += tail;
+        if (y > 0 && open[i - stride] === 1 && seen[i - stride] === 0) {
+          seen[i - stride] = 1;
+          queue[tail++] = ((y - 1) << 16) | x;
+        }
+        if (y + 1 < d && open[i + stride] === 1 && seen[i + stride] === 0) {
+          seen[i + stride] = 1;
+          queue[tail++] = ((y + 1) << 16) | x;
+        }
       }
+      if (tail < minCells || rooms >= MAX_ROOMS_PER_NEST) continue;
+      rooms++;
+      const t = base + rooms;
+      this.#cells[t] = tail;
+      let minX = 1 << 30;
+      let minY = 1 << 30;
+      let maxX = -1;
+      let maxY = -1;
+      let sx = 0;
+      let sy = 0;
+      for (let k = 0; k < tail; k++) {
+        const cell = queue[k] as number;
+        const x = cell & 0xffff;
+        const y = cell >> 16;
+        const i = at0 + y * stride + x;
+        ids[i] = rooms;
+        sx += x;
+        sy += y;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        const tg = t * TAGS + ((mark[i] as number) >> 4);
+        this.#tags[tg] = (this.#tags[tg] as number) + 1;
+      }
+      this.#x0[t] = minX;
+      this.#y0[t] = minY;
+      this.#x1[t] = maxX;
+      this.#y1[t] = maxY;
+      this.#sumX[t] = sx;
+      this.#sumY[t] = sy;
+    }
     this.#count[row] = rooms;
+
     // 4. the cells of each room in scan order, grouped by room (O(1) draws inside a room)
     const sb = row * (SLOTS + 1);
     let acc = 0;
@@ -334,65 +369,25 @@ export class RoomMap {
       acc += this.#cells[base + r] as number;
     }
     this.#start[sb + rooms + 1] = acc;
-    if (listed > 0)
-      for (let cy = 0; cy < d; cy++)
-        for (let cx = 0; cx < w; cx++) {
-          const id = ids[at0 + cy * stride + cx] as number;
-          if (id === 0) continue;
-          list[this.#cursor[id] as number] = (cy << 16) | cx;
-          this.#cursor[id] = (this.#cursor[id] as number) + 1;
-        }
 
-    // 5. tunnel capacity: air cells outside every room get antsPerCmWidth x their local width,
-    //    the width being the shorter of the horizontal and vertical air run through the cell,
-    //    at most 2
-    const hr = this.#a; // horizontal run lengths (left count then full)
-    for (let cy = 0; cy < d; cy++) {
-      const rb = at0 + cy * stride;
-      let left = 0;
-      for (let cx = 0; cx < w; cx++) {
-        left = soil[rb + cx] === 0 ? left + 1 : 0;
-        hr[rb + cx] = left;
-      }
-      let full = 0;
-      for (let cx = w - 1; cx >= 0; cx--) {
-        if (soil[rb + cx] !== 0) {
-          full = 0;
-          continue;
-        }
-        const l = hr[rb + cx] as number;
-        if (full === 0) full = l; // the run's total length is the left count at its right end
-        hr[rb + cx] = full;
-      }
-    }
-    const vr = this.#b;
-    for (let cx = 0; cx < w; cx++) {
-      let up = 0;
-      for (let cy = 0; cy < d; cy++) {
-        const i = at0 + cy * stride + cx;
-        up = soil[i] === 0 ? up + 1 : 0;
-        vr[i] = up;
-      }
-      let full = 0;
-      for (let cy = d - 1; cy >= 0; cy--) {
-        const i = at0 + cy * stride + cx;
-        if (soil[i] !== 0) {
-          full = 0;
-          continue;
-        }
-        if (full === 0) full = vr[i] as number;
-        vr[i] = full;
-      }
-    }
+    // 5. one pass over the air list: room cells into their room's list; tunnel capacity for the
+    //    others: antsPerCmWidth x 2 when the cell has an air neighbour on both axes (a run of at
+    //    least two along each), else x 1 (ADR-006 section 6.1: "1 or 2 cells")
     const per = this.#opt.tunnelAntsPerCmWidth;
-    for (let cy = 0; cy < d; cy++)
-      for (let cx = 0; cx < w; cx++) {
-        const i = at0 + cy * stride + cx;
-        if (soil[i] !== 0 || ids[i] !== 0) continue;
-        const h = hr[i] as number;
-        const v = vr[i] as number;
-        const width = (h < v ? h : v) >= 2 ? 2 : 1;
-        cap[i] = Math.min(255, per * width);
+    for (let k = 0; k < na; k++) {
+      const cell = air[k] as number;
+      const cx = cell & 0xffff;
+      const cy = cell >> 16;
+      const i = at0 + cy * stride + cx;
+      const id = ids[i] as number;
+      if (id !== 0) {
+        list[this.#cursor[id] as number] = cell;
+        this.#cursor[id] = (this.#cursor[id] as number) + 1;
+        continue;
       }
+      const h = (cx > 0 && soil[i - 1] === 0) || (cx + 1 < w && soil[i + 1] === 0);
+      const v = (cy > 0 && soil[i - stride] === 0) || (cy + 1 < d && soil[i + stride] === 0);
+      cap[i] = Math.min(255, per * (h && v ? 2 : 1));
+    }
   }
 }
