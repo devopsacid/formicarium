@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSim } from './sim.ts';
 import {
-  CHUNK_CELLS,
+  SOIL_CHUNK_CELLS,
   Mark,
   Material,
   SOIL_HEADROOM,
@@ -55,7 +55,7 @@ describe('SoilGrid allocation', () => {
     expect(g.rowsAllocated).toBe(192); // (32 + 100) rounded up to 64
     expect(g.soil(0).length).toBe(256 * 192);
     expect(g.mark(1).length).toBe(256 * 192);
-    expect(CHUNK_CELLS).toBe(64);
+    expect(SOIL_CHUNK_CELLS).toBe(64);
     expect(SOIL_HEADROOM).toBe(32);
   });
 

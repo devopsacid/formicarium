@@ -1,32 +1,56 @@
 /**
- * Nests (ADR-008 section b): one flat rectangular chamber per colony on its own layer
- * (`layer = 2 + nestIndex`), in the side-view frame of the future cross-section (pu, origin at
- * the chamber's top-left, y down). Up to 8 non-overlapping rectangular zones; a precomputed grid
- * over 1 cm cells makes a zone lookup one array read. One portal on the top edge links the
- * chamber to the surface entrance, and ants cross it by a deterministic teleport that resets the
- * home vector (relative to the entrance on the surface, to the portal in the nest).
+ * Nests (ADR-006 sections 2, 4, 5 and 6; M1 model in ADR-008 section b): one nest row per
+ * cross-section on layer `2 + row`, in the side-view section frame (pu, origin at the left end of
+ * the ground line, y down). The geometry is the soil grid (`soil.ts`); this table holds the per
+ * row scalars, the entrance list and the queries over the planes:
  *
- * The table is part of the state hash (section NESTS). The zone grid is derived and not hashed.
+ * - a zone is the set of air cells whose tag equals the zone kind, so `zoneAt` is one array read;
+ *   the per-tag bounding boxes behind `zoneCentre` and `pointInZone` are derived and rebuilt at
+ *   every topology commit;
+ * - an entrance is a ground-row cell registered in the world's entrance table; crossings are
+ *   deterministic teleports per entrance;
+ * - movement is a swept cell test (`sweep`) instead of the M1 chamber clamp.
+ *
+ * The table is part of the state hash (section NESTS). The legacy M1 chamber is carved into the
+ * grid at load (`addLegacyNest`, ADR-006 section 4.3); its rectangle and zone rectangles stay as
+ * non-hashed world-object data for the client until the nest view draws soil.
  */
 import { ZoneKind } from '@formicarium/protocol';
-import type { StateHasher } from './hash.ts';
+import { cosQ14At, sinQ14At } from './detmath/angle.ts';
 import type { HashLayerDef } from './spatial-hash.ts';
-import type { HashSection } from './sim.ts';
+import type { StateSection, WordSink, WordSource } from './sim.ts';
 import { HashTag } from './sim.ts';
-import type { AntColumns } from './store.ts';
-import { amount64Words, MAX_COLONIES, type WorldTables } from './world.ts';
+import { Material, SOIL_HEADROOM, type SoilGrid } from './soil.ts';
+import { NEST_LAYER_BASE, type AntColumns } from './store.ts';
+import {
+  EntranceFlag,
+  MAX_ENTRANCES_PER_NEST,
+  amount64Read,
+  amount64Words,
+  type WorldTables,
+} from './world.ts';
 
-export const MAX_NESTS = MAX_COLONIES;
+/** Nest rows (layers 2..17); equals the protocol's value (ADR-006 section 2). */
+export const MAX_NESTS = 16;
+/** Legacy zone slots per nest (world objects, not hashed). */
 export const NEST_ZONES = 8;
 /** Layer 0 is the surface, 1 is reserved for indoor, nests start here. */
-export const FIRST_NEST_LAYER = 2;
+export const FIRST_NEST_LAYER = NEST_LAYER_BASE;
 /** Words one nest writes into the NESTS hash section. */
-export const NEST_HASH_WORDS = 8 + NEST_ZONES * 5 + 2 + 4;
+export const NEST_HASH_WORDS = 11 + MAX_ENTRANCES_PER_NEST + 4 + 2 + 4;
+/** `entranceList` value of an empty slot. */
+export const NO_ENTRANCE = 255;
 
 /** Heading (binary angle) pointing down in the side view. */
 export const HEADING_DOWN = 16_384;
-/** The zone grid has 1 cm cells (`1 << ZONE_CELL_SHIFT` pu). */
-export const ZONE_CELL_SHIFT = 8;
+/** 1 cm cells (`1 << CELL_SHIFT` pu). Also the grid of the M1 zone lookup. */
+const CELL_SHIFT = 8;
+export const ZONE_CELL_SHIFT = CELL_SHIFT;
+const CELL = 1 << CELL_SHIFT;
+const TAGS = 16;
+
+/** Nest `state` (ADR-006 section 2). */
+export const NestState = { INACTIVE: 0, FOUNDING: 1, SEALED: 2, OPEN: 3 } as const;
 
 const ZONE_KINDS: ReadonlySet<number> = new Set([
   ZoneKind.QUEEN,
@@ -37,7 +61,7 @@ const ZONE_KINDS: ReadonlySet<number> = new Set([
   ZoneKind.GUARD,
 ]);
 
-export interface NestZoneDef {
+export interface LegacyZoneDef {
   /** `ZoneKind` (not MIDDEN, which is a surface point). */
   kind: number;
   /** Half-open rectangle `[x0, x1) x [y0, y1)` in chamber pu. */
@@ -47,10 +71,10 @@ export interface NestZoneDef {
   y1: number;
 }
 
-/** Geometry of one nest, in pu. */
-export interface NestDef {
+/** The M1 chamber of a legacy scenario (ADR-008 section b.1), carved into a section at load. */
+export interface LegacyNestDef {
   colony: number;
-  /** Index into the world's entrances. */
+  /** Index into the world's entrances (its surface point). */
   entrance: number;
   widthPu: number;
   heightPu: number;
@@ -59,7 +83,29 @@ export interface NestDef {
   /** Midden offset from the entrance, surface pu. */
   middenOffsetXPu: number;
   middenOffsetYPu: number;
-  zones: readonly NestZoneDef[];
+  zones: readonly LegacyZoneDef[];
+}
+
+/** A nest row to declare (ADR-006 section 2). */
+export interface NestDef {
+  colony: number;
+  /** False declares a row that a founding queen activates later. */
+  active: boolean;
+  sectionW: number;
+  sectionD: number;
+  anchorXPu: number;
+  anchorYPu: number;
+  axisBam: number;
+  /** Surface point of the midden, pu. */
+  middenXPu: number;
+  middenYPu: number;
+}
+
+/** Section size in cells of a legacy chamber (ADR-006 section 4.3). */
+export function legacySection(widthPu: number, heightPu: number): { w: number; d: number } {
+  const wCm = Math.ceil(widthPu / CELL);
+  const hCm = Math.ceil(heightPu / CELL);
+  return { w: Math.max(256, wCm + 64), d: Math.max(hCm + 32, 64) };
 }
 
 /** Columns that a crossing writes. */
@@ -72,85 +118,96 @@ export class NestTable {
   count = 0;
   readonly layer = new Uint8Array(MAX_NESTS);
   readonly colony = new Uint8Array(MAX_NESTS);
-  /** Index into the world's entrances. */
-  readonly entrance = new Uint8Array(MAX_NESTS);
-  readonly widthPu = new Int32Array(MAX_NESTS);
-  readonly heightPu = new Int32Array(MAX_NESTS);
-  readonly portalX = new Int32Array(MAX_NESTS);
-  /** Always 0 (the top edge); kept as a column so the hash covers it. */
-  readonly portalY = new Int32Array(MAX_NESTS);
+  readonly active = new Uint8Array(MAX_NESTS);
+  readonly foundedTick = new Uint32Array(MAX_NESTS);
+  /** `NestState`. */
+  readonly state = new Uint8Array(MAX_NESTS);
+  /** Logical section size in cells. */
+  readonly sectionW = new Uint16Array(MAX_NESTS);
+  readonly sectionD = new Uint16Array(MAX_NESTS);
+  /** Surface point of the left end of the ground line and the axis heading (u16 binary angle). */
+  readonly anchorX = new Int32Array(MAX_NESTS);
+  readonly anchorY = new Int32Array(MAX_NESTS);
+  readonly axis = new Uint16Array(MAX_NESTS);
+  readonly groundwaterY = new Int32Array(MAX_NESTS);
+  /** Up to `MAX_ENTRANCES_PER_NEST` world entrance indices per nest, `NO_ENTRANCE` = empty. */
+  readonly entranceList = new Uint8Array(MAX_NESTS * MAX_ENTRANCES_PER_NEST).fill(NO_ENTRANCE);
+  /** Counters: cells dug, grains to the mound, collapses, cells collapsed. */
+  readonly cellsDug = new Uint32Array(MAX_NESTS);
+  readonly grainsToMound = new Uint32Array(MAX_NESTS);
+  readonly collapses = new Uint32Array(MAX_NESTS);
+  readonly cellsCollapsed = new Uint32Array(MAX_NESTS);
   /** Midden point on the surface, pu. */
   readonly middenX = new Int32Array(MAX_NESTS);
   readonly middenY = new Int32Array(MAX_NESTS);
+  /** Nest food stores in ng (Amount64). */
+  readonly storeSugar = new Float64Array(MAX_NESTS);
+  readonly storePrey = new Float64Array(MAX_NESTS);
+
+  // ---- derived, not hashed ----
+  /** Main entrance (first of the list), or `NO_ENTRANCE`. */
+  readonly entrance = new Uint8Array(MAX_NESTS).fill(NO_ENTRANCE);
+  /**
+   * Frame of the world-objects record: the legacy chamber for a legacy nest, else the section
+   * (pu). `portalX` is the main entrance cell centre, `portalY` 0 (the ground line).
+   */
+  readonly widthPu = new Int32Array(MAX_NESTS);
+  readonly heightPu = new Int32Array(MAX_NESTS);
+  readonly portalX = new Int32Array(MAX_NESTS);
+  readonly portalY = new Int32Array(MAX_NESTS);
+  /** Legacy zone rectangles (world objects only; the tags are in the soil grid). */
   readonly zoneCount = new Uint8Array(MAX_NESTS);
-  /** Zone `z` of nest `n` is at index `n * NEST_ZONES + z`. */
   readonly zoneKind = new Uint8Array(MAX_NESTS * NEST_ZONES);
   readonly zoneX0 = new Int32Array(MAX_NESTS * NEST_ZONES);
   readonly zoneY0 = new Int32Array(MAX_NESTS * NEST_ZONES);
   readonly zoneX1 = new Int32Array(MAX_NESTS * NEST_ZONES);
   readonly zoneY1 = new Int32Array(MAX_NESTS * NEST_ZONES);
-  /** Nest food stores in ng (Amount64). */
-  readonly storeSugar = new Float64Array(MAX_NESTS);
-  readonly storePrey = new Float64Array(MAX_NESTS);
 
-  readonly #world: WorldTables;
-  /** Per nest: zone kind of each 1 cm cell (derived from the zones, not hashed). */
-  readonly #grid: Uint8Array[] = [];
-  readonly #gridW = new Int32Array(MAX_NESTS);
+  readonly world: WorldTables;
+  readonly soil: SoilGrid;
+  /** Per nest and tag: cell count and bounding box (cells) of the tagged air cells. */
+  readonly #tagCount = new Int32Array(MAX_NESTS * TAGS);
+  readonly #tagBox = new Int32Array(MAX_NESTS * TAGS * 4); // minX, minY, maxX, maxY
+  /** Per nest: air cell count and bounding box. */
+  readonly #airCount = new Int32Array(MAX_NESTS);
+  readonly #airBox = new Int32Array(MAX_NESTS * 4);
+  /** Scratch of `sweep`. */
+  readonly #sw = new Int32Array(8);
 
-  constructor(world: WorldTables) {
-    this.#world = world;
+  constructor(world: WorldTables, soil: SoilGrid) {
+    this.world = world;
+    this.soil = soil;
+    soil.onTopologyCommit((row) => this.rebuildDerived(row));
   }
 
-  /** Add a nest; returns its index. Throws on bad geometry (validate scenarios at load). */
+  /** Declare the next nest row; returns its index. Throws on bad geometry. */
   add(def: NestDef): number {
     const n = this.count;
     if (n >= MAX_NESTS) throw new Error(`at most ${MAX_NESTS} nests`);
-    const w = this.#world;
+    if (n >= this.soil.rows) throw new Error(`nest row ${n} has no soil allocation`);
     if (
-      !Number.isInteger(def.widthPu) ||
-      !Number.isInteger(def.heightPu) ||
-      def.widthPu < 1 ||
-      def.heightPu < 1
+      !Number.isInteger(def.sectionW) ||
+      !Number.isInteger(def.sectionD) ||
+      def.sectionW < 1 ||
+      def.sectionD < 1 ||
+      def.sectionW > this.soil.maxW ||
+      def.sectionD > this.soil.maxD
     )
-      throw new Error('chamber size must be positive integers (pu)');
-    if (!Number.isInteger(def.portalXPu) || def.portalXPu < 0 || def.portalXPu >= def.widthPu)
-      throw new Error('portal must lie on the top edge of the chamber');
-    if (!Number.isInteger(def.entrance) || def.entrance < 0 || def.entrance >= w.entranceCount)
-      throw new Error(`entrance ${def.entrance} does not exist`);
-    if (def.zones.length > NEST_ZONES) throw new Error(`at most ${NEST_ZONES} zones per nest`);
-    for (let a = 0; a < def.zones.length; a++) {
-      const z = def.zones[a] as NestZoneDef;
-      if (!ZONE_KINDS.has(z.kind)) throw new Error(`zone kind ${z.kind} is not a chamber zone`);
-      if (z.x0 >= z.x1 || z.y0 >= z.y1) throw new Error('zone rectangle is empty');
-      if (z.x0 < 0 || z.y0 < 0 || z.x1 > def.widthPu || z.y1 > def.heightPu)
-        throw new Error('zone must lie inside the chamber');
-      for (let b = 0; b < a; b++) {
-        const o = def.zones[b] as NestZoneDef;
-        if (z.x0 < o.x1 && o.x0 < z.x1 && z.y0 < o.y1 && o.y0 < z.y1)
-          throw new Error(`zones ${b} and ${a} overlap`);
-      }
-    }
+      throw new Error('section size must be positive integers within the soil allocation');
     this.layer[n] = FIRST_NEST_LAYER + n;
     this.colony[n] = def.colony;
-    this.entrance[n] = def.entrance;
-    this.widthPu[n] = def.widthPu;
-    this.heightPu[n] = def.heightPu;
-    this.portalX[n] = def.portalXPu;
-    this.portalY[n] = 0;
-    this.middenX[n] = (w.entranceX[def.entrance] as number) + def.middenOffsetXPu;
-    this.middenY[n] = (w.entranceY[def.entrance] as number) + def.middenOffsetYPu;
-    this.zoneCount[n] = def.zones.length;
-    for (let z = 0; z < def.zones.length; z++) {
-      const zd = def.zones[z] as NestZoneDef;
-      const at = n * NEST_ZONES + z;
-      this.zoneKind[at] = zd.kind;
-      this.zoneX0[at] = zd.x0;
-      this.zoneY0[at] = zd.y0;
-      this.zoneX1[at] = zd.x1;
-      this.zoneY1[at] = zd.y1;
-    }
-    this.#buildGrid(n);
+    this.active[n] = def.active ? 1 : 0;
+    this.state[n] = def.active ? NestState.OPEN : NestState.INACTIVE;
+    this.sectionW[n] = def.sectionW;
+    this.sectionD[n] = def.sectionD;
+    this.anchorX[n] = def.anchorXPu;
+    this.anchorY[n] = def.anchorYPu;
+    this.axis[n] = def.axisBam;
+    this.groundwaterY[n] = 0;
+    this.middenX[n] = def.middenXPu;
+    this.middenY[n] = def.middenYPu;
+    this.widthPu[n] = def.sectionW * CELL;
+    this.heightPu[n] = def.sectionD * CELL;
     this.count = n + 1;
     return n;
   }
@@ -167,44 +224,124 @@ export class NestTable {
     return -1;
   }
 
-  /** Bucket grids to give `LayeredSpatialHash`: the surface, then one chamber per nest. */
+  /**
+   * Bucket grids to give `LayeredSpatialHash`: the surface, then one grid over the whole soil
+   * section of every allocated nest row (so founding needs no rebuild of the index space).
+   */
   hashLayers(surfaceWidthPu: number, surfaceHeightPu: number): HashLayerDef[] {
-    const out: HashLayerDef[] = [{ layer: 0, widthPu: surfaceWidthPu, heightPu: surfaceHeightPu }];
-    for (let n = 0; n < this.count; n++)
+    const out: HashLayerDef[] = [
+      { layer: 0, widthPu: surfaceWidthPu, heightPu: surfaceHeightPu },
+    ];
+    for (let n = 0; n < this.soil.rows; n++)
       out.push({
-        layer: this.layer[n] as number,
-        widthPu: this.widthPu[n] as number,
-        heightPu: this.heightPu[n] as number,
+        layer: FIRST_NEST_LAYER + n,
+        widthPu: this.soil.maxW * CELL,
+        heightPu: this.soil.maxD * CELL,
       });
     return out;
   }
 
-  /**
-   * Zone kind at a chamber point: 0 (`GENERAL`) in no zone, -1 outside the chamber. One grid
-   * read. Zones are rasterised on a 1 cm grid by the cell centre, so a zone edge snaps to whole
-   * centimetres (scenario data is in cm). ADR-008 says 4 cm buckets; the shipped zones are 2 cm
-   * aligned, so the grid is finer.
-   */
-  zoneAt(nest: number, xPu: number, yPu: number): number {
-    if (
-      xPu < 0 ||
-      yPu < 0 ||
-      xPu >= (this.widthPu[nest] as number) ||
-      yPu >= (this.heightPu[nest] as number)
-    )
-      return -1;
-    const gw = this.#gridW[nest] as number;
-    return (this.#grid[nest] as Uint8Array)[
-      (yPu >> ZONE_CELL_SHIFT) * gw + (xPu >> ZONE_CELL_SHIFT)
-    ] as number;
+  // ---- entrances ----
+
+  /** Surface point of section x (pu) along the nest's axis, into `out[0..1]` (ADR-006 section 2). */
+  surfacePoint(nest: number, xPu: number, out: Int32Array): void {
+    const a = (this.axis[nest] as number) >>> 4; // 12-bit angle index
+    out[0] = (this.anchorX[nest] as number) + Math.floor((xPu * cosQ14At(a) + 8192) / 16_384);
+    out[1] = (this.anchorY[nest] as number) + Math.floor((xPu * sinQ14At(a) + 8192) / 16_384);
   }
 
-  /** Index (0..7) of the first zone of `kind` in a nest, or -1. */
+  /** Link an existing world entrance row to a nest's ground-row cell (a legacy scenario's portal). */
+  linkEntrance(nest: number, entrance: number, cellX: number, flags: number): void {
+    const w = this.world;
+    w.entranceNest[entrance] = nest;
+    w.entranceCellX[entrance] = cellX;
+    w.entranceFlags[entrance] = flags;
+    this.#listAdd(nest, entrance);
+  }
+
+  /** Register a ground-row cell as an entrance whose surface point follows the section axis. */
+  registerEntrance(nest: number, cellX: number, flags: number): number {
+    const p = new Int32Array(2);
+    this.surfacePoint(nest, cellX * CELL + CELL / 2, p);
+    const e = this.world.addEntrance(p[0] as number, p[1] as number, 0, this.colony[nest] as number, {
+      nest,
+      cellX,
+      flags,
+    });
+    this.#listAdd(nest, e);
+    return e;
+  }
+
+  #listAdd(nest: number, entrance: number): void {
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    let k = 0;
+    while (k < MAX_ENTRANCES_PER_NEST && this.entranceList[base + k] !== NO_ENTRANCE) k++;
+    if (k >= MAX_ENTRANCES_PER_NEST)
+      throw new Error(`nest ${nest} has at most ${MAX_ENTRANCES_PER_NEST} entrances`);
+    this.entranceList[base + k] = entrance;
+    this.syncMain(nest);
+  }
+
+  /** Recompute the derived main entrance and portal point of a nest from its list. */
+  syncMain(nest: number): void {
+    const e = this.entranceList[nest * MAX_ENTRANCES_PER_NEST] as number;
+    this.entrance[nest] = e;
+    if (e !== NO_ENTRANCE) {
+      this.portalX[nest] = (this.world.entranceCellX[e] as number) * CELL + CELL / 2;
+      this.portalY[nest] = 0;
+    }
+  }
+
+  /** Entrances of a nest that are open, in list order, count (use `entranceAt` to read them). */
+  openEntrances(nest: number): number {
+    let n = 0;
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = this.entranceList[base + k] as number;
+      if (e !== NO_ENTRANCE && ((this.world.entranceFlags[e] as number) & EntranceFlag.OPEN) !== 0)
+        n++;
+    }
+    return n;
+  }
+
+  // ---- zones: tags over the planes ----
+
+  /**
+   * Zone kind at a section point: the tag of the air cell (0 = general), -1 outside the section
+   * or in a solid cell. One plane read (ADR-006 section 4.1).
+   */
+  zoneAt(nest: number, xPu: number, yPu: number): number {
+    if (xPu < 0 || yPu < 0) return -1;
+    const cx = xPu >> CELL_SHIFT;
+    const cy = yPu >> CELL_SHIFT;
+    const s = this.soil;
+    if (cx >= (this.sectionW[nest] as number) || cy >= (this.sectionD[nest] as number)) return -1;
+    const at = (cy + SOIL_HEADROOM) * s.stride + cx;
+    if (s.soil(nest)[at] !== 0) return -1;
+    return (s.mark(nest)[at] as number) >> 4;
+  }
+
+  /** 0 when some air cell of the nest carries the tag `kind`, else -1 (M1: index of the zone). */
   zoneIndexOfKind(nest: number, kind: number): number {
-    const base = nest * NEST_ZONES;
-    for (let z = 0, zc = this.zoneCount[nest] as number; z < zc; z++)
-      if (this.zoneKind[base + z] === kind) return z;
-    return -1;
+    return (this.#tagCount[nest * TAGS + kind] as number) > 0 ? 0 : -1;
+  }
+
+  /** Air cells of the nest carrying `kind`. */
+  tagCells(nest: number, kind: number): number {
+    return this.#tagCount[nest * TAGS + kind] as number;
+  }
+
+  /** Air cells of the nest. */
+  airCells(nest: number): number {
+    return this.#airCount[nest] as number;
+  }
+
+  /** Bounding box (cells) of a tag into `out[0..3]` = minX, minY, maxX, maxY; false when empty. */
+  tagBox(nest: number, kind: number, out: Int32Array): boolean {
+    if ((this.#tagCount[nest * TAGS + kind] as number) === 0) return false;
+    const b = (nest * TAGS + kind) * 4;
+    for (let k = 0; k < 4; k++) out[k] = this.#tagBox[b + k] as number;
+    return true;
   }
 
   /** M1 treats PUPA as BROOD and GUARD as ENTRY (ADR-008 section b.1). */
@@ -216,186 +353,537 @@ export class NestTable {
         : kind;
   }
 
-  /** Centre of the first zone of `kind` into `out[0..1]`; false when the nest has none. */
+  #isTagged(nest: number, cx: number, cy: number, kind: number): boolean {
+    const s = this.soil;
+    const at = (cy + SOIL_HEADROOM) * s.stride + cx;
+    return s.soil(nest)[at] === 0 && (s.mark(nest)[at] as number) >> 4 === kind;
+  }
+
+  /**
+   * Centre of the cells tagged `kind` into `out[0..1]` (pu): the centre of their bounding box,
+   * snapped to the nearest tagged cell in scan order when that point is not tagged; false when
+   * the nest has none (ADR-006 section 4.2).
+   */
   zoneCentre(nest: number, kind: number, out: Int32Array): boolean {
-    const z = this.zoneIndexOfKind(nest, kind);
-    if (z < 0) return false;
-    const at = nest * NEST_ZONES + z;
-    out[0] = ((this.zoneX0[at] as number) + (this.zoneX1[at] as number)) >> 1;
-    out[1] = ((this.zoneY0[at] as number) + (this.zoneY1[at] as number)) >> 1;
+    const i = nest * TAGS + kind;
+    if ((this.#tagCount[i] as number) === 0) return false;
+    const b = i * 4;
+    const x0 = this.#tagBox[b] as number;
+    const y0 = this.#tagBox[b + 1] as number;
+    const x1 = (this.#tagBox[b + 2] as number) + 1;
+    const y1 = (this.#tagBox[b + 3] as number) + 1;
+    const px = ((x0 + x1) * CELL) >> 1;
+    const py = ((y0 + y1) * CELL) >> 1;
+    if (this.#isTagged(nest, px >> CELL_SHIFT, py >> CELL_SHIFT, kind)) {
+      out[0] = px;
+      out[1] = py;
+      return true;
+    }
+    let best = -1;
+    let bx = 0;
+    let by = 0;
+    for (let cy = y0; cy < y1; cy++)
+      for (let cx = x0; cx < x1; cx++) {
+        if (!this.#isTagged(nest, cx, cy, kind)) continue;
+        const dx = cx * CELL + CELL / 2 - px;
+        const dy = cy * CELL + CELL / 2 - py;
+        const d = dx * dx + dy * dy;
+        if (best < 0 || d < best) {
+          best = d;
+          bx = cx;
+          by = cy;
+        }
+      }
+    out[0] = bx * CELL + CELL / 2;
+    out[1] = by * CELL + CELL / 2;
     return true;
   }
 
   /**
-   * A point inside the first zone of `kind`, chosen by a 32-bit word (low half scales x, high
-   * half y), into `out[0..1]`; false when the nest has no such zone.
+   * A point inside the cells tagged `kind`, chosen by a 32-bit word (low half scales x, high
+   * half y) over their bounding box (M1's formula); when that cell is not tagged, the first
+   * tagged cell in scan order. False when the nest has none.
    */
   pointInZone(nest: number, kind: number, word: number, out: Int32Array): boolean {
-    const z = this.zoneIndexOfKind(nest, kind);
-    if (z < 0) return false;
-    const at = nest * NEST_ZONES + z;
-    const x0 = this.zoneX0[at] as number;
-    const y0 = this.zoneY0[at] as number;
-    out[0] = x0 + Math.floor(((word & 0xffff) * ((this.zoneX1[at] as number) - x0)) / 65_536);
-    out[1] = y0 + Math.floor(((word >>> 16) * ((this.zoneY1[at] as number) - y0)) / 65_536);
-    return true;
+    return this.pointInZoneHalves(nest, kind, word & 0xffff, word >>> 16, out);
   }
 
   /** `pointInZone` of the word `hi << 16 | lo` (halves are small integers, so no heap number). */
   pointInZoneHalves(nest: number, kind: number, lo: number, hi: number, out: Int32Array): boolean {
-    const z = this.zoneIndexOfKind(nest, kind);
-    if (z < 0) return false;
-    const at = nest * NEST_ZONES + z;
-    const x0 = this.zoneX0[at] as number;
-    const y0 = this.zoneY0[at] as number;
-    out[0] = x0 + Math.floor((lo * ((this.zoneX1[at] as number) - x0)) / 65_536);
-    out[1] = y0 + Math.floor((hi * ((this.zoneY1[at] as number) - y0)) / 65_536);
+    const i = nest * TAGS + kind;
+    if ((this.#tagCount[i] as number) === 0) return false;
+    const b = i * 4;
+    const x0 = this.#tagBox[b] as number;
+    const y0 = this.#tagBox[b + 1] as number;
+    const w = ((this.#tagBox[b + 2] as number) + 1 - x0) * CELL;
+    const h = ((this.#tagBox[b + 3] as number) + 1 - y0) * CELL;
+    const px = x0 * CELL + Math.floor((lo * w) / 65_536);
+    const py = y0 * CELL + Math.floor((hi * h) / 65_536);
+    if (this.#isTagged(nest, px >> CELL_SHIFT, py >> CELL_SHIFT, kind)) {
+      out[0] = px;
+      out[1] = py;
+      return true;
+    }
+    const x1 = (this.#tagBox[b + 2] as number) + 1;
+    const y1 = (this.#tagBox[b + 3] as number) + 1;
+    for (let cy = y0; cy < y1; cy++)
+      for (let cx = x0; cx < x1; cx++)
+        if (this.#isTagged(nest, cx, cy, kind)) {
+          out[0] = cx * CELL + CELL / 2;
+          out[1] = cy * CELL + CELL / 2;
+          return true;
+        }
+    return false;
+  }
+
+  /** `pointInChamber` of the word `hi << 16 | lo`: a point over the air bounding box, in air. */
+  pointInChamberHalves(nest: number, lo: number, hi: number, out: Int32Array): void {
+    const b = nest * 4;
+    if ((this.#airCount[nest] as number) === 0) {
+      out[0] = 0;
+      out[1] = 0;
+      return;
+    }
+    const x0 = this.#airBox[b] as number;
+    const y0 = this.#airBox[b + 1] as number;
+    const x1 = (this.#airBox[b + 2] as number) + 1;
+    const y1 = (this.#airBox[b + 3] as number) + 1;
+    const px = x0 * CELL + Math.floor((lo * (x1 - x0) * CELL) / 65_536);
+    const py = y0 * CELL + Math.floor((hi * (y1 - y0) * CELL) / 65_536);
+    const s = this.soil;
+    const cx = px >> CELL_SHIFT;
+    const cy = py >> CELL_SHIFT;
+    if (s.soil(nest)[(cy + SOIL_HEADROOM) * s.stride + cx] === 0) {
+      out[0] = px;
+      out[1] = py;
+      return;
+    }
+    // the drawn cell is rock: the first air cell after it in scan order, wrapping in the box
+    const w = x1 - x0;
+    const start = (cy - y0) * w + (cx - x0);
+    const total = w * (y1 - y0);
+    for (let k = 1; k <= total; k++) {
+      const at = (start + k) % total;
+      const ax = x0 + (at % w);
+      const ay = y0 + Math.floor(at / w);
+      if (s.soil(nest)[(ay + SOIL_HEADROOM) * s.stride + ax] === 0) {
+        out[0] = ax * CELL + CELL / 2;
+        out[1] = ay * CELL + CELL / 2;
+        return;
+      }
+    }
+  }
+
+  /** A point anywhere in the nest's air chosen by a 32-bit word (low half scales x, high half y). */
+  pointInChamber(nest: number, word: number, out: Int32Array): void {
+    this.pointInChamberHalves(nest, word & 0xffff, word >>> 16, out);
+  }
+
+  /** Rebuild the derived tag boxes and the air box of one nest row from the planes. */
+  rebuildDerived(row: number): void {
+    const tc = this.#tagCount;
+    const tb = this.#tagBox;
+    tc.fill(0, row * TAGS, row * TAGS + TAGS);
+    this.#airCount[row] = 0;
+    const s = this.soil;
+    if (!s.isFilled(row)) return;
+    const soil = s.soil(row);
+    const mark = s.mark(row);
+    const w = s.width(row);
+    const d = s.depth(row);
+    let air = 0;
+    let ax0 = 1 << 30;
+    let ay0 = 1 << 30;
+    let ax1 = -1;
+    let ay1 = -1;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * s.stride;
+      for (let cx = 0; cx < w; cx++) {
+        if (soil[base + cx] !== 0) continue;
+        air++;
+        if (cx < ax0) ax0 = cx;
+        if (cx > ax1) ax1 = cx;
+        if (cy < ay0) ay0 = cy;
+        if (cy > ay1) ay1 = cy;
+        const t = row * TAGS + ((mark[base + cx] as number) >> 4);
+        const b = t * 4;
+        if ((tc[t] as number) === 0) {
+          tb[b] = cx;
+          tb[b + 1] = cy;
+          tb[b + 2] = cx;
+          tb[b + 3] = cy;
+        } else {
+          if (cx < (tb[b] as number)) tb[b] = cx;
+          if (cy < (tb[b + 1] as number)) tb[b + 1] = cy;
+          if (cx > (tb[b + 2] as number)) tb[b + 2] = cx;
+          if (cy > (tb[b + 3] as number)) tb[b + 3] = cy;
+        }
+        tc[t] = (tc[t] as number) + 1;
+      }
+    }
+    this.#airCount[row] = air;
+    const a = row * 4;
+    this.#airBox[a] = ax0;
+    this.#airBox[a + 1] = ay0;
+    this.#airBox[a + 2] = ax1;
+    this.#airBox[a + 3] = ay1;
+  }
+
+  /** The derived tables of a nest as words (for the derived-equals-rebuild test). */
+  derivedWords(row: number): number[] {
+    const out: number[] = [this.#airCount[row] as number];
+    for (let k = 0; k < 4; k++) out.push(this.#airBox[row * 4 + k] as number);
+    for (let t = 0; t < TAGS; t++) {
+      const c = this.#tagCount[row * TAGS + t] as number;
+      out.push(c);
+      for (let k = 0; k < 4; k++) out.push(c === 0 ? 0 : (this.#tagBox[(row * TAGS + t) * 4 + k] as number));
+    }
+    return out;
+  }
+
+  // ---- crossings ----
+
+  /** True when a surface position is within `radiusPu` of an open entrance of the nest. */
+  nearEntrance(nest: number, xPu: number, yPu: number, radiusPu: number): boolean {
+    const w = this.world;
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = this.entranceList[base + k] as number;
+      if (e === NO_ENTRANCE || ((w.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0) continue;
+      const dx = xPu - (w.entranceX[e] as number);
+      const dy = yPu - (w.entranceY[e] as number);
+      if (dx * dx + dy * dy <= radiusPu * radiusPu) return true;
+    }
+    return false;
+  }
+
+  /** True when a section position is within `radiusPu` of an open entrance cell of the nest. */
+  nearPortal(nest: number, xPu: number, yPu: number, radiusPu: number): boolean {
+    const w = this.world;
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = this.entranceList[base + k] as number;
+      if (e === NO_ENTRANCE || ((w.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0) continue;
+      const dx = xPu - ((w.entranceCellX[e] as number) * CELL + CELL / 2);
+      if (dx * dx + yPu * yPu <= radiusPu * radiusPu) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Surface -> nest through the open entrance nearest to the ant (ties: list order). The ant
+   * lands `radiusPu` below the ground line in that entrance's column (kept inside a short shaft),
+   * facing down, with its home vector reset to `entrance cell - position`. Task, carried load and
+   * everything else are the caller's business. No randomness. False when no entrance is open.
+   */
+  crossToNest(nest: number, c: CrossColumns, i: number, radiusPu: number): boolean {
+    const w = this.world;
+    const x = c.posX[i] as number;
+    const y = c.posY[i] as number;
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    let best = -1;
+    let bestD = 0;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = this.entranceList[base + k] as number;
+      if (e === NO_ENTRANCE || ((w.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0) continue;
+      const dx = x - (w.entranceX[e] as number);
+      const dy = y - (w.entranceY[e] as number);
+      const d = dx * dx + dy * dy;
+      if (best < 0 || d < bestD) {
+        best = e;
+        bestD = d;
+      }
+    }
+    if (best < 0) return false;
+    const cx = w.entranceCellX[best] as number;
+    let cy = radiusPu >> CELL_SHIFT;
+    let ly = radiusPu;
+    while (cy > 0 && !this.soil.passable(nest, cx, cy)) cy--;
+    if (cy !== radiusPu >> CELL_SHIFT) ly = cy * CELL + CELL / 2;
+    const px = cx * CELL + CELL / 2;
+    c.layer[i] = this.layer[nest] as number;
+    c.posX[i] = px;
+    c.posY[i] = ly;
+    c.heading[i] = HEADING_DOWN;
+    c.homeX[i] = 0;
+    c.homeY[i] = -ly;
     return true;
   }
 
-  /** `pointInChamber` of the word `hi << 16 | lo`. */
-  pointInChamberHalves(nest: number, lo: number, hi: number, out: Int32Array): void {
-    out[0] = Math.floor((lo * (this.widthPu[nest] as number)) / 65_536);
-    out[1] = Math.floor((hi * (this.heightPu[nest] as number)) / 65_536);
-  }
-
-  /** A point anywhere in the chamber chosen by a 32-bit word (low half scales x, high half y). */
-  pointInChamber(nest: number, word: number, out: Int32Array): void {
-    out[0] = Math.floor(((word & 0xffff) * (this.widthPu[nest] as number)) / 65_536);
-    out[1] = Math.floor(((word >>> 16) * (this.heightPu[nest] as number)) / 65_536);
-  }
-
-  /** True when a surface position is within `radiusPu` of the nest's entrance. */
-  nearEntrance(nest: number, xPu: number, yPu: number, radiusPu: number): boolean {
-    const e = this.entrance[nest] as number;
-    const dx = xPu - (this.#world.entranceX[e] as number);
-    const dy = yPu - (this.#world.entranceY[e] as number);
-    return dx * dx + dy * dy <= radiusPu * radiusPu;
-  }
-
-  /** True when a chamber position is within `radiusPu` of the portal. */
-  nearPortal(nest: number, xPu: number, yPu: number, radiusPu: number): boolean {
-    const dx = xPu - (this.portalX[nest] as number);
-    const dy = yPu - (this.portalY[nest] as number);
-    return dx * dx + dy * dy <= radiusPu * radiusPu;
-  }
-
   /**
-   * Surface -> nest. The ant lands `radiusPu` below the portal (kept inside a short chamber),
-   * facing down, with its home vector reset to `portal - position`. Task, carried load and
-   * everything else are the caller's business. No randomness.
+   * Nest -> surface through the open entrance nearest to the ant: onto its surface point, home
+   * vector zero, heading kept. False when no entrance is open.
    */
-  crossToNest(nest: number, c: CrossColumns, i: number, radiusPu: number): void {
-    const px = this.portalX[nest] as number;
-    const py = this.portalY[nest] as number;
-    const h = this.heightPu[nest] as number;
-    const y = py + radiusPu < h ? py + radiusPu : h - 1;
-    c.layer[i] = this.layer[nest] as number;
-    c.posX[i] = px;
-    c.posY[i] = y;
-    c.heading[i] = HEADING_DOWN;
-    c.homeX[i] = 0;
-    c.homeY[i] = py - y;
-  }
-
-  /** Nest -> surface: onto the entrance point, home vector zero, heading kept. */
-  crossToSurface(nest: number, c: CrossColumns, i: number): void {
-    const e = this.entrance[nest] as number;
-    c.layer[i] = 0;
-    c.posX[i] = this.#world.entranceX[e] as number;
-    c.posY[i] = this.#world.entranceY[e] as number;
-    c.homeX[i] = 0;
-    c.homeY[i] = 0;
-  }
-
-  /**
-   * Chamber walls: clamp `p = [x, y, heading]` into the chamber and reflect the heading, as the
-   * world edge does on the surface (ADR-008 section b.2).
-   */
-  clampToChamber(nest: number, p: Int32Array): void {
-    const maxX = (this.widthPu[nest] as number) - 1;
-    const maxY = (this.heightPu[nest] as number) - 1;
-    let x = p[0] as number;
-    let y = p[1] as number;
-    let h = p[2] as number;
-    if (x < 0) {
-      x = 0;
-      h = (32_768 - h) & 0xffff;
-    } else if (x > maxX) {
-      x = maxX;
-      h = (32_768 - h) & 0xffff;
-    }
-    if (y < 0) {
-      y = 0;
-      h = (65_536 - h) & 0xffff;
-    } else if (y > maxY) {
-      y = maxY;
-      h = (65_536 - h) & 0xffff;
-    }
-    p[0] = x;
-    p[1] = y;
-    p[2] = h;
-  }
-
-  #buildGrid(n: number): void {
-    const gw = ((this.widthPu[n] as number) + (1 << ZONE_CELL_SHIFT) - 1) >> ZONE_CELL_SHIFT;
-    const gh = ((this.heightPu[n] as number) + (1 << ZONE_CELL_SHIFT) - 1) >> ZONE_CELL_SHIFT;
-    const grid = new Uint8Array(gw * gh);
-    const half = 1 << (ZONE_CELL_SHIFT - 1);
-    const base = n * NEST_ZONES;
-    for (let by = 0; by < gh; by++) {
-      const y = Math.min((by << ZONE_CELL_SHIFT) + half, (this.heightPu[n] as number) - 1);
-      for (let bx = 0; bx < gw; bx++) {
-        const x = Math.min((bx << ZONE_CELL_SHIFT) + half, (this.widthPu[n] as number) - 1);
-        let kind = 0;
-        for (let z = 0, zc = this.zoneCount[n] as number; z < zc; z++) {
-          const at = base + z;
-          if (
-            x >= (this.zoneX0[at] as number) &&
-            x < (this.zoneX1[at] as number) &&
-            y >= (this.zoneY0[at] as number) &&
-            y < (this.zoneY1[at] as number)
-          ) {
-            kind = this.zoneKind[at] as number;
-            break;
-          }
-        }
-        grid[by * gw + bx] = kind;
+  crossToSurface(nest: number, c: CrossColumns, i: number): boolean {
+    const w = this.world;
+    const x = c.posX[i] as number;
+    const y = c.posY[i] as number;
+    const base = nest * MAX_ENTRANCES_PER_NEST;
+    let best = -1;
+    let bestD = 0;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = this.entranceList[base + k] as number;
+      if (e === NO_ENTRANCE || ((w.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0) continue;
+      const dx = x - ((w.entranceCellX[e] as number) * CELL + CELL / 2);
+      const d = dx * dx + y * y;
+      if (best < 0 || d < bestD) {
+        best = e;
+        bestD = d;
       }
     }
-    this.#grid[n] = grid;
-    this.#gridW[n] = gw;
+    if (best < 0) return false;
+    c.layer[i] = 0;
+    c.posX[i] = w.entranceX[best] as number;
+    c.posY[i] = w.entranceY[best] as number;
+    c.homeX[i] = 0;
+    c.homeY[i] = 0;
+    return true;
+  }
+
+  // ---- swept movement (ADR-006 section 6.1) ----
+
+  /**
+   * Move through the section's cells. `p = [x0, y0, x1, y1, heading]` (pu): the step from
+   * `(x0, y0)` to `(x1, y1)` walks the cells the segment crosses (integer DDA). At the first
+   * solid cell the ant stops at the edge of the last air cell, the heading reflects on the
+   * blocked axis, and the motion along the other axis goes on from there (both axes reflect at a
+   * corner). The result is written to `p[2..4]`. An ant that starts in a solid cell may leave it.
+   * No allocation.
+   */
+  sweep(nest: number, p: Int32Array): void {
+    let x0 = p[0] as number;
+    let y0 = p[1] as number;
+    let x1 = p[2] as number;
+    let y1 = p[3] as number;
+    if (x0 >> CELL_SHIFT === x1 >> CELL_SHIFT && y0 >> CELL_SHIFT === y1 >> CELL_SHIFT) return;
+    let h = p[4] as number;
+    const s = this.soil;
+    const plane = s.soil(nest);
+    const stride = s.stride;
+    const sw = this.sectionW[nest] as number;
+    const sd = this.sectionD[nest] as number;
+    // x >> 8 floors, so negative positions land in cell -1 (solid by the bounds test)
+    for (let pass = 0; pass < 3; pass++) {
+      let cx = x0 >> CELL_SHIFT;
+      let cy = y0 >> CELL_SHIFT;
+      const tx = x1 >> CELL_SHIFT;
+      const ty = y1 >> CELL_SHIFT;
+      if (cx === tx && cy === ty) break;
+      const startIn = cx >= 0 && cy >= 0 && cx < sw && cy < sd;
+      if (startIn && plane[(cy + SOIL_HEADROOM) * stride + cx] !== 0) break; // buried: free move
+      if (!startIn) break;
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const ax = dx < 0 ? -dx : dx;
+      const ay = dy < 0 ? -dy : dy;
+      const stepX = dx > 0 ? 1 : -1;
+      const stepY = dy > 0 ? 1 : -1;
+      // pu to travel until the segment is in the next cell of each axis
+      let nx = stepX > 0 ? ((cx + 1) << CELL_SHIFT) - x0 : x0 - (cx << CELL_SHIFT) + 1;
+      let ny = stepY > 0 ? ((cy + 1) << CELL_SHIFT) - y0 : y0 - (cy << CELL_SHIFT) + 1;
+      let blocked = 0; // 1 x, 2 y
+      let bx = 0;
+      let by = 0;
+      while (cx !== tx || cy !== ty) {
+        const moveX = cx !== tx && (cy === ty || nx * ay <= ny * ax);
+        if (moveX) {
+          const ncx = cx + stepX;
+          if (
+            ncx < 0 ||
+            ncx >= sw ||
+            plane[(cy + SOIL_HEADROOM) * stride + ncx] !== 0
+          ) {
+            blocked = 1;
+            bx = stepX > 0 ? (cx << CELL_SHIFT) + (CELL - 1) : cx << CELL_SHIFT;
+            // y where the segment reaches the wall (still inside cell cy: x is crossed first)
+            by = y0 + (ax === 0 ? 0 : Math.trunc((dy * (stepX > 0 ? ((cx + 1) << CELL_SHIFT) - x0 : x0 - (cx << CELL_SHIFT))) / ax));
+            const lo = cy << CELL_SHIFT;
+            by = by < lo ? lo : by > lo + CELL - 1 ? lo + CELL - 1 : by;
+            break;
+          }
+          cx = ncx;
+          nx += CELL;
+        } else {
+          const ncy = cy + stepY;
+          if (
+            ncy < 0 ||
+            ncy >= sd ||
+            plane[(ncy + SOIL_HEADROOM) * stride + cx] !== 0
+          ) {
+            blocked = 2;
+            by = stepY > 0 ? (cy << CELL_SHIFT) + (CELL - 1) : cy << CELL_SHIFT;
+            bx = x0 + (ay === 0 ? 0 : Math.trunc((dx * (stepY > 0 ? ((cy + 1) << CELL_SHIFT) - y0 : y0 - (cy << CELL_SHIFT))) / ay));
+            const lo = cx << CELL_SHIFT;
+            bx = bx < lo ? lo : bx > lo + CELL - 1 ? lo + CELL - 1 : bx;
+            break;
+          }
+          cy = ncy;
+          ny += CELL;
+        }
+      }
+      if (blocked === 0) break;
+      if (blocked === 1) {
+        h = (32_768 - h) & 0xffff;
+        x0 = bx;
+        y0 = by;
+        x1 = bx; // the remaining motion is along y from the wall
+      } else {
+        h = (65_536 - h) & 0xffff;
+        x0 = bx;
+        y0 = by;
+        y1 = by; // the remaining motion is along x from the floor or ceiling
+      }
+    }
+    p[2] = x1;
+    p[3] = y1;
+    p[4] = h;
+  }
+
+  /** Scratch `[x0, y0, x1, y1, heading]` for callers of `sweep` that have no buffer of their own. */
+  get sweepBuffer(): Int32Array {
+    return this.#sw;
   }
 }
 
-/** Hash section NESTS (tag 6): static geometry, zones, midden and the two stores per nest. */
-export function nestsSection(t: NestTable): HashSection {
+/**
+ * Carve a legacy chamber into the soil section of the next nest row (ADR-006 section 4.3): the
+ * whole section is TOPSOIL, the chamber rectangle (top edge at the ground line, left edge at the
+ * section's left edge, so the chamber frame equals the M1 frame) is AIR, each zone rectangle is
+ * painted as its tag by cell centres, and the portal cell is entrance 0 of the nest. The
+ * world's entrance `def.entrance` (its surface point) must exist. Returns the nest row.
+ */
+export function addLegacyNest(t: NestTable, def: LegacyNestDef): number {
+  const w = t.world;
+  if (
+    !Number.isInteger(def.widthPu) ||
+    !Number.isInteger(def.heightPu) ||
+    def.widthPu < 1 ||
+    def.heightPu < 1
+  )
+    throw new Error('chamber size must be positive integers (pu)');
+  if (!Number.isInteger(def.portalXPu) || def.portalXPu < 0 || def.portalXPu >= def.widthPu)
+    throw new Error('portal must lie on the top edge of the chamber');
+  if (!Number.isInteger(def.entrance) || def.entrance < 0 || def.entrance >= w.entranceCount)
+    throw new Error(`entrance ${def.entrance} does not exist`);
+  if (def.zones.length > NEST_ZONES) throw new Error(`at most ${NEST_ZONES} zones per nest`);
+  for (let a = 0; a < def.zones.length; a++) {
+    const z = def.zones[a] as LegacyZoneDef;
+    if (!ZONE_KINDS.has(z.kind)) throw new Error(`zone kind ${z.kind} is not a chamber zone`);
+    if (z.x0 >= z.x1 || z.y0 >= z.y1) throw new Error('zone rectangle is empty');
+    if (z.x0 < 0 || z.y0 < 0 || z.x1 > def.widthPu || z.y1 > def.heightPu)
+      throw new Error('zone must lie inside the chamber');
+    for (let b = 0; b < a; b++) {
+      const o = def.zones[b] as LegacyZoneDef;
+      if (z.x0 < o.x1 && o.x0 < z.x1 && z.y0 < o.y1 && o.y0 < z.y1)
+        throw new Error(`zones ${b} and ${a} overlap`);
+    }
+  }
+  const { w: sw, d: sd } = legacySection(def.widthPu, def.heightPu);
+  const row = t.count;
+  const nest = t.add({
+    colony: def.colony,
+    active: true,
+    sectionW: sw,
+    sectionD: sd,
+    anchorXPu: (w.entranceX[def.entrance] as number) - def.portalXPu,
+    anchorYPu: w.entranceY[def.entrance] as number,
+    axisBam: 0,
+    middenXPu: (w.entranceX[def.entrance] as number) + def.middenOffsetXPu,
+    middenYPu: (w.entranceY[def.entrance] as number) + def.middenOffsetYPu,
+  });
+  const s = t.soil;
+  s.beginSection(row, sw, sd);
+  s.fillMaterial(row, Material.TOPSOIL);
+  const cw = Math.ceil(def.widthPu / CELL);
+  const ch = Math.ceil(def.heightPu / CELL);
+  s.carve(row, 0, 0, cw, ch, 0);
+  // zones by cell centre, the first zone wins (as the M1 grid did)
+  for (let cy = 0; cy < ch; cy++)
+    for (let cx = 0; cx < cw; cx++) {
+      const px = cx * CELL + CELL / 2;
+      const py = cy * CELL + CELL / 2;
+      for (let z = 0; z < def.zones.length; z++) {
+        const zd = def.zones[z] as LegacyZoneDef;
+        if (px >= zd.x0 && px < zd.x1 && py >= zd.y0 && py < zd.y1) {
+          s.paintTag(row, cx, cy, 1, 1, zd.kind);
+          break;
+        }
+      }
+    }
+  t.widthPu[nest] = def.widthPu;
+  t.heightPu[nest] = def.heightPu;
+  t.zoneCount[nest] = def.zones.length;
+  for (let z = 0; z < def.zones.length; z++) {
+    const zd = def.zones[z] as LegacyZoneDef;
+    const at = nest * NEST_ZONES + z;
+    t.zoneKind[at] = zd.kind;
+    t.zoneX0[at] = zd.x0;
+    t.zoneY0[at] = zd.y0;
+    t.zoneX1[at] = zd.x1;
+    t.zoneY1[at] = zd.y1;
+  }
+  t.linkEntrance(nest, def.entrance, Math.floor(def.portalXPu / CELL), EntranceFlag.OPEN | EntranceFlag.MAIN);
+  t.rebuildDerived(nest);
+  return nest;
+}
+
+/** Hash and save section NESTS (tag 6): the rows' scalars, entrance lists, counters and stores. */
+export function nestsSection(t: NestTable): StateSection {
   return {
     tag: HashTag.NESTS,
+    version: 2,
     wordCount: () => 1 + t.count * NEST_HASH_WORDS,
-    write(h: StateHasher) {
+    write(h: WordSink) {
       h.word(t.count);
       for (let n = 0; n < t.count; n++) {
         h.word(t.layer[n] as number);
         h.word(t.colony[n] as number);
-        h.word(t.entrance[n] as number);
-        h.word(t.portalX[n] as number);
-        h.word(t.portalY[n] as number);
-        h.word(t.widthPu[n] as number);
-        h.word(t.heightPu[n] as number);
-        h.word(t.zoneCount[n] as number);
-        for (let z = 0; z < NEST_ZONES; z++) {
-          const at = n * NEST_ZONES + z;
-          h.word(t.zoneKind[at] as number);
-          h.word(t.zoneX0[at] as number);
-          h.word(t.zoneY0[at] as number);
-          h.word(t.zoneX1[at] as number);
-          h.word(t.zoneY1[at] as number);
-        }
+        h.word(t.active[n] as number);
+        h.word(t.foundedTick[n] as number);
+        h.word(t.state[n] as number);
+        h.word(t.sectionW[n] as number);
+        h.word(t.sectionD[n] as number);
+        h.word(t.anchorX[n] as number);
+        h.word(t.anchorY[n] as number);
+        h.word(t.axis[n] as number);
+        h.word(t.groundwaterY[n] as number);
+        for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++)
+          h.word(t.entranceList[n * MAX_ENTRANCES_PER_NEST + k] as number);
+        h.word(t.cellsDug[n] as number);
+        h.word(t.grainsToMound[n] as number);
+        h.word(t.collapses[n] as number);
+        h.word(t.cellsCollapsed[n] as number);
         h.word(t.middenX[n] as number);
         h.word(t.middenY[n] as number);
         amount64Words(h, t.storeSugar[n] as number);
         amount64Words(h, t.storePrey[n] as number);
+      }
+    },
+    read(src: WordSource) {
+      t.count = src.word();
+      for (let n = 0; n < t.count; n++) {
+        t.layer[n] = src.word();
+        t.colony[n] = src.word();
+        t.active[n] = src.word();
+        t.foundedTick[n] = src.word();
+        t.state[n] = src.word();
+        t.sectionW[n] = src.word();
+        t.sectionD[n] = src.word();
+        t.anchorX[n] = src.word() | 0;
+        t.anchorY[n] = src.word() | 0;
+        t.axis[n] = src.word();
+        t.groundwaterY[n] = src.word() | 0;
+        for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++)
+          t.entranceList[n * MAX_ENTRANCES_PER_NEST + k] = src.word();
+        t.cellsDug[n] = src.word();
+        t.grainsToMound[n] = src.word();
+        t.collapses[n] = src.word();
+        t.cellsCollapsed[n] = src.word();
+        t.middenX[n] = src.word() | 0;
+        t.middenY[n] = src.word() | 0;
+        t.storeSugar[n] = amount64Read(src);
+        t.storePrey[n] = amount64Read(src);
+        t.syncMain(n);
       }
     },
   };

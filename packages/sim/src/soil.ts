@@ -21,7 +21,7 @@ import type { RuntimeSoil } from './runtime/scenario.ts';
 /** Rows of mound headroom above the ground line. */
 export const SOIL_HEADROOM = 32;
 /** Chunk edge in cells. */
-export const CHUNK_CELLS = 64;
+export const SOIL_CHUNK_CELLS = 64;
 export const MAX_SECTION_W = 512;
 export const MAX_SECTION_D = 200;
 /** Grains in a whole cell (spec section 5). */
@@ -94,8 +94,8 @@ export class SoilGrid {
     this.maxD = maxD;
     this.stride = ceil64(maxW);
     this.rowsAllocated = ceil64(SOIL_HEADROOM + maxD);
-    this.chunksAcross = this.stride / CHUNK_CELLS;
-    this.chunksDown = this.rowsAllocated / CHUNK_CELLS;
+    this.chunksAcross = this.stride / SOIL_CHUNK_CELLS;
+    this.chunksDown = this.rowsAllocated / SOIL_CHUNK_CELLS;
     const size = this.stride * this.rowsAllocated;
     for (let r = 0; r < rows; r++) {
       const s = new Uint8Array(size);

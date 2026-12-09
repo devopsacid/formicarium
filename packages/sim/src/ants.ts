@@ -36,7 +36,7 @@ import { systemKey, SystemId } from './rng.ts';
 import { due, type TickContext } from './scheduler.ts';
 import type { Sim, World } from './sim.ts';
 import { LayeredSpatialHash } from './spatial-hash.ts';
-import type { AntColumns } from './store.ts';
+import { NO_NEST, type AntColumns } from './store.ts';
 import type { NestTable } from './nest.ts';
 import { Nutrient, foodIndex, type RuntimeFoods } from './runtime/foods.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
@@ -141,8 +141,8 @@ export class AntSystem {
   readonly #stFollow: number;
   /** Per species index: load ng by food index. */
   readonly #loadNg: Int32Array[] = [];
-  /** Scratch of the nest steering and wall clamp: x, y, heading / target x, y. */
-  readonly #p3 = new Int32Array(3);
+  /** Scratch of the swept cell test: start x, y, target x, y, heading. */
+  readonly #p5 = new Int32Array(5);
   readonly #pt = new Int32Array(2);
   /** Crowding slowdown on nest layers (tuning `nestCrowdSlowdown`). */
   readonly #nestCrowd: boolean;
@@ -521,31 +521,34 @@ export class AntSystem {
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
       if (lay !== 0) {
-        // nest chamber walls (living colonies only)
-        const p = this.#p3;
-        p[0] = nx;
-        p[1] = ny;
-        p[2] = h;
-        (this.#living as LivingOptions).nests.clampToChamber(
-          (this.#living as LivingOptions).nests.nestOfLayer(lay),
-          p,
-        );
-        nx = p[0] as number;
-        ny = p[1] as number;
-        h = p[2] as number;
-      } else if (nx < 0) {
-        nx = 0;
-        h = (32_768 - h) & 0xffff;
-      } else if (nx > maxX) {
-        nx = maxX;
-        h = (32_768 - h) & 0xffff;
-      }
-      if (ny < 0) {
-        ny = 0;
-        h = (65_536 - h) & 0xffff;
-      } else if (ny > maxY) {
-        ny = maxY;
-        h = (65_536 - h) & 0xffff;
+        // nest cells (living colonies only): the swept test stops at the first solid cell
+        // (ADR-006 section 6.1)
+        const p = this.#p5;
+        p[0] = x;
+        p[1] = y;
+        p[2] = nx;
+        p[3] = ny;
+        p[4] = h;
+        const nests = (this.#living as LivingOptions).nests;
+        nests.sweep(nests.nestOfLayer(lay), p);
+        nx = p[2] as number;
+        ny = p[3] as number;
+        h = p[4] as number;
+      } else {
+        if (nx < 0) {
+          nx = 0;
+          h = (32_768 - h) & 0xffff;
+        } else if (nx > maxX) {
+          nx = maxX;
+          h = (32_768 - h) & 0xffff;
+        }
+        if (ny < 0) {
+          ny = 0;
+          h = (65_536 - h) & 0xffff;
+        } else if (ny > maxY) {
+          ny = maxY;
+          h = (65_536 - h) & 0xffff;
+        }
       }
       heading[i] = h;
       posX[i] = nx;
@@ -864,9 +867,11 @@ export class AntSystem {
   #crossHome(i: number, ctx: TickContext): void {
     const c = this.#cols;
     const { nests, registry } = this.#living as LivingOptions;
-    const nest = nests.nestOfColony(c.colony[i] as number);
+    // the ant's own nest (entity column); an ant without one uses its colony's first nest
+    let nest = c.nest[i] as number;
+    if (nest === NO_NEST || nest >= nests.count) nest = nests.nestOfColony(c.colony[i] as number);
     if (nest < 0) return;
-    nests.crossToNest(nest, c, i, this.#a.entranceRadiusPu);
+    if (!nests.crossToNest(nest, c, i, this.#a.entranceRadiusPu)) return; // every entrance sealed
     c.lastTrail[i] = 0;
     // drink at the entrance on return (the store is in the same chamber): a forager that ran dry
     // outside, or rests at the entrance after the trip, would otherwise starve beyond the store reach

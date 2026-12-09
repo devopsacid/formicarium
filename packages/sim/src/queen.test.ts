@@ -61,18 +61,19 @@ describe('laying rate (numbers file 2: min(100, 1 + 0.04 x workers) per real day
     run(c, DAY / 4);
     const a = c.sim.world.ants;
     const cols = a.cols;
-    const zi = c.nests.zoneIndexOfKind(0, 2);
-    const at = zi; // single nest: zone slot index is the row
+    const box = new Int32Array(4);
+    expect(c.nests.tagBox(0, 2, box)).toBe(true); // the BROOD tag's bounding box, in cells
+    const [x0, y0, x1, y1] = [box[0]! * 256, box[1]! * 256, (box[2]! + 1) * 256, (box[3]! + 1) * 256];
     let n = 0;
     for (let i = 0; i < a.hwm; i++) {
       if (cols.kind[i] !== Kind.BROOD) continue;
       n++;
       expect(cols.broodStage[i]).toBe(0);
       expect(cols.layer[i]).toBe(c.nests.layer[0]);
-      expect(cols.posX[i]).toBeGreaterThanOrEqual(c.nests.zoneX0[at]!);
-      expect(cols.posX[i]).toBeLessThanOrEqual(c.nests.zoneX1[at]!);
-      expect(cols.posY[i]).toBeGreaterThanOrEqual(c.nests.zoneY0[at]!);
-      expect(cols.posY[i]).toBeLessThanOrEqual(c.nests.zoneY1[at]!);
+      expect(cols.posX[i]).toBeGreaterThanOrEqual(x0);
+      expect(cols.posX[i]).toBeLessThanOrEqual(x1);
+      expect(cols.posY[i]).toBeGreaterThanOrEqual(y0);
+      expect(cols.posY[i]).toBeLessThanOrEqual(y1);
       expect(cols.lifespanTicks[i]).toBeGreaterThan(0);
       expect(cols.speed[i]).toBe(0);
     }

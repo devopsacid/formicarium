@@ -201,11 +201,15 @@ describe('living scenario hash coverage (ADR-008 section j)', () => {
     const t = c.tables;
     const base = hashOf(c);
     const arrays: [string, { [i: number]: number }][] = [
-      ['layer', n.layer], ['colony', n.colony], ['entrance', n.entrance], ['widthPu', n.widthPu],
-      ['heightPu', n.heightPu], ['portalX', n.portalX], ['portalY', n.portalY],
-      ['middenX', n.middenX], ['middenY', n.middenY], ['zoneCount', n.zoneCount],
-      ['zoneKind', n.zoneKind], ['zoneX0', n.zoneX0], ['zoneY0', n.zoneY0],
-      ['zoneX1', n.zoneX1], ['zoneY1', n.zoneY1], ['storeSugar', n.storeSugar],
+      ['layer', n.layer], ['colony', n.colony], ['active', n.active],
+      ['foundedTick', n.foundedTick], ['state', n.state], ['sectionW', n.sectionW],
+      ['sectionD', n.sectionD], ['anchorX', n.anchorX], ['anchorY', n.anchorY], ['axis', n.axis],
+      ['groundwaterY', n.groundwaterY], ['entranceList', n.entranceList],
+      ['cellsDug', n.cellsDug], ['grainsToMound', n.grainsToMound], ['collapses', n.collapses],
+      ['cellsCollapsed', n.cellsCollapsed], ['entranceNest', t.entranceNest],
+      ['entranceCellX', t.entranceCellX], ['entranceFlags', t.entranceFlags],
+      ['entranceMound', t.entranceMound],
+      ['middenX', n.middenX], ['middenY', n.middenY], ['storeSugar', n.storeSugar],
       ['storePrey', n.storePrey], ['pileStock', t.pileStock], ['pileCap', t.pileCap],
       ['pileNutrient', t.pileNutrient], ['pileFood', t.pileFood], ['pileRenewQ8', t.pileRenewQ8],
     ]; // prettier-ignore
@@ -225,11 +229,35 @@ describe('living scenario hash coverage (ADR-008 section j)', () => {
     expect(hashOf(c)).toBe(base);
   });
 
-  it('the layered spatial hash and the zone grid are derived: they are not in the hash', () => {
+  it('both soil planes are hashed from the first headroom byte to the last soil row', () => {
     const c = living();
+    const g = c.nests.soil;
     const base = hashOf(c);
+    const last = g.hashedBytes(0) - 1;
+    for (const plane of [g.soil(0), g.mark(0)])
+      for (const at of [0, g.index(5, 0), last]) {
+        const was = plane[at] as number;
+        plane[at] = was ^ 0x5a;
+        expect(hashOf(c), `byte ${at}`).not.toBe(base);
+        plane[at] = was;
+      }
+    expect(hashOf(c)).toBe(base);
+    // below the logical section nothing is hashed
+    g.soil(0)[g.hashedBytes(0) + 5] = 0xff;
+    expect(hashOf(c)).toBe(base);
+  });
+
+  it('the layered spatial hash, tag boxes and legacy rectangles are derived: not in the hash', () => {
+    const c = living();
+    const base0 = hashOf(c);
+    const n = c.nests;
+    for (const arr of [n.entrance, n.widthPu, n.heightPu, n.portalX, n.portalY, n.zoneCount, n.zoneKind, n.zoneX0])
+      arr[0] = (arr[0] as number) + 1;
+    expect(hashOf(c)).toBe(base0);
+    for (const arr of [n.entrance, n.widthPu, n.heightPu, n.portalX, n.portalY, n.zoneCount, n.zoneKind, n.zoneX0])
+      arr[0] = (arr[0] as number) - 1;
     c.hash.counts[0] = 99;
     c.hash.entries[0] = 7;
-    expect(hashOf(c)).toBe(base);
+    expect(hashOf(c)).toBe(base0);
   });
 });

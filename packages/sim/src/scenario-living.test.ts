@@ -205,7 +205,7 @@ describe('living systems', () => {
         expect(at, `${phase}: ${id}`).toBeGreaterThanOrEqual(0);
       }
     }
-    expect(c.sim.systemIds('intents')).toHaveLength(1);
+    expect(c.sim.systemIds('intents')).toHaveLength(2); // events, then the topology commit
     expect(c.sim.systemIds('sensing')).toHaveLength(1);
   });
 });
@@ -234,7 +234,8 @@ describe('living state is in the hash', () => {
     for (const set of [
       () => void (c.nests.storeSugar[0] = 1),
       () => void (c.nests.storePrey[0] = 8_589_934_592),
-      () => void (c.nests.portalX[0] = (c.nests.portalX[0] as number) + 1),
+      () => void (c.nests.anchorX[0] = (c.nests.anchorX[0] as number) + 1),
+      () => void (c.nests.soil.soil(0)[c.nests.soil.index(3, 3)] = 0x21),
       () => void (c.tables.pileCap[0] = (c.tables.pileCap[0] as number) + 1),
       () => void (c.events!.next = 1),
     ]) {

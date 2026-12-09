@@ -20,7 +20,14 @@ import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { DeathSystem, deathSection } from './death.ts';
-import { NestTable, nestsSection } from './nest.ts';
+import {
+  NO_ENTRANCE,
+  NestTable,
+  addLegacyNest,
+  legacySection,
+  nestsSection,
+} from './nest.ts';
+import { SoilGrid, soilSection } from './soil.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
 import { TrophCounters, TrophallaxisSystem, storeReachGate } from './trophallaxis.ts';
@@ -29,6 +36,7 @@ import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
+import { NestMode, type RuntimeNestM2 } from './runtime/scenario.ts';
 import type { TickPhase } from './scheduler.ts';
 import { createSim, type Sim } from './sim.ts';
 import { DeathCause, ZoneKind } from '@formicarium/protocol';
@@ -39,6 +47,7 @@ import { LayeredSpatialHash } from './spatial-hash.ts';
 import { installWar, loadWarRuntime, type WarHandles } from './war/index.ts';
 import {
   ColonyStats,
+  EntranceFlag,
   PILE_RENEW_PERIOD,
   WorldTables,
   colonySection,
@@ -57,13 +66,13 @@ export const DATA_HASH: number = murmur3Bytes(DATA_BUNDLE_BYTES, 0);
  * order. Each phase lists the ids; a test checks that what is registered follows it.
  */
 export const LIVING_PHASE_ORDER: Readonly<Record<TickPhase, readonly SystemId[]>> = {
-  intents: [SystemId.INTENTS],
+  intents: [SystemId.INTENTS, SystemId.SOIL],
   env: [SystemId.ENV],
   fields: [SystemId.FIELDS],
   sensing: [SystemId.SENSING],
   decision: [SystemId.TASKS, SystemId.DECISION],
   movement: [SystemId.MOVEMENT],
-  interactions: [SystemId.INTERACT, SystemId.TROPH],
+  interactions: [SystemId.INTERACT, SystemId.TROPH, SystemId.SOIL],
   physiology: [SystemId.PHYSIO, SystemId.BROOD, SystemId.DEATH, SystemId.QUEEN],
   colony: [SystemId.COLONY],
   population: [],
@@ -242,7 +251,7 @@ export function loadScenario(
     stats,
     fields,
     hash: ants.hash,
-    nests: new NestTable(tables),
+    nests: new NestTable(tables, new SoilGrid(0, 1, 1)),
     tasks: null,
     events: null,
     death: null,
@@ -272,6 +281,47 @@ export function loadScenario(
   return colony;
 }
 
+/**
+ * Declare one nest row of an M2 scenario. A prebuilt nest is generated from the soil block,
+ * carved and given its entrances now; a founding row stays inactive with no planes until the
+ * queen founds it (M2-F, ADR-006 section 8).
+ */
+function addM2Nest(
+  nests: NestTable,
+  soil: SoilGrid,
+  m2: RuntimeNestM2,
+  def: ScenarioDef,
+  colony: number,
+  seed: number,
+): number {
+  const prebuilt = m2.mode === NestMode.PREBUILT;
+  const row = nests.count;
+  const nest = nests.add({
+    colony,
+    active: prebuilt,
+    sectionW: m2.sectionW,
+    sectionD: m2.sectionD,
+    anchorXPu: prebuilt ? m2.anchorXPu : 0,
+    anchorYPu: prebuilt ? m2.anchorYPu : 0,
+    axisBam: m2.axisBam,
+    middenXPu: 0,
+    middenYPu: 0,
+  });
+  nests.groundwaterY[nest] = m2.soil.groundwaterDepth * PU_PER_CM;
+  if (!prebuilt) return nest;
+  soil.generate(row, m2.sectionW, m2.sectionD, m2.soil, seed);
+  for (const c of m2.carve) soil.carve(row, c.x, c.y, c.w, c.h, c.tag);
+  m2.entranceX.forEach((cx, k) =>
+    nests.registerEntrance(nest, cx, EntranceFlag.OPEN | (k === 0 ? EntranceFlag.MAIN : 0)),
+  );
+  const main = nests.entrance[nest] as number;
+  const offX = Math.round((def.nest?.middenOffsetXCm ?? 0) * PU_PER_CM);
+  const offY = Math.round((def.nest?.middenOffsetYCm ?? 0) * PU_PER_CM);
+  nests.middenX[nest] = (main === NO_ENTRANCE ? m2.anchorXPu : (nests.world.entranceX[main] as number)) + offX;
+  nests.middenY[nest] = (main === NO_ENTRANCE ? m2.anchorYPu : (nests.world.entranceY[main] as number)) + offY;
+  return nest;
+}
+
 function loadLiving(
   sim: Sim,
   scenario: ScenarioDef,
@@ -280,7 +330,9 @@ function loadLiving(
 ): Colony {
   const rs = rt.scenario;
   const nestDef = rs.nest;
-  if (nestDef === null) throw new Error(`living scenario ${scenario.id} has no nest`);
+  const nestM2 = rs.nestM2;
+  if (nestDef === null && nestM2 === null)
+    throw new Error(`living scenario ${scenario.id} has no nest`);
   const tuning = rt.tuning;
   const tables = new WorldTables(
     Math.round(scenario.worldWidthCm * PU_PER_CM),
@@ -296,22 +348,39 @@ function loadLiving(
       cap: p.capNg,
       renewQ8: p.renewNgPerTickQ8,
     });
-  // one nest per colony, at that colony's first entrance
-  const nests = new NestTable(tables);
+  // one nest row per colony (ADR-006 section 4.3 legacy carve, or the M2 section); the soil
+  // planes are allocated here for every row the scenario may use
+  const legacyDim =
+    nestDef === null ? null : legacySection(nestDef.wPu, nestDef.hPu);
+  const soil =
+    nestM2 !== null
+      ? new SoilGrid(Math.max(nestM2.maxNests, scenario.colonyCount), nestM2.sectionW, nestM2.sectionD)
+      : new SoilGrid(
+          scenario.colonyCount,
+          (legacyDim as { w: number }).w,
+          (legacyDim as { d: number }).d,
+        );
+  const nests = new NestTable(tables, soil);
   for (let c = 0; c < scenario.colonyCount; c++) {
+    if (nestM2 !== null) {
+      addM2Nest(nests, soil, nestM2, rs.def, c, sim.world.seed);
+      continue;
+    }
+    const legacy = nestDef as NonNullable<typeof nestDef>;
+    // the colony's first entrance
     let entrance = -1;
     for (let e = 0; e < tables.entranceCount && entrance < 0; e++)
       if (tables.entranceColony[e] === c) entrance = e;
     if (entrance < 0) throw new Error(`colony ${c} of ${scenario.id} has no entrance`);
-    nests.add({
+    addLegacyNest(nests, {
       colony: c,
       entrance,
-      widthPu: nestDef.wPu,
-      heightPu: nestDef.hPu,
-      portalXPu: nestDef.portalXPu,
-      middenOffsetXPu: nestDef.middenOffsetXPu,
-      middenOffsetYPu: nestDef.middenOffsetYPu,
-      zones: nestDef.zones.map((z) => ({
+      widthPu: legacy.wPu,
+      heightPu: legacy.hPu,
+      portalXPu: legacy.portalXPu,
+      middenOffsetXPu: legacy.middenOffsetXPu,
+      middenOffsetYPu: legacy.middenOffsetYPu,
+      zones: legacy.zones.map((z) => ({
         kind: z.kind,
         x0: z.xPu,
         y0: z.yPu,
@@ -320,6 +389,7 @@ function loadLiving(
       })),
     });
   }
+  soil.commitTopology(); // derived tag boxes exist before the founders are placed
   const stats = new ColonyStats(scenario.colonyCount);
   const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
   // S2-C: the single death path, its counters (hashed) and the queen-removal event on top of it
@@ -338,6 +408,7 @@ function loadLiving(
   sim.registerHashSection(deathSection(death.counters));
   sim.registerHashSection(worldSection(tables));
   sim.registerHashSection(nestsSection(nests));
+  sim.registerHashSection(soilSection(soil));
   sim.registerHashSection(eventsSection(events));
   const fields = new FieldSet({
     widthPu: tables.widthPu,
@@ -532,6 +603,18 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
     living.book.fallback?.recordBrood(colony, DeathCause.CANNIBALISED);
   };
   sim.register('colony', living.colonySystem);
+  // ADR-006 section 12: one topology commit per changed nest at the end of each phase that can
+  // change the planes (intents now, interactions); the consumers are the derived tag boxes here
+  // and rooms, fields and climate from M2-N. Registered last so it runs after the phase's systems.
+  const soil = c.nests.soil;
+  const commit = {
+    id: SystemId.SOIL,
+    run: (): void => {
+      if (soil.topologyPending) soil.commitTopology();
+    },
+  };
+  sim.register('intents', commit);
+  sim.register('interactions', commit);
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
@@ -561,10 +644,13 @@ function spawnFounders(c: Colony): void {
     const role = ants.spawnArgs[q * 4] as number;
     const cols = ants.cols;
     const id = ants.idOf(i);
-    const nest = nests.nestOfLayer(cols.layer[i] as number);
+    const nest = cols.nest[i] as number;
     cols.species[i] = speciesIndex;
-    cols.homeX[i] = (nests.portalX[nest] as number) - (cols.posX[i] as number);
-    cols.homeY[i] = (nests.portalY[nest] as number) - (cols.posY[i] as number);
+    if (nests.nestOfLayer(cols.layer[i] as number) >= 0 && nests.entrance[nest] !== NO_ENTRANCE) {
+      // inside a nest: the home vector points at its main entrance (a founding queen on the surface has none)
+      cols.homeX[i] = (nests.portalX[nest] as number) - (cols.posX[i] as number);
+      cols.homeY[i] = (nests.portalY[nest] as number) - (cols.posY[i] as number);
+    }
     if (role === SPAWN_ROLE_LAID_EGG) {
       initLaidEgg(cols, i, id, sp, seed, ants.spawnArgs[q * 4 + 1] as number);
     } else if (role === Role.QUEEN) {
@@ -601,6 +687,17 @@ function spawnFounders(c: Colony): void {
     const kind = role === Role.QUEEN ? Kind.QUEEN : role === Role.WORKER ? Kind.WORKER : Kind.BROOD;
     const w0 = rand(seed, world, 0, ord, 0);
     const heading = rand(seed, world, 0, ord, 1) >>> 16;
+    const m2 = rt.scenario.nestM2;
+    if (role === Role.QUEEN && m2 !== null && nests.active[nest] === 0) {
+      // a founding colony: the queen lands on the surface at the scenario's point (ADR-006 s8)
+      const q = ants.spawn(Kind.QUEEN, m2.landingXPu, m2.landingYPu, 0, heading, 0, nests.colony[nest] as number, nest);
+      if (q >= 0) {
+        ants.spawnArgs[q * 4] = role;
+        ants.spawnArgs[q * 4 + 1] = k;
+        ants.spawnArgs[q * 4 + 2] = count;
+      }
+      return;
+    }
     if (role === Role.QUEEN) {
       if (!nests.zoneCentre(nest, ZoneKind.QUEEN, pt)) nests.pointInChamber(nest, w0, pt);
     } else if (role === Role.WORKER) {

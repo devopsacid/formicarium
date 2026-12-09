@@ -4,7 +4,8 @@ import { StateHasher } from './hash.ts';
 import { createSim } from './sim.ts';
 import { ScenarioEvents, eventsSection } from './events.ts';
 import { EventKind, type RuntimeEvent, type RuntimePile } from './runtime/scenario.ts';
-import { NestTable } from './nest.ts';
+import { NestTable, addLegacyNest } from './nest.ts';
+import { SoilGrid } from './soil.ts';
 import { Flag, Kind } from './store.ts';
 import { WorldTables } from './world.ts';
 
@@ -38,8 +39,8 @@ function setup(defs: EventDef[], capacity = 64) {
   tables.addEntrance(300 * CM, 400 * CM, 0, 0);
   tables.addPile(0, 0, 0, 10, 5000, 255, { nutrient: Nutrient.SUGAR, renewQ8: 256 });
   tables.addPile(1, 1, 0, 10, 4000, 255, { nutrient: Nutrient.PREY, renewQ8: 256 });
-  const nests = new NestTable(tables);
-  nests.add({
+  const nests = new NestTable(tables, new SoilGrid(1, 256, 64));
+  addLegacyNest(nests, {
     colony: 0,
     entrance: 0,
     widthPu: 40 * CM,
