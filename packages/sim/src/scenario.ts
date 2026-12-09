@@ -3,7 +3,14 @@
  * sections, and queues the initial ants. The result bundles everything a host or the adapter
  * reads (world tables, statistics).
  */
-import { ALL_SCENARIOS, TUNING, WAR, DATA_BUNDLE_BYTES, getScenario } from '@formicarium/data';
+import {
+  ALL_SCENARIOS,
+  NEST_SCENARIOS,
+  TUNING,
+  WAR,
+  DATA_BUNDLE_BYTES,
+  getScenario,
+} from '@formicarium/data';
 import type { ScenarioDef, Tuning, WarDef } from '@formicarium/data';
 import { cosQ14At, sinQ14At } from './detmath/angle.ts';
 import { isqrt } from './detmath/fixed.ts';
@@ -158,7 +165,7 @@ const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
 
 function runtimeFor(scenario: ScenarioDef, options: Pick<ScenarioSimOptions, 'runtime'>): Runtime {
   if (options.runtime !== undefined) return options.runtime;
-  if (!ALL_SCENARIOS.some((x) => x === scenario))
+  if (!ALL_SCENARIOS.some((x) => x === scenario) && !NEST_SCENARIOS.some((x) => x === scenario))
     throw new Error(`living scenario ${scenario.id} needs options.runtime (loadRuntime)`);
   return loadDefaultRuntime(scenario.id);
 }
@@ -389,6 +396,20 @@ function loadLiving(
       })),
     });
   }
+  // rows the scenario may still use (`maxNests`) are declared inactive now: their planes and
+  // bucket grids exist, so founding in the tick allocates nothing (ADR-006 section 3.3)
+  while (nests.count < soil.rows)
+    nests.add({
+      colony: 0,
+      active: false,
+      sectionW: soil.maxW,
+      sectionD: soil.maxD,
+      anchorXPu: 0,
+      anchorYPu: 0,
+      axisBam: 0,
+      middenXPu: 0,
+      middenYPu: 0,
+    });
   soil.commitTopology(); // derived tag boxes exist before the founders are placed
   const stats = new ColonyStats(scenario.colonyCount);
   const events = new ScenarioEvents(rs.events, { tables, nests, ants: sim.world.ants });
@@ -723,7 +744,8 @@ function spawnFounders(c: Colony): void {
   };
 
   let ord = 0;
-  for (let n = 0; n < nests.count; n++) {
+  // one nest row per colony; rows beyond are spare rows of the scenario's `maxNests`
+  for (let n = 0; n < c.scenario.colonyCount; n++) {
     for (let k = 0; k < f.queens; k++) queue(Role.QUEEN, k, f.queens, n, ord++);
     for (let k = 0; k < f.workers; k++) queue(Role.WORKER, k, f.workers, n, ord++);
     for (let k = 0; k < f.eggs; k++) queue(Role.EGG, k, f.eggs, n, ord++);

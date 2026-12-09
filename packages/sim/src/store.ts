@@ -403,6 +403,32 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     this.#sqLen = 0;
   }
 
+  /**
+   * After a load wrote the hashed columns of `[0, hwm)`: zero the rest, rebuild the free bitset,
+   * its hint and `liveCount` from the ALIVE flags (ADR-007 section 2.1). A save is taken at a
+   * tick boundary, so no slot is DYING and the spawn queue is empty; both are reset here.
+   */
+  restoreBookkeeping(hwm: number): void {
+    if (!Number.isInteger(hwm) || hwm < 0 || hwm > this.capacity)
+      throw new Error(`hwm ${hwm} is outside 0..${this.capacity}`);
+    for (const c of this.columns)
+      if (c.hashed || c.name === 'stepDt')
+        this.u8.fill(0, c.offset + hwm * c.slotBytes, c.offset + c.bytes);
+    const flags = this.#core.flags;
+    const free = this.#free;
+    free.fill(0);
+    let live = 0;
+    for (let i = 0; i < this.capacity; i++) {
+      if (i < hwm && ((flags[i] as number) & Flag.ALIVE) !== 0) live++;
+      else free[i >>> 5] = (free[i >>> 5] as number) | (1 << (i & 31));
+    }
+    this.hwm = hwm;
+    this.liveCount = live;
+    this.#freeHint = 0;
+    this.#dying = 0;
+    this.#sqLen = 0;
+  }
+
   #free_slot(i: number): void {
     const gen = this.#core.gen[i] as number;
     for (const c of this.columns)

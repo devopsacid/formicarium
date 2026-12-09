@@ -153,7 +153,10 @@ export class Sim {
     };
     this.#ctx = { tick: 0, seed, reducedDetail: false, focus };
     this.#sections.push(
-      headerSection(() => this.#next),
+      headerSection(
+        () => this.#next,
+        (t) => void (this.#next = t),
+      ),
       entitySection(),
     );
     this.setIntentHandler(
@@ -300,9 +303,10 @@ export function createSim(options: SimOptions): Sim {
   return new Sim(options);
 }
 
-function headerSection(nextTick: () => number): HashSection {
+function headerSection(nextTick: () => number, setNext: (t: number) => void): StateSection {
   return {
     tag: HashTag.HEADER,
+    version: 1,
     wordCount: () => 10,
     write(h, w) {
       h.word(nextTick());
@@ -316,12 +320,25 @@ function headerSection(nextTick: () => number): HashSection {
       h.word(w.focus.cx1);
       h.word(w.focus.cy1);
     },
+    read(src, w) {
+      setNext(src.word());
+      if (src.word() !== w.seed) throw new Error('save is for another seed');
+      if (src.word() !== SIM_ENTITY_LAYOUT_VERSION) throw new Error('save has another entity layout');
+      if (src.word() !== w.dataHash) throw new Error('save is for another data bundle');
+      w.reducedDetail = src.word() !== 0;
+      w.focus.layer = src.word();
+      w.focus.cx0 = src.word() | 0;
+      w.focus.cy0 = src.word() | 0;
+      w.focus.cx1 = src.word() | 0;
+      w.focus.cy1 = src.word() | 0;
+    },
   };
 }
 
-function entitySection(): HashSection {
+function entitySection(): StateSection {
   return {
     tag: HashTag.ENTITIES,
+    version: 1,
     wordCount(w) {
       const { hwm, columns } = w.ants;
       let words = 1;
@@ -335,6 +352,14 @@ function entitySection(): HashSection {
       for (const c of store.columns) {
         if (c.hashed) h.bytes(store.u32, store.u8, c.offset, hwm * c.slotBytes);
       }
+    },
+    read(src, w) {
+      const store = w.ants;
+      const hwm = src.word();
+      for (const c of store.columns) {
+        if (c.hashed) src.bytes(store.u8, c.offset, hwm * c.slotBytes);
+      }
+      store.restoreBookkeeping(hwm);
     },
   };
 }
