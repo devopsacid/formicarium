@@ -32,10 +32,15 @@ import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergen
 import { runEmergenceParallel } from './emergence-parallel.ts';
 import { deliveryTimes, formatDelivery } from './first-delivery.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
+import { continueCommand } from './load.ts';
+import { replayWithBase } from './replay.ts';
+import { saveCommand } from './save.ts';
 
 const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
-  fm replay <log.flg>
+  fm replay <log.flg> [--base file.fmsave]
+  fm save [--scenario ID] --seed N --ticks N --out file.fmsave [--ants N] [--capacity N] [--script intents.json] [--continue-ticks N]
+  fm load <file.fmsave> [--continue N] [--log out.flg]
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
@@ -151,10 +156,53 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       }
       return 0;
     }
+    if (command === 'save') {
+      const outPath = flags.get('out');
+      if (outPath === undefined) throw new UsageError('save needs --out file.fmsave');
+      const scriptPath = flags.get('script');
+      const script =
+        scriptPath === undefined ? [] : parseScript(JSON.parse(readFileSync(scriptPath, 'utf8')));
+      const capacity = optInt(flags, 'capacity');
+      const antCount = optInt(flags, 'ants');
+      const continueTicks = optInt(flags, 'continue-ticks');
+      const maxLog = optInt(flags, 'max-log-bytes');
+      const result = saveCommand({
+        scenario: flags.get('scenario') ?? 'trail-toy',
+        seed: intFlag(flags, 'seed'),
+        ticks: intFlag(flags, 'ticks'),
+        script,
+        ...(capacity === undefined ? {} : { capacity }),
+        ...(antCount === undefined ? {} : { antCount }),
+        ...(continueTicks === undefined ? {} : { continueTicks }),
+        ...(maxLog === undefined ? {} : { maxEmbeddedLogBytes: maxLog }),
+      });
+      writeFileSync(outPath, result.file);
+      if (continueTicks !== undefined)
+        writeFileSync(`${outPath}.json`, `${JSON.stringify(result.sidecar, null, 2)}\n`);
+      for (const line of result.lines) io.out(`${line}\n`);
+      return 0;
+    }
+    if (command === 'load') {
+      const [file] = positional;
+      if (file === undefined) throw new UsageError('load needs a .fmsave file');
+      const outcome = continueCommand(
+        new Uint8Array(readFileSync(file)),
+        intFlag(flags, 'continue', 0),
+      );
+      for (const line of outcome.lines) io.out(`${line}\n`);
+      const logPath = flags.get('log');
+      if (logPath !== undefined && outcome.log !== null) writeFileSync(logPath, outcome.log);
+      return outcome.code;
+    }
     if (command === 'replay') {
       const [file] = positional;
       if (file === undefined) throw new UsageError('replay needs a log file');
-      const outcome = replayCommand(new Uint8Array(readFileSync(file)));
+      const basePath = flags.get('base');
+      const logBytes = new Uint8Array(readFileSync(file));
+      const outcome =
+        basePath === undefined
+          ? replayCommand(logBytes)
+          : replayWithBase(logBytes, new Uint8Array(readFileSync(basePath)));
       for (const line of outcome.lines) io.out(`${line}\n`);
       return outcome.code;
     }

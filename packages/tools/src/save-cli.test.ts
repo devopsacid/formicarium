@@ -5,10 +5,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { InputLogWriter, hex16, readInputLog } from '@formicarium/sim';
+import { hex16, readInputLog } from '@formicarium/sim';
 import { main } from './cli.ts';
 import { loadSaveFile } from './load.ts';
-import { buildColony } from './run.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -112,17 +111,6 @@ describe('fm save and fm load --continue', () => {
 
 describe('fm replay --base', () => {
   it('a rebased log needs its save as the base; the log of a continued load replays from the start', async () => {
-    const colony = buildColony({ seed: 4, scenario: 'trail-toy', antCount: 80, capacity: 256 });
-    const log = new InputLogWriter({
-      seed: 4,
-      dataHash: colony.sim.world.dataHash,
-      capacity: 256,
-      antCount: 80,
-      scenario: 'trail-toy',
-    });
-    colony.sim.onCheckpoint = (t, a, b) => log.appendCheckpoint(t, a, b);
-    colony.sim.run(400);
-    void log;
     // save through the CLI at tick 400 (rebased: the CLI records no log of its own beyond the run)
     const file = join(dir, 'd.fmsave');
     const saved = await fm(
@@ -157,7 +145,7 @@ describe('fm replay --base', () => {
 
     const based = await fm('replay', logFile, '--base', file);
     expect(based.code).toBe(0);
-    expect(based.out).toMatch(/replay ok: 3 checkpoints, 700 ticks/);
+    expect(based.out).toMatch(/replay ok: 4 checkpoints, 700 ticks/);
 
     // the wrong base is refused, not silently replayed
     const other = join(dir, 'e.fmsave');
@@ -203,6 +191,6 @@ describe('fm replay --base', () => {
     expect(readInputLog(new Uint8Array(readFileSync(logFile))).header.startTick).toBe(0);
     const r = await fm('replay', logFile);
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/replay ok: 4 checkpoints, 400 ticks/);
+    expect(r.out).toMatch(/replay ok: 5 checkpoints, 400 ticks/);
   });
 });

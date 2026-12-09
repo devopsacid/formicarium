@@ -29,6 +29,7 @@ import {
   type SaveCapture,
 } from '@formicarium/sim';
 import type { Intent } from '@formicarium/protocol';
+import { loadSaveFile } from './load.ts';
 import { buildColony, type ScenarioOptions } from './run.ts';
 
 /** Bytes of a `.fmsave` file from a capture. */
@@ -98,10 +99,16 @@ export interface SaveRunOptions extends ScenarioOptions {
   script: readonly Intent[];
   /** Compress the body (default true). */
   compress?: boolean;
+  /** Rebase the embedded log above this many bytes (default the format's 4 MiB; tests lower it). */
+  maxEmbeddedLogBytes?: number;
+  /** Also run this many ticks from the saved file and report the hash (a golden sidecar). */
+  continueTicks?: number;
 }
 
 export interface SaveRunResult {
   file: Uint8Array;
+  /** Summary for the sidecar `<file>.json` (informational; the file is the truth). */
+  sidecar: Record<string, unknown>;
   /** Lines to print: tick, hash, size. */
   lines: string[];
 }
@@ -132,13 +139,35 @@ export function saveCommand(options: SaveRunOptions): SaveRunResult {
   }
   colony.sim.run(options.ticks);
   colony.sim.onCheckpoint = null;
-  const capture = captureSave(colony, { antCount, log });
+  const capture = captureSave(colony, {
+    antCount,
+    log,
+    ...(options.maxEmbeddedLogBytes === undefined
+      ? {}
+      : { maxEmbeddedLogBytes: options.maxEmbeddedLogBytes }),
+  });
   const file = packSave(
     capture,
     options.compress === undefined ? {} : { compress: options.compress },
   );
+  const sidecar: Record<string, unknown> = {
+    scenario: capture.id,
+    seed: capture.seed,
+    capacity: capture.capacity,
+    antCount: capture.antCount,
+    tick: capture.tick,
+    hash: `${hex(capture.hashA)}${hex(capture.hashB)}`,
+  };
+  if (options.continueTicks !== undefined) {
+    const loaded = loadSaveFile(file);
+    loaded.colony.sim.run(options.continueTicks);
+    const l = loaded.colony.sim.hash();
+    sidecar['continueTicks'] = options.continueTicks;
+    sidecar['finalHash'] = `${hex(l[0] as number)}${hex(l[1] as number)}`;
+  }
   return {
     file,
+    sidecar,
     lines: [
       `saved ${capture.id} seed ${capture.seed} tick ${capture.tick} hash ${hex(capture.hashA)}${hex(capture.hashB)} ${file.length} bytes${capture.rebased ? ' (log rebased)' : ''}`,
     ],

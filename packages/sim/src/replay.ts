@@ -98,11 +98,17 @@ export function replayLog(
   make: (header: InputLogHeader) => Sim | { sim: Sim; bounds: WorldBounds },
 ): ReplayResult {
   const log = readInputLog(bytes);
-  if (log.header.startTick !== 0)
-    throw new Error('replay of a log with startTick != 0 needs a saved state (ADR-007)');
   const made = make(log.header);
   const sim = 'sim' in made ? made.sim : made;
   const bounds = 'sim' in made ? made.bounds : GENERIC_BOUNDS;
+  // A log with `startTick != 0` was rebased at a save (ADR-007 section 2.4): `make` must return the
+  // sim loaded from that save, at the log's start tick.
+  if (sim.nextTick !== log.header.startTick)
+    throw new Error(
+      log.header.startTick !== 0 && sim.nextTick === 0
+        ? 'replay of a log with startTick != 0 needs a saved state (ADR-007)'
+        : `the sim is at tick ${sim.nextTick} but the log starts at tick ${log.header.startTick}`,
+    );
   let checked = 0;
   const finalHash = (): string => {
     const lanes = sim.hash();
@@ -118,6 +124,13 @@ export function replayLog(
     actual,
     ...(reason === undefined ? {} : { reason }),
   });
+  if (log.header.startTick !== 0) {
+    const lanes = sim.hash();
+    const expected = hex16(log.header.startHashA, log.header.startHashB);
+    const actual = hex16(lanes[0] as number, lanes[1] as number);
+    if (expected !== actual)
+      return fail(log.header.startTick, expected, actual, 'the base state is not the log start');
+  }
   for (const r of log.records) {
     if (r.kind === LogKind.Checkpoint || r.kind === LogKind.End) {
       // Checkpoint for tick t: state after executing tick t. End: state after `tick` ticks.

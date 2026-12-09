@@ -39,6 +39,8 @@ export interface ContinueResult {
   /** 0 ok, 2 refused. */
   code: 0 | 2;
   lines: string[];
+  /** The log of the loaded run continued through the extra ticks (FLG1), when it loaded. */
+  log: Uint8Array | null;
 }
 
 /**
@@ -48,19 +50,27 @@ export interface ContinueResult {
  */
 export function continueCommand(file: Uint8Array, ticks: number): ContinueResult {
   try {
-    const { colony, header } = loadSaveFile(file);
+    const { colony, header, result } = loadSaveFile(file);
     const lines = [
       `loaded ${header.id} seed ${header.seed} tick ${header.tick} hash ${hex(header.hashA)}${hex(header.hashB)}`,
     ];
-    colony.sim.onCheckpoint = (t, a, b) => void lines.push(`tick ${t} ${hex(a)}${hex(b)}`);
+    colony.sim.onCheckpoint = (t, a, b) => {
+      lines.push(`tick ${t} ${hex(a)}${hex(b)}`);
+      result.log.appendCheckpoint(t, a, b);
+    };
     colony.sim.run(ticks);
     colony.sim.onCheckpoint = null;
     const lanes = colony.sim.hash();
     lines.push(`end ${colony.sim.nextTick} ${hex(lanes[0] as number)}${hex(lanes[1] as number)}`);
-    return { code: 0, lines };
+    const log = result.log.finishWithEnd(
+      colony.sim.nextTick,
+      lanes[0] as number,
+      lanes[1] as number,
+    );
+    return { code: 0, lines, log };
   } catch (error) {
     if (error instanceof SaveFormatError)
-      return { code: 2, lines: [`load refused (${error.reason}): ${error.message}`] };
+      return { code: 2, lines: [`load refused (${error.reason}): ${error.message}`], log: null };
     throw error;
   }
 }
