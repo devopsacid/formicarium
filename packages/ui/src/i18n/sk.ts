@@ -405,6 +405,7 @@ export const sk: Record<MessageKey, string> = {
   'saves.toast.exported': 'Stiahnuté: {file}.',
   'saves.toast.imported': 'Uložené do: {slot}.',
   'saves.toast.notYet': 'Ukladanie pribudne v neskoršej aktualizácii.',
+  'saves.toast.tooEarly': 'Kolónia sa ešte len spúšťa — skús uložiť o chvíľu.',
   'saves.notYet':
     'Ukladanie pribudne v neskoršej aktualizácii. Uložené súbory môžeš stále importovať a načítať.',
   'saves.toast.noQuick': 'Rýchle uloženie zatiaľ neexistuje.',

@@ -19,6 +19,13 @@ export interface SaveClient {
   save(): Promise<{ tick: number; file: ArrayBuffer }>;
   /** False while the backend has no save writer (undefined counts as able). */
   readonly canSave?: boolean;
+  /** Latest worker status; null before the first one. Undefined counts as able. */
+  readonly status?: { readonly tick: number } | null;
+}
+
+/** True until the sim has completed its first tick (founders still queued: the worker cannot save). */
+export function tooEarlyToSave(client: SaveClient): boolean {
+  return client.status !== undefined && (client.status === null || client.status.tick < 1);
 }
 
 export interface SavesServiceDeps {
@@ -128,6 +135,10 @@ export class SavesService implements SavesHandlers {
     }
     if (client.canSave === false) {
       if (!silent) this.say('info', { key: 'saves.toast.notYet' });
+      return false;
+    }
+    if (tooEarlyToSave(client)) {
+      if (!silent) this.say('info', { key: 'saves.toast.tooEarly' });
       return false;
     }
     if (this.inFlight) return false;

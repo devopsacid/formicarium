@@ -87,6 +87,32 @@ describe('SavesService', () => {
     expect(r.ui.get().busy).toBe(false);
   });
 
+  it('before the first tick: info toast, no worker call; autosave skips silently', async () => {
+    const r = await rig();
+    const calls: number[] = [];
+    const client = (tick: number | null) => ({
+      status: tick === null ? null : { tick },
+      save: () => {
+        calls.push(1);
+        return Promise.resolve({ tick: 1, file: new ArrayBuffer(8) });
+      },
+    });
+    r.setClient(client(0));
+    r.service.quicksave();
+    await r.settle();
+    expect(r.ui.get().toast).toMatchObject({ tone: 'info', key: 'saves.toast.tooEarly' });
+    expect(await r.service.autosave('timer')).toBe(false);
+    r.setClient(client(null));
+    r.service.onSave('slot-1');
+    await r.settle();
+    expect(calls).toEqual([]);
+    expect(r.ui.get().busy).toBe(false);
+    r.setClient(client(1));
+    r.service.onSave('slot-1');
+    await r.settle();
+    expect(calls).toEqual([1]);
+  });
+
   it('a worker that cannot save shows the reason', async () => {
     const r = await rig();
     r.setClient({ save: () => Promise.reject(new Error('not supported')) });

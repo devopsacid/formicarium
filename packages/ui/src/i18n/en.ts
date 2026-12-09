@@ -374,6 +374,7 @@ export const en = {
   'saves.toast.exported': 'Downloaded {file}.',
   'saves.toast.imported': 'Kept in {slot}.',
   'saves.toast.notYet': 'Saving arrives in a later update.',
+  'saves.toast.tooEarly': 'The colony is still starting — try saving in a moment.',
   'saves.notYet': 'Saving arrives in a later update. You can still import and load saved files.',
   'saves.toast.noQuick': 'There is no quicksave yet.',
   'saves.toast.empty': 'That slot is empty.',

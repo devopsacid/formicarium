@@ -387,6 +387,24 @@ test.describe('saves in Slovak', () => {
 test.describe('real scenario with the sim save writer', () => {
   const REAL = '/?scenario=m1-colony&seed=4';
 
+  test('F5 on a fresh world (tick 0) shows an info toast, not an error', async ({ page }) => {
+    const errors = watchErrors(page);
+    await start(page, REAL);
+    // the real worker passes tick 0 within milliseconds: hold the client's status at tick 0
+    await page.evaluate(() =>
+      Object.defineProperty(
+        (globalThis as unknown as { __formicarium: { client: object } }).__formicarium.client,
+        'status',
+        { get: () => ({ type: 'status', tick: 0 }), configurable: true },
+      ),
+    );
+    await page.keyboard.press('F5');
+    await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'info');
+    await expect(page.locator('#saves-toast-text')).toContainText('still starting');
+    await expect(page.locator('#hud-error')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('F5 and the autosave timer save, and the panel offers every slot', async ({ page }) => {
     const errors = watchErrors(page);
     await start(page, `${REAL}&autosaveMs=1500`);
