@@ -7,7 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { SaveFlag, type Intent } from '@formicarium/protocol';
-import { InputLogWriter, applyAndLogIntent, captureSave, hex16, type Colony } from '@formicarium/sim';
+import {
+  InputLogWriter,
+  applyAndLogIntent,
+  captureSave,
+  hex16,
+  type Colony,
+} from '@formicarium/sim';
 import { buildColony } from './run.ts';
 import { loadSaveFile } from './load.ts';
 import { packSave } from './save.ts';
@@ -20,18 +26,17 @@ const hashOf = (c: Colony): string => {
   return hex16(l[0] as number, l[1] as number);
 };
 
-interface Run {
-  checkpoints: Map<number, string>;
-  end: string;
-}
-
 function runTo(
   c: Colony,
   until: number,
   into: Map<number, string>,
   at: (t: number) => void = () => undefined,
+  log: InputLogWriter | null = null,
 ): void {
-  c.sim.onCheckpoint = (t, a, b) => void into.set(t, hex16(a, b));
+  c.sim.onCheckpoint = (t, a, b) => {
+    into.set(t, hex16(a, b));
+    log?.appendCheckpoint(t, a, b);
+  };
   while (c.sim.nextTick < until) {
     at(c.sim.nextTick);
     c.sim.step();
@@ -100,15 +105,21 @@ describe('save-continue through the file path', () => {
         const run = prepare(v);
         const cp = new Map<number, string>();
         const files = new Map<number, Uint8Array>();
-        runTo(run.colony, TOTAL, cp, (t) => {
-          if (SAVE_TICKS.includes(t))
-            files.set(
-              t,
-              packSave(
-                captureSave(run.colony, { antCount: run.colony.scenario.antCount, log: run.log }),
-              ),
-            );
-        });
+        runTo(
+          run.colony,
+          TOTAL,
+          cp,
+          (t) => {
+            if (SAVE_TICKS.includes(t))
+              files.set(
+                t,
+                packSave(
+                  captureSave(run.colony, { antCount: run.colony.scenario.antCount, log: run.log }),
+                ),
+              );
+          },
+          run.log,
+        );
         run.colony.sim.onCheckpoint = null;
         expect(hashOf(run.colony)).toBe(refEnd);
         expect([...cp]).toEqual([...refCp]);
@@ -130,6 +141,7 @@ describe('save-continue through the file path', () => {
 
   it('the file is compressed, its header names the run, and the log is not rebased', () => {
     const { colony, log } = prepare({ name: 'x', scenario: 'm1-colony', seed: 3 });
+    colony.sim.onCheckpoint = (t, a, b) => log.appendCheckpoint(t, a, b);
     colony.sim.run(250);
     const snapshot = captureSave(colony, { antCount: colony.scenario.antCount, log });
     const file = packSave(snapshot);
