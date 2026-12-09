@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
+  hud,
   openMenu,
   openSaves,
   pauseSim,
@@ -12,7 +13,7 @@ import {
 
 // Saves UI and storage (ADR-007 section 7, "UI" row), against the stub backend's fake save:
 // slots in IndexedDB, load through a fresh worker, export and import, refusals, autosave,
-// storage that is missing, and both languages. The real sim's save arrives with lane M2-S.
+// storage that is missing, and both languages. The last block saves and loads the real sim.
 
 const URL_STUB = '/?scenario=stub:300&seed=4';
 const LOCALE_KEY = 'formicarium.locale.v1';
@@ -382,37 +383,65 @@ test.describe('saves in Slovak', () => {
   });
 });
 
-// The real sim cannot save yet (lane M2-S): every save path stays gentle and never shows the
-// "simulation stopped" card.
-test.describe('real scenario without a save writer', () => {
-  test('F5, the autosave timer and the panel never show the fatal card', async ({ page }) => {
+// The real sim saves (lane M2-S): the worker's backend writes and reads the sim's state sections.
+test.describe('real scenario with the sim save writer', () => {
+  const REAL = '/?scenario=m1-colony&seed=4';
+
+  test('F5 and the autosave timer save, and the panel offers every slot', async ({ page }) => {
     const errors = watchErrors(page);
-    await start(page, '/?autosaveMs=1500');
+    await start(page, `${REAL}&autosaveMs=1500`);
+    await stepTicks(page, 20); // a save needs at least one tick
     await page.keyboard.press('F5');
     await expect(page.locator('#saves-toast')).toHaveAttribute('data-tone', 'info');
-    await expect(page.locator('#saves-toast-text')).toContainText('later update');
-    const t0 = await workerTick(page);
-    await page.waitForTimeout(3500); // more than two autosave intervals
-    await openSaves(page);
-    await expect(page.locator('#saves-not-yet')).toBeVisible();
-    await expect(page.locator('#saves-new-slot')).toBeDisabled();
-    await expect(row(page, 'auto-1')).toHaveCount(0);
-    // a save that still reaches the worker is refused with a toast, not the crash card
-    const rejected = await page.evaluate(() =>
+    await expect(page.locator('#saves-toast-text')).toContainText('Quicksave');
+    await page.keyboard.press('Escape');
+    // the autosave timer counts unpaused play
+    await page.evaluate(() =>
       (
-        globalThis as unknown as { __formicarium: { client: { save(): Promise<unknown> } } }
-      ).__formicarium.client
-        .save()
-        .then(
-          () => false,
-          () => true,
-        ),
+        globalThis as unknown as { __formicarium: { client: { setPaused(p: boolean): void } } }
+      ).__formicarium.client.setPaused(false),
     );
-    expect(rejected).toBe(true);
+    await page.waitForTimeout(3500);
+    await openSaves(page);
+    await expect(page.locator('#saves-not-yet')).toHaveCount(0);
+    await expect(page.locator('#saves-new-slot')).toBeEnabled();
+    await expect(row(page, 'quick')).toHaveAttribute('data-filled', 'true');
+    await expect(row(page, 'auto-1')).toHaveAttribute('data-filled', 'true');
     await expect(page.locator('#problem')).toHaveCount(0);
     await expect(page.locator('#hud-error')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    expect(await workerTick(page)).toBeGreaterThan(t0);
+    expect(errors).toEqual([]);
+  });
+
+  test('a loaded save continues to the checkpoint hash of the uninterrupted run', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await start(page, REAL);
+    // the uninterrupted run: 100 ticks, save, 220 more
+    await stepTicks(page, 100);
+    const tick = await saveAt(page, 0, 'slot-1');
+    await stepTicks(page, 220);
+    await expect
+      .poll(() => hud(page, 'checkpoint'), { timeout: 10_000 })
+      .toMatch(/^299:[0-9a-f]{16}$/);
+    const want = await hud(page, 'checkpoint');
+    // a fresh page loads the slot and runs the same 220 ticks
+    await page.reload();
+    await start(page, REAL);
+    await openSaves(page);
+    await row(page, 'slot-1').locator('[data-action="load"]').click();
+    await page.waitForURL(/load=slot-1/);
+    expect(await loadedTick(page)).toBe(tick);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (globalThis as unknown as { __formicarium: Fm }).__formicarium.store.get().paused,
+        ),
+      )
+      .toBe(true);
+    await stepTicks(page, 220);
+    await expect.poll(() => hud(page, 'checkpoint'), { timeout: 10_000 }).toBe(want);
+    await expect(page.locator('#problem')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
