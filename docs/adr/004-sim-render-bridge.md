@@ -499,3 +499,13 @@ checks; it is now 3, so logs written by a layout 2 build (including the old gold
 and the golden logs were re-recorded. `INPUT_LOG_VERSION`, `PROTOCOL_VERSION` and
 `SNAPSHOT_LAYOUT_VERSION` do not change: the protocol's `ENTITY_LAYOUT_VERSION` has been 3 since
 MS-P0, and the snapshot columns do not depend on the sim's column placement.
+
+---
+
+## Addendum 2026-12-09: the real backend saves (lane M2-S)
+
+`SimBackendReal` implements `saveState` and `loadState` (ADR-007 addendum of this date), so `ready`
+carries `canSave: true` for every real scenario and `false` only for a backend without the hooks.
+`initFromLoad` passes `header.antCount` to `backend.init`, so the run a load restores into has the
+ant count of the saved run. A save before the first tick fails with `save_failed` (the founders are
+not committed yet). No protocol field changed, so `PROTOCOL_VERSION` stays 5.

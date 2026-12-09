@@ -350,3 +350,104 @@ parallel (F-S against a stub that returns a fixed file) → the golden save in M
 | V1 | No save compatibility until the first public build | Accept: until then a format change only refuses old saves; it keeps M2–M5 free to change the state. |
 | V2 | Autosave cadence 5 real minutes, three rotating slots | Accept; tune after playtests. |
 | V3 | After the first public build, a tuning change lets old saves continue under new rules (log rebased) | Accept: refusing every save after each balance patch would punish players. |
+
+---
+
+## Addendum 2026-12-09: M2-S as built (`lane/m2-s`)
+
+M2-S built the sim side of §2, §4 and §7: save capture, restore, `validateState`, the §2.3 audit,
+the CLI and the golden save. No sim hash moved (trail-toy `cfcf824cd9eee1f0`, war-duel
+`e7cb84d54d7172a1`, m1-colony seed 3 at 3,000 ticks `f04fd50efbf24d3e`, all unchanged).
+
+**Code.** `packages/sim/src/save/`: `words.ts` (`SaveWriter` as the `WordSink`, `SaveReader` as the
+`WordSource`), `writer.ts` (`captureSave(colony, { antCount, log })` returns the same shape as the
+worker's `SaveSnapshot`), `restore.ts` (`restoreSave(colony, { body, hashA, hashB })`,
+`restoreDerived(colony)`), `validate-state.ts` (`validateState(colony)` returns the first problem
+or null). `packages/tools/src/{save,load,replay}.ts` add `.fmsave` packing with Node's `zlib`,
+`fm save`, `fm load --continue N [--log out.flg]` and `fm replay --base <file.fmsave>`.
+Every registered hash section is now a `StateSection` with a `version` and a `read` (FIELDS, DEATH,
+ALLOC, EVENTS, the living COLONY section and WAR were write-only before; `Sim.unsavedSectionTags()`
+is empty for every scenario and a test asserts it). The war section keeps the version word it
+already wrote as its first word.
+
+**Decisions where the text was silent.**
+
+- **FIELDS read.** `read` frees every chunk and allocates the saved ones in ascending key order,
+  so pool slots differ from the saved run (no result depends on a slot: the save-continue test
+  shows it). The per-row nonzero extents are only an optimisation that has to be a superset, so a
+  loaded chunk gets the full extent. The queued deposits come back as slots looked up by key.
+- **PENDING payload** is bare FLG1 intent records (no header), in queue order
+  (`encodeIntentRecords` / `decodeIntentRecords` in `input-log.ts`, which split the record loop out
+  of `readInputLog`). It is absent when nothing is queued.
+- **LOG prefix.** The embedded log is the run's log with the intents stamped at or after the save
+  tick removed (they are PENDING) and a new End record at the save tick with the header hash, so
+  `readInputLog` accepts it. After a load, `InputLogWriter.resume` drops the End record and the
+  restored pending intents are appended again, so a log exported from a loaded run is the same
+  bytes as the uninterrupted run's (`real-backend-save.test.ts` checks it for four scenarios).
+- **Rebase** (§2.4) happens when the prefix is over `MAX_EMBEDDED_LOG_BYTES` or when the caller has
+  no log (`fm save` of a state reached without recording): header `startTick = T`, start hash = the
+  state hash at T, flag bit1 set. `replayLog` no longer refuses `startTick != 0` up front; it needs
+  the sim the factory returns to be at the log's start tick and to hash to its start hash, else it
+  throws (a fresh sim, as before) or fails with "the base state is not the log start". That is the
+  `fm replay --base` rule; a log with a base is the only exception to "`startTick != 0` refused".
+- **A save at tick 0 is refused**: the founders are still in the spawn queue, so the state is not
+  complete (`captureSave` asserts an empty spawn queue and no DYING slot). The worker answers
+  `save_failed` with that message; the first tick passes within 100 ms of play.
+- **Section errors.** An exception inside a `read` is reported as `corrupt` with the tag; a section
+  version this build cannot read is `version`; words left over after a read are `corrupt`;
+  `validateState` problems are `corrupt`; a recomputed hash that differs is `hash_mismatch`; a
+  header data hash that differs from the rebuilt run's is `data_hash` (checked by the caller,
+  `loadSaveFile` and `SimBackendReal.loadState`).
+- **`validateState`** checks: `hwm` and the live count against the ALIVE flags; per living entity
+  the generation, kind, layer (surface or the layer of an active nest), position (inside the
+  surface, or inside the nest section and in an air cell), the nest column, no DYING slot, and a
+  CARRIED corpse carried by a living entity; piles non-negative; nest stores integer, non-negative
+  and within 2^53; entrance lists that name entrances of the same nest; entrance rows with a valid
+  nest.
+- **Composed setups** (`setupKind` 1) are not loadable yet: the sim has no setup loader (the real
+  backend takes a scenario id only), so such a file is refused as `version`.
+
+**§2.3 audit result** (closed by the save-continue tests; as a mutant check, removing both slot
+rebuilds below makes the m1-colony tests fail at the save at tick 99):
+
+| Item | Result |
+| --- | --- |
+| `contactTick` | hashed since layout 3 (M2-K); round-trips with ENTITIES |
+| `QueenSystem.#slot` | read by `#lay` between two evaluations: rebuilt by `QueenSystem.restoreDerived` (first living queen per colony; empty when the save is within the first evaluation period, as in the saved run). `#count` is refilled by every evaluation before it is read |
+| `AllocationSystem.#queenSlot` | read by the nurses: rebuilt by `AllocationSystem.restoreDerived` (a queen counts once her first due tick has passed; stale slots of dead queens are not rebuilt, every reader checks `kind` and `ALIVE`) |
+| `AllocationState.bufferNg` | set at each window close before the colony phase and the stimuli read it, in the same tick (window = period = 10): derived, not saved |
+| `AntSystem.#ringK`, the war alarm's `#ringK` | written by `#ringBest` immediately before every read: scratch |
+| spatial hash `order()` | rebuilt by the `sensing` phase before any system reads it |
+| `stepDt` (scratch column) | recomputed by the step prepass every tick |
+| field brush stamps | a per-stroke counter against an array that only has to differ from it: starts clean |
+| trophallaxis counters (`TrophCounters`) | **not saved**, diagnostic only (they never feed back into the sim); they restart at 0 after a load, so the colony panel's exchange counts restart too |
+
+**Tests.** `packages/sim/src/save/save.test.ts` (section round trip for trail-toy, war-duel,
+m1-colony, m2-nest, m2-rain-collapse, m2-founding; every section is a state section; PENDING, log
+prefix and rebase; `validateState`), `packages/tools/src/save-continue.test.ts` (the §7 save-continue
+through the file path with compression: saves at ticks 1, 99, 100, 437, 1,009 and 2,222, each
+continued to tick 3,000, on nine variants including m1-colony, m2-nest and trail-toy at speed 10 with a focus rectangle and
+intents pending at the save), `save-cli.test.ts`, `golden-save.test.ts`,
+`packages/app/src/worker/real-backend-save.test.ts`, and the saves e2e block on the real sim.
+`fm load --continue` of a save at tick 100,037 of a game year (201,600 ticks) matches the
+uninterrupted run's checkpoints and end hash: m2-nest seed 3 `68bbf76df97ac985` (1,016
+checkpoints identical).
+
+**Golden save.** `packages/tools/fixtures/golden/m2-nest.fmsave` (m2-nest, seed 7, saved at tick
+1,200) and `.fmsave.json` (`tick`, `hash`, and `finalHash` after `continueTicks` = 600). `pnpm
+golden:update` now also runs `golden:update:save`. The file changes whenever a section's words or
+the sim's behaviour change (M2-N and M2-H do both), so a lane that moves the golden log also
+regenerates this one; `golden-save.test.ts` fails otherwise. The browser legs of the golden save
+(ADR-007 §7) are not written: they belong to M2-E with the cross-browser import test.
+
+**Client.** The real backend now saves (`canSave: true`): `SimBackendReal.saveState` and
+`loadState` call `captureSave` and `restoreSave`, and `initFromLoad` passes the file's ant count to
+`init` so a toy scenario with a custom count is rebuilt as saved. The saves e2e block that asserted
+"the real sim cannot save yet" now saves and loads the real sim and checks that the loaded run
+reaches the uninterrupted run's checkpoint hash.
+
+**Not done.** `fm nest save-gate` (the nightly of §7) is not built; the game-year check above was
+run by hand with `fm save` and `fm load --continue`. The load budget (§5.5) is not measured at
+20,000 ants; the save and load code paths copy each section three times (writer, payload, body),
+which is the first place to look if a gate fails. Sections added by M2-N and M2-H (rooms and
+climate are derived, so nothing; disease state is theirs) must bring their own `read`.
