@@ -915,6 +915,7 @@ export class AntSystem {
     const t = this.#tables;
     const x = c.posX[i] as number;
     const y = c.posY[i] as number;
+    if (!t.pileNear(x, y)) return;
     const loads = this.#loadNg[c.species[i] as number];
     const needW = (this.#living as LivingOptions).registry.pickupNeedQ8;
     for (let p = 0, piles = t.pileCount; p < piles; p++) {

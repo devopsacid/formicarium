@@ -12,6 +12,9 @@ import type { HashSection } from './sim.ts';
 import { HashTag } from './sim.ts';
 
 export const MAX_FOOD_PILES = 64;
+
+/** Side of the pile reject grid (`WorldTables.pileNear`). */
+const PILE_GRID = 64;
 export const MAX_ENTRANCES = 16;
 export const MAX_COLONIES = 8;
 
@@ -56,6 +59,13 @@ export class WorldTables {
   /** Quality 0..255; scales the food trail laid by carriers. */
   readonly pileQualityQ8 = new Uint8Array(MAX_FOOD_PILES);
 
+  /**
+   * Coarse reject grid for `pileNear`: PILE_GRID x PILE_GRID cells, 1 where some pile disc overlaps
+   * the cell. Derived from the pile rows (not hashed or saved); rebuilt by `addPile`.
+   */
+  readonly #pileCells = new Uint8Array(PILE_GRID * PILE_GRID);
+  readonly #cellPu: number;
+
   entranceCount = 0;
   readonly entranceX = new Int32Array(MAX_ENTRANCES);
   readonly entranceY = new Int32Array(MAX_ENTRANCES);
@@ -69,6 +79,35 @@ export class WorldTables {
     this.widthPu = widthPu;
     this.heightPu = heightPu;
     this.format = format;
+    const m = widthPu > heightPu ? widthPu : heightPu;
+    this.#cellPu = Math.max(1, Math.ceil(m / PILE_GRID));
+  }
+
+  /**
+   * False only when no pile disc can contain (x, y): a conservative test (clamped grid cells), so a
+   * caller may skip its full pile scan on false without changing any result.
+   */
+  pileNear(x: number, y: number): boolean {
+    const cell = this.#cellPu;
+    let cx = Math.floor(x / cell);
+    let cy = Math.floor(y / cell);
+    cx = cx < 0 ? 0 : cx >= PILE_GRID ? PILE_GRID - 1 : cx;
+    cy = cy < 0 ? 0 : cy >= PILE_GRID ? PILE_GRID - 1 : cy;
+    return this.#pileCells[cy * PILE_GRID + cx] === 1;
+  }
+
+  #markPile(i: number): void {
+    const cell = this.#cellPu;
+    const x = this.pileX[i] as number;
+    const y = this.pileY[i] as number;
+    const r = this.pileRadiusPu[i] as number;
+    const clamp = (v: number): number => (v < 0 ? 0 : v >= PILE_GRID ? PILE_GRID - 1 : v);
+    const x0 = clamp(Math.floor((x - r) / cell));
+    const x1 = clamp(Math.floor((x + r) / cell));
+    const y0 = clamp(Math.floor((y - r) / cell));
+    const y1 = clamp(Math.floor((y + r) / cell));
+    for (let cy = y0; cy <= y1; cy++)
+      for (let cx = x0; cx <= x1; cx++) this.#pileCells[cy * PILE_GRID + cx] = 1;
   }
 
   addPile(
@@ -93,6 +132,7 @@ export class WorldTables {
     this.pileCap[i] = extra.cap ?? amount;
     this.pileRenewQ8[i] = extra.renewQ8 ?? 0;
     this.pileCount = i + 1;
+    this.#markPile(i);
     return i;
   }
 
