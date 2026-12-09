@@ -1752,3 +1752,7 @@ The spec makes the WASM decision a milestone decision, so the owner confirms:
   the base. A run at load 6.8 gave 24.3 ms, which shows again why only idle numbers count.
 - `fm bench` has no speed option; adding `--reduced-detail` (and a focus) to it is part of item 5
   of the pass, so the 10× ratio becomes a reported number.
+
+### Addendum 2026-12-09: owner decision on X1
+
+The owner chose the architect's recommendation (addendum 2026-12-03, `ee14b05`): **no Rust/WebAssembly prototype now**; a JavaScript performance pass on the tick first, with the 10 ms target kept. The owner also **allowed step 4**: straight walkers (`#goHome`, nurse steering) re-steer every second tick. That step changes the hash, so it lands as its own commit with a deliberate `pnpm golden:update`, the emergence gate and the §k bands on `m1-colony` re-run. WebAssembly is reconsidered after the pass, after M2-E (`bench-20k-nest`) and at M3 entry, against the four conditions in the 2026-12-03 addendum.
