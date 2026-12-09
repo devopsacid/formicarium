@@ -401,6 +401,11 @@ test.describe('new world confirmation', () => {
   test('a run older than a minute asks first and offers the log; a young one does not', async ({
     page,
   }) => {
+    // The real sim saves now, so "New world" autosaves first and asks nothing (saves.spec.ts). The
+    // question stays for a run that could not be saved: here the browser has no storage.
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true });
+    });
     const toasts = await recordToasts(page);
     await ready(page);
     await startWorld(page, { seed: '5' });

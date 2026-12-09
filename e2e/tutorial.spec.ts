@@ -467,8 +467,8 @@ test.describe('chapter 1: the meadow', () => {
   test('E9: F9 without a quicksave leaves the tutorial running; the Saves panel says autosave rests', async ({
     page,
   }) => {
-    // The real sim cannot store a save yet (the backend answers "not supported"), so F5 is not
-    // exercised here, and that a loaded save suspends the tutorial is a unit test. What is proven:
+    // F5 is not exercised here (a tutorial run is never autosaved), and that a loaded save
+    // suspends the tutorial is a unit test. What is proven:
     // the quick keys are allowed, a refused load does not end the tutorial, and nothing autosaves.
     await open(page, MEADOW('m6'));
     await page.keyboard.press('F9');
