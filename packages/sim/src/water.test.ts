@@ -22,7 +22,10 @@ function variant(m: Mods): Runtime {
     ...n.soil,
     groundwaterDepth: m.groundwaterDepth ?? n.soil.groundwaterDepth,
     bands: m.clay
-      ? n.soil.bands.map((b) => ({ ...b, cumQ16: [0, 65_536, 65_536, 65_536] as [number, number, number, number] }))
+      ? n.soil.bands.map((b) => ({
+          ...b,
+          cumQ16: [0, 65_536, 65_536, 65_536] as [number, number, number, number],
+        }))
       : n.soil.bands,
   };
   const water = {
@@ -44,11 +47,12 @@ function variant(m: Mods): Runtime {
 const colony = (m: Mods): Colony =>
   createScenarioSim({ seed: 4, scenario: 'm2-rain-collapse', runtime: variant(m) });
 
-function put(c: Colony, kind: number, cx: number, cy: number): number {
+function put(c: Colony, kind: number, cx: number, cy: number, skip = 0): number {
   const a = c.sim.world.ants;
+  let seen = 0;
   for (let i = 0; i < a.hwm; i++) {
     if (a.cols.kind[i] !== kind || ((a.cols.flags[i] as number) & Flag.ALIVE) === 0) continue;
-    if (a.cols.layer[i] !== 0 && a.cols.posY[i]! > 0 && a.cols.posX[i] === -1) continue;
+    if (seen++ < skip) continue;
     a.cols.layer[i] = c.nests.layer[0] as number;
     a.cols.posX[i] = cx * 256 + 128;
     a.cols.posY[i] = cy * 256 + 128;
@@ -107,7 +111,8 @@ describe('perched water on a clay floor', () => {
     const c = colony({ clay: true });
     const w = c.living?.water;
     const rain = c.living?.rain;
-    if (w === null || w === undefined || rain === null || rain === undefined) throw new Error('no water');
+    if (w === null || w === undefined || rain === null || rain === undefined)
+      throw new Error('no water');
     rain.active = 1;
     rain.startTick = 1000;
     rain.endTick = 2440;
@@ -127,32 +132,24 @@ describe('drowning', () => {
     const c = colony({ groundwaterDepth: 25, drownQ32: 4_294_967_295, rain: false });
     c.sim.step();
     const dry = put(c, Kind.WORKER, 15, 6); // chamber A, above 25 cm
-    const wet = put(c, Kind.WORKER, 92, 31); // store room C, below 25 cm
+    const wet = put(c, Kind.WORKER, 92, 31, 1); // store room C, below 25 cm
     for (let t = 0; t < 30; t++) c.sim.step();
     expect(c.sim.world.ants.cols.deathCause[wet]).toBe(DeathCause.DROWNING);
-    expect((c.sim.world.ants.cols.flags[wet] as number) & Flag.ALIVE).toBe(0);
-    void dry;
+    expect(c.sim.world.ants.cols.kind[wet]).toBe(Kind.CORPSE);
+    expect(c.sim.world.ants.cols.kind[dry]).toBe(Kind.WORKER);
+    expect(c.death?.counters.adultCum[DeathCause.DROWNING]).toBeGreaterThanOrEqual(1);
   });
 
   it('brood drowns at its own hazard, in a WET cell as well', () => {
-    const c = colony({ broodDrownQ32: 4_294_967_295, rain: false });
-    c.sim.step();
+    const c = colony({ broodDrownQ32: 4_294_967_295 });
+    while (c.sim.nextTick < 105) c.sim.step(); // it rains from tick 100: the water check runs
     const a = c.sim.world.ants;
     c.nests.soil.setMark(0, 15, 6, c.nests.soil.getMark(0, 15, 6) | Mark.WET);
-    let b = -1;
-    for (let i = 0; i < a.hwm && b < 0; i++) if (a.cols.kind[i] === Kind.BROOD) b = i;
-    if (b < 0) {
-      // the scenario has no brood: spawn one in the wet cell
-      a.spawn(Kind.BROOD, 15 * 256 + 128, 6 * 256 + 128, c.nests.layer[0] as number, 0, 0, 0);
-      a.commit(c.sim.nextTick);
-      b = a.hwm - 1;
-    } else {
-      a.cols.layer[b] = c.nests.layer[0] as number;
-      a.cols.posX[b] = 15 * 256 + 128;
-      a.cols.posY[b] = 6 * 256 + 128;
-    }
+    // the scenario has no brood: spawn one in the wet cell
+    a.spawn(Kind.BROOD, 15 * 256 + 128, 6 * 256 + 128, c.nests.layer[0] as number, 0, 0, 0);
+    a.commit(c.sim.nextTick);
     for (let t = 0; t < 30; t++) c.sim.step();
-    expect((a.cols.flags[b] as number) & Flag.ALIVE).toBe(0);
+    expect(c.death?.counters.broodCum[DeathCause.DROWNING]).toBeGreaterThanOrEqual(1);
   });
 
   it('nobody drowns in dry soil', () => {

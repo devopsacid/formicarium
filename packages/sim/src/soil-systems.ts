@@ -8,7 +8,7 @@ import { CollapseSystem } from './collapse.ts';
 import { Moisture } from './climate.ts';
 import { Field } from './flowfield.ts';
 import type { Colony } from './scenario.ts';
-import { SoilMoisture } from './water.ts';
+import { SoilMoisture, WaterSystem } from './water.ts';
 
 export function installSoilSystems(c: Colony): void {
   const living = c.living;
@@ -43,6 +43,21 @@ export function installSoilSystems(c: Colony): void {
   });
   living.collapse = collapse;
   living.moisture = moisture;
+  const nestsM2 = rt.scenario.nestM2;
+  const water = new WaterSystem({
+    nests,
+    nav,
+    materials: rt.materials,
+    rain,
+    tuning: tuning.water,
+    envPeriodTicks: tuning.climate.environmentPeriodTicks,
+    physiologyPeriodTicks: rt.tuning.colony.physiologyPeriodTicks,
+    baseGroundwaterPu: nestsM2 === null ? 0 : nestsM2.soil.groundwaterDepth * 256,
+    ants: c.sim.world.ants,
+    drown: (i) => void death?.die(i, DeathCause.DROWNING),
+  });
+  living.water = water;
+  c.sim.register('physiology', water);
   const events = c.events;
   if (events !== null) {
     events.onRainStart = (t) => void collapse.triggerAll(t);

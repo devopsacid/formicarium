@@ -23,7 +23,7 @@ import { NestWalker } from './nest-walk.ts';
 import { NestNavigation } from './flowfield.ts';
 import { Moisture } from './climate.ts';
 import { UndertakerTask } from './undertaker.ts';
-import { RainState, type SoilMoisture } from './water.ts';
+import { RainState, type SoilMoisture, type WaterSystem } from './water.ts';
 import type { CollapseSystem } from './collapse.ts';
 import { installSoilSystems } from './soil-systems.ts';
 import { IdleTask } from './idle.ts';
@@ -174,6 +174,8 @@ export interface LivingHandles {
   collapse: CollapseSystem | null;
   /** The moisture class of a cell (M2-G); null without a soil block. */
   moisture: SoilMoisture | null;
+  /** Groundwater, perched water and drowning (M2-G); null without a soil block. */
+  water: WaterSystem | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -506,6 +508,7 @@ function loadLiving(
     rain,
     collapse: null,
     moisture: null,
+    water: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -703,7 +706,10 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     run: (ctx): void => {
       if (soil.topologyPending) soil.commitTopology();
       for (let row = 0; row < soil.rows; row++)
-        if ((ctx.tick + row) % envPeriod === 0) nav.environment(row);
+        if ((ctx.tick + row) % envPeriod === 0) {
+          c.living?.water?.environment(row, ctx.tick); // M2-G: groundwater and ponds, then the climate
+          nav.environment(row);
+        }
     },
   });
   sim.register('interactions', commit);
