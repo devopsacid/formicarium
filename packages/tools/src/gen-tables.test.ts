@@ -12,6 +12,16 @@ describe('gen-tables', () => {
     expect(tables.cosQ14).toHaveLength(4096);
     expect(tables.atanBam).toHaveLength(1025);
     expect(tables.sigmoidQ16).toHaveLength(1024);
+    expect(tables.depthCurveQ16).toHaveLength(201);
+  });
+
+  it('depthCurveQ16 is 65536 * (1 - exp(-z / 12)) and agrees with the host libm within one unit', () => {
+    const t = tables.depthCurveQ16;
+    expect(t[0]).toBe(0);
+    expect(t[1]).toBe(5240);
+    expect(t[12]).toBe(41_427);
+    for (let z = 0; z <= 200; z++)
+      expect(Math.abs((t[z] ?? 0) - 65_536 * (1 - Math.exp(-z / 12)))).toBeLessThan(0.51);
   });
 
   it('matches exact anchor values', () => {
