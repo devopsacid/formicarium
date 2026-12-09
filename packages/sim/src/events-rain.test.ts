@@ -30,10 +30,14 @@ function setup(defs: RuntimeEvent[]) {
   const tables = new WorldTables(100 * 256, 100 * 256, 2);
   const nests = new NestTable(tables, new SoilGrid(2, 64, 32));
   const state = new RainState();
-  const events = new ScenarioEvents(defs, { tables, nests, ants: sim.world.ants }, {
-    rain: state,
-    rainCheckTicks: 20,
-  });
+  const events = new ScenarioEvents(
+    defs,
+    { tables, nests, ants: sim.world.ants },
+    {
+      rain: state,
+      rainCheckTicks: 20,
+    },
+  );
   const log: string[] = [];
   events.onRainStart = (t) => log.push(`start@${t}`);
   events.onRainCheck = (t) => log.push(`check@${t}`);
@@ -76,7 +80,7 @@ describe('rain events', () => {
     for (let t = 0; t < 10; t++) a.events.update(t);
     const withRain = eventsSection(a.events, a.state);
     const plain = eventsSection(a.events);
-    expect(withRain.wordCount()).toBe(plain.wordCount() + 4);
+    expect(withRain.wordCount(undefined as never)).toBe(plain.wordCount(undefined as never) + 4);
     const h1 = new StateHasher();
     withRain.write(h1, undefined as never);
     const b = setup([rain(5, 50)]);
@@ -85,7 +89,10 @@ describe('rain events', () => {
     expect([...h1.lanes()]).not.toEqual([...h2.lanes()]);
     // read back what was written
     const words: number[] = [];
-    withRain.write({ word: (w: number) => words.push(w), bytes: () => undefined } as never, undefined as never);
+    withRain.write(
+      { word: (w: number) => words.push(w), bytes: () => undefined } as never,
+      undefined as never,
+    );
     let k = 0;
     eventsSection(b.events, b.state).read(
       { word: () => words[k++] as number, bytes: () => undefined } as never,

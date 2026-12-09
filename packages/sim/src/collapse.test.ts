@@ -37,7 +37,12 @@ function build(lines: string[], moisture: number = Moisture.MOIST) {
   }); // prettier-ignore
   const sim = createSim({ seed: 1, capacity: 16 });
   const rain = new RainState();
-  const sm = new SoilMoisture({ nests, rain, wetDepthCells: rt.tuning.nest.collapse.rainWetDepthCells, baseClass: moisture });
+  const sm = new SoilMoisture({
+    nests,
+    rain,
+    wetDepthCells: rt.tuning.nest.collapse.rainWetDepthCells,
+    baseClass: moisture,
+  });
   const buried: number[] = [];
   const collapse = new CollapseSystem({
     nests,
@@ -51,12 +56,7 @@ function build(lines: string[], moisture: number = Moisture.MOIST) {
   return { soil, nests, collapse, rain, buried, ants: sim.world.ants };
 }
 
-const ROOM = [
-  '################',
-  '##............##',
-  '##............##',
-  '################',
-];
+const ROOM = ['################', '##............##', '##............##', '################'];
 const air = (g: SoilGrid, y: number): number[] => {
   const out: number[] = [];
   for (let x = 0; x < g.width(0); x++) if (g.getSoil(0, x, y) === 0) out.push(x);

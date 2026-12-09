@@ -23,7 +23,9 @@ import { NestWalker } from './nest-walk.ts';
 import { NestNavigation } from './flowfield.ts';
 import { Moisture } from './climate.ts';
 import { UndertakerTask } from './undertaker.ts';
-import { RainState } from './water.ts';
+import { RainState, type SoilMoisture } from './water.ts';
+import type { CollapseSystem } from './collapse.ts';
+import { installSoilSystems } from './soil-systems.ts';
 import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
 import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
@@ -168,6 +170,10 @@ export interface LivingHandles {
   disease: DiseaseSystem | null;
   /** The rain clock (M2-G); null in a scenario without a soil block. */
   rain: RainState | null;
+  /** Collapse (M2-G, ADR-006 section 9.1); null without a soil block. */
+  collapse: CollapseSystem | null;
+  /** The moisture class of a cell (M2-G); null without a soil block. */
+  moisture: SoilMoisture | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -440,9 +446,7 @@ function loadLiving(
   const events = new ScenarioEvents(
     rs.events,
     { tables, nests, ants: sim.world.ants },
-    rain === null
-      ? {}
-      : { rain, rainCheckTicks: rt.tuning.nest.collapse.rainCheckTicks },
+    rain === null ? {} : { rain, rainCheckTicks: rt.tuning.nest.collapse.rainCheckTicks },
   );
   // S2-C: the single death path, its counters (hashed) and the queen-removal event on top of it
   const death = new DeathSystem(
@@ -500,6 +504,8 @@ function loadLiving(
     ants: null,
     disease: null,
     rain,
+    collapse: null,
+    moisture: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -701,6 +707,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     },
   });
   sim.register('interactions', commit);
+  installSoilSystems(c); // M2-G: collapse, digging and water of a scenario with a soil block
 }
 
 /** Spawn roles in `spawnArgs[q * 4]` of a living scenario. */
