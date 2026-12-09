@@ -27,13 +27,7 @@ import { SPAWN_ROLE_LAID_EGG, initAdultWorker } from './newborn.ts';
 import { FieldSet, installFields } from './fields.ts';
 import { ScenarioEvents, eventsSection, eventsSystem } from './events.ts';
 import { DeathSystem, deathSection } from './death.ts';
-import {
-  NO_ENTRANCE,
-  NestTable,
-  addLegacyNest,
-  legacySection,
-  nestsSection,
-} from './nest.ts';
+import { NO_ENTRANCE, NestTable, addLegacyNest, legacySection, nestsSection } from './nest.ts';
 import { SoilGrid, soilSection } from './soil.ts';
 import { BroodSystem, initLaidEgg } from './brood.ts';
 import { PhysiologySystem } from './physiology.ts';
@@ -324,8 +318,10 @@ function addM2Nest(
   const main = nests.entrance[nest] as number;
   const offX = Math.round((def.nest?.middenOffsetXCm ?? 0) * PU_PER_CM);
   const offY = Math.round((def.nest?.middenOffsetYCm ?? 0) * PU_PER_CM);
-  nests.middenX[nest] = (main === NO_ENTRANCE ? m2.anchorXPu : (nests.world.entranceX[main] as number)) + offX;
-  nests.middenY[nest] = (main === NO_ENTRANCE ? m2.anchorYPu : (nests.world.entranceY[main] as number)) + offY;
+  nests.middenX[nest] =
+    (main === NO_ENTRANCE ? m2.anchorXPu : (nests.world.entranceX[main] as number)) + offX;
+  nests.middenY[nest] =
+    (main === NO_ENTRANCE ? m2.anchorYPu : (nests.world.entranceY[main] as number)) + offY;
   return nest;
 }
 
@@ -357,11 +353,14 @@ function loadLiving(
     });
   // one nest row per colony (ADR-006 section 4.3 legacy carve, or the M2 section); the soil
   // planes are allocated here for every row the scenario may use
-  const legacyDim =
-    nestDef === null ? null : legacySection(nestDef.wPu, nestDef.hPu);
+  const legacyDim = nestDef === null ? null : legacySection(nestDef.wPu, nestDef.hPu);
   const soil =
     nestM2 !== null
-      ? new SoilGrid(Math.max(nestM2.maxNests, scenario.colonyCount), nestM2.sectionW, nestM2.sectionD)
+      ? new SoilGrid(
+          Math.max(nestM2.maxNests, scenario.colonyCount),
+          nestM2.sectionW,
+          nestM2.sectionD,
+        )
       : new SoilGrid(
           scenario.colonyCount,
           (legacyDim as { w: number }).w,
@@ -711,7 +710,16 @@ function spawnFounders(c: Colony): void {
     const m2 = rt.scenario.nestM2;
     if (role === Role.QUEEN && m2 !== null && nests.active[nest] === 0) {
       // a founding colony: the queen lands on the surface at the scenario's point (ADR-006 s8)
-      const q = ants.spawn(Kind.QUEEN, m2.landingXPu, m2.landingYPu, 0, heading, 0, nests.colony[nest] as number, nest);
+      const q = ants.spawn(
+        Kind.QUEEN,
+        m2.landingXPu,
+        m2.landingYPu,
+        0,
+        heading,
+        0,
+        nests.colony[nest] as number,
+        nest,
+      );
       if (q >= 0) {
         ants.spawnArgs[q * 4] = role;
         ants.spawnArgs[q * 4 + 1] = k;

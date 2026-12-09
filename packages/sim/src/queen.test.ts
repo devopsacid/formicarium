@@ -63,7 +63,12 @@ describe('laying rate (numbers file 2: min(100, 1 + 0.04 x workers) per real day
     const cols = a.cols;
     const box = new Int32Array(4);
     expect(c.nests.tagBox(0, 2, box)).toBe(true); // the BROOD tag's bounding box, in cells
-    const [x0, y0, x1, y1] = [box[0]! * 256, box[1]! * 256, (box[2]! + 1) * 256, (box[3]! + 1) * 256];
+    const [x0, y0, x1, y1] = [
+      box[0]! * 256,
+      box[1]! * 256,
+      (box[2]! + 1) * 256,
+      (box[3]! + 1) * 256,
+    ];
     let n = 0;
     for (let i = 0; i < a.hwm; i++) {
       if (cols.kind[i] !== Kind.BROOD) continue;

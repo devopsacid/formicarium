@@ -3,13 +3,7 @@ import { getScenario, TUNING } from '@formicarium/data';
 import { StateHasher, hex16 } from './hash.ts';
 import { loadTuning } from './tuning.ts';
 import { createScenarioSim } from './scenario.ts';
-import {
-  EntranceFlag,
-  MAX_ENTRANCES,
-  MAX_FOOD_PILES,
-  WorldTables,
-  worldSection,
-} from './world.ts';
+import { EntranceFlag, MAX_ENTRANCES, MAX_FOOD_PILES, WorldTables, worldSection } from './world.ts';
 import { float32Bits } from './detmath/evap.ts';
 import { Flag } from './store.ts';
 
@@ -247,7 +241,11 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
 
   it('keeps the entrance rows of a nest: nest, cell, flags, mound', () => {
     const w = tables();
-    const e = w.addEntrance(10, 20, 0, 1, { nest: 2, cellX: 40, flags: EntranceFlag.OPEN | EntranceFlag.MAIN });
+    const e = w.addEntrance(10, 20, 0, 1, {
+      nest: 2,
+      cellX: 40,
+      flags: EntranceFlag.OPEN | EntranceFlag.MAIN,
+    });
     expect(w.entranceNest[e]).toBe(2);
     expect(w.entranceCellX[e]).toBe(40);
     expect(w.entranceFlags[e]).toBe(5);
@@ -259,7 +257,12 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
 
   it('write then read restores every table (ADR-007 section 2.1)', () => {
     const src = tables();
-    src.addPile(10, 20, 0, 30, 8_589_934_592 + 5, 255, { nutrient: 1, food: 2, cap: 17_179_869_184, renewQ8: 7 });
+    src.addPile(10, 20, 0, 30, 8_589_934_592 + 5, 255, {
+      nutrient: 1,
+      food: 2,
+      cap: 17_179_869_184,
+      renewQ8: 7,
+    });
     src.addPile(1, 2, 0, 3, 4, 5);
     src.addEntrance(1, 2, 0, 1, { nest: 1, cellX: 7, flags: 5 });
     src.entranceMound[0] = 6;
@@ -272,7 +275,10 @@ describe('WorldTables format 2 (ADR-008 section a.5)', () => {
     worldSection(dst).read({ word: () => words[at++] as number, bytes: () => {} }, {} as never);
     expect(at).toBe(words.length);
     const again: number[] = [];
-    worldSection(dst).write({ word: (v) => void again.push(v >>> 0), bytes: () => {} }, {} as never);
+    worldSection(dst).write(
+      { word: (v) => void again.push(v >>> 0), bytes: () => {} },
+      {} as never,
+    );
     expect(again).toEqual(words);
     expect(dst.entranceMound[0]).toBe(6);
     expect(dst.pileStock[0]).toBe(8_589_934_592 + 5);

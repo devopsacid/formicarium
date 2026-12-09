@@ -197,7 +197,9 @@ export class SoilGrid {
     if (!Number.isInteger(row) || row < 0 || row >= this.rows)
       throw new Error(`soil row ${row} is not allocated (${this.rows} rows)`);
     if (w < 1 || d < 1 || w > this.maxW || d > this.maxD)
-      throw new Error(`section ${w} x ${d} is larger than the allocation ${this.maxW} x ${this.maxD}`);
+      throw new Error(
+        `section ${w} x ${d} is larger than the allocation ${this.maxW} x ${this.maxD}`,
+      );
     const s = this.#soil[row] as Uint8Array;
     s.fill(BEDROCK_BYTE);
     (this.#mark[row] as Uint8Array).fill(0);
@@ -269,7 +271,8 @@ export class SoilGrid {
       const at = (cy + SOIL_HEADROOM) * stride;
       for (let cx = 0; cx < w; cx++) {
         const u = rand(seed, key, 0, base + GEN_BAND_ROW + cy, cx) >>> 16;
-        const m = u < (cum[0] as number) ? 1 : u < (cum[1] as number) ? 2 : u < (cum[2] as number) ? 3 : 4;
+        const m =
+          u < (cum[0] as number) ? 1 : u < (cum[1] as number) ? 2 : u < (cum[2] as number) ? 3 : 4;
         s[at + cx] = soilByte(m, GRAINS_PER_CELL);
       }
     }
@@ -338,7 +341,8 @@ export class SoilGrid {
     for (let r = 0; r < this.rows; r++) {
       if (this.#topology[r] !== 1) continue;
       this.#topology[r] = 0;
-      for (let c = 0; c < this.#consumers.length; c++) (this.#consumers[c] as (row: number) => void)(r);
+      for (let c = 0; c < this.#consumers.length; c++)
+        (this.#consumers[c] as (row: number) => void)(r);
     }
   }
 
@@ -368,7 +372,9 @@ export class SoilGrid {
   }
   /** @internal */
   u32(row: number, plane: 'soil' | 'mark'): Uint32Array {
-    return plane === 'soil' ? (this.#soil32[row] as Uint32Array) : (this.#mark32[row] as Uint32Array);
+    return plane === 'soil'
+      ? (this.#soil32[row] as Uint32Array)
+      : (this.#mark32[row] as Uint32Array);
   }
   /** @internal Bytes hashed per plane: the headroom and soil rows at the full allocated stride. */
   hashedBytes(row: number): number {

@@ -57,7 +57,9 @@ describe('m2-rain-collapse: a prebuilt section', () => {
       n++;
       expect(a.cols.layer[i]).toBe(2);
       expect(a.cols.nest[i]).toBe(0);
-      expect(c.nests.zoneAt(0, a.cols.posX[i] as number, a.cols.posY[i] as number)).toBeGreaterThanOrEqual(0);
+      expect(
+        c.nests.zoneAt(0, a.cols.posX[i] as number, a.cols.posY[i] as number),
+      ).toBeGreaterThanOrEqual(0);
     }
     expect(n).toBe(21);
   });
@@ -158,7 +160,9 @@ describe('state sections write and read back (ADR-007 section 2.1)', () => {
     a.sim.run(300);
     const b = load('m1-colony', 3);
     for (const sec of a.sim.stateSections()) {
-      if (![HashTag.ENTITIES, HashTag.WORLD, HashTag.NESTS, HashTag.SOIL].includes(sec.tag as never))
+      if (
+        ![HashTag.ENTITIES, HashTag.WORLD, HashTag.NESTS, HashTag.SOIL].includes(sec.tag as never)
+      )
         continue;
       const words = sectionWords(sec, a.sim.world);
       expect(words.length, `tag ${sec.tag}`).toBe(sec.wordCount(a.sim.world));
@@ -183,11 +187,17 @@ describe('state sections write and read back (ADR-007 section 2.1)', () => {
     const header = a.sim.stateSections().find((s) => s.tag === HashTag.HEADER)!;
     const words = sectionWords(header, a.sim.world);
     const b = load('m1-colony', 3);
-    b.sim.stateSections().find((s) => s.tag === HashTag.HEADER)!.read(new ArraySource(words), b.sim.world);
+    b.sim
+      .stateSections()
+      .find((s) => s.tag === HashTag.HEADER)!
+      .read(new ArraySource(words), b.sim.world);
     expect(b.sim.nextTick).toBe(25);
     const other = load('m1-colony', 4);
     expect(() =>
-      other.sim.stateSections().find((s) => s.tag === HashTag.HEADER)!.read(new ArraySource(words), other.sim.world),
+      other.sim
+        .stateSections()
+        .find((s) => s.tag === HashTag.HEADER)!
+        .read(new ArraySource(words), other.sim.world),
     ).toThrow(/seed/);
   });
 
@@ -199,7 +209,10 @@ describe('state sections write and read back (ADR-007 section 2.1)', () => {
     const words = sectionWords(sec, a.sim.world);
     const b = load('m2-rain-collapse', 9); // another seed: another soil
     const sb = b.nests.soil;
-    b.sim.stateSections().find((s) => s.tag === HashTag.SOIL)!.read(new ArraySource(words), b.sim.world);
+    b.sim
+      .stateSections()
+      .find((s) => s.tag === HashTag.SOIL)!
+      .read(new ArraySource(words), b.sim.world);
     sb.restoreDerived();
     expect(sb.soil(0)).toEqual(soil.soil(0));
     expect(b.nests.derivedWords(0)).toEqual(a.nests.derivedWords(0));

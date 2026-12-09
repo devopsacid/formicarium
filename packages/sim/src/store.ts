@@ -396,7 +396,8 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
       c.colony[i] = this.#sqColony[q] as number;
       const lay = this.#sqLayer[q] as number;
       const nest = this.#sqNest[q] as number;
-      c.nest[i] = nest !== NO_NEST ? nest : lay >= NEST_LAYER_BASE ? lay - NEST_LAYER_BASE : NO_NEST;
+      c.nest[i] =
+        nest !== NO_NEST ? nest : lay >= NEST_LAYER_BASE ? lay - NEST_LAYER_BASE : NO_NEST;
       c.nextStepTick[i] = tick + 1;
       if (this.onSpawn !== null) this.onSpawn(i, q);
     }

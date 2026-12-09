@@ -98,7 +98,9 @@ describe('column registry layout version 3', () => {
     }
     expect(hashedBytes / 1024).toBe(100);
     // columns do not overlap
-    const spans = s.columns.map((c) => [c.offset, c.offset + c.bytes] as const).sort((a, b) => a[0] - b[0]);
+    const spans = s.columns
+      .map((c) => [c.offset, c.offset + c.bytes] as const)
+      .sort((a, b) => a[0] - b[0]);
     for (let k = 1; k < spans.length; k++)
       expect((spans[k] as readonly number[])[0]).toBeGreaterThanOrEqual(
         (spans[k - 1] as readonly number[])[1] as number,
@@ -120,7 +122,16 @@ describe('column registry layout version 3', () => {
     const s = ants(65_536);
     const hot = s.columns.filter((c) => c.hot);
     expect(hot.map((c) => c.name)).toEqual(
-      expect.arrayContaining(['flags', 'kind', 'layer', 'posX', 'posY', 'task', 'heading', 'speed']),
+      expect.arrayContaining([
+        'flags',
+        'kind',
+        'layer',
+        'posX',
+        'posY',
+        'task',
+        'heading',
+        'speed',
+      ]),
     );
     const coldStart = Math.min(...s.columns.filter((c) => !c.hot).map((c) => c.offset));
     for (const c of hot) expect(c.offset).toBeLessThan(coldStart);

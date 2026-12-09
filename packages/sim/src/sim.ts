@@ -323,7 +323,8 @@ function headerSection(nextTick: () => number, setNext: (t: number) => void): St
     read(src, w) {
       setNext(src.word());
       if (src.word() !== w.seed) throw new Error('save is for another seed');
-      if (src.word() !== SIM_ENTITY_LAYOUT_VERSION) throw new Error('save has another entity layout');
+      if (src.word() !== SIM_ENTITY_LAYOUT_VERSION)
+        throw new Error('save has another entity layout');
       if (src.word() !== w.dataHash) throw new Error('save is for another data bundle');
       w.reducedDetail = src.word() !== 0;
       w.focus.layer = src.word();

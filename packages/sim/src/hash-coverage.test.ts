@@ -251,10 +251,28 @@ describe('living scenario hash coverage (ADR-008 section j)', () => {
     const c = living();
     const base0 = hashOf(c);
     const n = c.nests;
-    for (const arr of [n.entrance, n.widthPu, n.heightPu, n.portalX, n.portalY, n.zoneCount, n.zoneKind, n.zoneX0])
+    for (const arr of [
+      n.entrance,
+      n.widthPu,
+      n.heightPu,
+      n.portalX,
+      n.portalY,
+      n.zoneCount,
+      n.zoneKind,
+      n.zoneX0,
+    ])
       arr[0] = (arr[0] as number) + 1;
     expect(hashOf(c)).toBe(base0);
-    for (const arr of [n.entrance, n.widthPu, n.heightPu, n.portalX, n.portalY, n.zoneCount, n.zoneKind, n.zoneX0])
+    for (const arr of [
+      n.entrance,
+      n.widthPu,
+      n.heightPu,
+      n.portalX,
+      n.portalY,
+      n.zoneCount,
+      n.zoneKind,
+      n.zoneX0,
+    ])
       arr[0] = (arr[0] as number) - 1;
     c.hash.counts[0] = 99;
     c.hash.entries[0] = 7;

@@ -229,9 +229,7 @@ export class NestTable {
    * section of every allocated nest row (so founding needs no rebuild of the index space).
    */
   hashLayers(surfaceWidthPu: number, surfaceHeightPu: number): HashLayerDef[] {
-    const out: HashLayerDef[] = [
-      { layer: 0, widthPu: surfaceWidthPu, heightPu: surfaceHeightPu },
-    ];
+    const out: HashLayerDef[] = [{ layer: 0, widthPu: surfaceWidthPu, heightPu: surfaceHeightPu }];
     for (let n = 0; n < this.soil.rows; n++)
       out.push({
         layer: FIRST_NEST_LAYER + n,
@@ -263,11 +261,17 @@ export class NestTable {
   registerEntrance(nest: number, cellX: number, flags: number): number {
     const p = new Int32Array(2);
     this.surfacePoint(nest, cellX * CELL + CELL / 2, p);
-    const e = this.world.addEntrance(p[0] as number, p[1] as number, 0, this.colony[nest] as number, {
-      nest,
-      cellX,
-      flags,
-    });
+    const e = this.world.addEntrance(
+      p[0] as number,
+      p[1] as number,
+      0,
+      this.colony[nest] as number,
+      {
+        nest,
+        cellX,
+        flags,
+      },
+    );
     this.#listAdd(nest, e);
     return e;
   }
@@ -536,7 +540,8 @@ export class NestTable {
     for (let t = 0; t < TAGS; t++) {
       const c = this.#tagCount[row * TAGS + t] as number;
       out.push(c);
-      for (let k = 0; k < 4; k++) out.push(c === 0 ? 0 : (this.#tagBox[(row * TAGS + t) * 4 + k] as number));
+      for (let k = 0; k < 4; k++)
+        out.push(c === 0 ? 0 : (this.#tagBox[(row * TAGS + t) * 4 + k] as number));
     }
     return out;
   }
@@ -688,15 +693,18 @@ export class NestTable {
         const moveX = cx !== tx && (cy === ty || nx * ay <= ny * ax);
         if (moveX) {
           const ncx = cx + stepX;
-          if (
-            ncx < 0 ||
-            ncx >= sw ||
-            plane[(cy + SOIL_HEADROOM) * stride + ncx] !== 0
-          ) {
+          if (ncx < 0 || ncx >= sw || plane[(cy + SOIL_HEADROOM) * stride + ncx] !== 0) {
             blocked = 1;
             bx = stepX > 0 ? (cx << CELL_SHIFT) + (CELL - 1) : cx << CELL_SHIFT;
             // y where the segment reaches the wall (still inside cell cy: x is crossed first)
-            by = y0 + (ax === 0 ? 0 : Math.trunc((dy * (stepX > 0 ? ((cx + 1) << CELL_SHIFT) - x0 : x0 - (cx << CELL_SHIFT))) / ax));
+            by =
+              y0 +
+              (ax === 0
+                ? 0
+                : Math.trunc(
+                    (dy * (stepX > 0 ? ((cx + 1) << CELL_SHIFT) - x0 : x0 - (cx << CELL_SHIFT))) /
+                      ax,
+                  ));
             const lo = cy << CELL_SHIFT;
             by = by < lo ? lo : by > lo + CELL - 1 ? lo + CELL - 1 : by;
             break;
@@ -705,14 +713,17 @@ export class NestTable {
           nx += CELL;
         } else {
           const ncy = cy + stepY;
-          if (
-            ncy < 0 ||
-            ncy >= sd ||
-            plane[(ncy + SOIL_HEADROOM) * stride + cx] !== 0
-          ) {
+          if (ncy < 0 || ncy >= sd || plane[(ncy + SOIL_HEADROOM) * stride + cx] !== 0) {
             blocked = 2;
             by = stepY > 0 ? (cy << CELL_SHIFT) + (CELL - 1) : cy << CELL_SHIFT;
-            bx = x0 + (ay === 0 ? 0 : Math.trunc((dx * (stepY > 0 ? ((cy + 1) << CELL_SHIFT) - y0 : y0 - (cy << CELL_SHIFT))) / ay));
+            bx =
+              x0 +
+              (ay === 0
+                ? 0
+                : Math.trunc(
+                    (dx * (stepY > 0 ? ((cy + 1) << CELL_SHIFT) - y0 : y0 - (cy << CELL_SHIFT))) /
+                      ay,
+                  ));
             const lo = cx << CELL_SHIFT;
             bx = bx < lo ? lo : bx > lo + CELL - 1 ? lo + CELL - 1 : bx;
             break;
@@ -822,7 +833,12 @@ export function addLegacyNest(t: NestTable, def: LegacyNestDef): number {
     t.zoneX1[at] = zd.x1;
     t.zoneY1[at] = zd.y1;
   }
-  t.linkEntrance(nest, def.entrance, Math.floor(def.portalXPu / CELL), EntranceFlag.OPEN | EntranceFlag.MAIN);
+  t.linkEntrance(
+    nest,
+    def.entrance,
+    Math.floor(def.portalXPu / CELL),
+    EntranceFlag.OPEN | EntranceFlag.MAIN,
+  );
   t.rebuildDerived(nest);
   return nest;
 }
