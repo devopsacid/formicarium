@@ -18,7 +18,7 @@ import { applyAndLogIntent } from '../replay.ts';
 import { createScenarioSim, type Colony } from '../scenario.ts';
 import { sectionWords } from '../state-io-test-util.ts';
 import { Flag } from '../store.ts';
-import { captureSave, restoreSave, validateState, type SaveCapture } from './index.ts';
+import { captureSave, restoreSave, validateState } from './index.ts';
 
 const hashOf = (c: Colony): string => {
   const l = c.sim.hash();
@@ -155,12 +155,15 @@ describe('pending intents and the log prefix', () => {
     const embedded = readInputLog(logRec.payload.slice());
     expect(embedded.header.startTick).toBe(0);
     const end = embedded.records.at(-1)!;
-    expect([end.tick, hex16((end as { hashA: number }).hashA, (end as { hashB: number }).hashB)]).toEqual(
-      [300, hashOf(a)],
-    );
+    expect([
+      end.tick,
+      hex16((end as { hashA: number }).hashA, (end as { hashB: number }).hashB),
+    ]).toEqual([300, hashOf(a)]);
     // no intent of the prefix is stamped at or after the save tick: those are PENDING
     expect(
-      embedded.records.filter((r) => r.kind !== LogKind.Checkpoint && r.kind !== LogKind.End && r.tick >= 300),
+      embedded.records.filter(
+        (r) => r.kind !== LogKind.Checkpoint && r.kind !== LogKind.End && r.tick >= 300,
+      ),
     ).toEqual([]);
 
     const b = fresh('trail-toy', 5);
@@ -190,7 +193,8 @@ describe('pending intents and the log prefix', () => {
 describe('validateState', () => {
   const live = (c: Colony): number => {
     const cols = c.sim.world.ants.cols;
-    for (let i = 0; i < c.sim.world.ants.hwm; i++) if ((cols.flags[i]! & Flag.ALIVE) !== 0) return i;
+    for (let i = 0; i < c.sim.world.ants.hwm; i++)
+      if ((cols.flags[i]! & Flag.ALIVE) !== 0) return i;
     throw new Error('no live entity');
   };
 

@@ -83,6 +83,32 @@ export class InputLogWriter {
     return this.#len;
   }
 
+  /**
+   * A writer that continues a saved log (ADR-007 section 2.4): `bytes` is a whole FLG1 log closed
+   * by its End record; the End record is dropped and the next record follows the last one.
+   * Throws `InputLogError` when the log is not valid.
+   */
+  static resume(bytes: Uint8Array): InputLogWriter {
+    const { header } = readInputLog(bytes);
+    const w = new InputLogWriter({
+      seed: header.seed,
+      dataHash: header.dataHash,
+      capacity: header.capacity,
+      antCount: header.antCount,
+      scenario: header.scenario,
+      setup: header.setup ?? null,
+      startTick: header.startTick,
+      startHashA: header.startHashA,
+      startHashB: header.startHashB,
+    });
+    const endBytes = LOG_RECORD_HEADER_BYTES + alignRecord(LogPayloadBytes.Hash);
+    const keep = bytes.length - endBytes;
+    w.#reserve(keep);
+    w.#bytes.set(bytes.subarray(0, keep));
+    w.#len = keep;
+    return w;
+  }
+
   #reserve(extra: number): void {
     const need = this.#len + extra;
     if (need <= this.#bytes.length) return;
@@ -194,27 +220,14 @@ export interface InputLog {
   records: LogRecord[];
 }
 
-export function readInputLog(bytes: Uint8Array): InputLog {
-  let header: InputLogHeader;
-  let headerBytes: number;
-  try {
-    ({ header, length: headerBytes } = decodeLogHeader(bytes));
-  } catch (error) {
-    throw new InputLogError(error instanceof Error ? error.message : String(error));
-  }
+/** Parse the records from byte `start` to the end of `bytes`; `end` is the End record, if any. */
+function readRecords(
+  bytes: Uint8Array,
+  start: number,
+): { records: LogRecord[]; end: EndRecord | null } {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (header.protocolVersion !== PROTOCOL_VERSION) {
-    throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
-  }
-  if (header.entityLayoutVersion !== SIM_ENTITY_LAYOUT_VERSION) {
-    throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
-  }
-  if (!Number.isInteger(header.capacity) || header.capacity < 1 || header.capacity > MAX_CAPACITY)
-    throw new InputLogError(`capacity ${header.capacity} is outside 1..${MAX_CAPACITY}`);
-  if (header.antCount > header.capacity)
-    throw new InputLogError(`ant count ${header.antCount} exceeds capacity ${header.capacity}`);
   const records: LogRecord[] = [];
-  let at = headerBytes;
+  let at = start;
   let end: EndRecord | null = null;
   while (at < bytes.length) {
     if (end !== null) throw new InputLogError(`data after the end record at byte ${at}`);
@@ -319,9 +332,47 @@ export function readInputLog(bytes: Uint8Array): InputLog {
     }
     at = next;
   }
+  return { records, end };
+}
+
+export function readInputLog(bytes: Uint8Array): InputLog {
+  let header: InputLogHeader;
+  let headerBytes: number;
+  try {
+    ({ header, length: headerBytes } = decodeLogHeader(bytes));
+  } catch (error) {
+    throw new InputLogError(error instanceof Error ? error.message : String(error));
+  }
+  if (header.protocolVersion !== PROTOCOL_VERSION) {
+    throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
+  }
+  if (header.entityLayoutVersion !== SIM_ENTITY_LAYOUT_VERSION) {
+    throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
+  }
+  if (!Number.isInteger(header.capacity) || header.capacity < 1 || header.capacity > MAX_CAPACITY)
+    throw new InputLogError(`capacity ${header.capacity} is outside 1..${MAX_CAPACITY}`);
+  if (header.antCount > header.capacity)
+    throw new InputLogError(`ant count ${header.antCount} exceeds capacity ${header.capacity}`);
+  const { records, end } = readRecords(bytes, headerBytes);
   if (end === null) throw new InputLogError('the log has no end record (truncated?)');
   checkEnd(header, records, end);
   return { header, records };
+}
+
+/** Encode intents as bare FLG1 records (no header): the PENDING payload of a save (ADR-007). */
+export function encodeIntentRecords(intents: readonly Intent[]): Uint8Array {
+  const w = new InputLogWriter({ seed: 0, dataHash: 0, capacity: 1, antCount: 0, scenario: '' });
+  const head = w.byteLength;
+  for (const i of intents) w.appendIntent(i);
+  return w.finish().slice(head);
+}
+
+/** Decode bare FLG1 records that are all intents (`encodeIntentRecords`). */
+export function decodeIntentRecords(bytes: Uint8Array): Intent[] {
+  const { records, end } = readRecords(bytes, 0);
+  if (end !== null || records.some((r) => r.kind === LogKind.Checkpoint))
+    throw new InputLogError('pending records must be intents only');
+  return records as Intent[];
 }
 
 /** Checkpoints must be exactly the multiples of 100 ticks the run passed, in order. */
