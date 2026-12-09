@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@formicarium/protocol": "workspace:*",
-    "preact": "11.2.0"
+    "preact": "11.3.0"
   },
   "devDependencies": {
     "vitest": "5.1.2"
