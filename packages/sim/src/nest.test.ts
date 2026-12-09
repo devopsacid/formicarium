@@ -646,7 +646,7 @@ describe('derived tag boxes equal a rebuild from the planes', () => {
         for (const cell of byTag[t]!) {
           const cx = (cell & 0xffff) * 256 + 128;
           const cy = (cell >> 16) * 256 + 128;
-          const d = (cx - px) ** 2 + (cy - py) ** 2;
+          const d = (cx - px) * (cx - px) + (cy - py) * (cy - py);
           if (best < 0 || d < best) {
             best = d;
             bx = cx;
