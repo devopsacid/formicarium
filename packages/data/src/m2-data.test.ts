@@ -605,3 +605,31 @@ describe('data hash: legacy bytes do not move (ADR-005 section 8, ADR-006 sectio
       expect(canonicalDataFor(M2_DATA_FILES, s.id)).toBe(canonicalDataFor(DATA_FILES, s.id));
   });
 });
+
+describe('tuning section disease (numbers file section 7.2)', () => {
+  it.each([
+    ['corpseInfectiousAfterRealDays', 2],
+    ['roomExposurePerCorpsePerRealDay', 0.02],
+    ['contactTransmissionFraction', 0.05],
+    ['contactInfectionKillFraction', 0.05],
+    ['groomingClearFraction', 0.2],
+    ['selfGroomClearPerRealDay', 0.5],
+    ['nurseBroodGroomClearFraction', 0.3],
+    ['exposedCarryRealDays', 1],
+    ['infectionLethalRealDays', 3],
+    ['infectionKillFraction', 0.6],
+  ] as const)('disease.%s = %s', (key, value) => {
+    expect((TUNING as unknown as { disease: Record<string, number> }).disease[key]).toBe(value);
+  });
+  it('rejects a value outside its range with the section path', () => {
+    const a = clone(TUNING) as unknown as { disease: Record<string, number> };
+    a.disease['infectionKillFraction'] = 0.9;
+    expect(() => validateTuning(a)).toThrow(/tuning\.disease\.infectionKillFraction/);
+  });
+  it('the contact route is no deadlier than the room route', () => {
+    const a = clone(TUNING) as unknown as { disease: Record<string, number> };
+    a.disease['contactInfectionKillFraction'] = 0.1;
+    a.disease['infectionKillFraction'] = 0.4;
+    expect(() => validateTuning(a)).not.toThrow();
+  });
+});
