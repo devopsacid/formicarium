@@ -24,6 +24,7 @@ import type { Runtime } from './runtime/load.ts';
 import { due, type TickContext } from './scheduler.ts';
 import { Flag, Kind, idIndex, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
+import { Field, type NestNavigation } from './flowfield.ts';
 import type { LayeredSpatialHash } from './spatial-hash.ts';
 import { Carried, IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 
@@ -97,6 +98,8 @@ export interface NurseOptions {
   queenSlot: (colony: number) => number;
   /** The colony ledger: its famine flag narrows the larvae a nurse accepts (D3.3). */
   ledger: ColonyLedger;
+  /** Rooms and flow fields: the steering between rooms (ADR-006 section 6.2). */
+  nav: NestNavigation;
 }
 
 export class NurseTask {
@@ -208,13 +211,16 @@ export class NurseTask {
     const pt = this.#pt;
     if (st === NurseState.FETCH || st === NurseState.RETURN_PORTION) {
       if (nests.zoneCentre(nest, ZoneKind.STORE, pt))
-        walker.steer(
+        walker.steerTo(
           i,
           dt,
           id,
           ctx,
-          (pt[0] as number) - (c.posX[i] as number),
-          (pt[1] as number) - (c.posY[i] as number),
+          this.#o.nav,
+          nest,
+          Field.STORE,
+          pt[0] as number,
+          pt[1] as number,
         );
       return;
     }
@@ -239,13 +245,16 @@ export class NurseTask {
       const hi = (randCell[0] as number) >>> 16;
       if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
         nests.pointInChamberHalves(nest, lo, hi, pt);
-      walker.steer(
+      walker.steerTo(
         i,
         dt,
         id,
         ctx,
-        (pt[0] as number) - (c.posX[i] as number),
-        (pt[1] as number) - (c.posY[i] as number),
+        this.#o.nav,
+        nest,
+        Field.BROOD,
+        pt[0] as number,
+        pt[1] as number,
       );
       return;
     }
@@ -266,7 +275,20 @@ export class NurseTask {
     if (dx * dx + dy * dy <= this.#feedRadiusSq) {
       walker.stand(i);
       c.taskTimer[i] = 0;
-    } else walker.steer(i, dt, id, ctx, dx, dy);
+    } else if (c.kind[j] === Kind.QUEEN)
+      // the queen may be in another room: follow the QUEEN field to her room
+      walker.steerTo(
+        i,
+        dt,
+        id,
+        ctx,
+        this.#o.nav,
+        nest,
+        Field.QUEEN,
+        c.posX[j] as number,
+        c.posY[j] as number,
+      );
+    else walker.steer(i, dt, id, ctx, dx, dy);
   }
 
   /** The target is gone or no longer wants food: look for another one with the portion. */
@@ -281,6 +303,21 @@ export class NurseTask {
     c.taskState[i] = NurseState.SEEK;
     c.taskTimer[i] = 0;
     walker.walk(i);
+  }
+
+  /** True when the straight line from the nurse to the larva is free (the same room, or air all along). */
+  #reachable(i: number, l: number): boolean {
+    const c = this.#o.ants.cols;
+    const nest = this.#o.nests.nestOfLayer(c.layer[i] as number);
+    return nest < 0
+      ? true
+      : this.#o.nav.reachable(
+          nest,
+          c.posX[i] as number,
+          c.posY[i] as number,
+          c.posX[l] as number,
+          c.posY[l] as number,
+        );
   }
 
   /** Claim the hungry queen, else a hungry larva within the 3 x 3 buckets. */
@@ -341,6 +378,7 @@ export class NurseTask {
           if (
             (c.broodProgress[l] as number) >= minProgress &&
             hooks.brood.hungry(l) &&
+            this.#reachable(i, l) &&
             !this.#claimedByOther(l, me)
           )
             j = l;

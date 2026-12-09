@@ -94,7 +94,17 @@ describe('rooms (ADR-006 section 10.1)', () => {
   });
 
   it('samples a point in a room: the box formula, else a cell of the room', () => {
-    const r = mapOf(gridOf(['#########', '#.......#', '#.......#', '#.......#', '#...#####', '#...#####', '#########']));
+    const r = mapOf(
+      gridOf([
+        '#########',
+        '#.......#',
+        '#.......#',
+        '#.......#',
+        '#...#####',
+        '#...#####',
+        '#########',
+      ]),
+    );
     const out = new Int32Array(2);
     r.pointInRoom(0, 1, 0, 0, out); // draw (0, 0): the corner of the box, a room cell
     expect([out[0], out[1]]).toEqual([256, 256]);
@@ -140,7 +150,12 @@ describe('rooms (ADR-006 section 10.1)', () => {
           while (stack.length > 0) {
             const [cx, cy] = stack.pop() as [number, number];
             n++;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            for (const [dx, dy] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ] as const) {
               const nx = cx + dx;
               const ny = cy + dy;
               if (nx < 0 || ny < 0 || nx >= w || ny >= d) continue;

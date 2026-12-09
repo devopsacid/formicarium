@@ -147,7 +147,11 @@ export interface Harness {
  * A nest row 0 over `grid`, with entrances (ground-row cells; the first is the main one) and a
  * navigation system registered as a topology consumer. Planes are committed once.
  */
-export function harness(grid: SoilGrid, entrances: readonly number[] = [], temp = 25 * 256): Harness {
+export function harness(
+  grid: SoilGrid,
+  entrances: readonly number[] = [],
+  temp = 25 * 256,
+): Harness {
   const world = new WorldTables(1_000_000, 1_000_000, 2);
   const nests = new NestTable(world, grid);
   nests.add({

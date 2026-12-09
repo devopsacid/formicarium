@@ -12,7 +12,8 @@
  * only while that undertaker lives, is on this task and points back. A carried corpse takes its
  * carrier's layer and position in the interaction phase, after the movement phase.
  */
-import { WorkerVisual } from '@formicarium/protocol';
+import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
+import { Field, type NestNavigation } from './flowfield.ts';
 import { CorpseState } from './death.ts';
 import type { NestTable } from './nest.ts';
 import type { NestWalker } from './nest-walk.ts';
@@ -39,6 +40,7 @@ export interface UndertakerOptions {
   ant: RuntimeAnt;
   hash: LayeredSpatialHash;
   walker: NestWalker;
+  nav: NestNavigation;
 }
 
 export class UndertakerTask {
@@ -119,16 +121,30 @@ export class UndertakerTask {
     walker.walk(i);
   }
 
+  /** Steer toward a surface point (direct, there are no rooms on the surface). */
   #steerTo(i: number, dt: number, id: number, ctx: TickContext, x: number, y: number): void {
     const c = this.#o.ants.cols;
     this.#o.walker.steer(i, dt, id, ctx, x - (c.posX[i] as number), y - (c.posY[i] as number));
+  }
+
+  /** Steer toward a point of the nest through its rooms along `field`. */
+  #steerIn(
+    i: number,
+    dt: number,
+    id: number,
+    ctx: TickContext,
+    nest: number,
+    field: number,
+    x: number,
+    y: number,
+  ): void {
+    this.#o.walker.steerTo(i, dt, id, ctx, this.#o.nav, nest, field, x, y);
   }
 
   #decide(i: number, dt: number, id: number, ctx: TickContext): void {
     const { ants, nests, walker } = this.#o;
     const c = ants.cols;
     const st = c.taskState[i] as number;
-    const pt = this.#pt;
     if (st === UndertakeState.TO_MIDDEN || st === UndertakeState.RETURN) {
       if (c.layer[i] !== 0) return;
       if (st === UndertakeState.TO_MIDDEN) {
@@ -148,7 +164,16 @@ export class UndertakerTask {
     const nest = nests.nestOfLayer(c.layer[i] as number);
     if (nest < 0) return;
     if (st === UndertakeState.CARRY) {
-      this.#steerTo(i, dt, id, ctx, nests.portalX[nest] as number, nests.portalY[nest] as number);
+      this.#steerIn(
+        i,
+        dt,
+        id,
+        ctx,
+        nest,
+        Field.EXIT,
+        nests.portalX[nest] as number,
+        nests.portalY[nest] as number,
+      );
       return;
     }
     if (st === UndertakeState.SEEK) {
@@ -158,13 +183,7 @@ export class UndertakerTask {
         return;
       }
       randTo(ctx.seed, this.#key, Math.floor(ctx.tick / WAYPOINT_TICKS), id, 21);
-      nests.pointInChamberHalves(
-        nest,
-        (randCell[0] as number) & 0xffff,
-        (randCell[0] as number) >>> 16,
-        pt,
-      );
-      this.#steerTo(i, dt, id, ctx, pt[0] as number, pt[1] as number);
+      this.#seekPoint(i, dt, id, ctx, nest, randCell[0] as number);
       return;
     }
     // GO
@@ -187,6 +206,58 @@ export class UndertakerTask {
     } else walker.steer(i, dt, id, ctx, dx, dy);
   }
 
+  /**
+   * The SEEK waypoint (ADR-006 sections 4.2 and 6.2). In a one-room nest: a point of the nest's
+   * air, as M1. With several rooms: a point of the ant's own room, and once in a while (1 draw in
+   * 8) a point of a tagged room reached along that room's field, so that every room is cleaned.
+   * An ant in a tunnel heads for the QUEEN room's field until it is in a room.
+   */
+  #seekPoint(
+    i: number,
+    dt: number,
+    id: number,
+    ctx: TickContext,
+    nest: number,
+    word: number,
+  ): void {
+    const { ants, nests, nav } = this.#o;
+    const c = ants.cols;
+    const pt = this.#pt;
+    const lo = word & 0xffff;
+    const hi = word >>> 16;
+    const rooms = nav.rooms;
+    if (rooms.count(nest) <= 1) {
+      nests.pointInChamberHalves(nest, lo, hi, pt);
+      this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+      return;
+    }
+    const here = rooms.roomAt(nest, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+    if (here === 0) {
+      nests.pointInChamberHalves(nest, lo, hi, pt);
+      this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+      return;
+    }
+    if ((hi & 7) === 0) {
+      const k = (lo >> 3) & 3;
+      const kind =
+        k === 0
+          ? ZoneKind.BROOD
+          : k === 1
+            ? ZoneKind.STORE
+            : k === 2
+              ? ZoneKind.QUEEN
+              : ZoneKind.ENTRY;
+      const field =
+        k === 0 ? Field.BROOD : k === 1 ? Field.STORE : k === 2 ? Field.QUEEN : Field.ENTRY;
+      if (nests.pointInZoneHalves(nest, kind, lo, hi, pt)) {
+        this.#steerIn(i, dt, id, ctx, nest, field, pt[0] as number, pt[1] as number);
+        return;
+      }
+    }
+    rooms.pointInRoom(nest, here, lo, hi, pt);
+    this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+  }
+
   #drop(i: number, tid: number, me: number): void {
     const { ants, walker } = this.#o;
     const c = ants.cols;
@@ -198,6 +269,21 @@ export class UndertakerTask {
     c.taskState[i] = UndertakeState.SEEK;
     c.taskTimer[i] = 0;
     walker.walk(i);
+  }
+
+  /** True when the straight line from the undertaker to the corpse is free (same room or air all along). */
+  #reachable(i: number, j: number): boolean {
+    const c = this.#o.ants.cols;
+    const nest = this.#o.nests.nestOfLayer(c.layer[i] as number);
+    return nest < 0
+      ? true
+      : this.#o.nav.reachable(
+          nest,
+          c.posX[i] as number,
+          c.posY[i] as number,
+          c.posX[j] as number,
+          c.posY[j] as number,
+        );
   }
 
   #findCorpse(i: number, me: number): boolean {
@@ -213,7 +299,8 @@ export class UndertakerTask {
         if (
           c.taskState[j] !== CorpseState.CUE ||
           ((c.flags[j] as number) & Flag.CARRIED) !== 0 ||
-          this.#claimedByOther(j, me)
+          this.#claimedByOther(j, me) ||
+          !this.#reachable(i, j)
         )
           continue;
         c.taskTarget[j] = me;

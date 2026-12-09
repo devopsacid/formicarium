@@ -89,6 +89,8 @@ export interface Tables {
   cosQ14: Int16Array;
   atanBam: Uint16Array;
   sigmoidQ16: Uint32Array;
+  /** 65536 * (1 - exp(-z / 12)) by whole cm z = 0..200 (ADR-006 section 10.2, damping depth 12 cm). */
+  depthCurveQ16: Uint32Array;
 }
 
 export function generateTables(): Tables {
@@ -119,7 +121,14 @@ export function generateTables(): Tables {
     const s = i >= 512 ? fdiv(e, e + ONE) : fdiv(ONE, ONE + e);
     sigmoidQ16[i] = roundChecked(s * 65536n, `SIGMOID_Q16[${i}]`);
   }
-  return { cosQ14, atanBam, sigmoidQ16 };
+  // ADR-006 section 10.2 / design m2-nest-numbers 5.1: the daily damping depth is
+  // `tuning.climate.dailyDampingDepthCm` = 12 (a test pins the data value to this constant)
+  const depthCurveQ16 = new Uint32Array(201);
+  for (let z = 0; z <= 200; z++) {
+    const e = expPositive((BigInt(z) << FRAC) / 12n); // e^(z/12)
+    depthCurveQ16[z] = roundChecked(fdiv(e - ONE, e) * 65536n, `DEPTH_CURVE_Q16[${z}]`);
+  }
+  return { cosQ14, atanBam, sigmoidQ16, depthCurveQ16 };
 }
 
 /** MurmurHash3_x86_32 over bytes (independent copy; packages/sim has its own, tests compare). */
@@ -192,10 +201,16 @@ export const SIGMOID_Q16: Uint32Array = new Uint32Array([
 ${literal(t.sigmoidQ16)}
 ]);
 
+/** round(65536 * (1 - e^(-z / 12))), z = 0..200 cm (daily damping depth 12 cm; ADR-006 section 10.2). */
+export const DEPTH_CURVE_Q16: Uint32Array = new Uint32Array([
+${literal(t.depthCurveQ16)}
+]);
+
 export const TABLE_HASHES = {
   cosQ14: ${hash(t.cosQ14)},
   atanBam: ${hash(t.atanBam)},
   sigmoidQ16: ${hash(t.sigmoidQ16)},
+  depthCurveQ16: ${hash(t.depthCurveQ16)},
 } as const;
 `;
 }

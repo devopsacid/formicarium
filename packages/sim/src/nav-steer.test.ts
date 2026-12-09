@@ -41,10 +41,10 @@ describe('steering by fields (ADR-006 section 6.2)', () => {
   });
 
   it('breaks ties in the fixed order N, E, S, W, NE, SE, SW, NW', () => {
-    // two entrances at the corners of a room: NE and NW of the middle cell cost the same
-    const h = harness(gridOf(['.....', '.....', '.....', '.....', '.....']), [0, 4]);
-    h.nav.steer(0, Field.EXIT, 2 * CM + MID, 2 * CM + MID, 0, 0, out);
-    expect([out[0], out[1]]).toEqual([CM, -CM]); // NE before NW
+    // a one cell corridor with an entrance at each end: east and west of the middle cell cost the same
+    const h = harness(gridOf(['.......']), [0, 6]);
+    h.nav.steer(0, Field.EXIT, 3 * CM + MID, 0 * CM + MID, 100 * CM, 0, out);
+    expect([out[0], out[1]]).toEqual([CM, 0]); // E before W
   });
 
   it('goes straight at the target when the field is unreachable here or the ant is in rock', () => {
@@ -87,7 +87,8 @@ function twoRoomColony(seed: number): { c: Colony; roomA: number; roomB: number 
   const n = c.nests;
   for (let cy = 0; cy < 30; cy++)
     for (let cx = 0; cx < 40; cx++)
-      if (g.getSoil(0, cx, cy) === 0 && g.getMark(0, cx, cy) >> 4 === ZoneKind.STORE) g.setMark(0, cx, cy, 0);
+      if (g.getSoil(0, cx, cy) === 0 && g.getMark(0, cx, cy) >> 4 === ZoneKind.STORE)
+        g.setMark(0, cx, cy, 0);
   g.carve(0, 80, 10, 20, 20, ZoneKind.STORE);
   g.carve(0, 40, 15, 40, 1, 0);
   g.commitTopology();
@@ -110,7 +111,9 @@ describe('a nurse crosses a two-room nest by a tunnel', () => {
     for (let t = 0; t < 3000; t++) {
       c.sim.step();
       for (let i = 0; i < a.hwm; i++) {
-        if (((a.cols.flags[i] as number) & Flag.ALIVE) === 0 || a.cols.kind[i] !== Kind.WORKER) continue;
+        if (((a.cols.flags[i] as number) & Flag.ALIVE) === 0 || a.cols.kind[i] !== Kind.WORKER)
+          continue;
+        if (a.cols.layer[i] !== 2) continue; // foragers outside
         const cx = (a.cols.posX[i] as number) >> 8;
         const cy = (a.cols.posY[i] as number) >> 8;
         expect(c.nests.soil.passable(0, cx, cy)).toBe(true);

@@ -10,6 +10,7 @@ import { due, type TickContext } from './scheduler.ts';
 import type { RuntimeAnt } from './tuning.ts';
 import { Flag, type AntColumns } from './store.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
+import type { NestNavigation } from './flowfield.ts';
 
 export class NestWalker {
   readonly #cols: AntColumns;
@@ -17,6 +18,7 @@ export class NestWalker {
   readonly #species: readonly RuntimeSpecies[];
   readonly #starveSpeedQ8: number;
   readonly #key: number;
+  readonly #v = new Int32Array(2);
 
   constructor(
     cols: AntColumns,
@@ -54,6 +56,36 @@ export class NestWalker {
     const tri = (u & 0xffff) + (u >>> 16) - 65_535;
     h += (((tri * a.returnNoiseBam) >> 16) * (a.sqrtDtQ8[dt] as number)) >> 8;
     c.heading[i] = h & 0xffff;
+  }
+
+  /**
+   * Steer toward the point `(tx, ty)` of nest `nest` through its rooms (ADR-006 section 6.2):
+   * straight at it inside one room (the M1 steering, the same vector and draws), along the
+   * distance field `field` toward its room otherwise. The field step is not computed on a tick
+   * the cadence skips.
+   */
+  steerTo(
+    i: number,
+    dt0: number,
+    id: number,
+    ctx: TickContext,
+    nav: NestNavigation,
+    nest: number,
+    field: number,
+    tx: number,
+    ty: number,
+  ): void {
+    const a = this.#a;
+    if (
+      dt0 === 1 &&
+      a.walkerSteerCadenceTicks > 1 &&
+      !due(i, ctx.tick, 1, a.walkerSteerCadenceTicks)
+    )
+      return;
+    const c = this.#cols;
+    const v = this.#v;
+    nav.steer(nest, field, c.posX[i] as number, c.posY[i] as number, tx, ty, v);
+    this.steer(i, dt0, id, ctx, v[0] as number, v[1] as number);
   }
 
   /** The speed of a walking worker: the species speed, slowed while it starves. */

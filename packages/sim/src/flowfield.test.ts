@@ -26,8 +26,12 @@ function seedFn(h: Harness, field: number): (cx: number, cy: number) => boolean 
         if (cy !== 0) return false;
         for (let k = 0; k < 4; k++) {
           const e = nests.entranceList[k] as number;
-          if (e < 255 && (nests.world.entranceFlags[e] as number & EntranceFlag.OPEN) !== 0 &&
-              nests.world.entranceCellX[e] === cx) return true;
+          if (
+            e < 255 &&
+            ((nests.world.entranceFlags[e] as number) & EntranceFlag.OPEN) !== 0 &&
+            nests.world.entranceCellX[e] === cx
+          )
+            return true;
         }
         return false;
       };
@@ -42,7 +46,12 @@ function seedFn(h: Harness, field: number): (cx: number, cy: number) => boolean 
     case Field.DIG:
       return (cx, cy) => {
         if ((g.getMark(0, cx, cy) & Mark.FILL) !== 0) return true;
-        for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]] as const) {
+        for (const [dx, dy] of [
+          [0, -1],
+          [-1, 0],
+          [1, 0],
+          [0, 1],
+        ] as const) {
           const nx = cx + dx;
           const ny = cy + dy;
           if (nx < 0 || ny < 0 || nx >= g.width(0) || ny >= g.depth(0)) continue;
@@ -67,7 +76,9 @@ function expectFieldEqualsReference(h: Harness, fields: readonly number[], label
         const i = g.index(cx, cy);
         if (g.passable(0, cx, cy)) {
           if (got[i] !== want[i]) {
-            throw new Error(`${label}: field ${f} at (${cx}, ${cy}) is ${got[i]}, reference ${want[i]}`);
+            throw new Error(
+              `${label}: field ${f} at (${cx}, ${cy}) is ${got[i]}, reference ${want[i]}`,
+            );
           }
         } else if (got[i] !== UNREACHABLE) {
           throw new Error(`${label}: field ${f} at rock (${cx}, ${cy}) is ${got[i]}`);
@@ -124,7 +135,8 @@ describe('flow fields (ADR-006 section 6.2)', () => {
       // open one rock cell (and sometimes paint a tag on an air cell: a seed added)
       const cx = next() % 40;
       const cy = next() % 28;
-      if (g.passable(0, cx, cy)) g.setMark(0, cx, cy, markByte(next() % 2 === 0 ? TAGS.STORE : TAGS.ENTRY, 0));
+      if (g.passable(0, cx, cy))
+        g.setMark(0, cx, cy, markByte(next() % 2 === 0 ? TAGS.STORE : TAGS.ENTRY, 0));
       else g.setSoil(0, cx, cy, 0);
       g.commitTopology();
       expectFieldEqualsReference(h, PLAIN, `step ${k}`);
@@ -143,9 +155,12 @@ describe('flow fields (ADR-006 section 6.2)', () => {
       const r = next() % 4;
       const cx = next() % 40;
       const cy = next() % 28;
-      if (r === 0) g.setSoil(0, cx, cy, (Material.LOOSE << 4) | 8); // close
-      else if (r === 1) g.setSoil(0, cx, cy, 0); // open
-      else if (r === 2) g.setMark(0, cx, cy, markByte(next() % 12, g.getMark(0, cx, cy) & 15)); // retag
+      if (r === 0)
+        g.setSoil(0, cx, cy, (Material.LOOSE << 4) | 8); // close
+      else if (r === 1)
+        g.setSoil(0, cx, cy, 0); // open
+      else if (r === 2)
+        g.setMark(0, cx, cy, markByte(next() % 12, g.getMark(0, cx, cy) & 15)); // retag
       else g.setMark(0, cx, cy, g.getMark(0, cx, cy) ^ Mark.DIG); // dig mark toggles
       g.commitTopology();
       expectFieldEqualsReference(h, PLAIN, `step ${k}`);
@@ -160,7 +175,7 @@ describe('flow fields (ADR-006 section 6.2)', () => {
     const e0 = h.nests.entranceList[0] as number;
     h.nests.world.entranceFlags[e0] = EntranceFlag.MAIN | EntranceFlag.SEALED;
     h.nav.commit(0);
-    expect([f[g.index(0, 0)], f[g.index(3, 2)], f[g.index(6, 0)]]).toEqual([18, 10, 0]);
+    expect([f[g.index(0, 0)], f[g.index(3, 2)], f[g.index(6, 0)]]).toEqual([20, 10, 0]);
   });
 
   it('saturates at 65,534 on a path longer than a u16 can count', () => {

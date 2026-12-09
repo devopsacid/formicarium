@@ -92,13 +92,15 @@ describe('climate per room (ADR-006 section 10.2)', () => {
     const h = harness(g, [1]);
     const a = h.nav.rooms.roomAt(0, 3, 5);
     const base = h.nav.climate.temperatureCQ8(0, a);
-    for (let y = 0; y <= 3; y++) for (let x = 3; x <= 5; x++) g.setSoil(0, x, y, soilByte(Material.STONE, 8));
+    for (let y = 0; y <= 3; y++)
+      for (let x = 3; x <= 5; x++) g.setSoil(0, x, y, soilByte(Material.STONE, 8));
     g.commitTopology();
     expect(h.nav.climate.temperatureCQ8(0, a)).toBe(base + C.stoneBonusCQ8);
     // a stone that does not reach within 5 cm of the surface does not
     const deep = h.nav.rooms.roomAt(0, 3, 31);
     const baseDeep = h.nav.climate.temperatureCQ8(0, deep);
-    for (let y = 28; y <= 29; y++) for (let x = 3; x <= 5; x++) g.setSoil(0, x, y, soilByte(Material.STONE, 8));
+    for (let y = 28; y <= 29; y++)
+      for (let x = 3; x <= 5; x++) g.setSoil(0, x, y, soilByte(Material.STONE, 8));
     g.commitTopology();
     expect(h.nav.climate.temperatureCQ8(0, deep)).toBe(baseDeep);
   });

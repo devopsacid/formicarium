@@ -24,6 +24,7 @@ import type { Runtime } from './runtime/load.ts';
 import type { TickContext } from './scheduler.ts';
 import type { AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
+import { Field, type NestNavigation } from './flowfield.ts';
 import { IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 
 /** What the allocation needs from the idle behaviour. */
@@ -39,6 +40,7 @@ export interface IdleOptions {
   registry: TaskRegistry;
   rt: Runtime;
   walker: NestWalker;
+  nav: NestNavigation;
 }
 
 export class IdleTask implements IdleHooks {
@@ -130,13 +132,16 @@ export class IdleTask implements IdleHooks {
       const nests = this.#o.nests;
       const nest = nests.nestOfLayer(c.layer[i] as number);
       if (nest >= 0 && nests.zoneCentre(nest, ZoneKind.STORE, this.#pt))
-        this.#o.walker.steer(
+        this.#o.walker.steerTo(
           i,
           dt,
           id,
           ctx,
-          (this.#pt[0] as number) - (c.posX[i] as number),
-          (this.#pt[1] as number) - (c.posY[i] as number),
+          this.#o.nav,
+          nest,
+          Field.STORE,
+          this.#pt[0] as number,
+          this.#pt[1] as number,
         );
     }
   }

@@ -20,6 +20,8 @@ import { AntSystem } from './ants.ts';
 import { TaskRegistry } from './tasks.ts';
 import { AllocationSystem, allocationSection } from './allocation.ts';
 import { NestWalker } from './nest-walk.ts';
+import { NestNavigation } from './flowfield.ts';
+import { Moisture } from './climate.ts';
 import { UndertakerTask } from './undertaker.ts';
 import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
@@ -123,6 +125,8 @@ export interface Colony {
   readonly hash: LayeredSpatialHash;
   /** Nest chambers, zones, portals and stores; empty (`count` 0) in toy scenarios. */
   readonly nests: NestTable;
+  /** Rooms, flow fields and climate of the nests (ADR-006 sections 6.2, 10), null in toy scenarios. */
+  readonly nav: NestNavigation | null;
   /** Task registry (handlers, `setTask`, visual codes) of a living scenario, else null. */
   readonly tasks: TaskRegistry | null;
   /** Scenario events of a living scenario, else null. */
@@ -261,6 +265,7 @@ export function loadScenario(
     fields,
     hash: ants.hash,
     nests: new NestTable(tables, new SoilGrid(0, 1, 1)),
+    nav: null,
     tasks: null,
     events: null,
     death: null,
@@ -375,6 +380,15 @@ function loadLiving(
           (legacyDim as { d: number }).d,
         );
   const nests = new NestTable(tables, soil);
+  // M2-N: rooms, flow fields and climate follow every topology commit (registered after the kernel's own)
+  const moistThresholdQ8 = rt.tuning.nest.collapse.moistThresholdQ8;
+  const nav = new NestNavigation(nests, rt.tuning.nest, {
+    surfaceTempCQ8: Math.round(tuning.colony.m1TemperatureC * 256),
+    moistureClass: () =>
+      nestM2 !== null && nestM2.soil.moistureBaseQ8 < moistThresholdQ8
+        ? Moisture.DRY
+        : Moisture.MOIST,
+  });
   for (let c = 0; c < scenario.colonyCount; c++) {
     if (nestM2 !== null) {
       addM2Nest(nests, soil, nestM2, rs.def, c, sim.world.seed);
@@ -509,6 +523,7 @@ function loadLiving(
     fields,
     hash,
     nests,
+    nav,
     tasks,
     events,
     death,
@@ -573,6 +588,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   sim.setIntentHandler('policy', (intent) => allocation.handleIntent(intent));
   // S2-C nest tasks: nurses carry the protein while the allocation is on, and the brood and the
   // queen stop drawing it from the store themselves
+  const nav = c.nav as NestNavigation;
   const walker = new NestWalker(
     sim.world.ants.cols,
     c.tuning.ant,
@@ -596,6 +612,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     hooks: nurseHooks,
     queenSlot: (colony) => allocation.queenSlot(colony),
     ledger: living.ledger,
+    nav,
   });
   const idle = new IdleTask({
     ants: sim.world.ants,
@@ -604,6 +621,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     registry: tasks,
     rt,
     walker,
+    nav,
   });
   allocation.idle = idle;
   // food spreads through the colony: an empty crop is fed from the store only near the store zone;
@@ -617,6 +635,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     ant: c.tuning.ant,
     hash,
     walker,
+    nav,
   });
   const feedDirectly = (on: boolean): void => {
     living.brood.directFeeding = !on;
@@ -631,6 +650,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     foods: rt.foods,
     species: rt.species,
     ledger: living.ledger,
+    nav,
   });
   // S2-D: trophallaxis follows the store interactions in the same phase
   sim.register('interactions', living.trophallaxis);
@@ -658,7 +678,17 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
       if (soil.topologyPending) soil.commitTopology();
     },
   };
-  sim.register('intents', commit);
+  // the environment cadence of the climate (ADR-006 section 10.2: every `environmentPeriodTicks`,
+  // staggered by nest row) runs after the intents-phase commit; it only reads hashed state
+  const envPeriod = rt.tuning.nest.climate.environmentPeriodTicks;
+  sim.register('intents', {
+    id: SystemId.SOIL,
+    run: (ctx): void => {
+      if (soil.topologyPending) soil.commitTopology();
+      for (let row = 0; row < soil.rows; row++)
+        if ((ctx.tick + row) % envPeriod === 0) nav.environment(row);
+    },
+  });
   sim.register('interactions', commit);
 }
 

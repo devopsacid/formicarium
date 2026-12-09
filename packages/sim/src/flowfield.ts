@@ -1,0 +1,654 @@
+/**
+ * Distance fields and navigation inside a nest (ADR-006 section 6.2, the second level of the
+ * hierarchy). Per nest row, up to eight u16 cost fields over the air cells of the section:
+ * orthogonal step 2, diagonal step 3 with no corner cutting, 65,534 saturated, 65,535 unreachable.
+ *
+ * The fields are exact shortest-path costs, so they are a pure function of the planes and the
+ * derived seed sets (never of how they were computed): opening a cell or adding a seed relaxes
+ * the fields from the changed cells (decrease only); closing a cell or removing a seed
+ * recomputes the affected field. Both run inside the topology commit, so at every tick boundary
+ * the fields equal a rebuild from the planes. They are derived: not hashed, not saved.
+ *
+ * `NestNavigation` ties the derived data of a row together as one topology-commit consumer:
+ * rooms (`rooms.ts`), the fields below, the climate and preferred rooms (`climate.ts`), and
+ * answers the steering and congestion queries of the tasks. Nothing allocates after construction.
+ */
+import { ZoneKind } from '@formicarium/protocol';
+import { NestClimate, type ClimateOptions } from './climate.ts';
+import { EntranceFlag, MAX_ENTRANCES_PER_NEST } from './world.ts';
+import { NO_ENTRANCE, type NestTable } from './nest.ts';
+import type { RuntimeNestTuning } from './runtime/nest-tuning.ts';
+import { RoomMap } from './rooms.ts';
+import { Mark, SOIL_HEADROOM, type SoilGrid } from './soil.ts';
+
+export const Field = {
+  EXIT: 0,
+  QUEEN: 1,
+  BROOD: 2,
+  PUPA: 3,
+  STORE: 4,
+  DIG: 5,
+  ENTRY: 6,
+  /** GRANARY (MS) or WINTER (M3.8). */
+  SPARE: 7,
+} as const;
+export const FIELD_COUNT = 8;
+export const UNREACHABLE = 65_535;
+export const SATURATED = 65_534;
+
+const COST_ORTHO = 2;
+const COST_DIAG = 3;
+/** `state` plane bit: the cell is a passable air cell of the section; bits 0..7 are the seeds. */
+const AIR = 0x100;
+/** Opened or seeded cells one commit relaxes before it falls back to recomputing the fields. */
+const LIST_CAP = 2_048;
+
+/** Raw seed bits (`raw` plane): what each cell is, before the fallbacks and the preferred rooms. */
+const R_QUEEN = 1;
+const R_STORE = 2;
+const R_DIG = 4;
+const R_ENTRY = 8;
+const R_SPARE = 16;
+const R_BROOD = 32;
+const R_PUPA = 64;
+
+export interface NavigationStats {
+  /** Field recomputations and relaxations run so far (tests, benches). */
+  recomputes: number;
+  relaxations: number;
+}
+
+export class FlowFields {
+  readonly soil: SoilGrid;
+  readonly planeSize: number;
+  readonly #data: Uint16Array[][] = [];
+  readonly #state: Uint16Array[] = [];
+  readonly #prev: Uint16Array[] = [];
+  readonly #queue: Int32Array;
+  readonly #inq: Uint8Array;
+  readonly #offs: Int32Array;
+  readonly #qcap: number;
+  #head = 0;
+  #tail = 0;
+  #size = 0;
+
+  constructor(soil: SoilGrid) {
+    this.soil = soil;
+    // one spare row at the end so a neighbour read below the last section row stays in range
+    this.planeSize = soil.stride * (soil.rowsAllocated + 1);
+    for (let r = 0; r < soil.rows; r++) {
+      const fields: Uint16Array[] = [];
+      for (let f = 0; f < FIELD_COUNT; f++)
+        fields.push(new Uint16Array(this.planeSize).fill(UNREACHABLE));
+      this.#data.push(fields);
+      this.#state.push(new Uint16Array(this.planeSize));
+      this.#prev.push(new Uint16Array(this.planeSize));
+    }
+    this.#qcap = soil.maxW * soil.maxD + 1;
+    this.#queue = new Int32Array(this.#qcap);
+    this.#inq = new Uint8Array(this.planeSize);
+    const s = soil.stride;
+    // N, E, S, W, NE, SE, SW, NW
+    this.#offs = Int32Array.from([-s, 1, s, -1, -s + 1, s + 1, s - 1, -s - 1]);
+  }
+
+  /** The cost field `f` of a row by plane index (`soil.index`). */
+  data(row: number, f: number): Uint16Array {
+    return (this.#data[row] as Uint16Array[])[f] as Uint16Array;
+  }
+  /** The cell state plane: AIR (0x100) and the effective seed bits 0..7. */
+  state(row: number): Uint16Array {
+    return this.#state[row] as Uint16Array;
+  }
+  prev(row: number): Uint16Array {
+    return this.#prev[row] as Uint16Array;
+  }
+  cost(row: number, f: number, cx: number, cy: number): number {
+    return this.data(row, f)[(cy + SOIL_HEADROOM) * this.soil.stride + cx] as number;
+  }
+
+  clear(row: number): void {
+    for (let f = 0; f < FIELD_COUNT; f++) this.data(row, f).fill(UNREACHABLE);
+    this.state(row).fill(0);
+    this.prev(row).fill(0);
+  }
+
+  #push(idx: number): void {
+    if ((this.#inq[idx] as number) !== 0) return;
+    this.#inq[idx] = 1;
+    this.#queue[this.#tail] = idx;
+    this.#tail = this.#tail + 1 === this.#qcap ? 0 : this.#tail + 1;
+    this.#size++;
+  }
+
+  /** Label-correcting drain: every popped cell offers its cost to its air neighbours. */
+  #drain(field: Uint16Array, state: Uint16Array, w: number): void {
+    const stride = this.soil.stride;
+    const offs = this.#offs;
+    while (this.#size > 0) {
+      const idx = this.#queue[this.#head] as number;
+      this.#head = this.#head + 1 === this.#qcap ? 0 : this.#head + 1;
+      this.#size--;
+      this.#inq[idx] = 0;
+      const v = field[idx] as number;
+      const x = idx % stride;
+      for (let k = 0; k < 8; k++) {
+        const n = idx + (offs[k] as number);
+        if (((state[n] as number) & AIR) === 0) continue;
+        if (k < 4) {
+          // x neighbours never wrap: W at x 0 and E at the last column are not in the section
+          if (k === 1 ? x + 1 >= w : k === 3 && x === 0) continue;
+        } else {
+          const ex = k === 4 || k === 5 ? 1 : -1; // east or west step
+          if (ex === 1 ? x + 1 >= w : x === 0) continue;
+          const sy = k === 4 || k === 7 ? -stride : stride;
+          if (
+            ((state[idx + ex] as number) & AIR) === 0 ||
+            ((state[idx + sy] as number) & AIR) === 0
+          )
+            continue;
+        }
+        let nv = v + (k < 4 ? COST_ORTHO : COST_DIAG);
+        if (nv > SATURATED) nv = SATURATED;
+        if (nv < (field[n] as number)) {
+          field[n] = nv;
+          this.#push(n);
+        }
+      }
+    }
+  }
+
+  /** Full recompute of field `f` of a row: seeds are the air cells whose state has bit `f`. */
+  recompute(row: number, f: number): void {
+    const s = this.soil;
+    const field = this.data(row, f);
+    const state = this.state(row);
+    const w = s.width(row);
+    const d = s.depth(row);
+    const stride = s.stride;
+    field.fill(UNREACHABLE);
+    const bit = 1 << f;
+    this.#head = 0;
+    this.#tail = 0;
+    this.#size = 0;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * stride;
+      for (let cx = 0; cx < w; cx++) {
+        const i = base + cx;
+        const st = state[i] as number;
+        if ((st & AIR) !== 0 && (st & bit) !== 0) {
+          field[i] = 0;
+          this.#push(i);
+        }
+      }
+    }
+    this.#drain(field, state, w);
+  }
+
+  /**
+   * Decrease-only update of field `f` after cells opened or became seeds: `cells[0..n)` are
+   * plane indices. A seed cell costs 0; any other listed air cell takes the best offer of its
+   * neighbours; the change then spreads.
+   */
+  relax(row: number, f: number, cells: Int32Array, n: number): void {
+    const s = this.soil;
+    const field = this.data(row, f);
+    const state = this.state(row);
+    const stride = s.stride;
+    const w = s.width(row);
+    const offs = this.#offs;
+    const bit = 1 << f;
+    this.#head = 0;
+    this.#tail = 0;
+    this.#size = 0;
+    for (let c = 0; c < n; c++) {
+      const idx = cells[c] as number;
+      const st = state[idx] as number;
+      if ((st & AIR) === 0) continue;
+      let v: number;
+      if ((st & bit) !== 0) v = 0;
+      else {
+        v = UNREACHABLE;
+        const x = idx % stride;
+        for (let k = 0; k < 8; k++) {
+          const nb = idx + (offs[k] as number);
+          if (((state[nb] as number) & AIR) === 0) continue;
+          if (k === 1 ? x + 1 >= w : k === 3 && x === 0) continue;
+          if (k >= 4) {
+            const ex = k === 4 || k === 5 ? 1 : -1;
+            if (ex === 1 ? x + 1 >= w : x === 0) continue;
+            const sy = k === 4 || k === 7 ? -stride : stride;
+            if (
+              ((state[idx + ex] as number) & AIR) === 0 ||
+              ((state[idx + sy] as number) & AIR) === 0
+            )
+              continue;
+          }
+          const fv = field[nb] as number;
+          if (fv === UNREACHABLE) continue;
+          let nv = fv + (k < 4 ? COST_ORTHO : COST_DIAG);
+          if (nv > SATURATED) nv = SATURATED;
+          if (nv < v) v = nv;
+        }
+      }
+      if (v < (field[idx] as number)) {
+        field[idx] = v;
+        this.#push(idx);
+      }
+      // an opened cell also allows diagonal steps between its neighbours (the corner it no
+      // longer blocks): offer every reachable neighbour again
+      for (let k = 0; k < 8; k++) {
+        const nb = idx + (offs[k] as number);
+        if (((state[nb] as number) & AIR) !== 0 && (field[nb] as number) !== UNREACHABLE)
+          this.#push(nb);
+      }
+    }
+    this.#drain(field, state, w);
+  }
+}
+
+/**
+ * The derived navigation data of every nest row, built by one topology-commit consumer:
+ * rooms, EXIT field, room distances, climate and preferred rooms, the remaining fields.
+ */
+export class NestNavigation {
+  readonly nests: NestTable;
+  readonly soil: SoilGrid;
+  readonly rooms: RoomMap;
+  readonly fields: FlowFields;
+  readonly climate: NestClimate;
+  readonly stats: NavigationStats = { recomputes: 0, relaxations: 0 };
+  readonly #raw: Uint8Array[] = [];
+  readonly #list: Int32Array;
+  #listN = 0;
+  #queenRoom = 0;
+
+  constructor(nests: NestTable, tuning: RuntimeNestTuning, options: ClimateOptions) {
+    this.nests = nests;
+    this.soil = nests.soil;
+    this.rooms = new RoomMap(nests.soil, {
+      minWidthCells: tuning.soil.roomMinWidthCells,
+      minCells: tuning.soil.roomMinCells,
+      tunnelAntsPerCmWidth: tuning.tunnel.antsPerCmWidth,
+    });
+    this.fields = new FlowFields(nests.soil);
+    this.climate = new NestClimate(nests, this.rooms, tuning, options);
+    for (let r = 0; r < nests.soil.rows; r++) this.#raw.push(new Uint8Array(this.fields.planeSize));
+    this.#list = new Int32Array(LIST_CAP);
+    nests.soil.onTopologyCommit((row) => this.commit(row));
+  }
+
+  // ---- the commit ----
+
+  /** Rebuild every derived structure of a row from the planes (run by the topology commit). */
+  commit(row: number): void {
+    const s = this.soil;
+    if (!s.isFilled(row)) {
+      this.rooms.rebuild(row);
+      this.fields.clear(row);
+      this.climate.clear(row);
+      return;
+    }
+    this.rooms.rebuild(row);
+    this.fields.prev(row).set(this.fields.state(row));
+    const fullAll = this.#scanAirAndExit(row);
+    // EXIT first: the room distances and the climate read it
+    this.#update(row, 1 << Field.EXIT, fullAll);
+    this.#finishRooms(row);
+    this.#seedsAndFields(row, fullAll);
+  }
+
+  /**
+   * Environment cadence (every `environmentPeriodTicks`, staggered by row): recompute the
+   * climate of a row (groundwater, rain and the moisture class change it without a plane
+   * change) and, when the preferred rooms moved, the fields that follow them.
+   */
+  environment(row: number): void {
+    if (!this.soil.isFilled(row)) return;
+    if (!this.climate.recompute(row)) return;
+    this.fields.prev(row).set(this.fields.state(row));
+    this.#listN = 0;
+    this.#seedsAndFields(row, false);
+  }
+
+  /** AIR and the EXIT seeds into `state`; returns true when every field must be recomputed. */
+  #scanAirAndExit(row: number): boolean {
+    const s = this.soil;
+    const soil = s.soil(row);
+    const state = this.fields.state(row);
+    const prev = this.fields.prev(row);
+    const w = s.width(row);
+    const d = s.depth(row);
+    const stride = s.stride;
+    const nests = this.nests;
+    const world = nests.world;
+    state.fill(0);
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * stride;
+      for (let cx = 0; cx < w; cx++) if (soil[base + cx] === 0) state[base + cx] = AIR;
+    }
+    // open entrance cells seed EXIT (a sealed or filled one does not)
+    const lb = row * MAX_ENTRANCES_PER_NEST;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = nests.entranceList[lb + k] as number;
+      if (e === NO_ENTRANCE || ((world.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0)
+        continue;
+      const i = SOIL_HEADROOM * stride + (world.entranceCellX[e] as number);
+      if (((state[i] as number) & AIR) !== 0) state[i] = (state[i] as number) | 1;
+    }
+    // the diff against the committed state: closed cells force a recompute; opened cells are listed
+    let full = false;
+    let n = 0;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * stride;
+      for (let cx = 0; cx < w; cx++) {
+        const i = base + cx;
+        const a = state[i] as number;
+        const b = prev[i] as number;
+        if (((a ^ b) & (AIR | 1)) === 0) continue;
+        if ((b & AIR) !== 0 && (a & AIR) === 0) full = true;
+        else if ((a & AIR) !== 0 && (b & AIR) === 0) {
+          if (n < LIST_CAP) this.#list[n++] = i;
+          else full = true;
+        } else if ((b & 1) !== 0 && (a & 1) === 0)
+          full = true; // EXIT seed removed
+        else if (n < LIST_CAP)
+          this.#list[n++] = i; // EXIT seed added on an old air cell
+        else full = true;
+      }
+    }
+    this.#listN = n;
+    return full;
+  }
+
+  /** Bring the fields of `bits` up to date with the new state: recompute or relax. */
+  #update(row: number, bits: number, full: boolean): void {
+    const gone = full ? 0 : this.#goneMask(row);
+    for (let f = 0; f < FIELD_COUNT; f++) {
+      if ((bits & (1 << f)) === 0) continue;
+      if (full || (gone & (1 << f)) !== 0) {
+        this.fields.recompute(row, f);
+        this.stats.recomputes++;
+      } else if (this.#listN > 0) {
+        this.fields.relax(row, f, this.#list, this.#listN);
+        this.stats.relaxations++;
+      }
+    }
+  }
+
+  /** The seed bits that some cell had in the committed state and has no more. */
+  #goneMask(row: number): number {
+    const s = this.soil;
+    const state = this.fields.state(row);
+    const prev = this.fields.prev(row);
+    const w = s.width(row);
+    const d = s.depth(row);
+    let gone = 0;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * s.stride;
+      for (let cx = 0; cx < w; cx++) {
+        const i = base + cx;
+        gone |= (prev[i] as number) & ~(state[i] as number) & 0xff;
+      }
+    }
+    return gone;
+  }
+
+  /** Room EXIT distances (min EXIT cost over the room's cells), then the climate. */
+  #finishRooms(row: number): void {
+    const rooms = this.rooms;
+    const exit = this.fields.data(row, Field.EXIT);
+    const stride = this.soil.stride;
+    const list = rooms.cellList(row);
+    for (let r = 1, n = rooms.count(row); r <= n; r++) {
+      let best = UNREACHABLE;
+      const from = rooms.listStart(row, r);
+      for (let k = from, e = from + rooms.cellCount(row, r); k < e; k++) {
+        const cell = list[k] as number;
+        const v = exit[((cell >> 16) + SOIL_HEADROOM) * stride + (cell & 0xffff)] as number;
+        if (v < best) best = v;
+      }
+      rooms.setExitDistance(row, r, best);
+    }
+    this.climate.recompute(row);
+  }
+
+  /** Raw seeds from the marks, the effective seeds with the fallbacks, then the other fields. */
+  #seedsAndFields(row: number, fullAll: boolean): void {
+    const s = this.soil;
+    const raw = this.#raw[row] as Uint8Array;
+    const state = this.fields.state(row);
+    const prev = this.fields.prev(row);
+    const soil = s.soil(row);
+    const mark = s.mark(row);
+    const w = s.width(row);
+    const d = s.depth(row);
+    const stride = s.stride;
+    let cQueen = 0;
+    let cStore = 0;
+    let cEntry = 0;
+    // raw seed bits per cell
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * stride;
+      for (let cx = 0; cx < w; cx++) {
+        const i = base + cx;
+        let r = 0;
+        if (soil[i] === 0) {
+          const m = mark[i] as number;
+          const tag = m >> 4;
+          if (tag === ZoneKind.QUEEN) r |= R_QUEEN;
+          else if (tag === ZoneKind.STORE) r |= R_STORE;
+          else if (tag === ZoneKind.ENTRY || tag === ZoneKind.GUARD) r |= R_ENTRY;
+          else if (tag === ZoneKind.GRANARY || tag === ZoneKind.WINTER) r |= R_SPARE;
+          else if (tag === ZoneKind.BROOD) r |= R_BROOD;
+          else if (tag === ZoneKind.PUPA) r |= R_PUPA;
+          if ((m & Mark.FILL) !== 0) r |= R_DIG;
+          else if (
+            (cy > 0 && isDig(soil, mark, i - stride)) ||
+            (cx > 0 && isDig(soil, mark, i - 1)) ||
+            (cx + 1 < w && isDig(soil, mark, i + 1)) ||
+            (cy + 1 < d && isDig(soil, mark, i + stride))
+          )
+            r |= R_DIG;
+        }
+        raw[i] = r;
+        if ((r & R_QUEEN) !== 0) cQueen++;
+        else if ((r & R_STORE) !== 0) cStore++;
+        else if ((r & R_ENTRY) !== 0) cEntry++;
+      }
+    }
+    // QUEEN fallback: the room nearest the main entrance by EXIT distance (ties: lowest id)
+    let queenRoom = 0;
+    if (cQueen === 0) {
+      let best = 1 << 30;
+      for (let r = 1, n = this.rooms.count(row); r <= n; r++) {
+        const v = this.rooms.exitDistance(row, r);
+        if (v < best) {
+          best = v;
+          queenRoom = r;
+        }
+      }
+    }
+    this.#queenRoom = queenRoom;
+    const ids = this.rooms.ids(row);
+    const prefBrood = this.climate.preferredBrood(row);
+    const prefPupa = this.climate.pupaRoom(row);
+    const q = 1 << Field.QUEEN;
+    const b = 1 << Field.BROOD;
+    const p = 1 << Field.PUPA;
+    const st = 1 << Field.STORE;
+    const dg = 1 << Field.DIG;
+    const en = 1 << Field.ENTRY;
+    const sp = 1 << Field.SPARE;
+    const queenOwn = cQueen > 0;
+    const storeOwn = cStore > 0;
+    const entryOwn = cEntry > 0;
+    let n = this.#listN;
+    let full = fullAll;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * stride;
+      for (let cx = 0; cx < w; cx++) {
+        const i = base + cx;
+        const old = state[i] as number;
+        if ((old & AIR) === 0) continue;
+        const r = raw[i] as number;
+        let e = old & (AIR | 1); // AIR and EXIT as scanned
+        if (queenOwn ? (r & R_QUEEN) !== 0 : queenRoom > 0 ? ids[i] === queenRoom : (old & 1) !== 0)
+          e |= q;
+        if (prefBrood > 0 ? ids[i] === prefBrood && (r & R_BROOD) !== 0 : (e & q) !== 0) e |= b;
+        if (prefPupa > 0 ? ids[i] === prefPupa && (r & R_PUPA) !== 0 : (e & b) !== 0) e |= p;
+        if (storeOwn ? (r & R_STORE) !== 0 : (e & q) !== 0) e |= st;
+        if ((r & R_DIG) !== 0) e |= dg;
+        if (entryOwn ? (r & R_ENTRY) !== 0 : (old & 1) !== 0) e |= en;
+        if ((r & R_SPARE) !== 0) e |= sp;
+        state[i] = e;
+        // seeds added on a cell that was air already: list it (new air cells are listed already)
+        const was = prev[i] as number;
+        if ((was & AIR) !== 0 && (e & ~was & 0xfe) !== 0) {
+          if (n < LIST_CAP) this.#list[n++] = i;
+          else full = true;
+        }
+      }
+    }
+    this.#listN = n;
+    const others = 0xff & ~(1 << Field.EXIT);
+    this.#update(row, others, full);
+  }
+
+  // ---- queries ----
+
+  /** True for the plane index of an air cell of the section. */
+  #air(row: number, idx: number): boolean {
+    return ((this.fields.state(row)[idx] as number) & AIR) !== 0;
+  }
+
+  /**
+   * The vector (pu) an ant at `(x, y)` should steer along to reach `(tx, ty)` on nest `row`:
+   * straight at the target when both are in the same room (as M1), else toward the centre of the
+   * neighbour cell with the lowest cost in `field` (ties: N, E, S, W, NE, SE, SW, NW). Straight
+   * at the target too when the ant is in rock or outside the section, the field is unreachable
+   * or zero here, or no neighbour improves on it. Writes `out[0..1]`; no allocation.
+   */
+  steer(
+    row: number,
+    field: number,
+    x: number,
+    y: number,
+    tx: number,
+    ty: number,
+    out: Int32Array,
+  ): void {
+    out[0] = tx - x;
+    out[1] = ty - y;
+    const s = this.soil;
+    const cx = x >> 8;
+    const cy = y >> 8;
+    const w = s.width(row);
+    if (cx < 0 || cy < 0 || cx >= w || cy >= s.depth(row)) return;
+    const stride = s.stride;
+    const idx = (cy + SOIL_HEADROOM) * stride + cx;
+    if (!this.#air(row, idx)) return;
+    const rid = this.rooms.ids(row)[idx] as number;
+    if (rid !== 0 && rid === this.rooms.roomAt(row, tx >> 8, ty >> 8)) return;
+    const f = this.fields.data(row, field);
+    const v = f[idx] as number;
+    if (v === UNREACHABLE || v === 0) return;
+    const state = this.fields.state(row);
+    let best = v;
+    let bk = -1;
+    // N, E, S, W, NE, SE, SW, NW; diagonals must not cut a rock corner
+    for (let k = 0; k < 8; k++) {
+      let dx = 0;
+      let dy = 0;
+      if (k === 0) dy = -1;
+      else if (k === 1) dx = 1;
+      else if (k === 2) dy = 1;
+      else if (k === 3) dx = -1;
+      else if (k === 4) {
+        dx = 1;
+        dy = -1;
+      } else if (k === 5) {
+        dx = 1;
+        dy = 1;
+      } else if (k === 6) {
+        dx = -1;
+        dy = 1;
+      } else {
+        dx = -1;
+        dy = -1;
+      }
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= s.depth(row)) continue;
+      const ni = idx + dy * stride + dx;
+      if (((state[ni] as number) & AIR) === 0) continue;
+      if (
+        k >= 4 &&
+        (((state[idx + dx] as number) & AIR) === 0 ||
+          ((state[idx + dy * stride] as number) & AIR) === 0)
+      )
+        continue;
+      const nv = f[ni] as number;
+      if (nv < best) {
+        best = nv;
+        bk = k;
+      }
+    }
+    if (bk < 0) return;
+    const kx = bk === 1 || bk === 4 || bk === 5 ? 1 : bk === 3 || bk === 6 || bk === 7 ? -1 : 0;
+    const ky = bk === 2 || bk === 5 || bk === 6 ? 1 : bk === 0 || bk === 4 || bk === 7 ? -1 : 0;
+    out[0] = (cx + kx) * 256 + 128 - x;
+    out[1] = (cy + ky) * 256 + 128 - y;
+  }
+
+  /**
+   * True when the straight segment between two points of the nest crosses only air cells
+   * (sampled every quarter cell). Used to refuse a target behind rock.
+   */
+  canSee(row: number, x0: number, y0: number, x1: number, y1: number): boolean {
+    const s = this.soil;
+    const state = this.fields.state(row);
+    const stride = s.stride;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const ax = dx < 0 ? -dx : dx;
+    const ay = dy < 0 ? -dy : dy;
+    const steps = ((ax > ay ? ax : ay) >> 6) + 1;
+    for (let k = 0; k <= steps; k++) {
+      const px = x0 + Math.trunc((dx * k) / steps);
+      const py = y0 + Math.trunc((dy * k) / steps);
+      const cx = px >> 8;
+      const cy = py >> 8;
+      if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return false;
+      if (((state[(cy + SOIL_HEADROOM) * stride + cx] as number) & AIR) === 0) return false;
+    }
+    return true;
+  }
+
+  /**
+   * True when an ant at one point can walk straight to the other: both in the same room (as M1
+   * assumed for its one chamber), or air all along the segment.
+   */
+  reachable(row: number, x0: number, y0: number, x1: number, y1: number): boolean {
+    const a = this.rooms.roomAt(row, x0 >> 8, y0 >> 8);
+    if (a !== 0 && a === this.rooms.roomAt(row, x1 >> 8, y1 >> 8)) return true;
+    return this.canSee(row, x0, y0, x1, y1);
+  }
+
+  /** Ants a 4 cm bucket holds at this point before it slows (0: a room, rock or outside). */
+  tunnelCapacityAt(row: number, x: number, y: number): number {
+    const cx = x >> 8;
+    const cy = y >> 8;
+    const s = this.soil;
+    if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return 0;
+    return this.rooms.tunnelCapacity(row)[(cy + SOIL_HEADROOM) * s.stride + cx] as number;
+  }
+
+  /** The room whose BROOD cells the BROOD field seeds (0 when none; the fallback applies). */
+  get queenFallbackRoom(): number {
+    return this.#queenRoom;
+  }
+}
+
+const isDig = (soil: Uint8Array, mark: Uint8Array, i: number): boolean =>
+  soil[i] !== 0 && ((mark[i] as number) & Mark.DIG) !== 0;

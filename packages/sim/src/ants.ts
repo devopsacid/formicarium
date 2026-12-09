@@ -37,7 +37,8 @@ import { due, type TickContext } from './scheduler.ts';
 import type { Sim, World } from './sim.ts';
 import { LayeredSpatialHash } from './spatial-hash.ts';
 import { NO_NEST, type AntColumns } from './store.ts';
-import type { NestTable } from './nest.ts';
+import { FIRST_NEST_LAYER, type NestTable } from './nest.ts';
+import { Field, type NestNavigation } from './flowfield.ts';
 import { Nutrient, foodIndex, type RuntimeFoods } from './runtime/foods.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
 import type { StoreApi } from './store-api.ts';
@@ -101,6 +102,8 @@ export interface LivingOptions {
   species: readonly RuntimeSpecies[];
   /** The colony ledger: a prey load unloaded during a famine counts as income (D3.2). */
   ledger: ColonyLedger;
+  /** Rooms, flow fields and tunnel capacities of the nests (ADR-006 sections 6.1, 6.2). */
+  nav: NestNavigation;
 }
 
 export class AntSystem {
@@ -497,6 +500,7 @@ export class AntSystem {
     const fields = this.#fields;
     const quality = this.#tables.pileQualityQ8;
     const needW = this.#living === null ? null : this.#living.registry.trailWeightQ8;
+    const nav = this.#living === null ? null : this.#living.nav;
     const slots = this.active.slots;
     for (let k = 0, n = this.active.count; k < n; k++) {
       const i = slots[k] as number;
@@ -518,6 +522,12 @@ export class AntSystem {
       const lay = layer[i] as number;
       if ((lay === 0 || this.#nestCrowd) && hash.countAt(lay, x, y) > a.crowdThresholdAnts)
         s = (s * a.crowdSpeedQ8) >> 8;
+      else if (lay !== 0 && nav !== null) {
+        // tunnel congestion (ADR-006 section 6.1): a bucket over the capacity of its tunnel slows
+        // everyone in it; rooms keep `nestCrowdSlowdown` false and never slow
+        const cap = nav.tunnelCapacityAt(lay - FIRST_NEST_LAYER, x, y);
+        if (cap !== 0 && hash.countAt(lay, x, y) > cap) s = (s * a.crowdSpeedQ8) >> 8;
+      }
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
       if (lay !== 0) {
@@ -743,20 +753,29 @@ export class AntSystem {
       this.#explore(i, dt, id, ctx);
     else if (st === ForageState.RETURN_LOAD || st === ForageState.RETURN_EMPTY)
       this.#goHome(i, dt, id, ctx);
-    else if (st === ForageState.LEAVE)
-      this.#steerInNest(i, dt, id, ctx, c.homeX[i] as number, c.homeY[i] as number);
-    else if (st === ForageState.UNLOAD) {
-      const { nests } = this.#living as LivingOptions;
+    else if (st === ForageState.LEAVE) {
+      // toward the entrance (the home vector points at it): straight inside its room, else along
+      // the EXIT field (ADR-006 section 6.2; the home vector is the fallback)
+      const { nests, nav } = this.#living as LivingOptions;
       const nest = nests.nestOfLayer(c.layer[i] as number);
-      if (nest >= 0 && nests.zoneCentre(nest, ZoneKind.STORE, this.#pt))
-        this.#steerInNest(
-          i,
-          dt,
-          id,
-          ctx,
-          (this.#pt[0] as number) - (c.posX[i] as number),
-          (this.#pt[1] as number) - (c.posY[i] as number),
-        );
+      const hx = c.homeX[i] as number;
+      const hy = c.homeY[i] as number;
+      if (nest < 0) this.#steerInNest(i, dt, id, ctx, hx, hy);
+      else {
+        const x = c.posX[i] as number;
+        const y = c.posY[i] as number;
+        nav.steer(nest, Field.EXIT, x, y, x + hx, y + hy, this.#pt);
+        this.#steerInNest(i, dt, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
+      }
+    } else if (st === ForageState.UNLOAD) {
+      const { nests, nav } = this.#living as LivingOptions;
+      const nest = nests.nestOfLayer(c.layer[i] as number);
+      if (nest >= 0 && nests.zoneCentre(nest, ZoneKind.STORE, this.#pt)) {
+        const tx = this.#pt[0] as number;
+        const ty = this.#pt[1] as number;
+        nav.steer(nest, Field.STORE, c.posX[i] as number, c.posY[i] as number, tx, ty, this.#pt);
+        this.#steerInNest(i, dt, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
+      }
     }
   }
 
