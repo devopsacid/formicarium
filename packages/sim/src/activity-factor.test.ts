@@ -44,6 +44,7 @@ const colony = (): Colony => {
   const c = createScenarioSim({ seed: 3, scenario: 'm1-colony', runtime: rt });
   c.tasks!.allocationEnabled = false;
   c.living!.physiology.storeAccess = null;
+  c.living!.trophallaxis.enabled = false; // contacts would move crop between the ants measured
   c.sim.step();
   return c;
 };

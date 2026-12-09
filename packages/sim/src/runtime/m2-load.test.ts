@@ -11,32 +11,35 @@ import { EventKind, NestMode, ZoneKind } from './scenario.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** Data hashes of every shipped scenario on main before M2-D: none may move. */
+/**
+ * Data hashes of every shipped scenario. They were those of main before M2-D; they move only
+ * when a data file changes (PERF-JS step 4 added `ant.walkerSteerCadenceTicks`, 2026-12-09).
+ */
 const LEGACY_DATA_HASH: Record<string, string> = {
-  'trail-toy': '53cc2041',
-  'two-sources': '66dc3f7',
-  'two-sources-ratio15': 'b6a2329e',
-  'two-sources-ratio3': '7e58a112',
-  'two-sources-ratio12': 'd231a7b9',
-  'two-sources-equal': 'd6454143',
-  'bench-20k': '4e8eb1a7',
-  'tutorial-meadow': 'cfc3f33b',
-  'm1-colony': 'b3057d4',
-  'm1-colony-lean': '98d3cde8',
-  'm1-sugar-cut': '123037f5',
-  'm1-protein-cut': 'd6ad5854',
-  'm1-queen-removed': '854792d1',
-  'bench-20k-living': '585648fa',
-  'war-symmetric': '3616d085',
-  'war-symmetric-watch': '9fcff001',
-  'war-outnumbered': 'fc22e202',
-  'war-outnumbered-watch': '3ee6284a',
-  'war-pavement': 'afebb0a0',
-  'war-pavement-watch': '55269186',
-  'war-duel': '262c59e4',
-  'war-arena-2to1': 'ae81cdeb',
-  'war-bench-10k': 'c7c40959',
-  'tutorial-duel': '97afeca1',
+  'trail-toy': '77efe079',
+  'two-sources': '5ac5c19f',
+  'two-sources-ratio15': '53c34f11',
+  'two-sources-ratio3': '3448b9f0',
+  'two-sources-ratio12': '9b639d06',
+  'two-sources-equal': 'd0622d0e',
+  'bench-20k': 'a9eea920',
+  'tutorial-meadow': 'a04a0b4f',
+  'm1-colony': '7fbfe974',
+  'm1-colony-lean': 'bafb87b1',
+  'm1-sugar-cut': '63b50e85',
+  'm1-protein-cut': 'b2646d6',
+  'm1-queen-removed': 'd19b750d',
+  'bench-20k-living': '22abbe89',
+  'war-symmetric': '8a4c78d7',
+  'war-symmetric-watch': '6b822403',
+  'war-outnumbered': 'd4c192b',
+  'war-outnumbered-watch': 'b3952d4a',
+  'war-pavement': '85429bfa',
+  'war-pavement-watch': '1e72de70',
+  'war-duel': 'de92747e',
+  'war-arena-2to1': '9cf91e92',
+  'war-bench-10k': '125bf231',
+  'tutorial-duel': 'd357071f',
 };
 
 describe('legacy scenarios load unchanged', () => {

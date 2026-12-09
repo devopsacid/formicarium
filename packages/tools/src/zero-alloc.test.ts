@@ -14,7 +14,7 @@ function allocatedPerTick(
   leak = 0,
   scenario = 'bench-20k',
   antCount = 5000,
-  warmupTicks = 900,
+  warmupTicks = 1200,
 ): { median: number; p90: number } {
   const c = createScenarioSim(
     antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario },
@@ -55,7 +55,8 @@ function allocatedPerTick(
   });
   // warm-up: JIT, first deposits and chunk allocations, first checkpoint hashes. A small colony
   // calls its per-ant code so rarely that V8 needs far more ticks to optimise it (code that is
-  // still interpreted boxes every double), hence `warmupTicks`.
+  // still interpreted boxes every double), hence `warmupTicks`. 900 was enough until the walker steer
+  // cadence (2026-12-09) halved the calls of `#goHome`: the boxing then lasted until about tick 920.
   c.sim.run(warmupTicks);
   sampling = true;
   // Several windows, the quietest one is reported: a concurrent GC or JIT burst under machine load

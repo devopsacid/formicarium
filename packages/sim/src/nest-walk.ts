@@ -6,7 +6,7 @@
  */
 import { atan2Bam, headingDiff } from './detmath/angle.ts';
 import { randCell, randTo } from './rng.ts';
-import type { TickContext } from './scheduler.ts';
+import { due, type TickContext } from './scheduler.ts';
 import type { RuntimeAnt } from './tuning.ts';
 import { Flag, type AntColumns } from './store.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
@@ -33,9 +33,15 @@ export class NestWalker {
   }
 
   /** Turn toward the vector (dx, dy) with the return-trip turn limit, plus heading noise. */
-  steer(i: number, dt: number, id: number, ctx: TickContext, dx: number, dy: number): void {
+  steer(i: number, dt0: number, id: number, ctx: TickContext, dx: number, dy: number): void {
     const c = this.#cols;
     const a = this.#a;
+    // re-steer every `walkerSteerCadenceTicks`-th tick (staggered by slot), scaled by the interval
+    let dt = dt0;
+    if (dt0 === 1 && a.walkerSteerCadenceTicks > 1) {
+      if (!due(i, ctx.tick, 1, a.walkerSteerCadenceTicks)) return;
+      dt = a.walkerSteerCadenceTicks;
+    }
     randTo(ctx.seed, this.#key, ctx.tick, id, 16);
     const u = randCell[0] as number;
     let h = c.heading[i] as number;

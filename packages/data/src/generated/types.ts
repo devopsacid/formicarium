@@ -235,6 +235,8 @@ export interface AntTuning {
   returnTurnMaxBam: number;
   /** Heading noise per step while returning. Unit Bam. */
   returnNoiseBam: number;
+  /** Straight walkers (return to the nest, nurse and other nest walkers) re-steer every this many ticks with turn and noise scaled by the interval (1 = every tick). Unit Ticks. */
+  walkerSteerCadenceTicks: number;
   /** Turn toward the home marker while returning. Unit Bam. */
   returnMarkerTurnBam: number;
   /** Weakest home marker an ant senses. Unit Units. */

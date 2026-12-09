@@ -180,6 +180,13 @@
           "description": "Heading noise per step while returning.",
           "x-unit": "Bam"
         },
+        "walkerSteerCadenceTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Straight walkers (return to the nest, nurse and other nest walkers) re-steer every this many ticks with turn and noise scaled by the interval (1 = every tick).",
+          "x-unit": "Ticks"
+        },
         "returnMarkerTurnBam": {
           "type": "integer",
           "minimum": 0,

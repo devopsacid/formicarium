@@ -52,6 +52,7 @@
     "homeDepositRangeCm": 120,
     "returnTurnMaxBam": 1800,
     "returnNoiseBam": 700,
+    "walkerSteerCadenceTicks": 2,
     "returnMarkerTurnBam": 400,
     "homeMarkerMinUnits": 0.02,
     "entranceRadiusCm": 3,

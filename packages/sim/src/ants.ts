@@ -125,6 +125,7 @@ export class AntSystem {
   readonly #ringY: Int32Array;
   readonly #keyDecision = systemKey(SystemId.DECISION, 0);
   readonly #sqrtDt: Int32Array;
+  readonly #cadence: number;
   // scratch results of #sense (avoids returning two values)
   readonly #sense2 = new Float64Array(2);
   /** Draws of the current ant: `#u[0]`, `#u[1]` = `rand(seed, key, tick, id, 0 and 1)`. */
@@ -174,6 +175,7 @@ export class AntSystem {
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
     this.#sqrtDt = tuning.ant.sqrtDtQ8;
+    this.#cadence = tuning.ant.walkerSteerCadenceTicks;
     this.#tables = tables;
     this.#stats = stats;
     this.#fields = fields;
@@ -423,10 +425,17 @@ export class AntSystem {
   }
 
   /** RETURN_FOOD and RETURN_EMPTY: steer by the home vector. */
-  #goHome(i: number, dt: number, id: number, ctx: TickContext): void {
+  #goHome(i: number, dt0: number, id: number, ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
     const tick = ctx.tick;
+    // a straight walker re-steers every `walkerSteerCadenceTicks`-th tick (staggered by slot),
+    // with the turn limit and noise of the whole interval (the dt maths of reduced detail)
+    let dt = dt0;
+    if (dt0 === 1 && this.#cadence > 1) {
+      if (!due(i, tick, 1, this.#cadence)) return;
+      dt = this.#cadence;
+    }
     let timer = (c.taskTimer[i] as number) + dt;
     if (timer > 65_535) timer = 65_535;
     c.taskTimer[i] = timer;

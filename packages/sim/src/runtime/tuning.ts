@@ -44,6 +44,8 @@ export interface RuntimeAnt {
   homeDepositRangeSq: number;
   returnTurnMaxBam: number;
   returnNoiseBam: number;
+  /** Straight walkers re-steer every this many ticks (1 = every tick); dt-scaled when they do. */
+  walkerSteerCadenceTicks: number;
   returnMarkerTurnBam: number;
   homeMarkerMin: number;
   entranceRadiusPu: number;
@@ -134,6 +136,7 @@ export function loadTuning(t: Tuning = TUNING): RuntimeTuning {
       homeDepositRangeSq: a.homeDepositRangeCm * PU_PER_CM * (a.homeDepositRangeCm * PU_PER_CM),
       returnTurnMaxBam: a.returnTurnMaxBam,
       returnNoiseBam: a.returnNoiseBam,
+      walkerSteerCadenceTicks: a.walkerSteerCadenceTicks,
       returnMarkerTurnBam: a.returnMarkerTurnBam,
       homeMarkerMin: a.homeMarkerMinUnits,
       entranceRadiusPu: Math.round(a.entranceRadiusCm * PU_PER_CM),

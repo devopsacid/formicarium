@@ -20,8 +20,13 @@ import { buildColony } from './run.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
 
-/** Final hash of the golden run under entity layout 1 (the value in CLAUDE.md before the bump). */
-const LAYOUT_1_FINAL_HASH = 'd2142ce7e94c2c4d';
+/**
+ * Final hash of the golden run under entity layout 1: `d2142ce7e94c2c4d` before the bump. It is
+ * recomputed whenever the golden run moves for an intended sim or data change; the test proves
+ * only that layout 2 adds nothing but the layout word and the two zero columns. Re-pinned
+ * 2026-12-09 with the walker steer cadence (golden 83a14c0e207e2761).
+ */
+const LAYOUT_1_FINAL_HASH = '18cf6edf3f9d4ff2';
 const LAYOUT_2_ONLY_COLUMNS = new Set(['deathCause', 'deathTick']);
 
 function legacyLayout1Hash(c: Colony): string {

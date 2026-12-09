@@ -39,6 +39,20 @@ describe('tuning data', () => {
     expect(TUNING.fields.types.noEntry.halfLifeS).toBe(180);
   });
 
+  it('walker steer cadence is an integer from 1 to 5 ticks (the sqrtDt table has 6 entries)', () => {
+    expect(TUNING.ant.walkerSteerCadenceTicks).toBe(2);
+    for (const bad of [0, 6, 1.5, -1]) {
+      const t = clone(TUNING);
+      t.ant.walkerSteerCadenceTicks = bad;
+      expect(() => validateTuning(t)).toThrow(/walkerSteerCadenceTicks/);
+    }
+    for (const ok of [1, 2, 5]) {
+      const t = clone(TUNING);
+      t.ant.walkerSteerCadenceTicks = ok;
+      expect(() => validateTuning(t)).not.toThrow();
+    }
+  });
+
   it('rejects bad values with the offending path', () => {
     const t = clone(TUNING);
     t.fields.types.foodTrail.diffusionD = 0.3;
