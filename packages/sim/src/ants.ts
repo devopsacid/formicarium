@@ -175,7 +175,8 @@ export class AntSystem {
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
     this.#sqrtDt = tuning.ant.sqrtDtQ8;
-    this.#cadence = tuning.ant.walkerSteerCadenceTicks;
+    // a war scenario (two or more colonies) keeps per-tick steering: its battle length is banded
+    this.#cadence = stats.colonyCount > 1 ? 1 : tuning.ant.walkerSteerCadenceTicks;
     this.#tables = tables;
     this.#stats = stats;
     this.#fields = fields;
