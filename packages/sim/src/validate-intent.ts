@@ -12,6 +12,7 @@ import {
   BRUSH_STRENGTH_MAX,
   BRUSH_STRENGTH_MIN,
   PheromoneType,
+  blueprintBoundsError,
   isPolicyKey,
   isPolicyValue,
   isSpeedLevel,
@@ -101,6 +102,10 @@ export function validateIntent(intent: Intent, bounds: WorldBounds): string | nu
       return isPolicyValue(intent.key, intent.value)
         ? null
         : `bad policy value ${String(intent.value)} for key ${intent.key}`;
+    case 'blueprint':
+      // generic bounds (ADR-006 section 7.5); the nest row and the section are checked where the
+      // intent is applied (`DigSystem.applyBlueprint`), so a replay applies the same decision
+      return blueprintBoundsError(intent);
     default:
       return 'unknown intent kind';
   }

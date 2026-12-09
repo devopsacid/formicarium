@@ -14,7 +14,9 @@ import {
   decodeLogHeader,
   encodeLogHeader,
   isSpeedLevel,
+  readBlueprintPayload,
   readPolicyPayload,
+  writeBlueprintPayload,
   writePolicyPayload,
 } from '@formicarium/protocol';
 import { SIM_ENTITY_LAYOUT_VERSION } from './layout-version.ts';
@@ -169,6 +171,16 @@ export class InputLogWriter {
         writePolicyPayload(v(), p, intent);
         break;
       }
+      case 'blueprint': {
+        const p = this.#begin(
+          intent.tick,
+          intent.seq,
+          LogKind.Blueprint,
+          LogPayloadBytes.Blueprint,
+        );
+        writeBlueprintPayload(v(), p, intent);
+        break;
+      }
       case 'focus': {
         const p = this.#begin(intent.tick, intent.seq, LogKind.Focus, LogPayloadBytes.Focus);
         this.#bytes[p] = intent.layer;
@@ -293,6 +305,16 @@ function readRecords(
         expectSize(LogPayloadBytes.Policy);
         try {
           records.push({ kind: 'policy', ...readPolicyPayload(v, p), tick, seq });
+        } catch (error) {
+          throw new InputLogError(
+            `${error instanceof Error ? error.message : String(error)} at byte ${at}`,
+          );
+        }
+        break;
+      case LogKind.Blueprint:
+        expectSize(LogPayloadBytes.Blueprint);
+        try {
+          records.push({ kind: 'blueprint', ...readBlueprintPayload(v, p), tick, seq });
         } catch (error) {
           throw new InputLogError(
             `${error instanceof Error ? error.message : String(error)} at byte ${at}`,
