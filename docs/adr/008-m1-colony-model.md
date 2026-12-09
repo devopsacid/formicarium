@@ -1756,3 +1756,118 @@ The spec makes the WASM decision a milestone decision, so the owner confirms:
 ### Addendum 2026-12-09: owner decision on X1
 
 The owner chose the architect's recommendation (addendum 2026-12-03, `ee14b05`): **no Rust/WebAssembly prototype now**; a JavaScript performance pass on the tick first, with the 10 ms target kept. The owner also **allowed step 4**: straight walkers (`#goHome`, nurse steering) re-steer every second tick. That step changes the hash, so it lands as its own commit with a deliberate `pnpm golden:update`, the emergence gate and the §k bands on `m1-colony` re-run. WebAssembly is reconsidered after the pass, after M2-E (`bench-20k-nest`) and at M3 entry, against the four conditions in the 2026-12-03 addendum.
+
+### Addendum 2026-12-09: the X1 JavaScript pass (PERF-JS)
+
+Lane `perf-js`, Node 22.22.1, `fm bench bench-20k-living --ants 20000` (1,000 ticks after 1,500
+warm-up ticks), run commit by commit on the same host. Only Claude lanes were running; the 1-minute
+load was 0.8 to 1.1 in every row (my own bench runs make up most of it; `vmstat` showed 97 % idle
+between runs). Run-to-run spread on this host is about 0.2 ms, and one later run read 9.14 ms at
+the quietest moment, so the rows are the typical value.
+
+| Stage | Commit | Tick mean (ms), two runs | Change | Hashes |
+| --- | --- | --- | --- | --- |
+| Baseline | `b686d3a` | 14.29, 14.12 | | |
+| 1. Active-worker list (movement, interactions) | `0c1b7a3` | 13.57, 13.33 | -0.7 | unchanged |
+| 2. Strided staggered systems at dt = 1 | `c941e76` | 11.86, 12.20 | -1.4 | unchanged |
+| 3. `#explore` | no commit | | 0 | |
+| 4. Walker steer cadence 2 | `7d841d2` | 11.00, 11.16 | -1.0 | **moved** |
+| 5. `fm bench --reduced-detail` | (tools only) | 10.86, 10.85, 11.35 | 0 | |
+
+By stage at step 4 (mean ms, from 14.08): decision 6.80 to 4.35, interactions 2.27 to 1.65,
+physiology 1.77 to 0.59, movement 1.67 to 1.09, sensing 0.82 to 0.77, intents (the step pre-pass)
+0.34. **X1 is still not met on an idle machine: typically 10.8 to 11.0 ms mean, p95 13.5 ms**
+(the first run after a few quiet minutes read 9.14 ms and, on the final commit, 9.77 ms with p95 12.3 ms, so the gate passes from a cold idle machine and fails when benches run back to back; the CPU clock or a neighbour on this host is the likely cause, not the code). The gate `--max-ms 10` fails more often than
+it passes. The pass took the tick from 14.1 to about 10.9 ms (-23 %); the last 0.9 ms needs a
+further decision, see "What is left" below.
+
+**1. Active list.** `AntSystem.active` (`ants.ts`) is an ascending `Int32Array` of the slots with
+`stepDt > 0` that are not a resting IDLE ant (brood, queen and corpses rest). The decision phase
+builds it while it already walks every slot, after allocation (registered before the ant systems
+in the same phase, and the only system that wakes resting ants before the walk). Movement and
+interactions iterate it and still test each ant, because a task can change in between, so the list
+is a superset of the full-scan set. The test `active-list.test.ts` checks, at the start of the
+movement and interaction phases over 400 ticks of `m1-colony` and `m1-colony-lean`, that the list
+is ascending, below the high-water mark, and contains every slot the full scan would visit.
+The gain is smaller than the architect's 0.8 to 1.2 ms because the decision loop still walks all
+45,828 slots once.
+
+**2. Strided scans.** `dueStart(tick, n) = (n - tick % n) % n` is the first slot with
+`(i + tick) % n === 0`. Allocation, physiology, brood and death start there and step by `n`
+unless `ctx.reducedDetail` (then the full scan with `due()` stays, as trophallaxis already did).
+Same visit order, same hashes. Physiology fell from 1.77 to 0.6 ms at 1x; at 10x it is still
+1.6 ms because of the full scan (a candidate: stride when no slot has dt > 1).
+
+**3. `#explore`: no anomaly, no change.** The profile of 2026-12-03 priced `#explore` at about
+1 microsecond per ant by dividing by 1,505 searching ants. The census behind that count labelled
+the states wrongly: `ForageState.SEARCH` is **about 7,000** ants per tick (FOLLOW about 400,
+`RETURN_*` about 7,200 and `FEED_AT_SOURCE` about 440), measured again with a state census over
+`taskState` of `bench-20k-living` at ticks 1,500 to 1,700. Timing every call with `hrtime` (about
+50 ns of overhead per call) gave SEARCH 205 ns, FOLLOW 329 ns and `#goHome` 257 ns, so a searching
+ant costs the same as a returning one: 0.15 to 0.3 microseconds. A line-level profile
+(`node --cpu-prof` on an unminified esbuild bundle) is flat: no field sample, table lookup or
+`Math.floor` stands out, and `--trace-deopt` shows no deopt loop in `#explore` (3 `overflow` exits in
+1,800 ticks). Repeated OSR exits in `bytes` (the hasher), `#evaluate` (allocation) and one `run` cost
+well under 0.1 ms per tick. There was nothing to fix, so there is no step-3 commit.
+
+**4. Cadence (owner-approved on 2026-12-09).** `ant.walkerSteerCadenceTicks` (tuning.json, schema
+integer 1..5, unit Ticks, default 2; 5 because `sqrtDtQ8` has six entries). `AntSystem.#goHome`
+(forage `RETURN_*` and the toy `RETURN_*`) and `NestWalker.steer` return early on the ticks where
+`(slot + tick) % cadence !== 0` and otherwise run with `dt = cadence` when the step's own dt is 1
+(reduced-detail far steps keep their own dt). The turn limit (`returnTurnMaxBam * dt`), the noise
+(`sqrtDtQ8[dt]`) and the `#goHome` timer use the whole interval, the maths of a reduced-detail step.
+`NestWalker` is shared, so the nurse, the idle MILL/FEED walk and the undertaker re-steer at the
+same cadence; `#steerInNest` (forager LEAVE/UNLOAD) and the random walkers (`#explore`) do not.
+Movement runs every tick. Test: `steer-cadence.test.ts` (heading changes only on due ticks;
+fails without the change), and the validator range in `data.test.ts`.
+
+| Hash | Before | After |
+| --- | --- | --- |
+| trail-toy seed 7, 3000 ticks (`golden:update`) | `62dd5d6171510ed3` | `83a14c0e207e2761` |
+| war-duel seed 7, 6000 ticks (`golden:update:war`) | `5c5b41aa8cca2385` | `f20547a504d04c2f` |
+| m1-colony seed 3, 3000 ticks | `38410d045b54249c` | `177af6b52a35b9dc` |
+| bench-20k-living seed 1, 20,000 ants, 800 ticks | `df99f97e729a8517` | `3cdc4c29dd27d4b9` |
+
+Every scenario's data hash moves (a new tuning key), so the `m2-load.test.ts` pins were updated.
+The `activity-factor` milling test now turns trophallaxis off: with the new walk the milling ant
+met a neighbour and gave away crop, which the test does not measure.
+Two more test pins moved with it: `golden-layout.test.ts` (layout-1 equivalence hash of the golden
+run, `d2142ce7e94c2c4d` to `18cf6edf3f9d4ff2`) and the warm-up of `zero-alloc.test.ts` (900 to 1,200
+ticks: with half the `#goHome` calls V8 kept boxing doubles until about tick 920, and the steady state
+is still zero allocation; the mutant probe is unchanged).
+
+Gates after step 4 (host mostly busy with the runs themselves):
+
+- `fm colony m1-colony --seeds 20 --days 40 --jobs 6 --gate`: exit 0. B1 7.1, B2 18.4, B3 3.43,
+  B4 0.44 (18/20 in the wide band), B5 0.288, B6 1.24, B7 0.347 / 0.400 / 0.260, **B8 2.31 (20/20,
+  the band passes; the 2026-11-30 log had it failing at 2.91)**, B10 1,684 (20/20). 25 min.
+- Cut scenarios (8 seeds, 32 gd, `--gate`): `m1-sugar-cut` S1 1.46, S3a 0.033, S3b 0, S4 1.54
+  pass (S2 info 0.087); `m1-protein-cut` P1 0.118, P2a 0.052 (5/8), P2b 0, P3 0.033, P4a 0 pass;
+  `m1-queen-removed` Q1 0, Q2 3.72, Q3 0.889, Q4 0.429 pass. All exit 0.
+- `pnpm test:emergence`: PASS (two-sources, ratio15 and ratio3 gates 20/20).
+
+**5. `fm bench --reduced-detail [--focus cx0,cy0,cx1,cy1]`.** After the unchanged 1x warm-up it
+sets `world.reducedDetail` and, with `--focus`, the near rectangle on the surface (what a logged
+`speed 10` and `focus` intent do). Measured at the same commit (mean ms, load about 1.3):
+
+| 20,000 ants | Tick mean | p95 |
+| --- | --- | --- |
+| 1x | 10.86 | 13.5 |
+| 10x, whole surface near (the default focus; the nest is far) | 10.79 | 13.95 |
+| 10x, focus chunks 2,2,2,2 (most of the 5 x 5 chunk surface) | 10.09 | 12.9 |
+| 10x, focus chunks 0,0,0,0 (a corner, nearly all far) | 7.50 | 10.4 |
+
+At 10x a tick has 10 ms of wall time, so 10x at 20,000 ants runs at about real time only with a
+narrow focus. Physiology is 1.6 ms at 10x against 0.6 ms at 1x (full scan kept).
+
+**What is left (10.9 to under 10 ms).** Each item needs a decision or more work; none is in this
+lane. (a) A decide cadence for the random walkers (`#explore` SEARCH, about 7,000 ants, 0.15 us
+each): changes the hash and the search statistics, estimated 0.4 to 0.6 ms; needs the owner. (b) The
+full scans of 45,828 slots (decision walk, hash rebuild 0.77 ms, step pre-pass 0.33 ms) are half
+brood; a separate slot range or list for brood would remove about 0.7 ms but changes slot
+assignment and so the hash. (c) Stride physiology at 10x when no slot has dt > 1. (d) Pile
+rejection in `#pickup` (6 piles tested per searching ant, about 0.4 ms) with a grid or box.
+Tried and dropped: hoisting the layer lookup in `SpatialHash.rebuild` and a no-far fast path in
+`stepPrepass` (hash-identical, no measurable change). WebAssembly stays deferred (addendum
+2026-12-03, part 5): the JS pass did not make the kernels the problem; the next re-check is after
+M2-E.

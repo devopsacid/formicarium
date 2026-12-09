@@ -43,6 +43,6 @@ Audit of 2026-11-30 against the npm registry, nodejs.org and GitHub releases. St
 
 ## Determinism check
 
-Goldens must not move on a toolchain change: trail-toy `62dd5d6171510ed3`, war-duel
-`5c5b41aa8cca2385`. Replayed under Node 22.22.1 and 26.13.1 and in three browsers (see the lane
+Goldens must not move on a toolchain change: trail-toy `83a14c0e207e2761`, war-duel
+`f20547a504d04c2f` (both moved on 2026-12-09 by the walker steer cadence, ADR-008 addendum; they were `62dd5d6171510ed3` and `5c5b41aa8cca2385` before). Replayed under Node 22.22.1 and 26.13.1 and in three browsers (see the lane
 report).
