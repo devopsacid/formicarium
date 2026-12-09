@@ -882,12 +882,17 @@ commit hook, `StateSection` and SystemIds 22–25. Where the code differs from t
    edge), and an arriving ant lands `entranceRadiusCm` below it, or in the lowest air cell above
    that depth if the shaft is shorter; the section's left edge is the chamber's left edge.
 7. **Query mapping** (§4.2). `zoneIndexOfKind` answers 0 or −1 (a tag exists or not). `zoneCentre`
-   and `pointInZone` use the derived per-tag bounding box exactly as M1 used the rectangle. When the
-   drawn cell does not carry the tag the kernel falls back to the first tagged cell in scan order:
-   the up-to-seven retry draws of §4.2 need the caller's key, which the M1 call signature does not
-   carry, so M2-N adds them with the room query. `pointInChamber` uses the bounding box of the
-   nest's air and, when the drawn cell is rock, the next air cell in scan order; rooms replace the
-   box in M2-N. For a rectangular region draw 0 always hits, so M1 results are unchanged.
+   and `pointInZone` use the derived per-tag bounding box exactly as M1 used the rectangle. When
+   the drawn cell does not carry the tag the kernel picks a tagged cell uniformly from the same
+   32-bit word (an O(1) read of a derived list of the tag's cells in scan order): the up-to-seven
+   retry draws of §4.2 need the caller's key, which the M1 call signature does not carry, and a
+   scan to the first tagged cell cost 100 ms per tick on `bench-20k-nest` and would pile every
+   ant onto one cell; M2-N may add the retry draws with the room query. `zoneCentre` is the box
+   centre snapped to the nearest tagged cell, computed at the commit. `pointInChamber` uses the
+   bounding box of the nest's air and, when the drawn cell is rock, an air cell picked uniformly
+   from the same word (derived list of the air cells); rooms replace the box in M2-N. For a
+   rectangular region draw 0 always hits, so M1 results are unchanged. The derived lists cost
+   `maxW × maxD` cells of Int32 twice per row (about 0.4 MB per row at 512 × 200).
 8. **Entrances** (§5). `MAX_ENTRANCES` is 64; rows gain `nest`, `cellX`, `flags` (`EntranceFlag`)
    and `moundGrains` (`entranceMound`); the WORLD section of a living scenario hashes the four new
    words per entrance (format 2 only; the toy section is unchanged). `crossToNest` and
@@ -924,3 +929,27 @@ commit hook, `StateSection` and SystemIds 22–25. Where the code differs from t
 Not done in M2-K and left to the lanes named in §15: `NestTable` has no mound placement, sealing
 or blueprint code (M2-G); the `contactTick`-style hashing of any later column is theirs; the
 nest-layer tunnel slowdown and field steering are M2-N's.
+
+### M2-K measurements (2026-12-09)
+
+- **Hashes** (one re-pin, layout and the legacy carve only): trail-toy seed 7, 3000 ticks
+  `83a14c0e207e2761` → `cfcf824cd9eee1f0`; war-duel seed 7, 6000 ticks `f7beaaa297ace49c` →
+  `e7cb84d54d7172a1`; m1-colony seed 3, 3000 ticks `177af6b52a35b9dc` → `f04fd50efbf24d3e`.
+  The toy runs did not change behaviour: `golden-layout.test.ts` recomputes the layout-1 hash of
+  the final state without the layout 2 and 3 columns and still gets `18cf6edf3f9d4ff2`. The
+  m1-colony change is the carve (portal at the cell centre, swept walls instead of the clamp).
+- **M1 bands on the carved section** (`fm colony m1-colony --seeds 20 --days 40 --gate`): B1 7.08,
+  B2 18.18, B3 3.33, B4 0.389, B5 0.286, B6 1.25, B7e/l/p 0.348/0.401/0.252, B8 2.33, B10 1647
+  workers: every band passes, 20/20 seeds in the wide band except B4 (18/20). The three cut
+  scenarios (8 seeds, 32 days, `--gate`) pass S1, S3a, S3b, S4, P1, P2a, P2b, P3, P4a and Q1 to Q4.
+  `test:emergence` (20 seeds, with no-trail controls) and `test:war` (10 seeds) pass; both golden
+  logs replay.
+- **Tick cost**, `bench-20k-living` at 20,000 ants, three paired alternations against main on an
+  idle machine (load 0.8 to 1.3, Node 26): median 10.985 ms on main, 10.988 ms here (phase means:
+  movement +0.07 ms from the swept test, decision +0.04 ms; the rest within 0.03 ms). Column
+  placement alone (skew and hot first against registry order and 8-byte alignment) measured
+  10.99 against 11.14 ms in four alternations, so it is kept. `bench-20k-nest` (`fm bench
+  bench-20k-nest --ants 20000`): 10.80 ms median of three (10.55 to 10.89) against 10.94 for the
+  same code on `bench-20k-living` in the same session, inside the §13 budget of +1.0 ms. A first
+  version of `pointInChamber` that scanned to the next air cell took 100 ms per tick there;
+  the derived air and tag lists replaced it.
