@@ -248,7 +248,7 @@ describe('zone lookup over tags', () => {
     expect(n.zoneKindM1(ZoneKind.STORE)).toBe(ZoneKind.STORE);
   });
 
-  it('a tag region that is not a rectangle: a missed draw falls back to a tagged cell, the centre snaps to one', () => {
+  it('a tag region that is not a rectangle: a missed draw picks a tagged cell from the same word, the centre snaps to one', () => {
     const n = table();
     addLegacyNest(n, chamber({ zones: [] }));
     // an L of GUARD cells: rows 0..1 of columns 0..9 and columns 0..1 of rows 0..9
@@ -257,11 +257,22 @@ describe('zone lookup over tags', () => {
     n.soil.commitTopology();
     const out = new Int32Array(2);
     // the box is 10 x 10 cells; the draw (0.9, 0.9) lands at cell (9, 9), which is not tagged
-    expect(n.pointInZoneHalves(0, ZoneKind.GUARD, 59_000, 59_000, out)).toBe(true);
-    expect(n.zoneAt(0, out[0] as number, out[1] as number)).toBe(ZoneKind.GUARD);
-    expect([out[0], out[1]]).toEqual([CM / 2, CM / 2]); // the first tagged cell in scan order
+    const seen = new Set<string>();
+    for (let k = 0; k < 40; k++) {
+      expect(n.pointInZoneHalves(0, ZoneKind.GUARD, 59_000 + k * 7, 59_000 - k * 11, out)).toBe(
+        true,
+      );
+      expect(n.zoneAt(0, out[0] as number, out[1] as number)).toBe(ZoneKind.GUARD);
+      seen.add(`${out[0]},${out[1]}`);
+    }
+    expect(seen.size).toBeGreaterThan(10); // spread over the region, not one cell
     expect(n.zoneCentre(0, ZoneKind.GUARD, out)).toBe(true);
     expect(n.zoneAt(0, out[0] as number, out[1] as number)).toBe(ZoneKind.GUARD);
+    // the same word always gives the same cell
+    const a = new Int32Array(2);
+    n.pointInZoneHalves(0, ZoneKind.GUARD, 59_000, 59_000, a);
+    n.pointInZoneHalves(0, ZoneKind.GUARD, 59_000, 59_000, out);
+    expect([...a]).toEqual([...out]);
   });
 
   it('pointInChamber lands in air when the drawn cell is rock', () => {
@@ -272,6 +283,13 @@ describe('zone lookup over tags', () => {
     const out = new Int32Array(2);
     n.pointInChamberHalves(0, 32_768, 32_768, out);
     expect(n.zoneAt(0, out[0] as number, out[1] as number)).toBeGreaterThanOrEqual(0);
+    // a rock hit gives an air cell spread over the nest, not one fallback cell
+    const seen = new Set<string>();
+    for (let k = 0; k < 30; k++) {
+      n.pointInChamberHalves(0, 32_768, 32_768 + k, out); // all draw the stone cell's neighbourhood
+      seen.add(`${out[0]},${out[1]}`);
+    }
+    expect(seen.size).toBeGreaterThan(1);
   });
 });
 
@@ -607,7 +625,46 @@ describe('derived tag boxes equal a rebuild from the planes', () => {
             });
           tg.n++;
         }
-      return [air, ax0, ay0, ax1, ay1, ...tags.flatMap((x) => [x.n, x.x0, x.y0, x.x1, x.y1])];
+      // the air cells in scan order, then grouped by tag (scan order inside a tag)
+      const airCells: number[] = [];
+      const byTag: number[][] = Array.from({ length: 16 }, () => []);
+      for (let cy = 0; cy < g.depth(0); cy++)
+        for (let cx = 0; cx < g.width(0); cx++) {
+          if (g.getSoil(0, cx, cy) !== 0) continue;
+          airCells.push((cy << 16) | cx);
+          byTag[tagOf(g.getMark(0, cx, cy))]!.push((cy << 16) | cx);
+        }
+      const centres = tags.map((tg, t) => {
+        if (tg.n === 0) return [0, 0];
+        const px = ((tg.x0 + tg.x1 + 1) * 256) >> 1;
+        const py = ((tg.y0 + tg.y1 + 1) * 256) >> 1;
+        if (g.getSoil(0, px >> 8, py >> 8) === 0 && tagOf(g.getMark(0, px >> 8, py >> 8)) === t)
+          return [px, py];
+        let best = -1;
+        let bx = 0;
+        let by = 0;
+        for (const cell of byTag[t]!) {
+          const cx = (cell & 0xffff) * 256 + 128;
+          const cy = (cell >> 16) * 256 + 128;
+          const d = (cx - px) ** 2 + (cy - py) ** 2;
+          if (best < 0 || d < best) {
+            best = d;
+            bx = cx;
+            by = cy;
+          }
+        }
+        return [bx, by];
+      });
+      return [
+        air,
+        ax0,
+        ay0,
+        ax1,
+        ay1,
+        ...tags.flatMap((x, t) => [x.n, x.x0, x.y0, x.x1, x.y1, ...(centres[t] as number[])]),
+        ...airCells,
+        ...byTag.flat(),
+      ];
     };
     for (let round = 0; round < 60; round++) {
       for (let k = 0; k < 1 + rnd(20); k++) {

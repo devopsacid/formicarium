@@ -171,12 +171,25 @@ export class NestTable {
   /** Per nest: air cell count and bounding box. */
   readonly #airCount = new Int32Array(MAX_NESTS);
   readonly #airBox = new Int32Array(MAX_NESTS * 4);
+  /** Per nest and tag: the tag's centre point (pu) snapped to a tagged cell. */
+  readonly #tagCentre = new Int32Array(MAX_NESTS * TAGS * 2);
+  /** Per nest row: the air cells in scan order as `cy << 16 | cx`, and the same grouped by tag. */
+  readonly #airList: Int32Array[] = [];
+  readonly #tagList: Int32Array[] = [];
+  /** Start of each tag's run in `#tagList` (17 entries per nest). */
+  readonly #tagStart = new Int32Array(MAX_NESTS * (TAGS + 1));
+  /** Scratch cursor per tag of `rebuildDerived`. */
+  readonly #cur = new Int32Array(TAGS);
   /** Scratch of `sweep`. */
   readonly #sw = new Int32Array(8);
 
   constructor(world: WorldTables, soil: SoilGrid) {
     this.world = world;
     this.soil = soil;
+    for (let r = 0; r < soil.rows; r++) {
+      this.#airList.push(new Int32Array(soil.maxW * soil.maxD));
+      this.#tagList.push(new Int32Array(soil.maxW * soil.maxD));
+    }
     soil.onTopologyCommit((row) => this.rebuildDerived(row));
   }
 
@@ -365,48 +378,21 @@ export class NestTable {
 
   /**
    * Centre of the cells tagged `kind` into `out[0..1]` (pu): the centre of their bounding box,
-   * snapped to the nearest tagged cell in scan order when that point is not tagged; false when
-   * the nest has none (ADR-006 section 4.2).
+   * snapped to the nearest tagged cell (first in scan order on a tie) when that point is not
+   * tagged; false when the nest has none (ADR-006 section 4.2). Derived: computed at the commit.
    */
   zoneCentre(nest: number, kind: number, out: Int32Array): boolean {
     const i = nest * TAGS + kind;
     if ((this.#tagCount[i] as number) === 0) return false;
-    const b = i * 4;
-    const x0 = this.#tagBox[b] as number;
-    const y0 = this.#tagBox[b + 1] as number;
-    const x1 = (this.#tagBox[b + 2] as number) + 1;
-    const y1 = (this.#tagBox[b + 3] as number) + 1;
-    const px = ((x0 + x1) * CELL) >> 1;
-    const py = ((y0 + y1) * CELL) >> 1;
-    if (this.#isTagged(nest, px >> CELL_SHIFT, py >> CELL_SHIFT, kind)) {
-      out[0] = px;
-      out[1] = py;
-      return true;
-    }
-    let best = -1;
-    let bx = 0;
-    let by = 0;
-    for (let cy = y0; cy < y1; cy++)
-      for (let cx = x0; cx < x1; cx++) {
-        if (!this.#isTagged(nest, cx, cy, kind)) continue;
-        const dx = cx * CELL + CELL / 2 - px;
-        const dy = cy * CELL + CELL / 2 - py;
-        const d = dx * dx + dy * dy;
-        if (best < 0 || d < best) {
-          best = d;
-          bx = cx;
-          by = cy;
-        }
-      }
-    out[0] = bx * CELL + CELL / 2;
-    out[1] = by * CELL + CELL / 2;
+    out[0] = this.#tagCentre[i * 2] as number;
+    out[1] = this.#tagCentre[i * 2 + 1] as number;
     return true;
   }
 
   /**
    * A point inside the cells tagged `kind`, chosen by a 32-bit word (low half scales x, high
-   * half y) over their bounding box (M1's formula); when that cell is not tagged, the first
-   * tagged cell in scan order. False when the nest has none.
+   * half y) over their bounding box (M1's formula); when that cell is not tagged, a tagged cell
+   * picked uniformly from the same word. False when the nest has none.
    */
   pointInZone(nest: number, kind: number, word: number, out: Int32Array): boolean {
     return this.pointInZoneHalves(nest, kind, word & 0xffff, word >>> 16, out);
@@ -415,7 +401,8 @@ export class NestTable {
   /** `pointInZone` of the word `hi << 16 | lo` (halves are small integers, so no heap number). */
   pointInZoneHalves(nest: number, kind: number, lo: number, hi: number, out: Int32Array): boolean {
     const i = nest * TAGS + kind;
-    if ((this.#tagCount[i] as number) === 0) return false;
+    const n = this.#tagCount[i] as number;
+    if (n === 0) return false;
     const b = i * 4;
     const x0 = this.#tagBox[b] as number;
     const y0 = this.#tagBox[b + 1] as number;
@@ -428,54 +415,41 @@ export class NestTable {
       out[1] = py;
       return true;
     }
-    const x1 = (this.#tagBox[b + 2] as number) + 1;
-    const y1 = (this.#tagBox[b + 3] as number) + 1;
-    for (let cy = y0; cy < y1; cy++)
-      for (let cx = x0; cx < x1; cx++)
-        if (this.#isTagged(nest, cx, cy, kind)) {
-          out[0] = cx * CELL + CELL / 2;
-          out[1] = cy * CELL + CELL / 2;
-          return true;
-        }
-    return false;
+    const cell = (this.#tagList[nest] as Int32Array)[
+      (this.#tagStart[nest * (TAGS + 1) + kind] as number) + ((hi * 65_536 + lo) % n)
+    ] as number;
+    out[0] = (cell & 0xffff) * CELL + CELL / 2;
+    out[1] = (cell >> 16) * CELL + CELL / 2;
+    return true;
   }
 
-  /** `pointInChamber` of the word `hi << 16 | lo`: a point over the air bounding box, in air. */
+  /**
+   * `pointInChamber` of the word `hi << 16 | lo`: a point over the bounding box of the nest's air
+   * (M1's formula); when the drawn cell is rock, an air cell picked uniformly from the same word.
+   */
   pointInChamberHalves(nest: number, lo: number, hi: number, out: Int32Array): void {
-    const b = nest * 4;
-    if ((this.#airCount[nest] as number) === 0) {
+    const n = this.#airCount[nest] as number;
+    if (n === 0) {
       out[0] = 0;
       out[1] = 0;
       return;
     }
+    const b = nest * 4;
     const x0 = this.#airBox[b] as number;
     const y0 = this.#airBox[b + 1] as number;
-    const x1 = (this.#airBox[b + 2] as number) + 1;
-    const y1 = (this.#airBox[b + 3] as number) + 1;
-    const px = x0 * CELL + Math.floor((lo * (x1 - x0) * CELL) / 65_536);
-    const py = y0 * CELL + Math.floor((hi * (y1 - y0) * CELL) / 65_536);
+    const px =
+      x0 * CELL + Math.floor((lo * ((this.#airBox[b + 2] as number) + 1 - x0) * CELL) / 65_536);
+    const py =
+      y0 * CELL + Math.floor((hi * ((this.#airBox[b + 3] as number) + 1 - y0) * CELL) / 65_536);
     const s = this.soil;
-    const cx = px >> CELL_SHIFT;
-    const cy = py >> CELL_SHIFT;
-    if (s.soil(nest)[(cy + SOIL_HEADROOM) * s.stride + cx] === 0) {
+    if (s.soil(nest)[((py >> CELL_SHIFT) + SOIL_HEADROOM) * s.stride + (px >> CELL_SHIFT)] === 0) {
       out[0] = px;
       out[1] = py;
       return;
     }
-    // the drawn cell is rock: the first air cell after it in scan order, wrapping in the box
-    const w = x1 - x0;
-    const start = (cy - y0) * w + (cx - x0);
-    const total = w * (y1 - y0);
-    for (let k = 1; k <= total; k++) {
-      const at = (start + k) % total;
-      const ax = x0 + (at % w);
-      const ay = y0 + Math.floor(at / w);
-      if (s.soil(nest)[(ay + SOIL_HEADROOM) * s.stride + ax] === 0) {
-        out[0] = ax * CELL + CELL / 2;
-        out[1] = ay * CELL + CELL / 2;
-        return;
-      }
-    }
+    const cell = (this.#airList[nest] as Int32Array)[(hi * 65_536 + lo) % n] as number;
+    out[0] = (cell & 0xffff) * CELL + CELL / 2;
+    out[1] = (cell >> 16) * CELL + CELL / 2;
   }
 
   /** A point anywhere in the nest's air chosen by a 32-bit word (low half scales x, high half y). */
@@ -531,6 +505,62 @@ export class NestTable {
     this.#airBox[a + 1] = ay0;
     this.#airBox[a + 2] = ax1;
     this.#airBox[a + 3] = ay1;
+    // the air cells in scan order, and grouped by tag, for O(1) picks when a draw misses
+    const airList = this.#airList[row] as Int32Array;
+    const tagList = this.#tagList[row] as Int32Array;
+    const start = this.#tagStart;
+    const sb = row * (TAGS + 1);
+    let run = 0;
+    for (let t = 0; t < TAGS; t++) {
+      start[sb + t] = run;
+      run += tc[row * TAGS + t] as number;
+    }
+    start[sb + TAGS] = run;
+    const cur = this.#cur;
+    for (let t = 0; t < TAGS; t++) cur[t] = start[sb + t] as number;
+    let ai = 0;
+    for (let cy = 0; cy < d; cy++) {
+      const base = (cy + SOIL_HEADROOM) * s.stride;
+      for (let cx = 0; cx < w; cx++) {
+        if (soil[base + cx] !== 0) continue;
+        const cell = (cy << 16) | cx;
+        airList[ai++] = cell;
+        const t = (mark[base + cx] as number) >> 4;
+        tagList[cur[t] as number] = cell;
+        cur[t] = (cur[t] as number) + 1;
+      }
+    }
+    // the centre of each tag: its box centre, snapped to the nearest tagged cell when it is not one
+    for (let t = 0; t < TAGS; t++) {
+      const i = row * TAGS + t;
+      const count = tc[i] as number;
+      if (count === 0) continue;
+      const bb = i * 4;
+      const px = (((tb[bb] as number) + (tb[bb + 2] as number) + 1) * CELL) >> 1;
+      const py = (((tb[bb + 1] as number) + (tb[bb + 3] as number) + 1) * CELL) >> 1;
+      if (this.#isTagged(row, px >> CELL_SHIFT, py >> CELL_SHIFT, t)) {
+        this.#tagCentre[i * 2] = px;
+        this.#tagCentre[i * 2 + 1] = py;
+        continue;
+      }
+      let best = -1;
+      let bx = 0;
+      let by = 0;
+      const from = start[sb + t] as number;
+      for (let k = from; k < from + count; k++) {
+        const cell = tagList[k] as number;
+        const cx = (cell & 0xffff) * CELL + CELL / 2;
+        const cy = (cell >> 16) * CELL + CELL / 2;
+        const dd = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+        if (best < 0 || dd < best) {
+          best = dd;
+          bx = cx;
+          by = cy;
+        }
+      }
+      this.#tagCentre[i * 2] = bx;
+      this.#tagCentre[i * 2 + 1] = by;
+    }
   }
 
   /** The derived tables of a nest as words (for the derived-equals-rebuild test). */
@@ -542,7 +572,12 @@ export class NestTable {
       out.push(c);
       for (let k = 0; k < 4; k++)
         out.push(c === 0 ? 0 : (this.#tagBox[(row * TAGS + t) * 4 + k] as number));
+      for (let k = 0; k < 2; k++)
+        out.push(c === 0 ? 0 : (this.#tagCentre[(row * TAGS + t) * 2 + k] as number));
     }
+    const n = this.#airCount[row] as number;
+    out.push(...(this.#airList[row] as Int32Array).subarray(0, n));
+    out.push(...(this.#tagList[row] as Int32Array).subarray(0, n));
     return out;
   }
 
