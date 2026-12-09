@@ -228,6 +228,7 @@ export class SimHost {
       backend.init({
         seed: header.seed,
         scenario: header.id,
+        antCount: header.antCount,
         data: message.data,
         capacity: message.capacity,
       });

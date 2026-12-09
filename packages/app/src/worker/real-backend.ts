@@ -1,6 +1,7 @@
 import {
   EntityFlag,
   KindCode,
+  SaveFormatError,
   WorkerVisual,
   packVisual,
   HDR_FLAG_REDUCED_DETAIL,
@@ -23,13 +24,21 @@ import {
   STARVING_FLAG,
   readInspect,
   applyAndLogIntent,
+  captureSave,
   createScenarioSim,
+  restoreSave,
   writeAggregates,
   writeWarEntityBits,
   brushColonyAllowed,
   type Colony,
 } from '@formicarium/sim';
-import type { SimBackend, SimInitOptions } from './backend.ts';
+import type {
+  LoadResult,
+  LoadedSave,
+  SaveSnapshot,
+  SimBackend,
+  SimInitOptions,
+} from './backend.ts';
 
 /**
  * Display scale per field type: the value (sim units) shown at full brightness. It is a
@@ -62,6 +71,8 @@ export class SimBackendReal implements SimBackend {
 
   private colony: Colony | null = null;
   private log: InputLogWriter | null = null;
+  /** Initial ant count of the run (the log and save headers carry it). */
+  private antCount = 0;
   private readonly now: () => number;
   /** Display scale per field type id (units at full brightness). */
   private readonly displayMax = new Float64Array(16);
@@ -101,20 +112,46 @@ export class SimBackendReal implements SimBackend {
     this.displayMax[types.noEntry.typeId] = DISPLAY_MAX_UNITS.noEntry;
     // war alarm field (ADR-011): protocol type id 2; no toy scenario has such a field
     this.displayMax[PheromoneType.Alarm] = DISPLAY_MAX_UNITS.alarm;
+    this.antCount = antCount ?? colony.scenario.antCount;
     this.log = new InputLogWriter({
       seed,
       dataHash: dataHashFor(colony.scenario.id),
       capacity: options.capacity,
-      antCount: antCount ?? colony.scenario.antCount,
+      antCount: this.antCount,
       scenario: colony.scenario.id,
     });
-    const log = this.log;
-    colony.sim.onCheckpoint = (tick, a, b): void => log.appendCheckpoint(tick, a, b);
+    this.#logCheckpoints(this.log);
     colony.sim.phaseHook = (phase, begin): void => {
       const t = this.now();
       if (begin) this.phaseT0[phase] = t;
       else this.phaseNow[phase] = (t - (this.phaseT0[phase] as number)) * 1000;
     };
+  }
+
+  #logCheckpoints(log: InputLogWriter): void {
+    this.c.sim.onCheckpoint = (tick, a, b): void => log.appendCheckpoint(tick, a, b);
+  }
+
+  /** Copy the state at this tick boundary (ADR-007 sections 2 and 3.2). */
+  saveState(): SaveSnapshot {
+    return captureSave(this.c, { antCount: this.antCount, log: this.log });
+  }
+
+  /**
+   * Restore a verified file into the run `init` built for its scenario (ADR-007 section 4, steps
+   * 3 to 7). The log goes on from the file's prefix, so a log exported later still replays from
+   * its start (or from this save when it was rebased).
+   */
+  loadState(file: LoadedSave): LoadResult {
+    const h = file.header;
+    if (h.setupKind !== 0)
+      throw new SaveFormatError('version', 'composed setups are not saved by this build yet');
+    if (this.c.sim.world.dataHash !== h.dataHash)
+      throw new SaveFormatError('data_hash', 'the save was made with another data bundle');
+    const result = restoreSave(this.c, { body: file.body, hashA: h.hashA, hashB: h.hashB });
+    this.log = result.log;
+    this.#logCheckpoints(result.log);
+    return { hashA: result.hashA, hashB: result.hashB, rebased: result.rebased };
   }
 
   applyIntent(intent: Intent): boolean {

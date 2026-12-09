@@ -105,7 +105,8 @@ describe('SimHost with the real backend saves for real', () => {
     const host = hostFor(a);
     init(host);
     expect(a[0]?.message).toMatchObject({ type: 'ready', canSave: true });
-    host.handle({ type: 'step', ticks: 140 } as never);
+    host.handle({ type: 'intent', intent: { kind: 'pause', paused: true } });
+    host.handle({ type: 'step', ticks: 140 });
     host.handle({ type: 'save', requestId: 7 });
     await vi.waitFor(() => expect(a.some((o) => o.message.type === 'saved')).toBe(true));
     const saved = a.find((o) => o.message.type === 'saved')?.message as Extract<
