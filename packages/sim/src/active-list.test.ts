@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000 });
  * full scan would visit (`stepDt > 0` and not a resting IDLE ant) when each phase starts.
  */
 describe('active worker list', () => {
-  for (const scenario of ['m1-colony', 'war-duel']) {
+  for (const scenario of ['m1-colony', 'm1-colony-lean']) {
     it(`is ascending and covers the full-scan set in ${scenario}`, () => {
       const c = createScenarioSim({ seed: 3, scenario });
       const ants = c.living?.ants ?? null;

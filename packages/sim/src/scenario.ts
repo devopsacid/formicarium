@@ -141,6 +141,8 @@ export interface LivingHandles {
   readonly physiology: PhysiologySystem;
   /** Phase 7 trophallaxis (S2-D): exchange hook and counters (`book.troph`). */
   readonly trophallaxis: TrophallaxisSystem;
+  /** The ant systems (decision, movement, interactions); set when the living systems install. */
+  ants: AntSystem | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -372,6 +374,7 @@ function loadLiving(
       brood,
     }),
     physiology: new PhysiologySystem(rt, nests, stores),
+    ants: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -505,7 +508,7 @@ function installLivingSystems(c: Colony, fields: FieldSet): void {
   };
   tasks.onAllocationEnabled = feedDirectly;
   feedDirectly(tasks.allocationEnabled);
-  new AntSystem(sim, c.tuning, tables, c.stats, fields, hash, {
+  living.ants = new AntSystem(sim, c.tuning, tables, c.stats, fields, hash, {
     nests: c.nests,
     registry: tasks,
     store: stores,

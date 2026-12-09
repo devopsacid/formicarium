@@ -83,6 +83,15 @@ export function decisionDraw(
   out[1] = fmix32(mixH(h, 1) ^ 20);
 }
 
+/** Ascending slot list of the ants that act this tick (see `AntSystem.active`). */
+export class ActiveSlots {
+  readonly slots: Int32Array;
+  count = 0;
+  constructor(capacity: number) {
+    this.slots = new Int32Array(capacity);
+  }
+}
+
 /** What a living colony adds to the ant system (ADR-008). */
 export interface LivingOptions {
   nests: NestTable;
@@ -96,6 +105,13 @@ export interface LivingOptions {
 
 export class AntSystem {
   readonly hash: LayeredSpatialHash;
+  /**
+   * Slots that can act this tick, ascending: `stepDt > 0`, and in a living colony not a resting
+   * IDLE ant (brood, queen and corpses rest). Built by the decision phase, after allocation, and
+   * read by movement and interactions; they still test each ant, because a task can change in
+   * between (a superset, never a subset).
+   */
+  readonly active: ActiveSlots;
 
   readonly #a: RuntimeAnt;
   readonly #tables: WorldTables;
@@ -186,6 +202,7 @@ export class AntSystem {
         sim.world.ants.capacity,
       );
 
+    this.active = new ActiveSlots(sim.world.ants.capacity);
     if (living !== undefined) {
       for (const sp of living.species) {
         this.#loadNg[sp.index] = sp.worker.loadNg;
@@ -204,12 +221,11 @@ export class AntSystem {
     });
     sim.register('movement', {
       id: SystemId.MOVEMENT,
-      run: (ctx, w) => this.#move(ctx, w),
+      run: (ctx) => this.#move(ctx),
     });
     sim.register('interactions', {
       id: SystemId.INTERACT,
-      run: (ctx, w) =>
-        living === undefined ? this.#interact(ctx, w) : this.#interactLiving(ctx, w),
+      run: (ctx) => (living === undefined ? this.#interact(ctx) : this.#interactLiving(ctx)),
     });
   }
 
@@ -247,9 +263,12 @@ export class AntSystem {
     const c = this.#cols;
     const { stepDt, task, gen } = c;
     const tick = ctx.tick;
+    const slots = this.active.slots;
+    let count = 0;
     for (let i = 0, n = w.ants.hwm; i < n; i++) {
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
+      slots[count++] = i;
       const tk = task[i] as number;
       const id = (gen[i] as number) * ID_SCALE + i;
       if (tk === Task.IDLE) {
@@ -257,6 +276,7 @@ export class AntSystem {
       } else if (tk === Task.EXPLORE) this.#explore(i, dt, id, ctx);
       else if (tk <= Task.RETURN_EMPTY) this.#goHome(i, dt, id, ctx);
     }
+    this.active.count = count;
   }
 
   /**
@@ -443,7 +463,7 @@ export class AntSystem {
     c.heading[i] = h & 0xffff;
   }
 
-  #move(ctx: TickContext, w: World): void {
+  #move(ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
     const {
@@ -467,7 +487,9 @@ export class AntSystem {
     const fields = this.#fields;
     const quality = this.#tables.pileQualityQ8;
     const needW = this.#living === null ? null : this.#living.registry.trailWeightQ8;
-    for (let i = 0, n = w.ants.hwm; i < n; i++) {
+    const slots = this.active.slots;
+    for (let k = 0, n = this.active.count; k < n; k++) {
+      const i = slots[k] as number;
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
       const tk = task[i] as number;
@@ -573,14 +595,16 @@ export class AntSystem {
     c.lastTrail[i] = 0;
   }
 
-  #interact(ctx: TickContext, w: World): void {
+  #interact(ctx: TickContext): void {
     const c = this.#cols;
     const a = this.#a;
     const t = this.#tables;
     const { stepDt, task, taskState, heading, posX, posY, homeX, homeY, colony } = c;
     const rad2 = a.entranceRadiusPu * a.entranceRadiusPu;
     const piles = t.pileCount;
-    for (let i = 0, n = w.ants.hwm; i < n; i++) {
+    const slots = this.active.slots;
+    for (let k = 0, n = this.active.count; k < n; k++) {
+      const i = slots[k] as number;
       if ((stepDt[i] as number) === 0) continue;
       const tk = task[i] as number;
       if (tk === Task.EXPLORE) {
@@ -675,13 +699,17 @@ export class AntSystem {
     const c = this.#cols;
     const { stepDt, task, gen } = c;
     const reg = (this.#living as LivingOptions).registry;
+    const slots = this.active.slots;
+    let count = 0;
     for (let i = 0, n = w.ants.hwm; i < n; i++) {
       const dt = stepDt[i] as number;
       if (dt === 0) continue;
       const tk = task[i] as number;
       if (tk === TaskId.IDLE && c.taskState[i] === IdleState.REST) continue; // resting ants stay put
+      slots[count++] = i;
       reg.handler(tk)?.decide(i, dt, (gen[i] as number) * ID_SCALE + i, ctx);
     }
+    this.active.count = count;
   }
 
   #forageDecide(i: number, dt: number, id: number, ctx: TickContext): void {
@@ -741,11 +769,13 @@ export class AntSystem {
     c.heading[i] = h & 0xffff;
   }
 
-  #interactLiving(ctx: TickContext, w: World): void {
+  #interactLiving(ctx: TickContext): void {
     const c = this.#cols;
     const { stepDt, task } = c;
     const reg = (this.#living as LivingOptions).registry;
-    for (let i = 0, n = w.ants.hwm; i < n; i++) {
+    const slots = this.active.slots;
+    for (let k = 0, n = this.active.count; k < n; k++) {
+      const i = slots[k] as number;
       if ((stepDt[i] as number) === 0) continue;
       const tk = task[i] as number;
       if (tk !== TaskId.IDLE || c.taskState[i] !== IdleState.REST)
