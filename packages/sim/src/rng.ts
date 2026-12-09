@@ -20,7 +20,13 @@ export const SystemId = {
   QUEEN: 15,
   BROOD: 16,
   DEATH: 17,
-  // war slice (ADR-011 section 3.2); 18-25 stay free for M2 and MS
+  // 18-21 stay reserved for ADR-009 (BUD, RELOCATE, CASTE, PROCESS)
+  // M2 (ADR-006 section 12): fixed by lane M2-K, the systems arrive with M2-G, M2-F and M2-H
+  DIG: 22,
+  SOIL: 23,
+  FOUND: 24,
+  DISEASE: 25,
+  // war slice (ADR-011 section 3.2)
   COMBAT: 26,
   WAR_AI: 27,
   WAR: 28,

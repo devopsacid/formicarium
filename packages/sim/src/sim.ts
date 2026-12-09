@@ -32,6 +32,8 @@ export const HashTag = {
   COLONY: 5,
   NESTS: 6,
   EVENTS: 7,
+  // 8 stays unused (ADR-008 addendum); 9 death and 10 allocation sit at EVENTS + 2 and + 3
+  SOIL: 11,
 } as const;
 
 export interface World extends SystemWorld {
@@ -44,11 +46,46 @@ export interface World extends SystemWorld {
   readonly focus: FocusRect;
 }
 
-/** A section of the state hash: `tag`, then `wordCount` words written by `write`. */
+/** Where a section writes its words: the state hasher, or a save writer (ADR-007 section 2.1). */
+export interface WordSink {
+  word(w: number): void;
+  /** `length` bytes from byte `offset` (a multiple of 4) of the buffer behind `u32` and `u8`. */
+  bytes(u32: Uint32Array, u8: Uint8Array, offset: number, length: number): void;
+}
+
+/** Where a section reads back what `write` wrote (a loaded save). */
+export interface WordSource {
+  word(): number;
+  /** Copy `length` bytes into `u8` at `offset`; the last word is zero-padded as `bytes` wrote it. */
+  bytes(u8: Uint8Array, offset: number, length: number): void;
+}
+
+/**
+ * A section of the state hash: `tag`, then `wordCount` words written by `write`. The hash is
+ * `write` into a `StateHasher`.
+ */
 export interface HashSection {
   readonly tag: number;
+  /** Bumped when the words change (ADR-007 section 6). Sections that do not save yet omit it. */
+  readonly version?: number;
   wordCount(w: World): number;
   write(h: StateHasher, w: World): void;
+  /** Restore exactly what `write` wrote (ADR-007 section 2.1). Absent until the section saves. */
+  read?(src: WordSource, w: World): void;
+}
+
+/**
+ * A section that also saves and loads (ADR-007 section 2.1): `write` takes any `WordSink` (the
+ * `StateHasher` or a save writer), and `version` and `read` are required. A `StateSection` is a
+ * `HashSection` (the hasher is a `WordSink`), so `registerHashSection` takes it; the save lane enumerates them with
+ * `Sim.stateSections()`.
+ */
+export interface StateSection {
+  readonly tag: number;
+  readonly version: number;
+  wordCount(w: World): number;
+  write(sink: WordSink, w: World): void;
+  read(src: WordSource, w: World): void;
 }
 
 type IntentOf<K extends IntentKind> = Extract<Intent, { kind: K }>;
@@ -157,6 +194,13 @@ export class Sim {
       throw new Error(`duplicate hash tag ${section.tag}`);
     this.#sections.push(section);
     this.#sections.sort((a, b) => a.tag - b.tag);
+  }
+
+  /** The registered sections that also save and load, in tag order (ADR-007 section 2.1). */
+  stateSections(): readonly StateSection[] {
+    return this.#sections.filter(
+      (s): s is HashSection & StateSection => s.read !== undefined && s.version !== undefined,
+    );
   }
 
   /** Replace the handler of an intent kind (brush has none until the fields lane adds one). */
