@@ -1086,3 +1086,32 @@ rock), `nav-derived.test.ts` (rooms, fields and climate of a running scenario af
 edits equal a fresh system; the commit allocates no buffers).
 
 ### M2-N measurements (2026-12-09)
+
+- **Hashes: none changed.** trail-toy seed 7 3000 ticks `cfcf824cd9eee1f0`, war-duel seed 7 6000
+  ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e` and the m2-nest golden save
+  are the values of M2-K/M2-S, because a legacy chamber is one room and the steering vectors and draws
+  are unchanged. `pnpm golden:update` was not run. Golden e2e (`@golden`) passes on chromium, firefox
+  and webkit.
+- **Bands** (`fm colony m1-colony --seeds 20 --days 40 --gate`): identical to M2-K (B3 3.33, B4 0.389
+  at 18/20, B5 0.286, B6 1.25, B7e/l/p 0.348/0.401/0.252, B8 2.33, B10 1647); the three cut scenarios
+  (8 seeds, 32 days) pass; `test:emergence`, `test:war` and both golden replays pass.
+- **Tick cost**, paired alternations against the M2-K base `c77a80e` on an idle-ish machine
+  (load 1.1 to 2.0, Node 22): `bench-20k-living` 11.20/11.33/11.13 ms on base against
+  11.48/11.21/11.35 ms here; `bench-20k-nest` 10.90/11.01 against 11.05/11.11 ms, so +0.1 ms and
+  inside the §13 budget. Two findings on the way: (a) a `uint32` draw passed as a function argument is
+  boxed (the undertaker waypoint allocated about 1 KB per tick and failed the M2-H zero-alloc probe, and
+  cost about 1.4 ms); `randCell` is read inside the callee; (b) `bench-20k-nest` as M2-D authored it
+  has its twelve rooms disconnected from its tunnels (a rock row separates them), so 16,000 foragers
+  stay in LEAVE with an unreachable EXIT field; the early exit of `steer` keeps that cheap, but M2-E
+  should connect the rooms. In a nest with several rooms the LEAVE and UNLOAD steering runs every
+  `walkerSteerCadenceTicks`-th tick (a one-room nest keeps per-tick steering).
+- **Commit cost** on `bench-20k-nest` (27,000 air cells, 512 x 200 section; machine load 3 to 6, so
+  upper bounds): rooms 2.6 ms, a commit with nothing to do 4.9 ms, 8 fields recomputed in 3.4 ms
+  (§13 target 5 ms), a commit that closes a cell 10 ms in all (including the kernel's `rebuildDerived`,
+  1.7 ms). Commits happen only when planes change, none in the benches. M2-G can cut the cost by
+  giving `SoilGrid` a changed-cell rectangle: every pass here walks the air list.
+- **For M2-H and M2-G.** `NestNavigation.rooms.roomAt(row, cx, cy)` is the room id; M2-H's `roomOf`
+  stays on tags (its key space is `nest * 16 + tag`; the room ids go to 64), swap it when disease
+  moves to rooms. A proximity-contact hook exists: `AntSystem`'s movement already reads the 4 cm bucket
+  count for tunnel congestion, so a contact event per crowded bucket (or the nurse and undertaker
+  `reachable` checks) could feed grooming without trophallaxis; not implemented here.
