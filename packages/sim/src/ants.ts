@@ -522,18 +522,20 @@ export class AntSystem {
       let ny = y + dispY(s, h) * dt;
       if (lay !== 0) {
         // nest cells (living colonies only): the swept test stops at the first solid cell
-        // (ADR-006 section 6.1)
-        const p = this.#p5;
-        p[0] = x;
-        p[1] = y;
-        p[2] = nx;
-        p[3] = ny;
-        p[4] = h;
-        const nests = (this.#living as LivingOptions).nests;
-        nests.sweep(nests.nestOfLayer(lay), p);
-        nx = p[2] as number;
-        ny = p[3] as number;
-        h = p[4] as number;
+        // (ADR-006 section 6.1); a step inside one cell cannot hit a wall and skips the call
+        if (x >> 8 !== nx >> 8 || y >> 8 !== ny >> 8) {
+          const p = this.#p5;
+          p[0] = x;
+          p[1] = y;
+          p[2] = nx;
+          p[3] = ny;
+          p[4] = h;
+          const nests = (this.#living as LivingOptions).nests;
+          nests.sweep(nests.nestOfLayer(lay), p);
+          nx = p[2] as number;
+          ny = p[3] as number;
+          h = p[4] as number;
+        }
       } else {
         if (nx < 0) {
           nx = 0;
