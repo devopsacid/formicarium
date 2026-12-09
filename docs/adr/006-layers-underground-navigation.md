@@ -992,3 +992,97 @@ the code differs from, or fills in, the text above:
    days are 1,105, 552 and 1,657 ticks at the default year) and `...PerRealDay` keys life-history
    rates (`lifeHistoryRateQ32`, per tick; the room exposure is 3.62e-4 per corpse per 10-tick
    visit). `loadTuning` takes the time basis for them (`loadRuntime` passes it).
+
+## Addendum 2026-12-09: M2-N navigation and rooms as built (`lane/m2-n`)
+
+M2-N built the §15 row: rooms, the distance fields, climate with the preferred rooms, tunnel
+congestion, and the steering call sites. Where the code differs from the text above:
+
+1. **One consumer.** `NestNavigation` (`flowfield.ts`) is the single topology-commit consumer of
+   M2-N, registered after the kernel's own (so `NestTable.airCells` and the tag lists are fresh).
+   It owns `RoomMap` (`rooms.ts`), `FlowFields` and `NestClimate` (`climate.ts`) and runs them in
+   the order the data needs: rooms; the air-and-seed scan with its diff; the EXIT field; the room
+   EXIT distances and the climate (they read EXIT); the effective seeds; the other seven fields.
+   `Colony.nav` (null in toy scenarios) hands it to the tests and to `AntSystem`, `NurseTask`,
+   `UndertakerTask` and `IdleTask` as `nav`. The environment cadence (§10.2) runs in the
+   intents-phase `SOIL` system, after the commit, every `environmentPeriodTicks` staggered by row
+   (`nav.environment(row)`); it only reads hashed state, so its phase does not matter for
+   determinism. Nothing M2-N adds is hashed or saved, so there is no new `StateSection`; after a
+   load `soil.restoreDerived()` rebuilds it. (A row that is filled before a load and empty after
+   it is not committed by `restoreDerived`; M2-S's `clearSections` does not flag it. Harmless
+   today, because empty rows hold nothing that an ant reads.)
+2. **Rooms** (§10.1) as written. `RoomMap` also keeps the air list of the row (scan order) and the
+   previous one, which the commit uses for its diffs and which makes every pass cost the air
+   cells, not the 102,400 cells of the largest plane. Per room: cells, box, centroid, tag counts
+   (dominant tag), `depthCm` (mean cell centre depth, half up), EXIT distance (minimum over its
+   cells), and its cells in scan order for O(1) draws (`pointInRoom`: the box formula, else a
+   uniform cell of the room, as the kernel's `pointInZone`). Tunnel capacity per cell is
+   `tunnelAntsPerCmWidth` × 2 when the air cell has an air neighbour on both axes, else × 1
+   (the "1 or 2 cells" of §6.1).
+3. **Fields** (§6.2). u16, planes indexed like the soil planes, eight per row, allocated at load for
+   every row. Costs 2 and 3, no corner cutting; sums clamp to 65,534 (a saturated cell stays
+   reachable), 65,535 is unreachable. The engine is a FIFO label-correcting queue (one circular
+   `Int32Array` of `maxW × maxD + 1` and an in-queue byte plane), not a bucket queue: it converges
+   to the exact fixpoint from any start, which is what both recompute and relaxation need. Per
+   commit: closed cells, or a seed removed, recompute the affected field (all of them for a closed
+   cell); opened cells and added seeds relax. Relaxation also re-offers every reachable neighbour
+   of an opened cell, because an opened cell un-blocks the *diagonal* between two of its
+   neighbours (the corner rule): a first version missed this and the random-section test found it.
+   More than 2,048 changed cells in one commit fall back to a recompute. Seeds as §6.2 with these
+   precisions: EXIT is the air cell of every open entrance (a sealed or filled one is not a seed;
+   a flag change without a plane change needs `nav.commit(row)`, which M2-G's sealing does
+   anyway through its FILL cells); DIG is air next to a DIG_MARK solid cell (N, W, E, S) or on a
+   FILL_MARK cell; **BROOD and PUPA seed the BROOD-tagged and PUPA-tagged cells of the preferred
+   room, not its whole floor**, so that a room shared by several tags (the legacy chamber) still
+   has a gradient target; tagged cells in tunnels are seeds of STORE, QUEEN, ENTRY and SPARE but
+   not of the preferred-room fields. Fallbacks as written; QUEEN without a tag goes to the room
+   with the smallest EXIT distance (lowest id on a tie; the lowest room when none is reachable),
+   or to the EXIT seeds when the nest has no room. `reachable`/`canSee` for targets found through
+   the spatial hash: the same room, or air along the segment sampled every quarter cell.
+4. **Climate** (§10.2) as written with the data names of the 2026-12-03 addendum. `Tsurf` is
+   `m1TemperatureC`; the moisture class is dry or moist from the soil block (legacy nests: moist)
+   and `ClimateOptions.moistureClass` is the hook for M2-G's rain (wet). The stone bonus is ×1
+   (the stone `heatStoreRatio` factor of the design file is 1 for STONE). A room is flooded when
+   more than half of its cells have the WET bit or lie at or below `groundwaterY` (a row with
+   `groundwaterY` ≤ 0 has no groundwater, which is the legacy value). Preferred BROOD: eligible
+   BROOD rooms (not flooded) with humidity at least `broodHumidityMinQ8` first, then eligible
+   ones, closest to `broodOptimumC`, ties lowest id. Preferred PUPA: the warmest eligible PUPA
+   room, ties the driest; `preferredPupa()` falls back to the BROOD room, while the PUPA field
+   follows BROOD through its own fallback. The CO2 slowdown of speed is not applied: it is M2-C's
+   (this file only computes `co2Q8` and the room flags; `RoomFlag.UNSTABLE` is M2-G's).
+5. **`depthCurveQ16`** is generated by `gen-tables.ts` (BigInt fixed point, as the other tables) into
+   `generated/tables.ts` as `DEPTH_CURVE_Q16` (`Uint32Array`, 201 entries by whole cm: 65,536
+   does not fit a u16) with its hash in `TABLE_HASHES`. The damping depth is the constant 12 cm in the
+   generator; a test pins it to `tuning.climate.dailyDampingDepthCm`.
+6. **Steering.** `NestNavigation.steer(row, field, x, y, tx, ty, out)` writes the vector the call
+   site then gives to `NestWalker.steer` (same noise and draws as M1): straight at the target when
+   ant and target cell are in the same room, else toward the centre of the lowest-cost neighbour
+   cell of `field` (ties N, E, S, W, NE, SE, SW, NW; diagonals only past air corners), and straight
+   at the target when the ant is in rock or outside the section, the field is unreachable or 0
+   there, or no neighbour improves. `NestWalker.steerTo` (new, `nest-walk.ts`) does the cadence
+   check first so a skipped tick costs nothing. Call sites: nurse FETCH and RETURN_PORTION (STORE),
+   SEEK waypoint (BROOD), GO to the queen (QUEEN; she may be in another room), GO to a larva only
+   when `reachable`; undertaker CARRY (EXIT), SEEK and corpse search with `reachable`; idle FEED
+   (STORE); forager LEAVE (EXIT, the home vector as target) and UNLOAD (STORE). The undertaker's
+   SEEK picks, in a nest with more than one room, a point in its own room, and one draw in eight a
+   point of a BROOD, STORE, QUEEN or ENTRY zone reached along that field, so every room is
+   cleaned; in a one-room nest it is M1's `pointInChamber` draw. An undertaker in a tunnel heads
+   for the QUEEN field until it is in a room. **A legacy chamber is one room, so every steering
+   vector, every draw and so every hash of a legacy scenario is unchanged** (tests below).
+7. **Tunnel congestion** (§6.1). In `AntSystem`'s movement, a nest-layer mover whose cell has a
+   tunnel capacity `c` > 0 is slowed by `crowdSpeedQ8` when its 4 cm bucket holds more than `c`
+   ants. Rooms keep `nestCrowdSlowdown` false. One u8 plane read per nest mover.
+8. **Files outside the §15 row that this lane touched:** `scenario.ts` (builds `NestNavigation`,
+   passes `nav` to the tasks, the environment cadence in the intents-phase system, `Colony.nav`),
+   `nest-walk.ts` (`steerTo`), `tools/src/gen-tables.ts` with its test, and the option types of
+   `AntSystem`, `NurseTask`, `UndertakerTask` and `IdleTask`. M2-G rebases on these.
+
+Tests: `rooms.test.ts` (rule, ids, 64 rooms, capacities, random sections against an independent
+flood fill), `flowfield.test.ts` (random sections against an independent Bellman-Ford reference
+for every plain field, relaxation equals recompute with the relaxation path asserted, closes and
+sealing, saturation on a 50,000-cell serpentine, fallbacks), `climate.test.ts`,
+`nav-steer.test.ts` (steering rules, a nurse crosses a two-room nest by a tunnel, never in
+rock), `nav-derived.test.ts` (rooms, fields and climate of a running scenario after random plane
+edits equal a fresh system; the commit allocates no buffers).
+
+### M2-N measurements (2026-12-09)
