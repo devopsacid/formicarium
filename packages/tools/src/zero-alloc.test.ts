@@ -112,12 +112,16 @@ describe('zero allocation in the agent tick path', () => {
       ['m1-colony', true, 4000],
       ['bench-20k-living', false, 2500],
       ['bench-20k-living', true, 2500],
-      // an M2 scenario: the disease system is on (source scan and the per-ant visit)
-      ['bench-20k-nest', false, 2500],
     ] as const) {
       const r = allocatedPerTick(reduced, 150, 4, 0, scenario, 0, warmup);
       expect(r.median, `${scenario} reduced=${reduced}`).toBeLessThan(300);
       expect(r.p90, `${scenario} reduced=${reduced}`).toBeLessThan(3000);
     }
+  }, 600_000);
+
+  it('an M2 nest with the disease system on allocates (almost) nothing: bench-20k-nest', () => {
+    const r = allocatedPerTick(false, 150, 4, 0, 'bench-20k-nest', 0, 2500);
+    expect(r.median).toBeLessThan(300);
+    expect(r.p90).toBeLessThan(3000);
   }, 600_000);
 });
