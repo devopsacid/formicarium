@@ -1,6 +1,7 @@
 /**
- * Entity layout 2 (ADR-008 section i.4) changes the golden hash only through the layout word in
- * the header and the two new zero columns. This test recomputes the layout-1 hash of the final
+ * Entity layouts 2 and 3 (ADR-008 section i.4, ADR-006 section 11.1) change the golden hash only
+ * through the layout word in the header and the new columns (`nest` is 255 in a toy run, the
+ * others zero). This test recomputes the layout-1 hash of the final
  * state of the committed golden run, section by section, and compares it with the hash that
  * `golden:update` pinned before the bump. If it holds, nothing else in the toy simulation moved.
  */
@@ -24,10 +25,12 @@ vi.setConfig({ testTimeout: 120_000 });
  * Final hash of the golden run under entity layout 1: `d2142ce7e94c2c4d` before the bump. It is
  * recomputed whenever the golden run moves for an intended sim or data change; the test proves
  * only that layout 2 adds nothing but the layout word and the two zero columns. Re-pinned
- * 2026-12-09 with the walker steer cadence (golden 83a14c0e207e2761).
+ * 2026-12-09 with the walker steer cadence (golden 83a14c0e207e2761); unchanged by layout 3
+ * (golden cfcf824cd9eee1f0), which is what this test proves.
  */
 const LAYOUT_1_FINAL_HASH = '18cf6edf3f9d4ff2';
-const LAYOUT_2_ONLY_COLUMNS = new Set(['deathCause', 'deathTick']);
+// layout 2 added the death columns, layout 3 (ADR-006 section 11.1) the `nest` column and the hashed `contactTick`
+const LAYOUT_2_ONLY_COLUMNS = new Set(['deathCause', 'deathTick', 'nest', 'contactTick']);
 
 function legacyLayout1Hash(c: Colony): string {
   const sim: Sim = c.sim;
@@ -68,7 +71,7 @@ function legacyLayout1Hash(c: Colony): string {
   return hex16(lanes[0] as number, lanes[1] as number);
 }
 
-describe('entity layout 2 versus the layout-1 golden', () => {
+describe('entity layout 3 versus the layout-1 golden', () => {
   it('the final state of the golden run hashes to the layout-1 value without the new columns', () => {
     const dir = new URL('../fixtures/golden/', import.meta.url);
     const log = new Uint8Array(readFileSync(new URL('trail-toy.flg', dir)));
@@ -85,6 +88,6 @@ describe('entity layout 2 versus the layout-1 golden', () => {
     expect(r.ok).toBe(true);
     expect(colony).toBeDefined();
     expect(legacyLayout1Hash(colony as Colony)).toBe(LAYOUT_1_FINAL_HASH);
-    expect(r.finalHash).not.toBe(LAYOUT_1_FINAL_HASH); // the layout word and 2 columns do count
+    expect(r.finalHash).not.toBe(LAYOUT_1_FINAL_HASH); // the layout word and the new columns do count
   });
 });

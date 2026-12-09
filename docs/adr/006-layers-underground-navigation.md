@@ -827,3 +827,100 @@ from the text above or from `docs/design/m2-nest-numbers.md` §12:
    rectangles with `ZoneKind` tags), `EventKind.RAIN` 4 and `VIBRATION` 5 with optional
    `durationTicks`, `intensityQ8`, `nest`, and `NestMode`. For an M2 nest `RuntimeScenario.nest`
    (the legacy chamber) is null. `events.ts` does not handle kinds 4 and 5 yet (M2-G).
+
+## Addendum 2026-12-09: M2-K kernel as built (`lane/m2-k`)
+
+M2-K built the first part of the §15 row: entity layout 3, the soil grid, the `NestTable` rework
+with the legacy carve, entrances and crossings per entrance, the swept cell test, the topology
+commit hook, `StateSection` and SystemIds 22–25. Where the code differs from the text above:
+
+1. **Entity layout 3** (`store.ts`, `layout-version.ts`). `nest` (column 39, u8, `NO_NEST` = 255) and
+   `contactTick` (column 40, now hashed) are appended; `stepDt` stays the one scratch column.
+   `ColumnStore.spawn` takes an optional `nest`; left at `NO_NEST` it is taken from the layer
+   (`layer − 2` on a nest layer, else none), so eggs laid by a queen and every other existing spawn
+   call need no edit, and eclosion keeps the slot's value. A founding queen is spawned on the surface
+   with her nest row explicit. `size` is in 0.1 mm: the runtime still holds 0.05 mm (`size005Mm`,
+   `runtime/` is M2-D's), and `sizeTenthMm()` converts half up where the sim writes the column
+   (`newborn.ts`, `scenario.ts`). `SIM_ENTITY_LAYOUT_VERSION` is 3, equal to the protocol's
+   `ENTITY_LAYOUT_VERSION`; the input-log header word changes 2 → 3 (ADR-004 addendum of the same
+   date), no log or protocol version changes. The hash order of the columns is still the registry
+   order (hashed, then scratch).
+2. **Column placement** (performance design, owner declined splitting brood into a slot range).
+   Columns carry an optional `hot` mark (the ones every per-tick walk reads: flags, kind, layer,
+   position, heading, speed, task state, home vector, colony, `stepDt`). Placement puts the hot
+   columns first and starts each column on its own cache set (a `k × 17` line skew inside a 4 KiB
+   page): at capacity 65,536 every column otherwise starts on a 64 KiB multiple, so the 12–16
+   streams of a walk all map to the same L1 and L2 sets. `ColumnInfo.offset` is the placed offset,
+   `columns` stays in hash order, so hash, save and the snapshot are unaffected by the placement.
+3. **Soil grid** (`soil.ts`). `SoilGrid(rows, maxW, maxD)` allocates both planes for every row at
+   load (stride and rows rounded up to 64, 32 headroom rows). `beginSection` makes the allocation
+   BEDROCK and the logical section AIR; `fillMaterial`, `generate` (bands, then stones, then
+   roots), `carve` and `paintTag` fill it. Generator draws are
+   `rand(seed, WORLDGEN, 0, row × 65,536 + k, j)` with `k` = `0x8000 + cy` and `j` = `cx` for the
+   band cells, `0x9000 + s` (draws x, y, radius) for stones and `0xa000 + r` for roots; the offsets
+   keep the soil draws off the founders' `ord` draws of the same system key. Stones are discs
+   (radius in whole cells), roots wander ±1 column per row from the ground line. Dirty bits are one
+   byte per 64 × 64 chunk, set by `setSoil` and `setMark` (and by the bulk fills).
+4. **SOIL section** (tag 11, `HashTag.SOIL`, version 1): a leading word with the number of filled
+   rows, then per row the row, W, D and the `soil` and `mark` bytes of the headroom and soil rows at
+   the full allocated stride (the padding columns are constant, so this is the same state as the
+   ADR's `columns 0..W−1`, and rows stay word-aligned for `bytes`).
+5. **`NestTable`** keeps the M1 member names that other systems read. Hashed per row (NESTS tag 6,
+   version 2, 25 words): layer, colony, `active`, `foundedTick`, `state`, section W and D, anchor,
+   axis, `groundwaterY`, the four entrance slots, the four counters, midden and both stores.
+   Derived and not hashed: `entrance` (main entrance), `widthPu`, `heightPu`, `portalX`, `portalY`
+   and the zone rectangles. For a legacy nest these stay the chamber rectangle and the rectangle
+   list, because the client's world-objects record (format 3 and 4) still draws a chamber; for an
+   M2 nest `widthPu` and `heightPu` are the section in pu. The soil allocation decides how many
+   rows exist: a scenario declares all of them at load, rows beyond `colonyCount` inactive
+   (`maxNests` of an M2 scenario), so `count` equals the number of allocated rows, the bucket grids
+   of every row exist, and founding in the tick allocates nothing. Spare rows have colony 0 until a
+   founding queen activates one.
+6. **Legacy carve** (§4.3) as written, with these details: zones are painted by cell centre, the
+   first rectangle wins (the M1 grid rule, so the tags equal the M1 zones for whole-centimetre
+   data); the portal is the centre of its ground-row cell (half a centimetre right of M1's cell
+   edge), and an arriving ant lands `entranceRadiusCm` below it, or in the lowest air cell above
+   that depth if the shaft is shorter; the section's left edge is the chamber's left edge.
+7. **Query mapping** (§4.2). `zoneIndexOfKind` answers 0 or −1 (a tag exists or not). `zoneCentre`
+   and `pointInZone` use the derived per-tag bounding box exactly as M1 used the rectangle. When the
+   drawn cell does not carry the tag the kernel falls back to the first tagged cell in scan order:
+   the up-to-seven retry draws of §4.2 need the caller's key, which the M1 call signature does not
+   carry, so M2-N adds them with the room query. `pointInChamber` uses the bounding box of the
+   nest's air and, when the drawn cell is rock, the next air cell in scan order; rooms replace the
+   box in M2-N. For a rectangular region draw 0 always hits, so M1 results are unchanged.
+8. **Entrances** (§5). `MAX_ENTRANCES` is 64; rows gain `nest`, `cellX`, `flags` (`EntranceFlag`)
+   and `moundGrains` (`entranceMound`); the WORLD section of a living scenario hashes the four new
+   words per entrance (format 2 only; the toy section is unchanged). `crossToNest` and
+   `crossToSurface` pick the open entrance nearest to the ant (ties: list order), return `false`
+   when none is open, and `NestTable.surfacePoint` is the section axis map of §2 (cos and sin
+   tables, integer rounding). A forager's `#crossHome` uses the ant's `nest` column.
+9. **Swept movement** (§6.1), `NestTable.sweep`. Integer DDA over the cells of the segment (tie:
+   x first). On a solid cell the ant stops at the edge of the last air cell, the heading reflects
+   on the blocked axis, and the remaining motion along the other axis is swept again from there
+   (at most three passes, so both axes reflect at a corner). A step inside one cell returns at
+   once. An ant that starts in rock (buried) may leave it. Out-of-section cells and the headroom
+   rows are solid. This replaces `clampToChamber`; the surface edge clamp is unchanged.
+10. **Topology commit.** `SoilGrid` flags a row on every plane write; `commitTopology` runs the
+    registered consumers per flagged row in ascending order, and the kernel's own consumer rebuilds
+    the derived tag boxes and the air box. A `SystemId.SOIL` system runs the commit last in the
+    `intents` and `interactions` phases (`LIVING_PHASE_ORDER` lists it); M2-N adds rooms, fields
+    and climate as consumers, M2-G changes planes in those two phases. `restoreDerived` runs one
+    full commit per filled row after a load. Tests: derived tag data equals a brute-force rebuild
+    after random plane edits, and at random ticks of a running scenario.
+11. **`StateSection`** (`sim.ts`, ADR-007 §2.1). `WordSink` and `WordSource` are the interfaces,
+    `StateSection` adds `version` and `read` to a section whose `write` takes any sink (the
+    `StateHasher` is one); it is assignable to `HashSection`, so `registerHashSection` takes both,
+    and `Sim.stateSections()` lists those that save. Implemented here with `read`: HEADER (checks
+    seed, layout and data hash), ENTITIES (`ColumnStore.restoreBookkeeping` rebuilds the free
+    bitset), WORLD, COLONY of toy scenarios, NESTS and SOIL. The other sections keep `write` only
+    until their owners add `read` (conflict note 7).
+12. **M2 scenarios load.** `createScenarioSim` accepts `NEST_SCENARIOS`. A prebuilt M2 nest
+    (`m2-rain-collapse`, `bench-20k-nest`) is generated from its soil block, carved, given its
+    entrance cells and `groundwaterY`; a founding scenario (`m2-founding`, `m2-nest`) declares an
+    inactive row without planes and spawns its queen on the surface at the landing point with
+    `nest` 0. Both step. There is no digging, rain, founding or room logic yet (M2-G, M2-F, M2-N).
+13. **SystemIds** 22 DIG, 23 SOIL, 24 FOUND, 25 DISEASE are fixed in `rng.ts`.
+
+Not done in M2-K and left to the lanes named in §15: `NestTable` has no mound placement, sealing
+or blueprint code (M2-G); the `contactTick`-style hashing of any later column is theirs; the
+nest-layer tunnel slowdown and field steering are M2-N's.

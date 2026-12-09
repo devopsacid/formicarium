@@ -489,3 +489,13 @@ The strict reader refused `intent stamped N is not before the end tick N`, so a 
 ### Addendum 2026-12-02: optional `canSave` on `ready`
 
 The worker's `ready` message has an optional `canSave?: boolean` (`packages/protocol/src/messages.ts`). The real (living) backend has no `saveState` yet, so it sends `canSave: false`; the client then turns autosave off, and F5 and the save buttons show an info toast (`saves.toast.notYet`) instead of asking the worker. A `save_failed` reply is no longer fatal. A missing field means `false` (no save writer), so a worker that does not send it never gets a save request. The field is additive and optional: `PROTOCOL_VERSION` is unchanged, and no snapshot or input-log byte changed.
+
+### Addendum 2026-12-09: sim entity layout 3 in the input-log header
+
+Lane M2-K moved the sim's entity column layout to version 3 (ADR-006 addendum 2026-12-09:
+`nest` column, hashed `contactTick`, `size` in 0.1 mm). The FLG1 header already carries an entity
+layout word (bytes 28..29) that the writer fills from `SIM_ENTITY_LAYOUT_VERSION` and the reader
+checks; it is now 3, so logs written by a layout 2 build (including the old golden logs) are refused
+and the golden logs were re-recorded. `INPUT_LOG_VERSION`, `PROTOCOL_VERSION` and
+`SNAPSHOT_LAYOUT_VERSION` do not change: the protocol's `ENTITY_LAYOUT_VERSION` has been 3 since
+MS-P0, and the snapshot columns do not depend on the sim's column placement.
