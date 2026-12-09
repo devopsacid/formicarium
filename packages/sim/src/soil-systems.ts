@@ -74,7 +74,9 @@ export function installSoilSystems(c: Colony, walker: NestWalker): void {
       moisture,
       collapse,
       entranceRadiusPu: c.tuning.ant.entranceRadiusPu,
+      book: living.book,
     });
+    c.sim.register('colony', dig);
     living.dig = dig;
     allocation.dig = dig;
     c.sim.setIntentHandler('blueprint', (intent) => void dig?.applyBlueprint(intent));

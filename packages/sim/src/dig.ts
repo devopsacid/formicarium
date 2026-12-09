@@ -17,7 +17,8 @@
  * leaves the task). `carriedAmount` of a SOIL load stays 0: the death path counts a carried load
  * as lost food by that field.
  */
-import { BlueprintOp, WorkerVisual } from '@formicarium/protocol';
+import { BlueprintOp, WorkerVisual, ZoneKind } from '@formicarium/protocol';
+import { TUNING } from '@formicarium/data';
 import type { BlueprintIntent } from '@formicarium/protocol';
 import { Field, UNREACHABLE, type NestNavigation } from './flowfield.ts';
 import { NO_ENTRANCE, type NestTable } from './nest.ts';
@@ -25,8 +26,13 @@ import type { NestWalker } from './nest-walk.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { TickContext } from './scheduler.ts';
+import { NestState } from './nest.ts';
 import { Mark, Material, SOIL_HEADROOM, soilByte } from './soil.ts';
-import type { AntStore } from './store.ts';
+import { Census } from './colony.ts';
+import type { ColonyBook } from './colony.ts';
+import { Flag, Kind, type AntStore } from './store.ts';
+import type { System } from './scheduler.ts';
+import type { World } from './sim.ts';
 import { Carried, IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 import { EntranceFlag, MAX_ENTRANCES, MAX_ENTRANCES_PER_NEST } from './world.ts';
 import { syncEntranceFlags, type CollapseSystem } from './collapse.ts';
@@ -49,6 +55,8 @@ const F_EXIT = Field.EXIT;
 const MARK_DIG = Mark.DIG;
 const MARK_FILL = Mark.FILL;
 const MARK_WET = Mark.WET;
+/** Mark bit 3 (reserved in ADR-006 section 3.2): a DIG_MARK set by the colony's own rule, not the player. */
+export const MARK_AUTO = 8;
 const HEAD = SOIL_HEADROOM;
 /** `carriedType` 6 SOIL (ADR-006 section 11.1; `Carried` of tasks.ts lists the M1 values only). */
 const SOIL = 6;
@@ -59,6 +67,8 @@ const OFFSET_MASK = (1 << OFFSET_BITS) - 1;
 const CELL_GRAINS = 8;
 /** A dumping digger drops its grain within this distance (pu) of the dump point. */
 const DUMP_ARRIVE_PU = 256;
+/** The colony phase closes a window every this many ticks (`colony.ts`). */
+const WINDOW_TICKS = 10;
 /** A digger that cannot reach any face gives the task up after this many ticks. */
 const UNREACHABLE_QUIT_TICKS = 100;
 
@@ -82,9 +92,12 @@ export interface DigOptions {
   collapse: CollapseSystem;
   /** The entrance radius of a crossing, pu (`tuning.ant.entranceRadiusPu`). */
   entranceRadiusPu: number;
+  /** Census of the colonies (the colony's own marking reads the counts of the window just closed). */
+  book: ColonyBook;
 }
 
-export class DigSystem implements DigHooks {
+export class DigSystem implements DigHooks, System<World> {
+  readonly id = SystemId.DIG;
   readonly cellsPerDigger: number;
   /** Cells opened by diggers, grains dumped, fills done since the start (diagnostics, not state). */
   cellsOpened = 0;
@@ -94,6 +107,16 @@ export class DigSystem implements DigHooks {
   readonly #o: DigOptions;
   readonly #c: AntStore['cols'];
   readonly #face: Int32Array;
+  /** Per row: solid cells marked for digging by the player (DIG without the AUTO bit). */
+  readonly #player: Int32Array;
+  readonly #roomCount = new Int32Array(66);
+  readonly #areaQ16: number;
+  readonly #expandQ16: number;
+  readonly #autoPerWindow: number;
+  readonly #autoMax: number;
+  readonly #autoTunnel: number;
+  readonly #blockW: number;
+  readonly #blockH: number;
   readonly #key = systemKey(SystemId.DIG, 0);
   readonly #pt = new Int32Array(2);
   readonly #opt = { nest: 0, cellX: 0, flags: 0 };
@@ -119,6 +142,14 @@ export class DigSystem implements DigHooks {
     this.#fillTicks =
       CELL_GRAINS * Math.max(1, o.rt.materials.grainDigTicks[Material.LOOSE] as number);
     this.#face = new Int32Array(o.nests.soil.rows);
+    this.#player = new Int32Array(o.nests.soil.rows);
+    this.#areaQ16 = Math.round(TUNING.colony.nestAreaPerEntityCm2 * 65_536);
+    this.#expandQ16 = t.dig.expandAboveQ16;
+    this.#autoPerWindow = t.dig.autoMarkCellsPerWindow;
+    this.#autoMax = t.dig.autoMarkCellsMax;
+    this.#autoTunnel = t.dig.autoTunnelCells;
+    this.#blockW = t.dig.autoRoomBlockWidthCells;
+    this.#blockH = t.dig.autoRoomBlockHeightCells;
     o.nests.soil.onTopologyCommit((row) => this.#countFace(row));
     o.registry.register(this.#handler());
   }
@@ -134,6 +165,7 @@ export class DigSystem implements DigHooks {
     const soil = this.#o.nests.soil;
     if (!soil.isFilled(row)) {
       this.#face[row] = 0;
+      this.#player[row] = 0;
       return;
     }
     const m32 = soil.u32(row, 'mark');
@@ -144,6 +176,7 @@ export class DigSystem implements DigHooks {
     const d = soil.depth(row);
     const diggable = this.#o.rt.materials.diggable;
     let n = 0;
+    let player = 0;
     for (let k = 0, words = m32.length; k < words; k++) {
       if (m32[k] === 0) continue;
       for (let at = k << 2, e = at + 4; at < e; at++) {
@@ -153,6 +186,7 @@ export class DigSystem implements DigHooks {
         const cx = at - (cy + HEAD) * stride;
         if (cy < 0 || cy >= d || cx >= w) continue;
         const b = plane[at] as number;
+        if (b !== 0 && (m & MARK_DIG) !== 0 && (m & MARK_AUTO) === 0) player++;
         if (b === 0) {
           if ((m & MARK_FILL) !== 0) n++;
         } else if (
@@ -165,6 +199,7 @@ export class DigSystem implements DigHooks {
       }
     }
     this.#face[row] = n;
+    this.#player[row] = player;
   }
 
   #airNeighbour(
@@ -437,6 +472,201 @@ export class DigSystem implements DigHooks {
     const e = this.#entranceNear(row, (c.posX[i] as number) >> 8);
     if (e === NO_ENTRANCE) return;
     nests.world.entranceMound[e] = (nests.world.entranceMound[e] as number) + 1;
+  }
+
+  // ---- the colony's own digging (ADR-006 section 7.3) ----
+
+  /** The window close of the colony phase: every nest with an open state may mark cells. */
+  run = (ctx: TickContext): void => {
+    if (ctx.tick % WINDOW_TICKS !== WINDOW_TICKS - 1) return;
+    const { nests } = this.#o;
+    for (let row = 0; row < nests.count; row++) {
+      if (nests.active[row] !== 1 || nests.state[row] !== NestState.OPEN) continue;
+      this.#autoMark(row);
+    }
+  };
+
+  /**
+   * Crowding is the entities inside (workers on the nest layer, queens, brood) times
+   * `nestAreaPerEntityCm2` over the air of the tagged rooms. Above `expandAboveRatio`, with fewer
+   * than `autoMarkCellsMax` marked faces and no player marks, the colony marks up to
+   * `autoMarkCellsPerWindow` solid cells on the boundary of its most crowded tagged room, deeper
+   * first, with that room's tag, skipping cells that would make a ceiling run longer than the
+   * moist span. A nest with no BROOD or no STORE room gets a block of that kind first.
+   */
+  #autoMark(row: number): void {
+    const { nests, nav, book } = this.#o;
+    if ((this.#player[row] as number) > 0 || (this.#face[row] as number) >= this.#autoMax) return;
+    const colony = nests.colony[row] as number;
+    const inside =
+      book.get(colony, Census.NEST_WORKERS) +
+      book.get(colony, Census.QUEENS) +
+      book.get(colony, Census.BROOD);
+    let tagged = 0;
+    for (let t = 1; t < 16; t++) tagged += nests.tagCells(row, t);
+    if (tagged === 0) return;
+    if (Math.floor((inside * this.#areaQ16) / tagged) <= this.#expandQ16) return;
+    // a missing kind is created first: its block waits for the marks already made
+    const missing =
+      nests.tagCells(row, ZoneKind.BROOD) === 0
+        ? ZoneKind.BROOD
+        : nests.tagCells(row, ZoneKind.STORE) === 0
+          ? ZoneKind.STORE
+          : 0;
+    if (missing !== 0 && ((this.#face[row] as number) > 0 || this.#markBlock(row, missing))) return;
+    // the most crowded tagged room: entities per air cell, ties the lowest id
+    const rooms = nav.rooms;
+    const count = rooms.count(row);
+    const per = this.#roomCount;
+    per.fill(0, 0, count + 1);
+    const c = this.#c;
+    const layer = nests.layer[row] as number;
+    for (let i = 0, hwm = this.#o.ants.hwm; i < hwm; i++) {
+      if (
+        c.layer[i] !== layer ||
+        ((c.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE
+      )
+        continue;
+      const k = c.kind[i] as number;
+      if (k !== Kind.WORKER && k !== Kind.QUEEN && k !== Kind.BROOD) continue;
+      const r = rooms.roomAt(row, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+      if (r > 0) per[r] = (per[r] as number) + 1;
+    }
+    let best = 0;
+    for (let r = 1; r <= count; r++) {
+      if (rooms.dominantTag(row, r) === 0) continue;
+      if (
+        best === 0 ||
+        (per[r] as number) * rooms.cellCount(row, best) >
+          (per[best] as number) * rooms.cellCount(row, r)
+      )
+        best = r;
+    }
+    if (best === 0) return;
+    this.#markBoundary(row, best, rooms.dominantTag(row, best));
+  }
+
+  /** Mark up to `autoMarkCellsPerWindow` cells around room `room`, bottom row first. */
+  #markBoundary(row: number, room: number, tag: number): void {
+    const { nests, nav } = this.#o;
+    const rooms = nav.rooms;
+    const soil = nests.soil;
+    const x0 = rooms.minX(row, room) - 1;
+    const x1 = rooms.maxX(row, room) + 1;
+    const y0 = rooms.minY(row, room) - 1;
+    const y1 = rooms.maxY(row, room) + 1;
+    const w = soil.width(row);
+    const d = soil.depth(row);
+    let left = this.#autoPerWindow;
+    for (let cy = y1 < d - 3 ? y1 : d - 3; cy >= y0 && cy >= 1 && left > 0; cy--) {
+      for (let cx = x0 < 1 ? 1 : x0; cx <= x1 && cx < w - 1 && left > 0; cx++) {
+        if (
+          rooms.roomAt(row, cx, cy - 1) !== room &&
+          rooms.roomAt(row, cx, cy + 1) !== room &&
+          rooms.roomAt(row, cx - 1, cy) !== room &&
+          rooms.roomAt(row, cx + 1, cy) !== room
+        )
+          continue;
+        if (this.#markable(row, cx, cy, tag)) left--;
+      }
+    }
+  }
+
+  /** Mark one solid cell for the colony if it is diggable, dry, and keeps its ceiling inside the span. */
+  #markable(row: number, cx: number, cy: number, tag: number): boolean {
+    const soil = this.#o.nests.soil;
+    const at = (cy + HEAD) * soil.stride + cx;
+    const b = soil.soil(row)[at] as number;
+    const m = soil.mark(row)[at] as number;
+    if (b === 0 || (b & 15) === 0 || (m & (MARK_DIG | MARK_FILL)) !== 0) return false;
+    if (this.#o.rt.materials.diggable[b >> 4] !== 1) return false;
+    const gw = this.#o.nests.groundwaterY[row] as number;
+    if (gw > 0 && (cy + 1) * 256 >= gw) return false;
+    if (this.#overspan(row, cx, cy)) return false;
+    soil.setMark(row, cx, cy, (tag << 4) | MARK_DIG | MARK_AUTO);
+    return true;
+  }
+
+  /**
+   * True when opening `(cx, cy)` would give the ceiling run of row `cy - 1` over it a length above
+   * the smallest moist span of its cells (cells already open or marked count as open).
+   */
+  #overspan(row: number, cx: number, cy: number): boolean {
+    const soil = this.#o.nests.soil;
+    const plane = soil.soil(row);
+    const mark = soil.mark(row);
+    const stride = soil.stride;
+    const w = soil.width(row);
+    const m = this.#o.rt.materials;
+    if (cy < 1) return false; // the ground skin never falls
+    let len = 0;
+    let span = 255;
+    for (let dir = -1; dir <= 1; dir += 2) {
+      for (let x = dir === -1 ? cx : cx + 1; x >= 0 && x < w; x += dir) {
+        const here = (cy + HEAD) * stride + x;
+        const open = plane[here] === 0 || ((mark[here] as number) & MARK_DIG) !== 0 || x === cx;
+        const above = plane[here - stride] as number;
+        if (!open || above === 0 || (above & 15) === 0 || m.anchor[above >> 4] === 1) break;
+        len++;
+        const sp = m.spanMoistCells[above >> 4] as number;
+        if (sp < span) span = sp;
+      }
+    }
+    return len > span;
+  }
+
+  /** The block of a missing room kind: `w x h` cells below the QUEEN room, joined by a one-cell tunnel. */
+  #markBlock(row: number, tag: number): boolean {
+    const { nests, nav } = this.#o;
+    const rooms = nav.rooms;
+    const soil = nests.soil;
+    let queen = 0;
+    for (let r = 1; r <= rooms.count(row) && queen === 0; r++)
+      if (rooms.dominantTag(row, r) === ZoneKind.QUEEN) queen = r;
+    if (queen === 0) return false;
+    const w = soil.width(row);
+    const d = soil.depth(row);
+    const bw = this.#blockW;
+    const bh = this.#blockH;
+    const gap = this.#autoTunnel;
+    // directions in a fixed order: below, right, left
+    for (let dir = 0; dir < 3; dir++) {
+      let bx = rooms.minX(row, queen);
+      let by = rooms.maxY(row, queen) + 1 + gap;
+      if (dir === 1) {
+        bx = rooms.maxX(row, queen) + 1 + gap;
+        by = rooms.minY(row, queen);
+      } else if (dir === 2) {
+        bx = rooms.minX(row, queen) - gap - bw;
+        by = rooms.minY(row, queen);
+      }
+      if (bx < 1 || by < 2 || bx + bw >= w || by + bh >= d - 1) continue;
+      const gw = nests.groundwaterY[row] as number;
+      if (gw > 0 && (by + bh) * 256 >= gw) continue;
+      let ok = true;
+      for (let y = by; y < by + bh && ok; y++)
+        for (let x = bx; x < bx + bw && ok; x++) {
+          const b = soil.getSoil(row, x, y);
+          if (b === 0 || this.#o.rt.materials.diggable[b >> 4] !== 1) ok = false;
+        }
+      for (let x = bx; x < bx + bw && ok; x++) if (this.#overspan(row, x, by)) ok = false;
+      if (!ok) continue;
+      for (let y = by; y < by + bh; y++)
+        for (let x = bx; x < bx + bw; x++)
+          soil.setMark(row, x, y, (tag << 4) | MARK_DIG | MARK_AUTO);
+      // the tunnel: from the edge of the queen room to the block, general tag
+      const tx = dir === 0 ? bx + (bw >> 1) : dir === 1 ? bx - gap : bx + bw;
+      const ty = dir === 0 ? by - gap : by + (bh >> 1);
+      for (let k = 0; k < gap; k++) {
+        const x = dir === 0 ? tx : dir === 1 ? tx + k : tx + k;
+        const y = dir === 0 ? ty + k : ty;
+        const b = soil.getSoil(row, x, y);
+        if (b !== 0 && (b & 15) !== 0 && this.#o.rt.materials.diggable[b >> 4] === 1)
+          soil.setMark(row, x, y, MARK_DIG | MARK_AUTO);
+      }
+      return true;
+    }
+    return false;
   }
 
   // ---- the task ----

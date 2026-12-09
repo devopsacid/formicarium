@@ -672,6 +672,90 @@
           "widthCm": 1,
           "heightCm": 198,
           "tag": "general"
+        },
+        {
+          "xCm": 36,
+          "yCm": 56,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 164,
+          "yCm": 56,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 292,
+          "yCm": 56,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 420,
+          "yCm": 56,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 36,
+          "yCm": 116,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 164,
+          "yCm": 116,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 292,
+          "yCm": 116,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 420,
+          "yCm": 116,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 36,
+          "yCm": 176,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 164,
+          "yCm": 176,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 292,
+          "yCm": 176,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
+        },
+        {
+          "xCm": 420,
+          "yCm": 176,
+          "widthCm": 1,
+          "heightCm": 1,
+          "tag": "general"
         }
       ],
       "entranceXCm": [4, 100, 228, 356]

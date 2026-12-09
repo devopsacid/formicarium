@@ -263,3 +263,95 @@ describe('sealing and reopening an entrance', () => {
     expect(c.nests.openEntrances(0)).toBe(3);
   }, 120_000);
 });
+
+/** The colony's own digging (ADR-006 section 7.3). */
+function crowded(carveFilter?: (tag: number) => boolean): Runtime {
+  const n = BASE.scenario.nestM2!;
+  const dig = { ...BASE.tuning.nest.dig, expandAboveQ16: 1 };
+  return {
+    ...dry(),
+    tuning: { ...BASE.tuning, nest: { ...BASE.tuning.nest, dig } },
+    scenario: {
+      ...dry().scenario,
+      nestM2: {
+        ...n,
+        carve: carveFilter === undefined ? n.carve : n.carve.filter((r) => carveFilter(r.tag)),
+      },
+    },
+  };
+}
+
+describe('the colony marks cells by rule when crowded', () => {
+  it('marks the boundary of its most crowded tagged room, with that room tag, at most four a window', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    const marked = (): number[] => {
+      const out: number[] = [];
+      for (let y = 1; y < 64; y++)
+        for (let x = 0; x < 128; x++)
+          if (g.getSoil(0, x, y) !== 0 && (g.getMark(0, x, y) & Mark.DIG) !== 0)
+            out.push(y * 128 + x);
+      return out;
+    };
+    for (let k = 0; k < 9; k++) c.sim.step(); // up to the first window close
+    c.sim.step();
+    const first = marked();
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThanOrEqual(4);
+    for (const at of first) {
+      const x = at % 128;
+      const y = (at - x) / 128;
+      expect(g.getMark(0, x, y) & 8).toBe(8); // the colony's own mark
+      expect(g.getMark(0, x, y) >> 4).toBe(ZoneKind.QUEEN); // chamber B is the crowded one
+      expect(x >= 49 && x <= 54 && y >= 3 && y <= 8).toBe(true);
+    }
+    expect(first.some((at) => ((at / 128) | 0) >= 8)).toBe(true); // deeper first
+  });
+
+  it('digs them: the room grows, grains are conserved, nobody is buried by it', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    gatherInB(c);
+    const before = grains(c);
+    const open0 = c.nests.airCells(0);
+    for (let k = 0; k < 20_000; k++) c.sim.step();
+    expect(c.nests.airCells(0)).toBeGreaterThan(open0 + 8);
+    expect(grains(c)).toBe(before);
+    expect(c.nests.cellsDug[0]).toBeGreaterThan(8);
+    // the colony kept every ceiling inside the moist span: a collapse check finds only the 12 wide
+    // chamber A that the scenario was built with (3 cells)
+    const fallen = c.living?.collapse?.trigger(0, c.sim.nextTick);
+    expect(fallen).toBe(3);
+    expect(c.death?.counters.adultCum[13]).toBe(0);
+  }, 60_000);
+
+  it('adds no marks while the player has marks, or when the nest is not crowded', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    blueprint(c, BlueprintOp.MARK_DIG, ZoneKind.STORE, 70, 20, 74, 24); // far from any air: a player mark
+    for (let k = 0; k < 400; k++) c.sim.step();
+    const g = c.nests.soil;
+    let auto = 0;
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 128; x++) if ((g.getMark(0, x, y) & 8) !== 0) auto++;
+    expect(auto).toBe(0);
+    const calm = colony(11); // shipped ratio 0.1: 21 entities over 96 tagged cells
+    for (let k = 0; k < 400; k++) calm.sim.step();
+    expect(calm.nests.cellsDug[0]).toBe(0);
+  });
+
+  it('creates a missing BROOD and STORE room as a block below the queen room', () => {
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE),
+    );
+    c.sim.step();
+    gatherInB(c);
+    expect(c.nests.tagCells(0, ZoneKind.BROOD)).toBe(0);
+    for (let k = 0; k < 60_000 && c.nests.tagCells(0, ZoneKind.STORE) < 24; k++) c.sim.step();
+    expect(c.nests.tagCells(0, ZoneKind.BROOD)).toBeGreaterThanOrEqual(24); // a 6 x 4 block, then it may grow
+    expect(c.nests.tagCells(0, ZoneKind.STORE)).toBeGreaterThanOrEqual(24);
+  }, 120_000);
+});
