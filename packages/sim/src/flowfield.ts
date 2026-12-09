@@ -271,6 +271,14 @@ export class NestNavigation {
   readonly stats: NavigationStats = { recomputes: 0, relaxations: 0 };
   readonly #raw: Uint8Array[] = [];
   readonly #list: Int32Array;
+  // cached plane references and section sizes for the hot queries (fixed arrays, sizes set at commit)
+  readonly #stride: number;
+  readonly #w: Int32Array;
+  readonly #d: Int32Array;
+  readonly #fieldPlanes: Uint16Array[] = [];
+  readonly #statePlanes: Uint16Array[] = [];
+  readonly #idPlanes: Uint16Array[] = [];
+  readonly #capPlanes: Uint8Array[] = [];
   /** Per row: the raw seed counts QUEEN, STORE, ENTRY of the last scan. */
   readonly #counts: Int32Array;
   /** Per row: the plane indices of the EXIT seeds of the last scan, -1 = none. */
@@ -291,6 +299,15 @@ export class NestNavigation {
     this.climate = new NestClimate(nests, this.rooms, tuning, options);
     for (let r = 0; r < nests.soil.rows; r++) this.#raw.push(new Uint8Array(this.fields.planeSize));
     this.#list = new Int32Array(LIST_CAP);
+    this.#stride = nests.soil.stride;
+    this.#w = new Int32Array(nests.soil.rows);
+    this.#d = new Int32Array(nests.soil.rows);
+    for (let r = 0; r < nests.soil.rows; r++) {
+      for (let f = 0; f < FIELD_COUNT; f++) this.#fieldPlanes.push(this.fields.data(r, f));
+      this.#statePlanes.push(this.fields.state(r));
+      this.#idPlanes.push(this.rooms.ids(r));
+      this.#capPlanes.push(this.rooms.tunnelCapacity(r));
+    }
     this.#counts = new Int32Array(nests.soil.rows * 3);
     this.#exitCells = new Int32Array(nests.soil.rows * MAX_ENTRANCES_PER_NEST).fill(-1);
     nests.soil.onTopologyCommit((row) => this.commit(row));
@@ -301,6 +318,8 @@ export class NestNavigation {
   /** Rebuild every derived structure of a row from the planes (run by the topology commit). */
   commit(row: number): void {
     const s = this.soil;
+    this.#w[row] = s.isFilled(row) ? s.width(row) : 0;
+    this.#d[row] = s.isFilled(row) ? s.depth(row) : 0;
     if (!s.isFilled(row)) {
       this.rooms.rebuild(row);
       this.fields.clear(row);
@@ -539,17 +558,13 @@ export class NestNavigation {
 
   // ---- queries ----
 
-  /** True for the plane index of an air cell of the section. */
-  #air(row: number, idx: number): boolean {
-    return ((this.fields.state(row)[idx] as number) & AIR) !== 0;
-  }
-
   /**
    * The vector (pu) an ant at `(x, y)` should steer along to reach `(tx, ty)` on nest `row`:
    * straight at the target when both are in the same room (as M1), else toward the centre of the
    * neighbour cell with the lowest cost in `field` (ties: N, E, S, W, NE, SE, SW, NW). Straight
    * at the target too when the ant is in rock or outside the section, the field is unreachable
-   * or zero here, or no neighbour improves on it. Writes `out[0..1]`; no allocation.
+   * or zero here, or no neighbour improves on it. Writes `out[0..1]`; no allocation. Hot: it
+   * reads cached plane references and exits at the first test that decides.
    */
   steer(
     row: number,
@@ -562,65 +577,44 @@ export class NestNavigation {
   ): void {
     out[0] = tx - x;
     out[1] = ty - y;
-    const s = this.soil;
     const cx = x >> 8;
     const cy = y >> 8;
-    const w = s.width(row);
-    if (cx < 0 || cy < 0 || cx >= w || cy >= s.depth(row)) return;
-    const stride = s.stride;
+    const w = this.#w[row] as number;
+    const d = this.#d[row] as number;
+    if (cx < 0 || cy < 0 || cx >= w || cy >= d) return;
+    const stride = this.#stride;
     const idx = (cy + HEAD) * stride + cx;
-    if (!this.#air(row, idx)) return;
-    const rid = this.rooms.ids(row)[idx] as number;
-    if (rid !== 0 && rid === this.rooms.roomAt(row, tx >> 8, ty >> 8)) return;
-    const f = this.fields.data(row, field);
-    const v = f[idx] as number;
+    const f = this.#fieldPlanes[row * FIELD_COUNT + field] as Uint16Array;
+    const v = f[idx] as number; // rock reads UNREACHABLE too
     if (v === UNREACHABLE || v === 0) return;
-    const state = this.fields.state(row);
+    const ids = this.#idPlanes[row] as Uint16Array;
+    const rid = ids[idx] as number;
+    if (rid !== 0) {
+      const tcx = tx >> 8;
+      const tcy = ty >> 8;
+      if (tcx >= 0 && tcy >= 0 && tcx < w && tcy < d && ids[(tcy + HEAD) * stride + tcx] === rid)
+        return;
+    }
+    const state = this.#statePlanes[row] as Uint16Array;
     let best = v;
     let bk = -1;
-    // N, E, S, W, NE, SE, SW, NW; diagonals must not cut a rock corner
+    // N, E, S, W, NE, SE, SW, NW; a diagonal must not cut a rock corner
     for (let k = 0; k < 8; k++) {
-      let dx = 0;
-      let dy = 0;
-      if (k === 0) dy = -1;
-      else if (k === 1) dx = 1;
-      else if (k === 2) dy = 1;
-      else if (k === 3) dx = -1;
-      else if (k === 4) {
-        dx = 1;
-        dy = -1;
-      } else if (k === 5) {
-        dx = 1;
-        dy = 1;
-      } else if (k === 6) {
-        dx = -1;
-        dy = 1;
-      } else {
-        dx = -1;
-        dy = -1;
-      }
+      const dx = STEP_X[k] as number;
+      const dy = STEP_Y[k] as number;
       const nx = cx + dx;
       const ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= s.depth(row)) continue;
-      const ni = idx + dy * stride + dx;
-      if (((state[ni] as number) & AIR) === 0) continue;
-      if (
-        k >= 4 &&
-        (((state[idx + dx] as number) & AIR) === 0 ||
-          ((state[idx + dy * stride] as number) & AIR) === 0)
-      )
-        continue;
-      const nv = f[ni] as number;
-      if (nv < best) {
-        best = nv;
-        bk = k;
-      }
+      if (nx < 0 || ny < 0 || nx >= w || ny >= d) continue;
+      const nv = f[idx + dy * stride + dx] as number;
+      if (nv >= best) continue;
+      if (k >= 4 && ((state[idx + dx] as number) & AIR) === 0) continue;
+      if (k >= 4 && ((state[idx + dy * stride] as number) & AIR) === 0) continue;
+      best = nv;
+      bk = k;
     }
     if (bk < 0) return;
-    const kx = bk === 1 || bk === 4 || bk === 5 ? 1 : bk === 3 || bk === 6 || bk === 7 ? -1 : 0;
-    const ky = bk === 2 || bk === 5 || bk === 6 ? 1 : bk === 0 || bk === 4 || bk === 7 ? -1 : 0;
-    out[0] = (cx + kx) * 256 + 128 - x;
-    out[1] = (cy + ky) * 256 + 128 - y;
+    out[0] = (cx + (STEP_X[bk] as number)) * 256 + 128 - x;
+    out[1] = (cy + (STEP_Y[bk] as number)) * 256 + 128 - y;
   }
 
   /**
@@ -661,11 +655,14 @@ export class NestNavigation {
   tunnelCapacityAt(row: number, x: number, y: number): number {
     const cx = x >> 8;
     const cy = y >> 8;
-    const s = this.soil;
-    if (cx < 0 || cy < 0 || cx >= s.width(row) || cy >= s.depth(row)) return 0;
-    return this.rooms.tunnelCapacity(row)[(cy + HEAD) * s.stride + cx] as number;
+    if (cx < 0 || cy < 0 || cx >= (this.#w[row] as number) || cy >= (this.#d[row] as number))
+      return 0;
+    return (this.#capPlanes[row] as Uint8Array)[(cy + HEAD) * this.#stride + cx] as number;
   }
 }
+
+const STEP_X = Int8Array.from([0, 1, 0, -1, 1, 1, -1, -1]);
+const STEP_Y = Int8Array.from([-1, 0, 1, 0, -1, 1, 1, -1]);
 
 const isDig = (soil: Uint8Array, mark: Uint8Array, i: number): boolean =>
   soil[i] !== 0 && ((mark[i] as number) & MARK_DIG) !== 0;

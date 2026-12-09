@@ -27,6 +27,9 @@ import type { NestStores } from './stores.ts';
 import { Field, type NestNavigation } from './flowfield.ts';
 import { IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 
+/** Module copies of imported constants: a hot path reads a variable, not an export getter. */
+const F_STORE = Field.STORE;
+
 /** What the allocation needs from the idle behaviour. */
 export interface IdleHooks {
   /** Pick REST, MILL or FEED for idle worker `i`, which took no lane at this evaluation. */
@@ -139,7 +142,7 @@ export class IdleTask implements IdleHooks {
           ctx,
           this.#o.nav,
           nest,
-          Field.STORE,
+          F_STORE,
           this.#pt[0] as number,
           this.#pt[1] as number,
         );

@@ -28,6 +28,11 @@ import { Field, type NestNavigation } from './flowfield.ts';
 import type { LayeredSpatialHash } from './spatial-hash.ts';
 import { Carried, IdleState, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 
+/** Module copies of imported constants: a hot path reads a variable, not an export getter. */
+const F_STORE = Field.STORE;
+const F_BROOD = Field.BROOD;
+const F_QUEEN = Field.QUEEN;
+
 /** What nurses need from the brood system (S1-C `BroodSystem` implements both methods). */
 export interface BroodHooks {
   /** True when larva `i` is short of protein by more than half a portion. */
@@ -218,7 +223,7 @@ export class NurseTask {
           ctx,
           this.#o.nav,
           nest,
-          Field.STORE,
+          F_STORE,
           pt[0] as number,
           pt[1] as number,
         );
@@ -245,17 +250,7 @@ export class NurseTask {
       const hi = (randCell[0] as number) >>> 16;
       if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
         nests.pointInChamberHalves(nest, lo, hi, pt);
-      walker.steerTo(
-        i,
-        dt,
-        id,
-        ctx,
-        this.#o.nav,
-        nest,
-        Field.BROOD,
-        pt[0] as number,
-        pt[1] as number,
-      );
+      walker.steerTo(i, dt, id, ctx, this.#o.nav, nest, F_BROOD, pt[0] as number, pt[1] as number);
       return;
     }
     // GO
@@ -284,7 +279,7 @@ export class NurseTask {
         ctx,
         this.#o.nav,
         nest,
-        Field.QUEEN,
+        F_QUEEN,
         c.posX[j] as number,
         c.posY[j] as number,
       );

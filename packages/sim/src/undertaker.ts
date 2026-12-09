@@ -25,6 +25,13 @@ import { Flag, Kind, idIndex, type AntStore } from './store.ts';
 import { Carried, TaskId, type TaskHandler, type TaskRegistry } from './tasks.ts';
 import type { RuntimeAnt } from './tuning.ts';
 
+/** Module copies of imported constants: a hot path reads a variable, not an export getter. */
+const F_EXIT = Field.EXIT;
+const F_QUEEN = Field.QUEEN;
+const F_BROOD = Field.BROOD;
+const F_STORE = Field.STORE;
+const F_ENTRY = Field.ENTRY;
+
 export const UndertakeState = { SEEK: 0, GO: 1, CARRY: 2, TO_MIDDEN: 3, RETURN: 4 } as const;
 
 /** TODO(data): a searching undertaker picks a new waypoint in the chamber every 10 s. */
@@ -170,7 +177,7 @@ export class UndertakerTask {
         id,
         ctx,
         nest,
-        Field.EXIT,
+        F_EXIT,
         nests.portalX[nest] as number,
         nests.portalY[nest] as number,
       );
@@ -228,13 +235,13 @@ export class UndertakerTask {
     const rooms = nav.rooms;
     if (rooms.count(nest) <= 1) {
       nests.pointInChamberHalves(nest, lo, hi, pt);
-      this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+      this.#steerIn(i, dt, id, ctx, nest, F_QUEEN, pt[0] as number, pt[1] as number);
       return;
     }
     const here = rooms.roomAt(nest, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
     if (here === 0) {
       nests.pointInChamberHalves(nest, lo, hi, pt);
-      this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+      this.#steerIn(i, dt, id, ctx, nest, F_QUEEN, pt[0] as number, pt[1] as number);
       return;
     }
     if ((hi & 7) === 0) {
@@ -247,15 +254,14 @@ export class UndertakerTask {
             : k === 2
               ? ZoneKind.QUEEN
               : ZoneKind.ENTRY;
-      const field =
-        k === 0 ? Field.BROOD : k === 1 ? Field.STORE : k === 2 ? Field.QUEEN : Field.ENTRY;
+      const field = k === 0 ? F_BROOD : k === 1 ? F_STORE : k === 2 ? F_QUEEN : F_ENTRY;
       if (nests.pointInZoneHalves(nest, kind, lo, hi, pt)) {
         this.#steerIn(i, dt, id, ctx, nest, field, pt[0] as number, pt[1] as number);
         return;
       }
     }
     rooms.pointInRoom(nest, here, lo, hi, pt);
-    this.#steerIn(i, dt, id, ctx, nest, Field.QUEEN, pt[0] as number, pt[1] as number);
+    this.#steerIn(i, dt, id, ctx, nest, F_QUEEN, pt[0] as number, pt[1] as number);
   }
 
   #drop(i: number, tid: number, me: number): void {

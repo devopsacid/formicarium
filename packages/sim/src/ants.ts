@@ -39,6 +39,7 @@ import { LayeredSpatialHash } from './spatial-hash.ts';
 import { NO_NEST, type AntColumns } from './store.ts';
 import { FIRST_NEST_LAYER, type NestTable } from './nest.ts';
 import { Field, type NestNavigation } from './flowfield.ts';
+
 import { Nutrient, foodIndex, type RuntimeFoods } from './runtime/foods.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
 import type { StoreApi } from './store-api.ts';
@@ -55,6 +56,10 @@ import {
 } from './tasks.ts';
 import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
 import type { ColonyStats, WorldTables } from './world.ts';
+/** Module copies of imported constants: a hot path reads a variable, not an export getter. */
+const F_EXIT = Field.EXIT;
+const F_STORE = Field.STORE;
+const NEST_LAYER0 = FIRST_NEST_LAYER;
 
 const ID_SCALE = 262_144; // 2^18, see makeId
 /** `taskTarget` of a searching forager that scouts (a pile target is `TARGET_TABLE + p`, never 1). */
@@ -525,7 +530,7 @@ export class AntSystem {
       else if (lay !== 0 && nav !== null) {
         // tunnel congestion (ADR-006 section 6.1): a bucket over the capacity of its tunnel slows
         // everyone in it; rooms keep `nestCrowdSlowdown` false and never slow
-        const cap = nav.tunnelCapacityAt(lay - FIRST_NEST_LAYER, x, y);
+        const cap = nav.tunnelCapacityAt(lay - NEST_LAYER0, x, y);
         if (cap !== 0 && hash.countAt(lay, x, y) > cap) s = (s * a.crowdSpeedQ8) >> 8;
       }
       let nx = x + dispX(s, h) * dt;
@@ -753,30 +758,56 @@ export class AntSystem {
       this.#explore(i, dt, id, ctx);
     else if (st === ForageState.RETURN_LOAD || st === ForageState.RETURN_EMPTY)
       this.#goHome(i, dt, id, ctx);
-    else if (st === ForageState.LEAVE) {
-      // toward the entrance (the home vector points at it): straight inside its room, else along
-      // the EXIT field (ADR-006 section 6.2; the home vector is the fallback)
-      const { nests, nav } = this.#living as LivingOptions;
-      const nest = nests.nestOfLayer(c.layer[i] as number);
-      const hx = c.homeX[i] as number;
-      const hy = c.homeY[i] as number;
-      if (nest < 0) this.#steerInNest(i, dt, id, ctx, hx, hy);
-      else {
-        const x = c.posX[i] as number;
-        const y = c.posY[i] as number;
-        nav.steer(nest, Field.EXIT, x, y, x + hx, y + hy, this.#pt);
-        this.#steerInNest(i, dt, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
-      }
-    } else if (st === ForageState.UNLOAD) {
-      const { nests, nav } = this.#living as LivingOptions;
-      const nest = nests.nestOfLayer(c.layer[i] as number);
-      if (nest >= 0 && nests.zoneCentre(nest, ZoneKind.STORE, this.#pt)) {
-        const tx = this.#pt[0] as number;
-        const ty = this.#pt[1] as number;
-        nav.steer(nest, Field.STORE, c.posX[i] as number, c.posY[i] as number, tx, ty, this.#pt);
-        this.#steerInNest(i, dt, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
-      }
+    else if (st === ForageState.LEAVE) this.#steerLeave(i, dt, id, ctx);
+    else if (st === ForageState.UNLOAD) this.#steerUnload(i, dt, id, ctx);
+  }
+
+  /**
+   * The step of a nest walker steering through rooms: `dt` itself in a one-room nest (M1's
+   * per-tick steering, unchanged), and in a nest with several rooms every `walkerSteerCadenceTicks`-th
+   * tick (staggered by slot, the turn limit and noise scaled by the interval, as `#goHome` does), or
+   * 0 for a tick to skip. Field lookups are the cost of a crowded nest (ADR-006 section 13).
+   */
+  #nestStep(i: number, dt: number, ctx: TickContext, nest: number, nav: NestNavigation): number {
+    if (dt === 1 && this.#cadence > 1 && nav.rooms.count(nest) > 1)
+      return due(i, ctx.tick, 1, this.#cadence) ? this.#cadence : 0;
+    return dt;
+  }
+
+  /**
+   * LEAVE: toward the entrance (the home vector points at it): straight inside its room, else along
+   * the EXIT field (ADR-006 section 6.2; the home vector is the fallback).
+   */
+  #steerLeave(i: number, dt: number, id: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const { nests, nav } = this.#living as LivingOptions;
+    const nest = nests.nestOfLayer(c.layer[i] as number);
+    const hx = c.homeX[i] as number;
+    const hy = c.homeY[i] as number;
+    if (nest < 0) {
+      this.#steerInNest(i, dt, id, ctx, hx, hy);
+      return;
     }
+    const step = this.#nestStep(i, dt, ctx, nest, nav);
+    if (step === 0) return;
+    const x = c.posX[i] as number;
+    const y = c.posY[i] as number;
+    nav.steer(nest, F_EXIT, x, y, x + hx, y + hy, this.#pt);
+    this.#steerInNest(i, step, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
+  }
+
+  /** UNLOAD: toward the store zone, along the STORE field from another room. */
+  #steerUnload(i: number, dt: number, id: number, ctx: TickContext): void {
+    const c = this.#cols;
+    const { nests, nav } = this.#living as LivingOptions;
+    const nest = nests.nestOfLayer(c.layer[i] as number);
+    if (nest < 0 || !nests.zoneCentre(nest, ZoneKind.STORE, this.#pt)) return;
+    const step = this.#nestStep(i, dt, ctx, nest, nav);
+    if (step === 0) return;
+    const tx = this.#pt[0] as number;
+    const ty = this.#pt[1] as number;
+    nav.steer(nest, F_STORE, c.posX[i] as number, c.posY[i] as number, tx, ty, this.#pt);
+    this.#steerInNest(i, step, id, ctx, this.#pt[0] as number, this.#pt[1] as number);
   }
 
   /**
