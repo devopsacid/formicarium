@@ -10,8 +10,13 @@ export interface ColumnSpec {
   readonly type: ColumnType;
   /** Elements per slot (e.g. 8 for `thresholds`). Default 1. */
   readonly lanes?: number;
-  /** Scratch columns sit after the hashed block and are excluded from hash and save. */
+  /** Scratch columns are excluded from hash and save and listed after the hashed ones. */
   readonly scratch?: true;
+  /**
+   * Read for (nearly) every slot of the per-tick walks (prepass, hash rebuild, movement). Hot
+   * columns are placed first in the buffer, each on its own cache set (see `ColumnStore`).
+   */
+  readonly hot?: true;
 }
 
 type ArrayFor<T extends ColumnType> = T extends 'u8'
@@ -30,17 +35,21 @@ export type ColumnsOf<S extends readonly ColumnSpec[]> = {
 
 export type TypedColumn = Uint8Array | Uint16Array | Uint32Array | Int32Array | Float32Array;
 
-/** Entity column registry, layout version 2 (ADR-003 section 2, ADR-008 section i.4). Append-only. */
+/**
+ * Entity column registry, layout version 3 (ADR-003 section 2, ADR-008 section i.4, ADR-006
+ * section 11.1). Append-only; the order is the hash order. Layout 3 adds `nest` (column 39) and
+ * makes `contactTick` (column 40) hashed state; `size` is in 0.1 mm.
+ */
 export const ANT_COLUMNS = [
-  { name: 'gen', type: 'u16' },
-  { name: 'flags', type: 'u8' },
-  { name: 'kind', type: 'u8' },
-  { name: 'nextStepTick', type: 'u32' },
-  { name: 'posX', type: 'i32' },
-  { name: 'posY', type: 'i32' },
-  { name: 'layer', type: 'u8' },
-  { name: 'heading', type: 'u16' },
-  { name: 'speed', type: 'u16' },
+  { name: 'gen', type: 'u16', hot: true },
+  { name: 'flags', type: 'u8', hot: true },
+  { name: 'kind', type: 'u8', hot: true },
+  { name: 'nextStepTick', type: 'u32', hot: true },
+  { name: 'posX', type: 'i32', hot: true },
+  { name: 'posY', type: 'i32', hot: true },
+  { name: 'layer', type: 'u8', hot: true },
+  { name: 'heading', type: 'u16', hot: true },
+  { name: 'speed', type: 'u16', hot: true },
   { name: 'species', type: 'u8' },
   { name: 'caste', type: 'u8' },
   { name: 'size', type: 'u8' },
@@ -51,15 +60,15 @@ export const ANT_COLUMNS = [
   { name: 'reserve', type: 'i32' },
   { name: 'carriedType', type: 'u8' },
   { name: 'carriedAmount', type: 'i32' },
-  { name: 'task', type: 'u8' },
+  { name: 'task', type: 'u8', hot: true },
   { name: 'taskTarget', type: 'u32' },
-  { name: 'taskState', type: 'u8' },
-  { name: 'taskTimer', type: 'u16' },
+  { name: 'taskState', type: 'u8', hot: true },
+  { name: 'taskTimer', type: 'u16', hot: true },
   { name: 'thresholds', type: 'u8', lanes: 8 },
-  { name: 'homeX', type: 'i32' },
-  { name: 'homeY', type: 'i32' },
+  { name: 'homeX', type: 'i32', hot: true },
+  { name: 'homeY', type: 'i32', hot: true },
   { name: 'lastTrail', type: 'f32' },
-  { name: 'colony', type: 'u8' },
+  { name: 'colony', type: 'u8', hot: true },
   { name: 'scentIndex', type: 'u16' },
   { name: 'infection', type: 'u8' },
   { name: 'injury', type: 'u8' },
@@ -71,10 +80,12 @@ export const ANT_COLUMNS = [
   // layout 2: DeathCause (0 while alive) and the tick of death (ADR-008 section f)
   { name: 'deathCause', type: 'u8' },
   { name: 'deathTick', type: 'u32' },
+  // layout 3: the nest row the entity belongs to (255 = none) and the last trophallaxis stamp
+  // (read in later ticks by `trophallaxis.ts`, so state, ADR-007 section 2.3)
+  { name: 'nest', type: 'u8' },
+  { name: 'contactTick', type: 'u32' },
   // scratch: ticks covered by this tick's step, 0 = skip
-  { name: 'stepDt', type: 'u8', scratch: true },
-  // scratch: last tick in a trophallaxis pair (ADR-008 section d); not hashed, not saved
-  { name: 'contactTick', type: 'u32', scratch: true },
+  { name: 'stepDt', type: 'u8', scratch: true, hot: true },
 ] as const satisfies readonly ColumnSpec[];
 
 export type AntColumns = ColumnsOf<typeof ANT_COLUMNS>;
@@ -82,6 +93,16 @@ export type AntStore = ColumnStore<typeof ANT_COLUMNS>;
 
 /** `flags` bits. Bits 4-7 are reserved. */
 export const Flag = { ALIVE: 1, DYING: 2, FAR: 4, CARRIED: 8, STARVING: 16 } as const;
+
+/** The `nest` column value of an entity that belongs to no nest row. */
+export const NO_NEST = 255;
+/** Layer of nest row 0 (ADR-003 column 7): nest row `r` is layer `NEST_LAYER_BASE + r`. */
+export const NEST_LAYER_BASE = 2;
+
+/** Species body length for the `size` column: 0.05 mm units (runtime) to 0.1 mm, rounded half up. */
+export function sizeTenthMm(size005Mm: number): number {
+  return (size005Mm + 1) >> 1;
+}
 
 /** Entity kinds. */
 export const Kind = {
@@ -117,8 +138,10 @@ export interface ColumnInfo {
   readonly type: ColumnType;
   readonly lanes: number;
   readonly elemSize: number;
-  /** Byte offset in the store buffer (8-byte aligned). */
+  /** Byte offset in the store buffer (64-byte aligned). */
   readonly offset: number;
+  /** Placed in the hot block (see `ColumnSpec.hot`). */
+  readonly hot: boolean;
   /** Bytes for `capacity` slots. */
   readonly bytes: number;
   /** Bytes per slot (elemSize * lanes). */
@@ -134,6 +157,13 @@ export interface StoreOptions {
 const ELEM_SIZE: Record<ColumnType, number> = { u8: 1, u16: 2, u32: 4, i32: 4, f32: 4 };
 const SPAWN_ARGS = 4;
 const align8 = (n: number): number => (n + 7) & ~7;
+const align4k = (n: number): number => (n + 4095) & ~4095;
+/**
+ * Cache-set skew of the `k`-th placed column: `k * 17` lines modulo the 64 lines of a 4 KiB page
+ * (17 is odd, so the first 64 columns land on distinct L1 sets). Every column is a multiple of
+ * 64 KiB at the common capacities, so without it all columns of a walk map to the same sets.
+ */
+const skew = (k: number): number => ((k * 17) & 63) << 6;
 
 interface CoreColumns {
   gen: Uint16Array;
@@ -146,6 +176,7 @@ interface CoreColumns {
   heading: Uint16Array;
   speed: Uint16Array;
   colony: Uint8Array;
+  nest: Uint8Array;
 }
 
 export class ColumnStore<S extends readonly ColumnSpec[]> {
@@ -184,6 +215,7 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
   readonly #sqHeading: Uint16Array;
   readonly #sqSpeed: Uint16Array;
   readonly #sqColony: Uint8Array;
+  readonly #sqNest: Uint8Array;
 
   constructor(registry: S, capacity: number, options: StoreOptions = {}) {
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_CAPACITY) {
@@ -191,29 +223,35 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     }
     this.capacity = capacity;
 
-    // Layout: hashed columns in registry order, then scratch columns.
+    // `columns` and the hash/save order: hashed columns in registry order, then scratch columns.
     const specs = [
       ...registry.filter((c) => c.scratch !== true),
       ...registry.filter((c) => c.scratch === true),
     ];
-    const infos: ColumnInfo[] = [];
+    // Placement: hot columns first, then the rest, each start on its own cache set.
+    const placed = [...specs.filter((c) => c.hot === true), ...specs.filter((c) => c.hot !== true)];
+    const offsets = new Map<string, number>();
     let cursor = 0;
+    placed.forEach((spec, k) => {
+      const offset = align4k(cursor) + skew(k);
+      offsets.set(spec.name, offset);
+      cursor = offset + capacity * (spec.lanes ?? 1) * ELEM_SIZE[spec.type];
+    });
+    const infos: ColumnInfo[] = [];
     for (const spec of specs) {
       const lanes = spec.lanes ?? 1;
       const elemSize = ELEM_SIZE[spec.type];
-      const offset = align8(cursor);
-      const bytes = capacity * lanes * elemSize;
       infos.push({
         name: spec.name,
         type: spec.type,
         lanes,
         elemSize,
-        offset,
-        bytes,
+        offset: offsets.get(spec.name) as number,
+        hot: spec.hot === true,
+        bytes: capacity * lanes * elemSize,
         slotBytes: lanes * elemSize,
         hashed: spec.scratch !== true,
       });
-      cursor = offset + bytes;
     }
     this.buffer = new ArrayBuffer(align8(cursor));
     this.columns = infos;
@@ -246,6 +284,7 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
       'heading',
       'speed',
       'colony',
+      'nest',
     ]) {
       if (arrays[name] === undefined) throw new Error(`registry lacks the core column ${name}`);
     }
@@ -264,6 +303,7 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     this.#sqHeading = new Uint16Array(this.#sqCap);
     this.#sqSpeed = new Uint16Array(this.#sqCap);
     this.#sqColony = new Uint8Array(this.#sqCap);
+    this.#sqNest = new Uint8Array(this.#sqCap);
     this.spawnArgs = new Int32Array(this.#sqCap * SPAWN_ARGS);
   }
 
@@ -284,7 +324,8 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
 
   /**
    * Queue a spawn for the next commit. Returns the queue slot (for `spawnArgs`) or -1 when the
-   * queue is full (counted in `spawnsRejected`).
+   * queue is full (counted in `spawnsRejected`). `nest` is the nest row of the entity; left at
+   * `NO_NEST` it is taken from the layer (`layer - NEST_LAYER_BASE` on a nest layer, else none).
    */
   spawn(
     kind: number,
@@ -294,6 +335,7 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     heading: number,
     speed: number,
     colony: number,
+    nest: number = NO_NEST,
   ): number {
     const q = this.#sqLen;
     if (q >= this.#sqCap) {
@@ -307,6 +349,7 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
     this.#sqHeading[q] = heading;
     this.#sqSpeed[q] = speed;
     this.#sqColony[q] = colony;
+    this.#sqNest[q] = nest;
     const a = q * SPAWN_ARGS;
     for (let k = 0; k < SPAWN_ARGS; k++) this.spawnArgs[a + k] = 0;
     this.#sqLen = q + 1;
@@ -351,6 +394,9 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
       c.heading[i] = this.#sqHeading[q] as number;
       c.speed[i] = this.#sqSpeed[q] as number;
       c.colony[i] = this.#sqColony[q] as number;
+      const lay = this.#sqLayer[q] as number;
+      const nest = this.#sqNest[q] as number;
+      c.nest[i] = nest !== NO_NEST ? nest : lay >= NEST_LAYER_BASE ? lay - NEST_LAYER_BASE : NO_NEST;
       c.nextStepTick[i] = tick + 1;
       if (this.onSpawn !== null) this.onSpawn(i, q);
     }

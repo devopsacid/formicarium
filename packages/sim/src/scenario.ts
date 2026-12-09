@@ -32,7 +32,7 @@ import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
 import type { TickPhase } from './scheduler.ts';
 import { createSim, type Sim } from './sim.ts';
 import { DeathCause, ZoneKind } from '@formicarium/protocol';
-import { Kind } from './store.ts';
+import { Kind, sizeTenthMm } from './store.ts';
 import { ExploreState, Task } from './tasks.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
 import { LayeredSpatialHash } from './spatial-hash.ts';
@@ -568,7 +568,7 @@ function spawnFounders(c: Colony): void {
     if (role === SPAWN_ROLE_LAID_EGG) {
       initLaidEgg(cols, i, id, sp, seed, ants.spawnArgs[q * 4 + 1] as number);
     } else if (role === Role.QUEEN) {
-      cols.size[i] = sp.queen.size005Mm;
+      cols.size[i] = sizeTenthMm(sp.queen.size005Mm);
       cols.birthTick[i] = 0;
       cols.lifespanTicks[i] = sp.queen.lifespanTicks;
       cols.crop[i] = col.queenCropCapNg;

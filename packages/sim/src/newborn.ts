@@ -6,7 +6,7 @@
 import { rand, systemKey, SystemId } from './rng.ts';
 import type { RuntimeColonyTuning } from './runtime/colony-tuning.ts';
 import type { RuntimeSpecies } from './runtime/species.ts';
-import type { AntColumns } from './store.ts';
+import { sizeTenthMm, type AntColumns } from './store.ts';
 
 /**
  * Set the adult worker columns of slot `i`. `cols.birthTick[i]` must already hold the birth tick
@@ -27,7 +27,7 @@ export function initAdultWorker(
   const j = sp.worker.lifespanJitterQ8;
   const off = (rand(seed, spawnKey, birth, id, 0) % (2 * j + 1)) - j;
   cols.lifespanTicks[i] = Math.floor((sp.worker.lifespanPotentialTicks * (256 + off)) / 256);
-  cols.size[i] = sp.worker.size005Mm;
+  cols.size[i] = sizeTenthMm(sp.worker.size005Mm);
   cols.crop[i] = cropNg;
   cols.reserve[i] = sp.worker.reserveCapNg;
   const spread = ct.thresholdIndividualSpreadQ8;

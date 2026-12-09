@@ -1,8 +1,7 @@
 /**
- * Entity column layout the sim implements and hashes. The protocol's `ENTITY_LAYOUT_VERSION` is 3
- * since MS-P0 (ADR-009 section 8.1: `nest` column, `size` in 0.1 mm, carried types 7 to 9), but
- * the sim still has layout 2 columns until lane S-A lands. This constant is the hash header word
- * and the value written to and checked against the input log header, so the contract bump does
- * not change the golden hash. S-A sets it to 3 together with the column change (and re-pins).
+ * Entity column layout the sim implements and hashes (ADR-006 section 11.1). Layout 3 (lane
+ * M2-K) adds the `nest` column and hashes `contactTick`; `size` is in 0.1 mm. It equals the
+ * protocol's `ENTITY_LAYOUT_VERSION` (3 since MS-P0). This constant is the hash header word and
+ * the value written to and checked against the input log header.
  */
-export const SIM_ENTITY_LAYOUT_VERSION = 2;
+export const SIM_ENTITY_LAYOUT_VERSION = 3;
