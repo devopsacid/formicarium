@@ -81,8 +81,8 @@ describe('SimBackendReal save and load', () => {
 });
 
 describe('SimHost with the real backend saves for real', () => {
-  const out: { message: FromWorker; transfer: Transferable[] | undefined }[] = [];
-  const hostFor = (list: typeof out): SimHost =>
+  type Out = { message: FromWorker; transfer: Transferable[] | undefined }[];
+  const hostFor = (list: Out): SimHost =>
     new SimHost(
       { post: (message, transfer) => list.push({ message, transfer }), now: () => 0 },
       () => new SimBackendReal(),
@@ -101,7 +101,7 @@ describe('SimHost with the real backend saves for real', () => {
     } as never);
 
   it('ready says canSave: true, save answers saved with a file, and init.load restores it', async () => {
-    const a: typeof out = [];
+    const a: Out = [];
     const host = hostFor(a);
     init(host);
     expect(a[0]?.message).toMatchObject({ type: 'ready', canSave: true });
@@ -116,7 +116,7 @@ describe('SimHost with the real backend saves for real', () => {
     expect(saved.requestId).toBe(7);
     expect(saved.file.byteLength).toBeGreaterThan(100);
 
-    const b: typeof out = [];
+    const b: Out = [];
     const loaded = hostFor(b);
     init(loaded, { load: saved.file });
     await vi.waitFor(() => expect(b.some((o) => o.message.type === 'loaded')).toBe(true));
