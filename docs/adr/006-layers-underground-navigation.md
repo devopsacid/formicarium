@@ -1551,3 +1551,113 @@ a carried item follows, is flagged and is released when its carrier dies; the CO
   probability of 0.25 cost +1.0 ms; the window of x 2 and 0.1 cost about +0.4 ms; the CO2 lookup about +0.15 ms).
   The nest bench was already +1.26 ms above the living bench on main (the "nest <= living + 1 ms" budget
   of the lane brief), it is +1.4 ms now.
+
+## Addendum 2026-12-10: M2-E year gate, bench nest, UNSTABLE, aggregates, soil load, queen room (`lane/m2-e`, sim side)
+
+1. **`fm nest [scenario] [--seeds N] [--days D] [--jobs J] [--save-seeds K] [--gate]`** (`nest-year.ts`,
+   `nest-parallel.ts`; internal `year-seed`). Per seed: workers (F7), nest air cm2 (F8), deepest cell (F9),
+   mound cells + `moundGrains` / 8 per worker (F10), brood in flooded rooms 0.25 gd after flooding starts
+   (F13, sampled every 72 ticks), listed rooms (F14), max room CO2 index (F15), disease deaths over all
+   deaths (F16), plus the rain columns of `fm nest-rain` (cells fallen, passes, buried, **re-dug**, A3) and
+   A1 / A2. Bands are the numbers file section 9 with the section 16.4 values (F7 1,300-2,300 wide
+   800-3,000, F8 1,000-2,500 wide 800-3,500, F10 0.5-1.1 wide 0.4-1.5); a band passes on the median and
+   18 of 20 seeds in the wide band. Gates besides the bands: F12, F12b (as `fm nest-rain`), **F10c** (soil
+   grains in the planes + carried + entrance accumulators equal the count when the soil was generated, in
+   every seed) and **SC**, the ADR-007 save-continue gate over a year: in seeds 1..K (default 3) the run
+   is saved at half the days (gd 14), loaded through the file path, continued, and the end hash and every
+   checkpoint hash after the save must equal the straight run. F11 stays the `m2-rain-collapse` test.
+   `RoomFlag` is now exported from `@formicarium/sim`.
+2. **Soil load (numbers 16.1).** `castes.worker.soilLoadMassFraction` 0.30 (species schema, sources
+   `mikheyev2004` and `pielstrom2014`, verify true); `loadExtraQ8` is `Int32Array(7)` and
+   `[6] = round(walkQ8 x externalLoadCostRatio x 0.30) = 230`; BROOD stays 0. The loader throws when a
+   `Carried` id has no integer entry, and `activity-factor.test.ts` checks every id for a finite factor.
+   The key is hashed by M2 scenarios only (`canonical.ts` `M2_WORKER_KEYS`), so no legacy data hash moves.
+   Effect on `dig.test.ts` block room: with no foragers the diggers of that test colony now starve
+   (STORE stops at 10 of 16 cells in 60,000 ticks, 1 worker alive); the test tops the reserves up every
+   500 ticks (16 of 16 at about tick 17,400) and asserts at least 14 of 16.
+3. **`RoomFlag.UNSTABLE`** is set by `CollapseSystem.refreshUnstable` (the span rule of `trigger` with the
+   moist class everywhere: a room owns a ceiling cell that would fall at moist) on the environment cadence
+   after `nav.environment(row)`; `NestClimate.setUnstable` is the setter. Derived, not hashed.
+4. **Aggregate words 448-470** (`aggregates.ts` `writeNestWords`, scenarios with a dig system only):
+   cells dug, grains to the mound, grains on the mound (accumulators + 8 per headroom cell), marked face
+   cells, air, rooms, open and sealed entrances, deepest cell (`NestTable.airDeepest`), collapses, cells
+   collapsed, buried (adults + brood), flooded cells (cells of FLOODED rooms), groundwater depth, rain
+   active, max CO2, brood-room temperature, and one pass over the entity columns for the soil carriers,
+   brood carried and infected (state INFECTED) of colony 0. The pass runs once per aggregate write; 463-465
+   (founding) are still written by the founding block.
+5. **The queen lays into the preferred BROOD room** when the nest has more than one listed room
+   (`QueenSystem.navigation`, `rooms.pointInRoom`); one-room nests (every legacy chamber, the founding
+   chamber) keep the BROOD-zone point, so no legacy hash moves.
+6. **`bench-20k-nest`**: the CO2 index of its rooms was 238-255 because the nest holds 27,000 cm2 of air for
+   20,000 ants and `MAX_ENTRANCES_PER_NEST` is 4 (already used), so entrances cannot be added. The 12 rooms
+   are now 24 x 32 cells (air 13,260 cm2): index 128 to 166, speed x0.91 to x1.0 (`bench-nest.test.ts`).
+   `bench-20k-nest --ants 20000 --gate --max-ms 25` is a step of the CI benchmark job.
+7. **Hashes.** trail-toy `cfcf824cd9eee1f0` (golden replay), war-duel `e7cb84d54d7172a1`, m1-colony seed 3
+   3000 ticks `f04fd50efbf24d3e`: unchanged. The golden save `m2-nest.fmsave` is re-pinned for the new
+   species key in the M2 data hash: tick 1200 `dde02c54a17a02d3` -> `f090e80aea99ecce`, continued 600 ticks
+   `0ae71b33d2e5feff` -> `6e584599ed3f4ca7`. No `pnpm golden:update` of trail-toy was needed (only the
+   `golden:update:save` half ran).
+
+### M2-E measurements (2026-12-10)
+
+`fm nest m2-nest --seeds 20 --days 28 --jobs 4`, host load average 8-20 (busy; the run took 31 minutes):
+
+| seed | F7 workers | F8 air | F9 deep | F10 | F14 rooms | F15 CO2 | fallen | buried | re-dug |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,777 | 1,113 | 56 | 0.626 | 1 | 37 | 0 | 0 | 0 |
+| 2 | 231 | 178 | 28 | 0.771 | 2 | 9 | 0 | 0 | 0 |
+| 3 | 1,877 | 1,232 | 61 | 0.656 | 1 | 41 | 0 | 0 | 0 |
+| 4 | 1,830 | 1,256 | 64 | 0.687 | 1 | 42 | 0 | 0 | 0 |
+| 5 | 1,873 | 1,125 | 57 | 0.601 | 1 | 38 | 0 | 0 | 0 |
+| 6 | 1,830 | 1,129 | 56 | 0.617 | 1 | 38 | 0 | 0 | 0 |
+| 7 | 1,760 | 1,245 | 55 | 0.707 | 1 | 41 | 0 | 0 | 0 |
+| 8 | 1,857 | 1,101 | 57 | 0.593 | 1 | 37 | 0 | 0 | 0 |
+| 9 | 1,423 | 44 | 14 | 0.031 | 1 | 3 | 0 | 0 | 0 |
+| 10 | 1,785 | 1,209 | 57 | 0.677 | 1 | 40 | 0 | 0 | 0 |
+| 11 | 2,966 | 27 | 14 | 0.009 | 1 | 2 | 0 | 0 | 0 |
+| 12 | 1,903 | 1,157 | 59 | 0.608 | 1 | 39 | 0 | 0 | 0 |
+| 13 | 1,934 | 1,248 | 54 | 0.645 | 1 | 41 | 0 | 0 | 0 |
+| 14 | 1,818 | 1,222 | 62 | 0.673 | 1 | 41 | 0 | 0 | 0 |
+| 15 | 1,862 | 1,136 | 57 | 0.610 | 1 | 38 | 0 | 0 | 0 |
+| 16 | 1,859 | 1,094 | 54 | 0.588 | 2 | 39 | 0 | 0 | 0 |
+| 17 | 0 (founding lost) | 16 | 12 | n/a | 0 | 0 | 0 | 0 | 0 |
+| 18 | 1,567 | 1,070 | 56 | 0.683 | 1 | 36 | 0 | 0 | 0 |
+| 19 | 1,645 | 1,178 | 60 | 0.717 | 1 | 39 | 0 | 0 | 0 |
+| 20 | 2,427 | 59 | 24 | 0.024 | 2 | 6 | 0 | 0 | 0 |
+| **median** | **1,830** | **1,129** | **56** | **0.626** | **1** | **38** | | | |
+
+| band | median | band | in wide | result |
+| --- | --- | --- | --- | --- |
+| F7 | 1,830 | 1,300-2,300 | 18/20 | pass |
+| F8 | 1,129 | 1,000-2,500 | 15/20 | **FAIL** (median in band, wide band 18 needed) |
+| F9 | 56 | 25-70 | 17/20 | **FAIL** (median in band) |
+| F10 | 0.626 | 0.5-1.1 | 16/19 | **FAIL** (median in band) |
+| F13 | 0 | 0-0.05 | 20/20 | pass |
+| F14 | 1 | 4-10 | 0/20 | **FAIL** |
+| F15 | 38 | 0-128 | 20/20 | pass |
+| F16 | 0 | 0-0.01 | 20/20 | pass |
+| F12, F12b | 0 buried in 20/20; alive 19/20 | | | pass |
+| F10c | grains conserved in all 20 seeds | | | pass |
+| SC | 3 of 3 seeds (1, 2, 3) equal at gd 14 and 28 | | | pass |
+| A1 / A2 | 0.688 / 0.075 | | | info |
+
+- **No rain collapse in the year**: 0 cells fell in 20 of 20 seeds, so the R2 re-opening of debris was not
+  exercised in a year run either (re-dug 0 everywhere). The colony marks with the rain-wet span (14.1), so
+  nothing it digs falls.
+- **Five seeds do not build a nest** (2, 9, 11, 17, 20): workers grow to 231-2,966 but the air stays at
+  16-178 cm2 (the 4 x 4 founding chamber and its shaft, deepest cell 12-28). Seed 11 at gd 8: 77 workers,
+  `markedFaceCells` 0, no diggers, tagged cells 16 (QUEEN), a ROOT line along the chamber's right wall;
+  `#autoMark` never marks (cause not found; the span rule against a chamber exactly as wide as the
+  rain-wet topsoil span, 4, is the first suspect). These five seeds alone make F8, F9, F10 fail the wide
+  band; the other 14 live seeds have F8 1,070-1,256 (low end of the band), F9 54-64, F10 0.59-0.72.
+- **F14 is 1 room in 17 of 19 live seeds**: the colony widens its first room and joins no second one
+  (`rooms.count` counts rooms, tunnels are not rooms). Cause not investigated (the
+  block rule of 7.3 only makes BROOD/STORE rooms when a kind is missing, and nothing else starts a second
+  room). This is the designer's call (F14 6 rooms expected).
+- **F7** median 1,830: in the new band 1,300-2,300; the supply lever of section 16 is not needed.
+- **F15** 38: a one-room nest has no exit term.
+- **Bench** (`fm bench ... --ants 20000`, Node 22, host busy: 1-minute load 2.2 at the best, 5-12 in other
+  runs, so the numbers are indicative): `bench-20k-nest` 16.8 and 16.4 ms (load 2.2), `bench-20k-living`
+  14.3 ms (load 2.2; a second living run at load 5 read 26 ms, a third nest run 46 ms). That is about +2.2 ms
+  over living (M2-C measured +1.4 ms with the larger rooms) and well inside the CI limit of 25 ms; the
+  idle-machine check of "at most 10 ms and at most 1 ms over living" (section 13) still needs an idle host.
