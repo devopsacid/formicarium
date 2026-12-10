@@ -20,6 +20,7 @@ describe('fm founding', () => {
     expect(v['F2']).toBeLessThan(0.65);
     expect(v['F3']).toBeGreaterThan(2.9);
     expect(v['F4']).toBe(10);
+    expect(v['F4a']).toBe(12);
     expect(v['F5']).toBeGreaterThan(3);
     expect(v['F6s']).toBeGreaterThan(0.1);
     expect(v['F6p']).toBeGreaterThan(0.1);
