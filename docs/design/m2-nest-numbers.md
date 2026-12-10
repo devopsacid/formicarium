@@ -434,8 +434,8 @@ whether game nests look right.
 | `autoRoomBlockWidthCm` / `HeightCm` | 6 / 4 | 4–8 / 3–5 | cells | ADR-006 §7.3 | des | no | The block the colony digs for a missing room kind. 24 cells (above the 16-cell room minimum); 6 ≤ moist span 8; stands in rain only below `rainWetDepthCm` (N4). If its ceiling would be rain-wet, the block is 4 wide (§14.1). |
 | `autoTunnelCm` | 6 | 3–12 | cells | ADR-006 §7.3 | des | no | Tunnel length from the QUEEN room to a new room. |
 | `autoMarkCellsPerWindow` | 4 | 1–8 | cells per colony window | ADR-006 §7.3 | des | no | Per 10-tick window: fast enough that marks are never the bottleneck (diggers are). |
-| `autoMarkCellsMax` | 24 | 8–64 | cells | ADR-006 §7.3 | des | no | One room block at a time. |
-| `cellsPerDiggerCount` | 2 | 1–4 | marked face cells per engaged digger | ADR-006 §7.1 | des | no | DIG stimulus saturates when there are 2 face cells per digger: about 12 diggers on a 24-cell block. |
+| `autoMarkCellsMax` | 48 (revised §17; was 24) | 8–64 | marked face cells | ADR-006 §7.3 | des | no | Caps the marked face cells, so it caps the diggers (about one per face at `cellsPerDiggerCount` 1). 24 held the year colony to about 12–25 diggers, too few for a colony that grows 40 % per 2 gd (§17.2). |
+| `cellsPerDiggerCount` | 1 (revised §17; was 2) | 1–4 | marked face cells per engaged digger | ADR-006 §7.1 | des | no | DIG stimulus saturates at one face cell per digger. A **lower** value means **more** diggers per face (§16.3 had the direction wrong). A 1 cm face is two to three 4 mm workers wide, so one digger per face cell is not crowded. |
 | `digForagerBiasFraction` | 0.5 | 0–1 | of the forager age bias | ADR-006 §7.1 | des | no | Digging is a middle-age job (spec §4 age table). |
 | `entranceMinSpacingCm` | 8 | 5–20 | cm | ADR-006 §5 | des | no | Unchanged. |
 | `moundRadiusCm` | 3 | 2–6 | cm | ADR-006 §7.1 | des | no | Dump point within this of the entrance. |
@@ -541,11 +541,11 @@ comfort density.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `comfortAreaPerEntityCm2` (implied) | 0.5 | 0.25–1.0 | cm² of room air per adult or brood item | toffin2009, toffin2010 | sp | no | = `nestAreaPerEntityCm2` (0.05) / `expandAboveRatio` (0.10). Real *L. niger* quasi-2D nests (a 2 mm layer, one ant high) end at 0.25–0.40 cm² per worker (groups of 300 and 50, `toffin2009`; 0.31–0.33 in `toffin2010`). The game counts brood too and its rooms are 3× taller; per worker the game's 1.15 cm² is the lab value × the vertical exaggeration (§0.2). |
-| `expandAboveRatio` | 0.10 | 0.06–0.2 | crowding ratio | ADR-006 §7.3 | des | no | N5. Expansion starts when a room drops below 0.5 cm² per entity. |
+| `comfortAreaPerEntityCm2` (implied) | 0.5 | 0.25–1.0 | cm² of room air per adult or brood item | toffin2009, toffin2010 | sp | no | = `nestAreaPerEntityCm2` (0.05) / `expandAboveRatio` (0.10). **Revised §17: 0.71 (ratio 0.07).** Real *L. niger* quasi-2D nests (a 2 mm layer, one ant high) end at 0.25–0.40 cm² per worker (groups of 300 and 50, `toffin2009`; 0.31–0.33 in `toffin2010`). The game counts brood too and its rooms are 3× taller; per worker the game's 1.15 cm² is the lab value × the vertical exaggeration (§0.2). |
+| `expandAboveRatio` | 0.07 (revised §17; was 0.10) | 0.06–0.2 | crowding ratio | ADR-006 §7.3 | des | no | N5. Expansion starts when the tagged rooms drop below 0.71 cm² per entity inside (workers on the nest layer, queen and brood). §17.2 has the reasons: 0.10 was set for brood : worker 1.3 and for all workers inside; measured at gd 28, brood : worker is 0.3–0.6 and 20–40 % of the workers are outside. |
 | `nestAreaPerEntityCm2` | 0.05 | — | cm² | ADR-008 §b.1 | des | no | Unchanged (M1 sizing rule). |
 | `nestCrowdSlowdown` (rooms) | false | — | flag | ADR-006 §6.1 | des | no | Rooms do not slow ants; crowding only drives digging. |
-| nest air after one game year (target) | about 1,500 cm² (revised §16.3; was 1,700) | 1,000–3,500 | cm² | derived, toffin2009, mikheyev2004, tschinkel2004 | rel | no | Revised 2026-12-10 for about 1,800 workers, brood : worker 0.6 and digging 2–3 gd behind growth (§16.3). Original: about 1,200 workers + 1,560 brood × 0.5 = 1,380 cm² of rooms, plus about 25 % tunnels. Band F8. Real nests grow with worker number (below). |
+| nest air after one game year (target) | about 1,500 cm² (revised §16.3; was 1,700) | 1,000–3,500 | cm² | derived, toffin2009, mikheyev2004, tschinkel2004 | rel | no | Revised 2026-12-10 for about 1,800 workers, brood : worker 0.6 and digging 2–3 gd behind growth (§16.3). Re-derived in §17.2 (tunnels are tagged and count in the crowding area, foragers outside do not count); band unchanged. Original: about 1,200 workers + 1,560 brood × 0.5 = 1,380 cm² of rooms, plus about 25 % tunnels. Band F8. Real nests grow with worker number (below). |
 | `nestSizeScalingExponentRatio` (check) | 0.9 | 0.73–1.0 | exponent b in nest air ∝ workers^b | toffin2009, tschinkel2004, mikheyev2004 | rel | no | Not a sim value: *L. niger* lab groups 0.73 (derived from 20.2 vs 75.2 cm² for 50 vs 300 workers, `toffin2009`), *P. badius* chamber area 0.87 (`tschinkel2004`), *F. pallidefulva* volume 0.96 (`mikheyev2004`). Doubling workers should add 66–100 % air. Advisory check A1 (§9). |
 | digging stops at a set size (check) | qualitative | — | — | toffin2009, toffin2010, gautrais2014 | sp | no | Digging decays to zero at a group-size-dependent area (about 15 cm² for 50 *L. niger* workers). The ADR-006 crowding-driven DIG stimulus does the same; no change needed. |
 | mound per worker (target) | about 0.7 cells (revised §16.3; was 1.4) | 0.4–1.5 | mound cells (incl. `moundGrains` / 8) per worker | derived | des | no | Equals air dug per worker; band F10. |
@@ -705,7 +705,7 @@ intent: the queen digs where she lands after the pick timeout); year runs use `m
 | F12 | BURIED deaths caused by colony-marked rooms and tunnels in the `m2-nest` year (tunnels added §15.3) | 0 | 0 | 0 in 18 of 20, ≤ 5 in every seed (ADR-006 risk 5) |
 | F12b | Colony alive at gd 28 of `m2-nest` (queen and ≥ 1 worker) (new §15.3) | — | — | ≥ 19 of 20 seeds |
 | F13 | Brood in flooded cells 0.25 gd after flooding starts | 0 | ≤ 5 % of brood | ≤ 15 % |
-| F14 | Rooms after one game year | 6 | 4–10 | 3–15 |
+| F14 | Rooms after one game year (target revised §17.3; was 6) | 5 | 4–10 | 3–15 |
 | F15 | Max CO₂ index at one game year (colony rule or player entrances aside: one entrance) | below onset | ≤ 128 | ≤ 160 |
 | F16 | Disease deaths in the year (D4) | ≈ 0 | ≤ 1 % of deaths | ≤ 2 % |
 
@@ -842,6 +842,9 @@ Every `verify = yes` row, and in particular:
 14. Soil physics (non-ant reviewer): damping depths 12 cm / 2.2 m, heat ratios, the ordering of
     drainage rates, spans as a game abstraction of soil cohesion.
 15. Founding queen survival in nature (spec "1 in 1,000"; M1 checklist item 19).
+16. Where an *L. niger* queen sits in a nest of several chambers: with the egg pile and young
+    brood, or in a chamber of her own (§17.5, the S2 rule); number of chambers and chamber floor
+    area per worker in young *Lasius* soil nests of 1,000–2,000 workers (F8, F14, §17.2–17.3).
 
 ### 11.3 Research leads (first draft) and what the research pass found
 
@@ -1482,7 +1485,8 @@ to ×1.25 around the median, plus the overshoot. The measured median (about 1,85
 
 - **F8 nest air: target 1,500 cm², band 1,000–2,500, wide 800–3,500.** Steady state (1,800 + 0.6
   × 1,800) × 0.5 × 1.25 = 1,800; the lag takes about 20 % off. If F7 is in band and F8 is below,
-  the lever is the marking pace (`autoMarkCellsPerWindowCount`, `cellsPerDiggerCount`), not
+  the lever is the marking pace (`autoMarkCellsPerWindowCount`, `cellsPerDiggerCount`; see §17.2,
+  which supersedes this paragraph and changes `expandAboveRatio` as well), not
   `expandAboveRatio`, which would change the comfort density.
 - **F10 mound per worker: target 0.7, band 0.5–1.1, wide 0.4–1.5**, and the conservation identity
   in every seed as before. Steady state 0.5 × 1.6 × 1.25 = 1.0 cells per worker; with the lag 0.7.
@@ -1506,7 +1510,8 @@ gd 28 (one seed −12 %, one +3 %). That is more than the < 1 % of the refill es
 the refill detour is longer than assumed, because `storeReachGate` makes a hungry digger walk
 from a deep face to the store and back. It is still inside every band (F8 1,000–2,500 with the
 fix's 1,099–1,162). If the 20-seed F8 median lands under 1,000 after the fix, raise
-`cellsPerDiggerCount` 2 → 3 before anything else.
+`cellsPerDiggerCount` 2 → 3 before anything else. **Corrected §17.2:** 3 would mean *fewer*
+diggers; the lever goes the other way (2 → 1), together with the other changes of §17.
 
 **Which lever if the year count is still off.**
 
@@ -1542,3 +1547,229 @@ seed noise, nest air about 5 % lower.
   brake that reacts to the store's trend rather than only to an empty store would smooth it; that
   is an M1 model change with its own bands, after M2.
 - **`Carried.BROOD` cost** stays 0 until M3 (§16.1).
+
+---
+
+## 17. Revision 2026-12-10 (nest size, room cap, block placement and the worker drop; M2-BAL3)
+
+Four questions came back from M2-DIG (ADR-006, "M2-DIG addendum"): which lever for F8 and F10,
+whether the room cap (250 cells) and the room gap (2 cm) are right, whether a missing-kind block
+may hang off a room other than the QUEEN room, and why the worker count fell. All four are
+decided here. The rule and data changes are listed in §17.6. No source was added, so
+`bibliography.md` is unchanged.
+
+**How it was measured.** `fm nest m2-nest --seeds 20 --days 28 --jobs 4 --save-seeds 0` on main
+`20383ca` (sim code identical to `5fa9c08`), then the same command on throwaway worktrees with
+local patches to `nurse.ts`, `dig.ts` and `tuning.json` that were never committed. Single-seed
+census probes (every 2 gd: workers, brood, task counts, tagged cells, air, marked faces, rooms,
+eggs laid, cannibalised, stores, hungry larvae; and where the larvae and the nurses are) ran on
+the same trees and on `130dd30`, the last commit before M2-DIG. Host load average 4–8 on 8 cores
+during the runs (a run took 8–14 minutes). The sim is deterministic, so the per-seed values repeat
+exactly; across patches a single seed can move by ±40 % because the founding trajectory diverges.
+Only medians and band counts are compared.
+
+### 17.1 Why the worker count fell (question 4)
+
+**It is not digging labour.** Over gd 10–28 the colony has on average 19–30 workers on the DIG
+task (seeds 1 and 3 on main), 2–3 % of the workers. Before M2-DIG the same seeds had 32–42
+diggers and *more* workers. Digging costs the colony a few per cent of its sugar (§16.1) and does
+not compete with foraging in any measurable way.
+
+**It is nursing in a nest of several rooms.** The 20 seeds split in two groups. Seeds 1, 4, 5, 7
+and 10 end at 913–1,012 workers (M2-E: 1,760–1,873). The others end where they ended before or
+higher (seed 3: 2,200, was 1,877). The census of seed 1 and seed 4 shows the same pattern:
+
+| Seed 4 on main | gd 20 | gd 24 | gd 26 | gd 28 |
+| --- | --- | --- | --- | --- |
+| workers / brood | 439 / 596 | 873 / 443 | 1,007 / 205 | 968 / 202 |
+| larvae, of them hungry | 239 / 113 | 169 / 158 | 84 / 84 | 81 / 81 |
+| prey store | 4.5 mg | 23 mg | 82 mg | 132 mg |
+| brood cannibalised (cumulative) | 105 | 401 | 727 | 993 |
+| eggs laid (cumulative) | 1,156 | 1,787 | 2,049 | 2,312 |
+
+The prey store fills while every larva is hungry: nurses do not reach the larvae. The laying brake
+(hungry share above 0.45, M1 D2.2 b) then cuts the queen's laying, and the stalled larvae are
+eaten whenever the store dips. Seed 1 is the same (mean hungry share 0.55, against 0.38 before
+M2-DIG; eggs laid by gd 28 2,167 against 3,890).
+
+Where everyone is (seed 4, gd 26): two BROOD rooms, room 4 at the 250-cell cap and room 3, the
+block dug beside it. **All 84 larvae lie in room 3**, the preferred BROOD room (the warmer one,
+ADR-006 §10.3), where the queen lays and where nurses carry brood. **No nurse is in room 3.** 197
+nurses stand in FETCH in the QUEEN room, 117 nurses in SEEK are in the STORE room, 90 more in the
+tunnels. Why the FETCH nurses wait in the QUEEN room instead of reaching the STORE room next door
+was not traced; S1 should check the FETCH steering as well. Two causes in the code, found by
+reading it:
+
+1. **The nurse search point is wrong.** A nurse with a portion (SEEK) wanders to a point drawn
+   from the bounding box of *all* BROOD-tagged cells (`pointInZoneHalves(BROOD)`, nurse.ts) and
+   steers there with the BROOD field. With two BROOD rooms most of the box is the big, empty room
+   (and the box overlaps the STORE room). The BROOD field leads only to the preferred room, so the
+   nurse oscillates between the field and its waypoint and rarely comes within the 3 × 3 buckets
+   of a larva. One-room nests (M1, M2-E) never had a second BROOD room, so this did not show.
+2. **The queen draws nurses across the nest.** A hungry queen is the first target of every nurse
+   (no claim, any number at once), and with 40 µg of protein per egg and 15 µg portions (M1 data)
+   she needs 800–1,000 portions per game day at 300–400 eggs per day. In a one-room nest that walk is short.
+   With the queen in the founding chamber and the brood 15–25 cm away through tunnels, a large
+   share of the nurses is always on the way to her (seed 4 with fix 1 applied, gd 26: 174 of about
+   400 nurses in GO in the QUEEN room, 56 more in GO in the STORE room).
+
+**Fix 1 measured** (local patch: SEEK draws its waypoint inside the preferred BROOD room when the
+nest has more than one room): F7 median 1,571 → **1,737**, the low group 913–1,012 →
+1,138–1,365. But one seed (14) now stalls at 116 workers, and with the R4 tuning below seed 20
+stalls at 52: there the larvae lie *outside* the preferred room (in the founding chamber), and the
+patched nurses never search there. So the rule must send nurses **to where the hungry larvae
+are**, not to the preferred room as such (§17.6, S1).
+
+**Is F7 at risk? Yes, until S1 and S2 are built.** F7 passes on main (median 1,571, 19 of 20 in
+the wide band) only because the healthy seeds carry the median. Every change that makes the nest
+larger or splits rooms more lengthens the nurse walks: with all of the §17.2 changes and only the
+partial fix 1, F7 fell to 1,600 with 17 of 20 in the wide band (FAIL: seeds 13 and 20 at 731 and
+52). Nest size and colony size trade against each other only through nursing, not through
+digging labour.
+
+### 17.2 F8 and F10: the lever (question 1)
+
+**Biological target: keep the bands.** Real *L. niger* in one-ant-high lab nests stop digging at
+0.25–0.40 cm² per worker (`toffin2009`, `toffin2010`, §6.1). The game section has rooms about 3×
+taller than real chambers (§0.2), so the same comfort is about 0.75–1.2 cm² of section per
+worker: 1,350–2,150 cm² at the F7 target of 1,800 workers. Related soil-nesting ants agree in
+order of magnitude: *Pogonomyrmex badius* has 1.5–2.0 cm² of chamber floor per older worker
+(`tschinkel2004`), and *Formica pallidefulva*, five times heavier than *L. niger*, has about
+1 cm³ of nest per worker (`mikheyev2004`). The F8 band (1,000–2,500 cm², median target 1,500) and
+F10 (0.7 cells per worker, 0.5–1.1) stay as they are. The game nest is too small today, at
+0.37–0.48 cm² per worker in the healthy seeds.
+
+**Why the rule lands at about 700 cm².** §16.3 derived F8 from (workers + brood) × 0.5 cm² plus
+25 % tunnels. Three of those assumptions do not hold in the built sim:
+
+| §16.3 assumed | Measured (main, census) | Effect on air at gd 28 |
+| --- | --- | --- |
+| every worker counts in the crowding | only workers on the nest layer count; 20–40 % are outside at gd 28 (seed 2: 795 of 1,914) | −20 to −40 % |
+| brood : worker 0.6 | 0.2–0.6 at gd 28 (cannibalism in the boom, §16.5) | −10 to −30 % |
+| tunnels add 25 % | tunnels are tagged and count *inside* the crowding area; untagged air is the shaft, about 30 cells (4 %) | −20 % |
+| digging 2–3 gd behind growth | marking is the limit: seed 2 at gd 26 has crowding 0.19 (rooms 605 cm² for 2,340 inside) and only **4 marked face cells**; seed 3 at gd 24 has 4 | lag far longer than 2–3 gd |
+
+The last row is the main one. When the most crowded room reaches the cap, `#autoMark` marks a
+block beside it and then **returns while any marked face exists** (`if (face > 0) return`): it
+widens nothing else until that block is dug. A block starts with a 6-cell tunnel that has one
+face cell at a time. Even while widening, the DIG stimulus saturates at two faces per digger and
+at most 24 faces, so the marks, not the workers, set the pace: 12 saturated diggers open about
+33 cells per game day (22 grains per digger-day, §16.1). Near gd 28 the colony needs 150–300 cm²
+more per game day.
+
+**Runs** (20 seeds, 28 gd; F7 band 1,300–2,300, F8 1,000–2,500, F10 0.5–1.1; "wide" = seeds in the
+wide band, 18 needed):
+
+| Run | Change (local patches) | F7 median (wide) | F8 median (wide) | F10 median (wide) | F14 |
+| --- | --- | --- | --- | --- | --- |
+| main | — | 1,571 (19/20) | 705 (6/20) | 0.489 (15/19) | 5 |
+| R0 | nurse SEEK point in the preferred BROOD room (fix 1) | 1,737 (18/20) | 722 (8/20) | 0.470 (12/19) | 4 |
+| R1 | R0 + `expandAboveRatio` 0.07 | 1,809 (19/20) | 796 (8/20) | 0.440 (13/19) | 5 |
+| R2 | R0 + `cellsPerDiggerCount` 1 | 1,623 (19/20) | 758 (8/20) | 0.602 (15/19) | 5 |
+| R3 | R0 + widen while a block is dug (S3) + ratio 0.07 | 1,845 (19/20) | 971 (11/20) | 0.567 (13/19) | 4 |
+| R4 | R3 + `cellsPerDiggerCount` 1 + `autoMarkCellsMaxCount` 48 | 1,600 (**17/20**) | 999 (14/20) | **0.750** (16/19) | 4 |
+
+Every run passed F9, F12, F12b, F13, F15, F16 and F10c. Read with the seed noise in mind:
+
+- **No single key is enough.** The ratio alone (R1) raises F8 by 10 %, the digger key alone (R2) by
+  5 %: the colony cannot dig faster than it marks. The rule change (R3) is what unlocks the pace;
+  the keys then give their full effect (R4: F8 +42 % over main, F10 on target).
+- **R4 is the right nest and the wrong colony**: the two seeds that fail F7 are nurse failures
+  (seed 20: 55 workers from gd 12 on, every larva hungry, prey in the store; seed 13: 640 nurses
+  and 60 hungry larvae at gd 28), not digging. They are §17.1 again, and S1/S2 must remove them.
+
+**Decision.**
+
+1. **Rule (S3): widen while a block is dug.** When the most crowded room is at the cap and a
+   block is already marked, widen the most crowded room under the cap instead of returning; only
+   when every room is at the cap does the colony wait for the block.
+2. **`expandAboveRatio` 0.10 → 0.07** (comfort 0.71 cm² per entity inside). At the measured
+   brood : worker ratio (about 0.5 at gd 24–28) and 20–40 % of the workers outside, this is about
+   1.0–1.2 cm² of rooms per worker, inside the 0.75–1.2 of the lab value × 3. The old 0.10 was
+   calibrated for brood : worker 1.3 (§6.1), which the sim never reaches in the year.
+3. **`cellsPerDiggerCount` 2 → 1** and **`autoMarkCellsMaxCount` 24 → 48** (both inside the ranges
+   of §4.2). This is the pace: up to about 48 diggers, about 130 cells per game day at full
+   engagement. That is 2–3 % of a 1,800-worker colony, below the 6 % of worker time that
+   *F. pallidefulva* spends building (`mikheyev2004`) and the 19–82 % of workers in an age class
+   seen carrying soil in *P. badius* (`tschinkel2004`).
+4. **Bands unchanged.** F8 and F10 are judged after S1–S5 are all in.
+
+**Predicted effect** (from R3 and R4, assuming S1 and S2 remove the nurse failures): F8 median
+about 1,000–1,150, F10 about 0.7, F7 about 1,800 (R1 and R3 medians, where no seed collapsed).
+Digging labour itself moves F7 by under 3 %. If F8 is still under 1,000 with F7 in band after
+S1–S5, raise `autoMarkCellsMaxCount` to 64 (the top of its range) before touching the ratio again.
+If F7 falls below 1,300 while F8 passes, the cause is nursing distance (§17.1), not the dig keys.
+
+### 17.3 Room cap 250 cells and room gap 2 cm (question 2)
+
+**Keep both.**
+
+- **Cap 250.** At 0.71 cm² per entity a capped room holds about 350 entities. *P. badius*
+  superficial chambers measure 26 cm² in the smallest colonies to about 330 cm² in the largest
+  (`tschinkel2004`), so 250 cm² of section is a large chamber of a mature colony, not a giant one.
+  A smaller cap gives more rooms, but every extra room adds a tunnel to the nurses' walk, and
+  §17.1 shows that walking distance is what limits the colony now. Do not lower the cap until S1
+  and S2 are in and F7 holds with them.
+- **Gap 2 cm.** Two cells of soil keep rooms apart after one more widening step (a one-cell wall
+  disappears with a single dig) and give each pillar a ceiling span that stands. Real chambers on a
+  shaft are separated by several centimetres of soil (`tschinkel2003`, `tschinkel2004`,
+  `mikheyev2004`), so 2 cm is the minimum, not too much. The M2-DIG trial with gap 0 raised F7
+  (1,995 in seeds 1–10) only because the rooms merged into one: one room makes nursing short. That
+  is the nursing problem again, not an argument for merging.
+
+**F14 target 6 → 5, band unchanged (4–10, wide 3–15).** The 6 was never derived from a rule (the
+M2-DIG addendum says so). With S3 the rooms fill to the cap before they split, and at
+1,000–1,300 cm² the nest has the QUEEN and STORE rooms, two or three BROOD rooms and sometimes a
+second STORE room: 4–6 rooms, median 4–5 (R3, R4). That is a compact nest, which the nurses need.
+
+### 17.4 A missing-kind block beside a non-QUEEN room (question 3)
+
+**Acceptable.** Real nests are chambers strung along shafts and side tunnels; chambers branch off
+wherever the shaft goes, not all off the queen's chamber (`tschinkel2003`, `tschinkel2004`,
+`mikheyev2004`), and the queen moves in the nest (`holldobler1990`, general). Nothing in biology
+ties a STORE or BROOD chamber to the founding chamber. The game's reason to care is distance:
+nurses carry every portion from the STORE room to the brood and to the queen (§17.1).
+
+**Rule refinement (S5): try the rooms by distance, not by id.** After the QUEEN room, try the
+tagged rooms in order of their path distance to the QUEEN room (the QUEEN distance field, ties by
+lowest id), and for a block that splits a capped room try that room first (as built). This keeps
+new rooms close to the queen and the store; the id order happens to be close today, but ids are
+renumbered when rooms are rebuilt, so the order is not stable by design.
+
+### 17.5 What is not decided here
+
+- **Where the queen lives in a nest of several rooms** (S2) touches ADR-006 §10.3 and the nursing
+  rules of ADR-008, so it needs the architect. Biology points one way: a queen normally rests with
+  the egg pile and the young brood (`holldobler1990`, general; VERIFY for *L. niger*), so "the queen
+  walks to the preferred BROOD room and lays where she is" is the natural rule, and it shortens the
+  queen's feeding walks to in-room steps. A crude local test (the queen moved into the preferred room
+  at each egg after gd 14) killed the colony within two game days, so the rule needs proper
+  movement and the QUEEN field following her, not a teleport. A cap on the nurses that may target the
+  queen at once is **not** recommended: at 300–400 eggs per game day the queen needs 800–1,000
+  portions per game day, and 10 nurses on round trips of about 30 sim s deliver about 240 (a game
+  day is 720 sim s), so the cap would throttle laying.
+- **The preferred BROOD room has no hysteresis.** It changes to any room that is a fraction of a
+  degree nearer the optimum, and then nurses carry the whole brood over. A local test with a 1 °C
+  margin changed nothing in seed 4 (the new room was warmer by more than that), so it is not the
+  cause of the F7 drop. It is still worth adding when M3 brings the day curve: brood moves for
+  differences of a few degrees (`roces1996`), not for tenths.
+
+### 17.6 What the sim lane must implement
+
+In this order; S1–S3 are rules, S4 is data, and the bands are judged only after all of them.
+
+| # | Change | Where | Value or rule | Test |
+| --- | --- | --- | --- | --- |
+| S1 | Nurses search where the hungry larvae are | `nurse.ts` SEEK waypoint | In a nest with more than one room, the SEEK waypoint is a point in the room that holds the most hungry larvae (counted on the colony window, in the per-room pass `#autoMark` already makes; ties: the preferred BROOD room, then the lowest id); with no hungry larva anywhere, the preferred BROOD room; one-room nests unchanged (legacy hashes do not move). | Unit test: two BROOD rooms, larvae only in the smaller one, nurses feed them within 0.5 gd. `fm nest` seeds 1, 4, 14 (main) and 20 (with S4): no seed with every larva hungry while the prey store holds more than 1 mg. |
+| S2 | The queen's feeding walks | `queen.ts`, `nurse.ts`, `flowfield.ts` (QUEEN field) | Architect's call (§17.5); the recommended rule is that the queen walks to the preferred BROOD room and lays at her position, and the QUEEN field targets her room. | Census probe: under 25 % of nurses in GO towards the queen at gd 26 in seed 4; F7 ≥ 18 of 20 in the wide band with S4 applied. |
+| S3 | Widen while a block is dug | `dig.ts` `#autoMark` | When `best` is at `autoRoomMaxCells` and `markedFaceCells > 0`: widen `open` (the most crowded room under the cap) if there is one, else return. When there is no face: mark the block as built, else widen `open`. | Unit test: a capped BROOD room with a block in progress and a second room under the cap gets boundary marks on the second room in the same window. |
+| S4 | Pace and comfort | `tuning.json` `dig` | `expandAboveRatio` 0.10 → **0.07**; `cellsPerDiggerCount` 2 → **1**; `autoMarkCellsMaxCount` 24 → **48**. All three are in `tuning.dig`, an M2-only section (`M2_TUNING_SECTIONS` in `canonical.ts`), so trail-toy, war-duel and m1-colony keep their hashes and the `m2-nest` golden save re-pins. | `fm nest m2-nest --seeds 20 --days 28 --gate` |
+| S5 | Block placement order | `dig.ts` `#markBlockAny` | After the QUEEN room, try the tagged rooms by QUEEN-field distance (ties: lowest id); a block that splits a capped room tries that room first. | Existing block tests; one new test with two candidate rooms at different distances. |
+| S6 | F14 target | `fm nest` label, numbers file §9 | target 5 (band 4–10, wide 3–15 unchanged) | — |
+| — | Unchanged | — | `autoRoomMaxCellsCount` 250, `autoRoomGapCm` 2, the F7, F8, F9 and F10 bands | — |
+
+**Acceptance after S1–S6** (the gate as M2-E): F7 median in 1,300–2,300 with 18 of 20 seeds in the
+wide band, F8 median ≥ 1,000 with 18 of 20 in 800–3,500, F10 median in 0.5–1.1 with 18 of 19
+living seeds in 0.4–1.5, and F9, F12, F12b, F13, F14, F15, F16, F10c and SC as before. If F8
+fails with F7 in band: `autoMarkCellsMaxCount` 64 (§17.2). If F7 fails with nurse failures still
+in the census: S1/S2 are not done; do not compensate with dig keys.
