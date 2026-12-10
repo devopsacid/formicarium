@@ -135,6 +135,8 @@ export class NurseTask {
   readonly #scanMax: number;
   readonly #famineFeedMinQ16: number;
   readonly #moveQ16: number;
+  /** Slots a brood search reads: `queryScanMax` x 2. */
+  readonly #probeMax: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
   readonly #lookMax: number;
 
@@ -153,6 +155,7 @@ export class NurseTask {
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
     this.#famineFeedMinQ16 = ct.famineFeedMinProgressQ16;
+    this.#probeMax = ct.queryScanMax * 2;
     this.#moveQ16 = o.rt.tuning.nest.climate.broodMoveQ16;
     this.#lookMax = ct.queryScanMax * 8;
     o.registry.register(this.#handler());
@@ -526,7 +529,7 @@ export class NurseTask {
 
   /**
    * A nurse without a portion looks for brood outside its preferred room. With probability
-   * `nurseBroodMoveProb` it reads a window of `queryScanMax` x 8 consecutive slots from a random
+   * `climate.broodMoveProb` it reads a window of `queryScanMax` x 2 consecutive slots from a random
    * start (the brood odour reaches all of the nest) and claims the first egg, larva or pupa of its
    * layer that lies outside its room and that it can walk to (the same room, or air all along).
    * Only a nest with more than one room gets here, so a legacy chamber never scans.
@@ -537,7 +540,7 @@ export class NurseTask {
     randTo(ctx.seed, this.#key, ctx.tick, me, 23);
     if (((randCell[0] as number) & 0xffff) >= this.#moveQ16) return false;
     const hwm = ants.hwm;
-    const lookMax = hwm < this.#lookMax ? hwm : this.#lookMax;
+    const lookMax = hwm < this.#probeMax ? hwm : this.#probeMax;
     let j = (randCell[0] as number) % hwm;
     const layer = c.layer[i];
     for (let k = 0; k < lookMax; k++, j = j + 1 === hwm ? 0 : j + 1) {

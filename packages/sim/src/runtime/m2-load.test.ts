@@ -160,7 +160,7 @@ describe('nest tuning in runtime units', () => {
     expect(t.climate.co2ExitGainQ8).toBe(64);
     expect(t.climate.co2OnsetQ8).toBe(128);
     expect(t.climate.co2MinSpeedQ8).toBe(192);
-    expect(t.climate.broodMoveQ16).toBe(16_384);
+    expect(t.climate.broodMoveQ16).toBe(6554);
   });
   it('founding and tunnel', () => {
     expect(t.founding.pickTimeoutTicks).toBe(1200);

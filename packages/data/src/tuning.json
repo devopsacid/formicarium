@@ -223,7 +223,7 @@
     "co2ExitGain": 0.25,
     "co2OnsetQ8": 128,
     "co2MinSpeedQ8": 192,
-    "broodMoveProb": 0.25
+    "broodMoveProb": 0.1
   },
   "founding": {
     "foundingPickTimeoutS": 120,
