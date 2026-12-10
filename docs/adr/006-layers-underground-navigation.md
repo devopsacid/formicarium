@@ -1395,8 +1395,9 @@ probe of `zero-alloc.test.ts`, `fm founding` (`founding.test.ts` of tools).
 - **Hashes: no legacy hash moved.** trail-toy seed 7 3000 ticks `cfcf824cd9eee1f0` (golden replay),
   war-duel seed 7 6000 ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e`.
   The golden save `m2-nest.fmsave` was re-pinned (the founding section and the queen states are new
-  hashed state; `m2-nest` is a founding scenario): tick 1200 `e83b571efb010229` -> `3d9310b47e8e2986`,
-  continued 600 ticks `0708aee0de72672a` -> `5c70db7a8fa9ff22` (the save is the moment the pick
+  hashed state; `m2-nest` is a founding scenario), after the M2-BAL1 pin: tick 1200
+  `4c0a9122604d9df2` -> `90804ddafb56a6dc`, continued 600 ticks `aefff4f169a5f60f` ->
+  `99877edb77709fce` (the save is the moment the pick
   timeout ends, so the continuation covers the activation after a load).
 - **`fm founding m2-founding --seeds 20 --gate`** (all rows pass; 40 seeds the same):
   F1 19 of 20 reach OPEN (the loss is seed 17, PREDATION; 37 of 40 over 40 seeds); F2 landing to
