@@ -145,6 +145,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:emergence
 
+  # Disease band D3 (numbers file 14.2): the grooming pulse over 20 seeds, two arms; the corpse
+  # room ratio D3b is printed, not judged.
+  disease-bands:
+    name: Disease bands (D3 grooming pulse, 20 seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm fm disease-bands --seeds 20 --gate
+
   # Benchmark scene: 20,000 ants. The plan's decision threshold is 10 ms on the reference
   # machine; shared CI runners are slower and noisy, so this job only fails over 25 ms.
   benchmark:

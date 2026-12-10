@@ -8,7 +8,8 @@
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
- *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
+ *   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
+  fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
  *
  * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
@@ -27,6 +28,7 @@ import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
 import { formatWar, runWarSeed, warCommand } from './war.ts';
 import { runWarParallel } from './war-parallel.ts';
+import { formatDiseaseBands, runD3, runD3b } from './disease-bands.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
@@ -45,6 +47,7 @@ const USAGE = `usage:
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
+  fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -55,6 +58,7 @@ const BOOLEAN_FLAGS = new Set([
   'gate',
   'no-trail',
   'no-controls',
+  'no-d3b',
   'json',
   'mirror',
   'reduced-detail',
@@ -250,6 +254,13 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         rows.push(deliveryTimes(scenario, seed, intFlag(flags, 'max-s', 1200), ants));
       io.out(formatDelivery(scenario, rows));
       return 0;
+    }
+    if (command === 'disease-bands') {
+      const seeds = intFlag(flags, 'seeds', 20);
+      const d3 = runD3(seeds);
+      const d3b = flags.has('no-d3b') ? null : runD3b(Math.min(seeds, 5));
+      io.out(formatDiseaseBands(d3, d3b));
+      return flags.has('gate') && !d3.pass ? 1 : 0;
     }
     if (command === 'colony') {
       const [scenario] = positional;
