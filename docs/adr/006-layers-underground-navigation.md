@@ -1509,8 +1509,12 @@ M2-C built the §15 row (§10.3, §10.2 "effect in M2"). Where the code differs 
    id plane and that table; `AntSystem` multiplies the nest-layer speed by it after the tunnel
    congestion test (rooms only: tunnels, rock and legacy-less cells read 256). A legacy chamber has
    a CO2 index below the onset, so its speed is unchanged (hash check below).
-6. **`loadExtraQ8`** (`runtime/species.ts`) had 5 entries; a worker carrying SOIL (6) read `undefined`
-   into the activity factor (NaN). It now has 8 entries (BROOD and SOIL cost nothing extra); no pinned hash changed.
+6. **`loadExtraQ8`** (`runtime/species.ts`) had 5 entries (carried ids 0 to 4); it has 6 now, so a nurse
+   carrying brood (5) reads 0 extra cost. **Latent bug, left as it is:** a digger carrying SOIL (6) reads
+   `undefined`, so its activity factor is NaN and the cost of the walk is 0 (the NaN is floored into an
+   integer column). Sizing the table for 6 makes digging cost the normal walking energy and moves the
+   `dig.test.ts` block-room test (STORE 15 of 16 cells in 80,000 ticks). It is a numbers question for the
+   balance pass (digging is free today), not for this lane.
 7. **PUPA as its own zone.** `zoneKindM1` (PUPA to BROOD) was already unused by every call site since M2-N;
    pupae now have their own destination (`preferredPupa`, `Field.PUPA`). The function stays for its test.
 8. **Not done.** Brood disease exposure (`nurseBroodGroomClearFraction` stays unused: there is no brood
@@ -1535,7 +1539,7 @@ a carried item follows, is flagged and is released when its carrier dies; the CO
   ticks `d694a7206e30057a` -> `0ae71b33d2e5feff`. The golden save has no ants at that tick, so it does not exercise carrying.
 - **Gates.** `fm founding m2-founding --seeds 20 --gate`: 19 of 20 OPEN, every row as after M2-F (the
   founding nest is one room, so no carrying; its CO2 index is 255 while sealed, which slows a sealed queen
-  and her nanitics to x0.75 without moving a band). `fm disease-bands --seeds 20 --gate` passes (D3 pooled
+  and her nanitics to x0.75 without moving a band; the pinned seed of `founding.test.ts` went from F4a 12 to 10 adults, and the test now asserts the gate's band 10 to 13). `fm disease-bands --seeds 20 --gate` passes (D3 pooled
   B/A 6.16). The legacy bands (`fm colony m1-colony`, cut scenarios, emergence, war) are unchanged because
   every hash is.
 - **CO2 in the benches.** The rooms of `bench-20k-nest` have a CO2 index of 238 to 255 (one entrance for

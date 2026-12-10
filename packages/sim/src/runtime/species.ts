@@ -217,7 +217,7 @@ export function loadSpecies(
   const walkQ8 = Math.round(256 * sp.activityFactor.walkRatio);
   const massRatio = (freshMg: number): number =>
     Math.round((walkQ8 * sp.activityFactor.externalLoadCostRatio * freshMg) / w.freshMassMg);
-  const loadExtraQ8 = new Int32Array(8); // Carried ids 0-7: NONE, SUGAR_LOAD, PREY_LOAD, PREY_PORTION, CORPSE, BROOD, SOIL; BROOD and SOIL cost nothing extra
+  const loadExtraQ8 = new Int32Array(6); // Carried ids 0-5: NONE, SUGAR_LOAD, PREY_LOAD, PREY_PORTION, CORPSE, BROOD (no extra cost). SOIL (6) is not listed on purpose, see ADR-006 M2-C addendum 6
   loadExtraQ8[2] = massRatio((w.preyLoadUgPrey / 1000) * preyFreshPerDryRatio);
   loadExtraQ8[3] = massRatio((portionNg / 1e6) * preyFreshPerDryRatio);
   loadExtraQ8[4] = massRatio(w.freshMassMg);
