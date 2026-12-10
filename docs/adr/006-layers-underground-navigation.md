@@ -1115,3 +1115,132 @@ edits equal a fresh system; the commit allocates no buffers).
   moves to rooms. A proximity-contact hook exists: `AntSystem`'s movement already reads the 4 cm bucket
   count for tunnel congestion, so a contact event per crowded bucket (or the nurse and undertaker
   `reachable` checks) could feed grooming without trophallaxis; not implemented here.
+
+## Addendum 2026-12-10: M2-G digging, collapse and flooding as built (`lane/m2-g`)
+
+M2-G built the §15 row on top of M2-N: `dig.ts`, `collapse.ts`, `water.ts`, the events `rain` and
+`vibration`, the `blueprint` intent (validate, log kind 7, apply), the DIG lane of the allocation.
+All of it runs in scenarios with a `soil` block only (`soil-systems.ts` installs it from
+`installLivingSystems`), so no legacy scenario changed. Where the code differs from, or fills in,
+the text above:
+
+1. **Events** (`events.ts`). `rain` sets the `RainState` (`water.ts`: active, start, end, intensity
+   Q8): a second rain while it rains extends the end and keeps the larger intensity. The collapse
+   trigger runs at the start and at `start + k × rainCollapseCheckTicks`. `vibration` calls the
+   trigger of its nest with the vibration span ratio. The `else` branch of M2-D is now an explicit
+   `ADD_PILE` case. The rain state is hashed (four words in EVENTS, section version 2) only when the
+   scenario has a soil block, so the legacy EVENTS section is the one word it was.
+2. **Moisture class** (`SoilMoisture`, `water.ts`) is wet for a WET cell, a cell at or below the
+   groundwater level, a cell within `rainWetDepthCm` of the ground while it rains, and a cell whose
+   air neighbour below is within that path length (EXIT cost 2 per cell) of an open entrance;
+   else the base class from the soil block.
+3. **Collapse** (`collapse.ts`) as §9.1 with these precisions: a ceiling cell must be a diggable
+   non-anchor solid with grains; the run's span is the smallest span of its cells at their own
+   moisture class, times the species ratio (`ceilingSpanQ8`); cells with `2 (k + 1) > S` and
+   `2 (L - k) > S` fall (the middle `L - S` cells and the half-span rule of the text agree for the
+   numbers file); ceiling rows start at row 0 (a chamber at depth 0 has the headroom above it and
+   never falls). A fallen cell becomes AIR with mark 0 and lands, with its grains, as one LOOSE cell
+   in the lowest air cell of its column; the landing cell's tag and marks are cleared. After the
+   pass, everything alive on that layer whose cell is solid is buried (`die` with BURIED; a carrier's
+   grain goes to the mound first) and corpses are removed. Entrance flags follow the ground-row cell
+   (`syncEntranceFlags`: air = OPEN, solid = SEALED). `RoomFlag.UNSTABLE` is **not** set: the room
+   flags live in `climate.ts` (M2-N) without a setter. Counters `collapses` and `cellsCollapsed` of the
+   NESTS section are written.
+4. **Water** (`water.ts`) on the environment cadence (called by the intents-phase `SOIL` system just
+   before `nav.environment`): groundwater rises toward `base - rainGroundwaterRiseCm × intensity` at
+   `groundwaterRisePuPerUpdate` and falls back at the mean drainage of the permeable cells between
+   the level and the base (zero-drainage cells excluded, as the numbers file asks). Perched water is a
+   **pure function of the rain state**: `pondLevelRows(tick)` rises at `clayPondRowsPerGameHour` while
+   it rains and falls at the clay drainage after, so it needs no extra state; in the rain window and
+   one update past it, one pass over the air list sets the WET bit on exactly the lowest
+   `pondLevelRows` rows of every room that an open entrance reaches and whose floor is more than
+   half clay, and clears it elsewhere. Drowning: a system in the physiology phase visits each living
+   worker, queen and brood item once per physiology period (the physiology scan, `due`) and kills
+   it with the data hazard (cause DROWNING) when its cell has WET or lies at or below the groundwater
+   level; it returns at once when no nest can flood (groundwater below the section, no rain window).
+5. **Blueprint** (`DigSystem.applyBlueprint`). Generic bounds are `blueprintBoundsError` (protocol,
+   already at log version 5, so **no version bump and no ADR-004 addendum**: the sim reader and
+   writer for kind 7 are new, the codec was P2's). Scenario bounds are checked where it applies: the
+   nest row must be active and owned by colony 0 (the player) and the rectangle inside the section;
+   otherwise the intent is ignored (still logged, so a replay agrees). MARK_DIG marks diggable solid
+   cells with the tag; UNMARK clears DIG and FILL on air and everything but WET on solid cells; TAG
+   and TAG_ROOM set the tag on air cells (TAG_ROOM over the room cells of `rooms.ts`, a tunnel cell
+   alone); SEAL marks the entrance cell and the cell below.
+6. **DIG task** (`dig.ts`, `DigState`: TO_FACE 0, EXCAVATE 1, CARRY_OUT 2, DUMP 3, RETURN 4, plus
+   FILL 5). Dig time is `grainDigTicks × digFactorQ8[material × 3 + moisture] / sizeRateQ8` with the
+   size rate `size / refSize` clamped to the data ratios (exponent 1; `digSizeExponentRatio` is not
+   used). The grain load is `carriedType` 6 with `carriedAmount` 0 (the death path counts a carried
+   amount as lost food). The dump point is a draw in a square of side `2 × moundRadius` around the
+   entrance. A carrier with no open entrance, or whose part of the nest has no way out (EXIT field
+   unreachable), **stashes the grain on the nearest entrance's `moundGrains`** instead of holding it
+   in TO_FACE: holding would stop the nanitics from opening a seal from inside. Fills take eight
+   grains at once (a cell with grains is solid, so a cell cannot be filled grain by grain under the
+   filler's feet): the load, then the accumulator, then mound cells taken apart; the filler steps
+   to a free neighbour first and anything else in the cell is buried. A digger that reaches no face
+   for 100 ticks gives the task up (the nest of m2-rain-collapse has three separate shafts).
+   Row-0 cells opened from below become entrances (at most 4, at least `entranceMinSpacingCells`
+   apart) or get FILL_MARK; reopening a sealed entrance sets OPEN again. `DigSystem.release` returns a
+   carried grain to the mound: it runs for every death (it wraps `death.die` by property) and when a
+   digger leaves the task.
+7. **Mound** (§7.2): the repose rule is `h ≤ min(neighbour heights)` over the non-crater neighbours,
+   columns in the order distance, left first; the entrance column and its neighbours stay open. The
+   mound grows as rings of height 1, then 2; a full headroom keeps the grains in `moundGrains`.
+8. **Stimulus and allocation** (`allocation.ts`, DIG lane only): `255 × min(1, faces / ((engaged + 1) ×
+   cellsPerDigger))`, faces from the face count the topology commit derives (`DigSystem`: DIG_MARK
+   solid cells beside air plus FILL air cells; not state). The 16th window sum `A_DIGGERS` is hashed
+   and saved only with a soil block (`AllocationState(withDig)`), so the ALLOC section of every legacy
+   scenario is unchanged. A DIG worker in TO_FACE with an empty load is evaluable (it quits when the
+   stimulus is under its threshold). The DIG age bias is the forager bias at `digForagerBiasFraction`.
+9. **Colony marking** (§7.3, `DigSystem.run` in the colony phase, every window): see the section
+   text; the player's marks are told from the colony's by mark bit 3 (`MARK_AUTO`, the bit §3.2
+   reserved), which a dug cell loses. The most crowded room gets the boundary cells, bottom row first,
+   with `autoMarkCellsPerWindow` a window; the span check uses the **moist** value as §7.3 says
+   (risk 5 asks for the wet one: topsoil rooms wider than 4 cells then collapse in the rain; the
+   scenario `m2-nest` has six rains a year, bands F7–F10 will show it). A missing BROOD or STORE
+   room is created as a `autoRoomBlock` block below the QUEEN room (then right, then left) joined by
+   a one-cell tunnel of `autoTunnelCm`. `nestAreaPerEntityCm2` is not in the runtime tuning (M2-D's
+   files): `dig.ts` reads it from `@formicarium/data` once at construction.
+10. **Files outside the §15 row that this lane touched:** `scenario.ts` (rain state and hash section,
+    `withDig`, the intent handler and the call to `installSoilSystems`, the water step before the
+    climate), `soil-systems.ts` (new, the installer), `collapse.ts`'s `syncEntranceFlags`,
+    `packages/data/src/scenarios-nest.json` (`bench-20k-nest`, see below), `packages/tools`
+    (`zero-alloc.test.ts`, `save-continue.test.ts`).
+11. **Aggregates words 448–470** are not written by anything yet (no lane owns them in §15 between
+    M2-G and M2-E); the sim state they would show (counters in NESTS, rain state, face counts,
+    `mound` accumulators) is there.
+
+Tests: `collapse.test.ts` (span rule per moisture class and material, anchors, debris, burial,
+the rain test of §9.1 on `m2-rain-collapse`), `water.test.ts` (groundwater up and down, clay pond
+rows, drowning of adults and brood), `events-rain.test.ts`, `dig.test.ts` (blueprint ops, a marked
+chamber dug with the soil-conservation invariant at every 250 ticks and a mound beside the entrance,
+seal and reopen, stimulus, colony marking, face count against a brute-force count),
+`input-log-blueprint.test.ts`, the zero-allocation probe of a digging `bench-20k-nest`
+(`zero-alloc.test.ts`) and a save-continue variant with a dig, a seal and an unmark.
+
+### M2-G measurements (2026-12-10)
+
+- **Hashes: no legacy hash moved.** trail-toy seed 7 3000 ticks `cfcf824cd9eee1f0`, war-duel seed 7
+  6000 ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e` (the golden replays,
+  `golden-layout`, `war-golden` and the save-continue tests of those scenarios pass untouched). The
+  golden save `m2-nest.fmsave` was re-pinned once (the rain words of EVENTS and the digger sum of
+  ALLOC are new hashed state): tick 1200 `6504fdb3d2d4b543` -> `e83b571efb010229`, continued 600
+  ticks `e66e5f547406e898` -> `0708aee0de72672a`.
+- **`bench-20k-nest` data.** Its twelve rooms were cut off from the tunnels by one rock row. Twelve
+  one-cell connectors (below each room, to the tunnel row 1 cm under it) join them, so the EXIT field
+  now reaches every room and the foragers really leave. Tick cost, `fm bench ... --ants 20000`, three
+  alternations on an idle machine (load 0.9 to 1.4, Node 22.22), median of three, mean ms:
+  `bench-20k-living` 11.18 on main, 11.36 here; `bench-20k-nest` 11.13 on main (rooms cut off), 12.36
+  here (rooms joined). The same lane code on the old nest data gives 11.06 against 11.19 on main, so the
+  M2-G systems themselves cost nothing measurable (rain, water and dig return at once when idle; the
+  colony-window check is a census read), and the +1.0 ms of nest over living is the foraging that the
+  joined rooms now allow (interactions +0.6 ms, decision, physiology). That is the §13 budget
+  (`nest <= living + 1 ms`) to the decimal; the absolute gate is not met on this host by either
+  scenario (X1 is an M1 tail item, the idle-machine measurement is open).
+- **Commit cost** on `bench-20k-nest` (27,000 air cells, 512 x 200, load 1.0): the commit of a row
+  after one cell opened 3.8 ms median, one that closes a cell 4.5 ms, a commit with only a flag
+  3.6 ms (first call 40 ms, the code compiling). That is inside the 5 ms budget, so the changed-cell
+  rectangle that M2-N suggested was not built. A digging bench (264 cells marked, 20,000 ants, 1,500
+  ticks) opened 3 cells: mean tick 11.14 ms, p99 18.0 ms, max 26.7 ms; the diggers are slow because
+  the way to the entrance is 100 cm through crowded tunnels.
+- **Zero allocation:** the probe of `zero-alloc.test.ts` over a digging `bench-20k-nest` (cells were dug during the run) allocates at the level of the
+  idle nest (median under 300 bytes a tick). The soil commit allocation test of M2-N still passes.
