@@ -177,17 +177,17 @@
     "digSizeExponentRatio": 1.0,
     "digSizeFactorMinRatio": 0.5,
     "digSizeFactorMaxRatio": 1.5,
-    "cellsPerDiggerCount": 2,
+    "cellsPerDiggerCount": 1,
     "digForagerBiasFraction": 0.5,
     "moundRadiusCm": 3,
     "autoMarkCellsPerWindowCount": 4,
-    "autoMarkCellsMaxCount": 24,
+    "autoMarkCellsMaxCount": 48,
     "autoTunnelCm": 6,
     "autoRoomBlockWidthCm": 6,
     "autoRoomBlockHeightCm": 4,
     "autoRoomMaxCellsCount": 250,
     "autoRoomGapCm": 2,
-    "expandAboveRatio": 0.1
+    "expandAboveRatio": 0.07
   },
   "collapse": {
     "moistThresholdFraction": 0.4,
