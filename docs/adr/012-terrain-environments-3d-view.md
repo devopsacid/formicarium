@@ -826,3 +826,57 @@ check` (and e2e when client code or a golden changed), ff-merge, push, worktree 
 | E8 | ENV world size at most 12 × 12 m; the 30 m garden comes with M3.3 | Accept |
 | E9 | Climbing plants (ants on stems, aphid hosts) wait for M3.4 and M3.6, which need a vertical plant layer; in ENV plants are slow ground cover | Accept |
 | E10 | Props are procedural low-poly geometry and generated textures (no glTF or asset pipeline) until the M5.10 art pass | Accept |
+
+---
+
+## Addendum 2026-12-10: spike R3D-S result (frontend-dev, lane `r3d-s`)
+
+**Verdict: GO for three.js 0.187.0.** Gate items 1, 2 and 4 pass with margin. Item 3 renders in
+Chromium and WebKit, but the per-frame CPU figure is only meaningful in Chromium; the real-device
+check belongs to R3D (see "Caveats").
+
+What was built (kept, behind the e2e/dev flag):
+
+- `packages/render3d` (`three` and `@types/three` pinned to 0.187.0, the newest on the registry on
+  2026-12-10). It holds pure, unit-tested code (`camera3d.ts` orbit maths, `ant-pack.ts`,
+  `heightmap.ts`) and `spike.ts` (the scene).
+- `packages/app/view3d-spike.html` plus `src/view3d-spike.ts`. They are emitted **only** when
+  `VITE_FM_E2E_STUB` is set (the e2e build). `bundle.test.ts` asserts that the production build has
+  neither the page nor three. Parameters: `?ants=N`, `?shape=mesh` (near-LOD cone instead of the
+  2-triangle billboard), `?webgl=off` (forces the fallback).
+- `@formicarium/render` gained one subpath export, `./interpolate`, so the 3D chunk does not pull
+  PixiJS in through the package root. `eslint.config.js` and `vitest.config.ts` list `render3d` in
+  the main-thread boundary rule, so it cannot import `sim` or `data`.
+- Scene: a 600 cm world, one 128 × 128 segment grid (about 33k triangles, medium-LOD scale)
+  displaced in the vertex shader from a half-float height texture (300 × 300, the 2 cm grid), a
+  pheromone-style R8 overlay texture, and 20,000 ants in one instanced draw (interleaved
+  16-byte-per-ant buffer, z from the height texture) driven by `interpolateAnts` over two
+  real-layout snapshot slots (`createSlotViews`, layout 5) that a synthetic walk advances every
+  100 ms. Orbit camera: left drag pans, shift or right drag orbits, wheel zooms; touch is one
+  finger pan, two-finger pinch and twist.
+
+Measured (host: software GL, Linux, 2026-12-10; load average 6 to 9 from other lanes' browsers;
+1280 × 720, pixel ratio 1):
+
+| Gate | Result |
+| --- | --- |
+| 1. CSP | The preview server sends the production `_headers`. Chromium and WebKit: no `securitypolicyviolation`, no console error, no page error, no `eval` or `new Function` in the chunk (`grep` finds none). three's shaders are compiled by the driver, not by script, so `script-src 'self'` is enough; no `unsafe-eval`, no blob worker and no CSP change was needed. WebKit's `page.screenshot` injects an inline stylesheet that the CSP refuses (`style-src-elem inline`, known, `helpers.watchErrors` already exempts it); the test exempts exactly that one. Firefox on CI: the same spec runs there (not measurable here). |
+| 2. Size | Lazy 3D chunk (three, tree-shaken by Rolldown, plus spike code): 543,007 B raw, **133,569 B gzip -9 (130 KiB; Vite reports 135.5 kB)** against the 250 KB limit. Main entry (`index-*.js`) of the production build is **byte-identical** to main's (same content hash, 712,906 B raw, 220,358 B gzip): growth 0 B against the 5 KB limit. `bundle.test.ts` keeps three out of the production build. |
+| 3. Render | 20,000 ants, 600 cm terrain, one overlay: renders in Chromium and WebKit. Main-thread CPU per frame (interpolate + pack + `renderer.render`), medians, quad ants: **Chromium 1.45 ms** (p95 2.6 to 2.8; of it 1.2 ms is interpolate and pack of 20,000 ants, 0.2 ms terrain alone with no ants); **WebKit 21 ms** (7.7 ms with no ants). With `?shape=mesh` (about 270k triangles): Chromium 1.5 ms, WebKit 49 ms. Frame interval is dominated by software rasterisation and says nothing about a GPU: Chromium 430 to 470 ms with 20,000 ants versus 67 ms with none, WebKit 34 to 68 ms. Triangles per frame 72,768 (quad ants) or 272,768 (mesh ants), 2 draw calls. |
+| 4. Context loss | `WEBGL_lose_context` `loseContext()` then `restoreContext()`: three's own handlers plus ours resume rendering in Chromium and WebKit (`restores` = 1, frames advance, canvas non-empty, no page error). The loop skips rendering while the context is lost. The extension object must be fetched once at start, because a lost context answers `null` to `getExtension`. |
+| Firefox here | No WebGL2: `hasWebGL2()` is false, the entry sets `data-r3d=fallback` and navigates to the 2D app, with no console or page error. The same path is used for any thrown error and for `?webgl=off` (tested in all three browsers). |
+
+Caveats and consequences for R3D:
+
+- The 8 ms CPU budget (§9) is met by a wide margin in Chromium, where GL work runs in the GPU
+  process. WebKit's software GL runs the rasteriser in the render call, so its figure (21 ms, 49 ms
+  with mesh ants) is a software-GL artefact, not a measurement of the budget. The budget must be
+  re-measured on a real GPU (reference laptop) by R3D, as §10 already says. Do not read the
+  Chromium frame interval as fps.
+- The instanced buffer must be an `InstancedInterleavedBuffer` (an `InterleavedBuffer` is read per
+  vertex: the first spike build drew a handful of garbage shapes).
+- The ant positions came from a synthetic snapshot in the real slot layout, not from the sim (the
+  main thread may not import it). R3D reads the live `SnapshotView` instead.
+- Screenshots: `/home/claude/share/formicarium-m0/r3d-spike/{chromium,webkit}.png`.
+- Risk 5 (§12) is borne out: software-GL 3D e2e is slow (about 1 to 3 minutes per browser for the
+  spike). R3D e2e should use the low preset and a small fixed viewport.
