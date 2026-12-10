@@ -10,7 +10,7 @@ const site = (over: Partial<Extract<Intent, { kind: 'nestSite' }>> = {}): Intent
   kind: 'nestSite',
   colony: 0,
   x: 128 * 256,
-  y: -5,
+  y: 5,
   tick: 7,
   seq: 1,
   ...over,
@@ -21,14 +21,14 @@ describe('nestSite log records', () => {
     const w = new InputLogWriter(header);
     const before = w.byteLength;
     w.appendIntent(site());
-    w.appendIntent(site({ x: 4_000_000, y: 3_000_000, seq: 2, tick: 9 }));
+    w.appendIntent(site({ x: 1_000_000, y: 900_000, seq: 2, tick: 9 }));
     expect(w.byteLength - before).toBe(2 * (12 + 12));
     const bytes = w.finishWithEnd(9, 1, 2);
     expect(bytes[before + 8]).toBe(LogKind.NestSite);
     const got = readInputLog(bytes).records.filter((r) => r.kind === 'nestSite');
     expect(got).toHaveLength(2);
-    expect(got[0]).toMatchObject({ colony: 0, x: 128 * 256, y: -5, tick: 7, seq: 1 });
-    expect(got[1]).toMatchObject({ x: 4_000_000, y: 3_000_000, tick: 9, seq: 2 });
+    expect(got[0]).toMatchObject({ colony: 0, x: 128 * 256, y: 5, tick: 7, seq: 1 });
+    expect(got[1]).toMatchObject({ x: 1_000_000, y: 900_000, tick: 9, seq: 2 });
   });
 
   it('validates colony and world bounds', () => {

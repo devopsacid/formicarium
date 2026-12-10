@@ -106,6 +106,14 @@ export function validateIntent(intent: Intent, bounds: WorldBounds): string | nu
       // generic bounds (ADR-006 section 7.5); the nest row and the section are checked where the
       // intent is applied (`DigSystem.applyBlueprint`), so a replay applies the same decision
       return blueprintBoundsError(intent);
+    case 'nestSite':
+      // inside the world (ADR-006 section 8); the spacing to other entrances and the founding state
+      // are checked where the intent is applied (`FoundingSystem.applyNestSite`), so a replay agrees
+      if (!isUint(intent.colony, (bounds.colonyCount ?? MAX_COLONIES) - 1))
+        return `bad colony ${String(intent.colony)}`;
+      if (!isUint(intent.x, bounds.widthPu) || !isUint(intent.y, bounds.heightPu))
+        return 'nest site outside the world';
+      return null;
     default:
       return 'unknown intent kind';
   }
