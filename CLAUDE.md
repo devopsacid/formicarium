@@ -20,6 +20,7 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 | `docs/adr/008-m1-colony-model.md`               | M1 living colony: tasks, brood, queen, trophallaxis, exit gate (passed 2026-12-02, see addendum)                                                      |
 | `docs/adr/009-species-and-biomes.md`            | Playable species, biomes, New Game flow                                                                                                               |
 | `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                             |
+| `docs/adr/012-terrain-environments-3d-view.md`  | Terrain height map, biome files (garden, forest floor, steppe, urban), optional three.js 3D view (proposed, after M2)                                 |
 | `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                       |
 
 Each ADR ends with dated addenda that record how the code deviates from the original text.
