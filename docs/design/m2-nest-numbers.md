@@ -3,7 +3,8 @@
 - Status: Draft for lane C2 (ADR-006 §15), revised by the research pass (lane C2b, §13). Owner:
   game-designer.
 - Date: 2026-11-29 (revision 2026-11-29, §13; revision 2026-12-10, §14: colony span in rain,
-  proximity allogrooming and the D3 test)
+  proximity allogrooming and the D3 test; revision 2026-12-10, §15: founding and rain; revision
+  2026-12-10, §16: soil load, brood relocation and the year band)
 - Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
   every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
   `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
@@ -544,10 +545,10 @@ comfort density.
 | `expandAboveRatio` | 0.10 | 0.06–0.2 | crowding ratio | ADR-006 §7.3 | des | no | N5. Expansion starts when a room drops below 0.5 cm² per entity. |
 | `nestAreaPerEntityCm2` | 0.05 | — | cm² | ADR-008 §b.1 | des | no | Unchanged (M1 sizing rule). |
 | `nestCrowdSlowdown` (rooms) | false | — | flag | ADR-006 §6.1 | des | no | Rooms do not slow ants; crowding only drives digging. |
-| nest air after one game year (target) | about 1,700 cm² | 1,000–3,500 | cm² | derived, toffin2009, mikheyev2004, tschinkel2004 | rel | no | About 1,200 workers + 1,560 brood × 0.5 = 1,380 cm² of rooms, plus about 25 % tunnels. Band F8. Real nests grow with worker number (below). |
+| nest air after one game year (target) | about 1,500 cm² (revised §16.3; was 1,700) | 1,000–3,500 | cm² | derived, toffin2009, mikheyev2004, tschinkel2004 | rel | no | Revised 2026-12-10 for about 1,800 workers, brood : worker 0.6 and digging 2–3 gd behind growth (§16.3). Original: about 1,200 workers + 1,560 brood × 0.5 = 1,380 cm² of rooms, plus about 25 % tunnels. Band F8. Real nests grow with worker number (below). |
 | `nestSizeScalingExponentRatio` (check) | 0.9 | 0.73–1.0 | exponent b in nest air ∝ workers^b | toffin2009, tschinkel2004, mikheyev2004 | rel | no | Not a sim value: *L. niger* lab groups 0.73 (derived from 20.2 vs 75.2 cm² for 50 vs 300 workers, `toffin2009`), *P. badius* chamber area 0.87 (`tschinkel2004`), *F. pallidefulva* volume 0.96 (`mikheyev2004`). Doubling workers should add 66–100 % air. Advisory check A1 (§9). |
 | digging stops at a set size (check) | qualitative | — | — | toffin2009, toffin2010, gautrais2014 | sp | no | Digging decays to zero at a group-size-dependent area (about 15 cm² for 50 *L. niger* workers). The ADR-006 crowding-driven DIG stimulus does the same; no change needed. |
-| mound per worker (target) | about 1.4 cells | 0.8–3.0 | mound cells (incl. `moundGrains` / 8) per worker | derived | des | no | Equals air dug per worker; band F10. |
+| mound per worker (target) | about 0.7 cells (revised §16.3; was 1.4) | 0.4–1.5 | mound cells (incl. `moundGrains` / 8) per worker | derived | des | no | Equals air dug per worker; band F10. |
 
 **Legacy scenarios (ask M2-K and M2-G).** With `expandAboveRatio` 0.10 the M1 chamber is
 crowded from about 2,400 entities, and `bench-20k-living` (46,000 entities in 4,000 cm²) is
@@ -696,10 +697,10 @@ intent: the queen digs where she lands after the pick timeout); year runs use `m
 | F4a | Adults at OPEN + 1 gd (revised §15.1; was part of F4) | 12 | 10–13 | 8–15 |
 | F5 | SEALED → OPEN | 3.3 gd | 3.0–3.7 | 2.8–4.2 |
 | F6 | Queen alive at OPEN; reserve left (sugar and prey) | sugar about 40 %, prey about 30 % of start (§15) | ≥ 10 % | ≥ 5 %, no queen starvation in any seed |
-| F7 | Workers one game year after landing | 1,200 | 800–1,700 | 500–2,100 |
-| F8 | Nest air cells (cm²) after one game year | 1,700 | 1,100–2,800 | 800–3,500 |
+| F7 | Workers one game year after landing (revised §16.3; was 1,200, 800–1,700, wide 500–2,100) | 1,800 | 1,300–2,300 | 800–3,000 |
+| F8 | Nest air cells (cm²) after one game year (revised §16.3; was 1,700, 1,100–2,800) | 1,500 | 1,000–2,500 | 800–3,500 |
 | F9 | Deepest cell after one game year | 45 cm | 25–70 | 15–100 |
-| F10 | Mound cells + `moundGrains` / 8, per worker, after one game year | 1.4 | 0.9–2.2 | 0.7–3.0; and exactly (grains dug − grains filled) / 8 in every seed (conservation) |
+| F10 | Mound cells + `moundGrains` / 8, per worker, after one game year (revised §16.3; was 1.4, 0.9–2.2, wide 0.7–3.0) | 0.7 | 0.5–1.1 | 0.4–1.5; and exactly (grains dug − grains filled) / 8 in every seed (conservation) |
 | F11 | `m2-rain-collapse`: fallen cells after the first rain check | A ≥ 4, B 0, C 0 | — | in 20 of 20 seeds (deterministic) |
 | F12 | BURIED deaths caused by colony-marked rooms and tunnels in the `m2-nest` year (tunnels added §15.3) | 0 | 0 | 0 in 18 of 20, ≤ 5 in every seed (ADR-006 risk 5) |
 | F12b | Colony alive at gd 28 of `m2-nest` (queen and ≥ 1 worker) (new §15.3) | — | — | ≥ 19 of 20 seeds |
@@ -713,6 +714,9 @@ Notes:
 - F3 uses the earliest egg of the batch; stage jitter ±10 % per stage. Revised 2026-11-29 from
   3.7 (3.45–3.95, wide 3.3–4.2) for the 42-day founding (`szabo2023`); F5 follows (was 3.9,
   3.6–4.3, wide 3.4–4.8).
+- F7, F8 and F10 were revised on 2026-12-10 (§16.3): the built M1 colony grows faster than its
+  cohort model, so gd 28 of `m2-nest` lands at about 1,800 workers, at the supply plateau. The
+  original reasoning follows for the record.
 - F7 follows the M1 cohort model shifted by the founding: open at about day 3.9 with about 10
   nanitics and few brood, so a game year (28 gd) reaches roughly M1's day 22–23, about 1,000
   to 1,400 workers, under the B10 plateau. The band is kept; the earlier opening moves the
@@ -825,10 +829,13 @@ Every `verify = yes` row, and in particular:
 6. How soon nanitics open the nest and start foraging.
 7. *L. niger* nest depth (summer and winter), chamber dimensions, tunnel width, number of
    entrances by colony size, mound size in lawns.
-8. Daily and seasonal brood translocation in *Lasius*; preferred brood and pupa temperatures.
+8. Daily and seasonal brood translocation in *Lasius*; preferred brood and pupa temperatures; how
+   fast workers move brood out of a disturbed or wet chamber (`broodMoveProb`, §16.2).
 9. Brood humidity needs (N1: is a 60 % floor with no upper cap acceptable?).
 10. Nest CO₂ levels and ventilation in small soil-nesting ants; at what CO₂ level activity drops.
-11. Soil moisture preference for digging; digging rate per worker (for the field guide only).
+11. Soil moisture preference for digging; digging rate per worker (for the field guide only);
+    soil pellet mass per trip for *L. niger* (game 0.30 of body mass from *F. pallidefulva*,
+    `soilLoadMassFraction`, §16.1).
 12. Ant survival time under water (*Lasius* if known).
 13. Social immunity in *Lasius*: allogrooming efficacy, spore transfer by contact, cadaver
     sporulation time, kill time of *Metarhizium* in *Lasius*.
@@ -899,6 +906,8 @@ need a schema field or a decision (§11.1).
 | `foundingPickTimeoutS`, `foundingHazardPerGameHour` | `tuning.founding` |
 | §5 climate rows | `tuning.climate` (`depthCurveQ16` table generated by a tool from `dailyDampingDepthCm`); `broodDayNightOffsetC` (*new*, M3); `broodHumidityMaxQ8` dropped (fixed 255 if the schema keeps the field) |
 | `tunnelAntsPerCmWidth` | `tuning.tunnel` |
+| `soilLoadMassFraction` (*new* 2026-12-10, §16.1) | `lasius_niger.json` `castes.worker`; runtime `loadExtraQ8[6]` |
+| `broodMoveProb` (§16.2) | `tuning.climate.broodMoveProb` (built by M2-C) |
 | §7 disease rows | `tuning.disease` (*new* section, M2-H), including `contactInfectionKillFraction` (*new*) and `allogroomContactsPerRealDay` (*new* 2026-12-10, §14.2) |
 | sources | every key cited here is in `bibliography.md` and so in the generated `bibliography.json`; a data row cites them in its `sources` field |
 
@@ -1341,3 +1350,195 @@ add the exposure share and the 18/20 count there and make D2 a gate in `fm disea
 Expected `fm founding m2-founding --seeds 20 --gate` after the two data changes: F2, F3 and F5
 unchanged; F4 10; F4a 12; F6 sugar about 41 %, prey about 30 %. The m2-nest golden save and the
 `m2-founding` save-continue pins move (species data is hashed), so the developer re-pins them.
+
+---
+
+## 16. Revision 2026-12-10 (soil load, brood relocation, the year band; M2-E-D)
+
+Three questions from the M2-E lane. The data rows are in §16.4. No source was added, so
+`bibliography.md` is unchanged. Every number in §16.1 and §16.3 marked "measured" comes from
+headless runs on main at `f979aed` (`createScenarioSim`, census every 2 or 4 gd, machine load 8–12
+on 8 cores, which affects only wall time).
+
+### 16.1 Soil load while digging (`Carried.SOIL`)
+
+**The bug.** `loadExtraQ8` in `runtime/species.ts` has entries for carried ids 0–5. A digger
+carrying a pellet (`Carried.SOIL` = 6) reads `undefined`, the activity factor becomes NaN, and the
+walk to the mound costs 0 (ADR-006 M2-C addendum item 6). So today a loaded digger pays less than
+an ant at rest.
+
+**The row.** The external-load rule of D2.1 (M1 file) charges a moving worker
+`walkQ8 × externalLoadCostRatio × (load fresh mass / worker fresh mass)`. The existing rows are:
+
+| `Carried` | Load fresh mass | Over worker (1.54 mg) | `loadExtraQ8` | Moving factor (no crop) |
+| --- | --- | --- | --- | --- |
+| 0 NONE, 1 SUGAR_LOAD | — (sugar is in the crop: `cropExtraQ8` 184 at a full crop) | — | 0 | 768 (×3.0 rest) |
+| 2 PREY_LOAD | 150 µg dry × 3.33 = 0.50 mg | 0.32 | 249 | 1,017 (×4.0) |
+| 3 PREY_PORTION | a portion × 3.33 | small | as built | about ×3.1 |
+| 4 CORPSE | 1.54 mg (a nestmate) | 1.0 | 768 | 1,280 (cap, ×5.0) |
+| 5 BROOD | not counted (M2-C) | — | 0 | 768 |
+| **6 SOIL (new)** | **0.30 × 1.54 = 0.46 mg** | **0.30** | **230** | **998 (×3.9)** |
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `soilLoadMassFraction` (*new*) | 0.30 | 0.2–0.5 | soil pellet fresh mass / worker fresh mass | mikheyev2004, pielstrom2014 | rel | yes | *Formica pallidefulva* (Formicinae, as *Lasius*) carries 2.26 ± 0.18 mg of soil per trip, 30 % of its 7.54 mg live mass (`mikheyev2004`). *Atta vollenweideri* pellets are 2.2–5.2 mg for a 3.0 mg worker, 0.7–1.7× (`pielstrom2014`), but leaf-cutters are built for heavy loads; the Formicine value is the closer relative. This is the value the field guide already quotes ("a load can weigh about a third as much as the worker", §10 `diggingSoil`) and the 0.5 mg per load of §1.6 item 2. It gives `loadExtraQ8[6] = round(768 × 1.0 × 0.30) = 230`, the same order as a prey load (249), as it should be: both are about a third of the ant's mass. A game grain stands for about 350 real loads (§0.2); the cost is for the walk the ant makes, so it uses the real pellet, as the prey row uses the real prey item and not ×120. |
+
+The fraction is of the carrier's own mass, so a nanitic pays the same ratio (her pellet is
+smaller). The queen is unaffected: her cost is always the rest cost (`physiology.ts`), so the
+founding dig, F2–F6 and the founding budget do not change.
+
+**Predicted effect** (topsoil cycle of §1.6 item 2: loosen 20 ticks, up loaded 125, drop 50, back
+125; crop half full, `cropExtraQ8` × 0.5 = 92; rest 28 µg/gd = 3.89 ng per tick):
+
+| Per grain | Loosen + drop (rest) | Up, loaded | Back, unloaded | Total |
+| --- | --- | --- | --- | --- |
+| Today (SOIL costs 0) | 272 ng | 0 | 125 × 3.89 × 3.36 = 1,634 ng | 1.9 µg |
+| With 230 | 272 ng | 125 × 3.89 × 4.26 = 2,071 ng | 1,634 ng | 4.0 µg |
+
+- **A full-time digger** (about 22 grains per gd) costs about 89 µg/gd instead of 43, against 28 for
+  an ant at rest and the 62 µg/gd the M1 budget averages per worker. A digger empties her 150 µg crop
+  in about 1.7 gd instead of 3.5; the extra refill detour is well under 1 % of her time.
+- **Dig rate: no direct change.** Walking speed does not depend on the load and the dig time per
+  grain is unchanged, so the cells opened per digger-day stay as they are. The only path is
+  indirect: refills, and the RNG stream of physiology moving with the energy values. The refill
+  estimate gave under 1 %; measured on three seeds it is about 5 % less nest air at gd 28 (§16.3,
+  table "soil load"), because a hungry digger walks from a deep face to the store and back.
+- **Colony budget.** The year colony digs about 600 grains per gd (75 cells, §1.6 item 3): digging
+  then costs 600 × 4.0 = 2.4 mg of sugar per gd, of which 1.2 mg is new. Against 85 mg per gd at
+  1,000 workers (`fm budget m1-colony`) and 140.6 mg of supply, that is +1.4 % of demand at 1,000
+  workers and under +1 % at the year size. No band moves for it. For comparison, *F. pallidefulva*
+  spends about 20 % of its energy intake on nest building with two nest moves a year
+  (`mikheyev2004`); the game colony only enlarges one nest and so pays a few per cent.
+- **Hashes and tests.** Every M2 scenario with digging changes its hash; the `m2-nest` golden save
+  re-pins only through the data hash (no worker exists at tick 1,200), and legacy hashes do not move
+  (no legacy ant carries SOIL; species data is hashed only for M2 scenarios). The `dig.test.ts`
+  block-room test (STORE 15 of 16 cells in 80,000 ticks) moved in M2-C's trial because the
+  trajectory changes, not the rate: assert a band (at least 14 of 16) rather than the pinned count.
+
+**Brood, for consistency (no change now).** `Carried.BROOD` stays 0 as M2-C built it. By the same
+rule an egg is negligible, a large larva or a pupa is about 0.5–1.0 of the worker's mass (×4–5,
+near the cap). Brood carrying is short, in-nest and rare, so its energy share is far below the
+soil row's; it is listed for the M3 balance pass, where brood moves with the day curve.
+
+### 16.2 `climate.broodMoveProb` (M2-C)
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `broodMoveProb` | 0.1 | 0.05–0.25 | probability per `nurseFindPeriodTicks` (5 ticks) that a nurse in FETCH (no portion) looks for misplaced brood | roces1989, roces1996, holldobler1990 | des | yes | A nurse with nothing to feed checks for brood outside its room about once per 50 ticks (5 sim s). Brood relocation is a **diel-class** behaviour (§0.1): *Camponotus mus* nurses move the brood between warmer and cooler places over the day, 30.8 °C at midday and 27.5 °C 8 h later (`roces1996`, `rel`; `roces1989` for the translocation itself, not opened), and nurses of many species evacuate brood within minutes when a chamber is disturbed or wet (`holldobler1990`, general; no *Lasius* measurement). So the game must move a room's brood within a few game hours: fast enough for F13 (≤ 5 % of brood in flooded cells 0.25 gd = 6 game hours after flooding starts) and, in M3, for brood to follow the day curve. Below 0.05 the search rate halves and F13 is at risk in a large nest with few idle nurses; above 0.25 costs about +1.0 ms per tick at 20,000 ants (M2-C measured +1.0 ms at 0.25 with the wider window, +0.4 ms at 0.1 and window × 2) for no visible gain, because the walk, not the search, then limits the moves. The key is in `tuning.climate`, so legacy data hashes are unchanged. |
+
+The rate gate is F13; M2-E prints it. If F13 fails with relocation as the cause, raise to 0.2
+before touching anything else.
+
+### 16.3 The year band F7 (and F8, F10 that follow from it)
+
+**Measured.** `fm nest-rain m2-nest --seeds 20 --days 28` (M2-BAL2 addendum): 1,388–3,112 workers
+at gd 28, median about 1,850. Census of seeds 1–3 (workers / brood / cannibalised / sugar store /
+nest air cells / deepest row), and `m1-colony` seeds 1–2 for comparison:
+
+| Run | gd 12 | gd 20 | gd 24 | gd 28 |
+| --- | --- | --- | --- | --- |
+| m2-nest 1 | 64 / 104 | 456 / 616 | 1,043 / 1,146, air 938 | 1,775 / 1,131, cann. 1,238, sugar 61 mg, air 1,252, deepest 60 |
+| m2-nest 2 | 70 / 119 | 473 / 619 | 1,097 / 1,144, air 943 | 1,807 / 593, cann. 1,326, sugar 29 mg, air 1,132, deepest 57 |
+| m2-nest 3 | 78 / 130 | 528 / 706 | 1,172 / 1,067, air 972 | 1,799 / 1,019, cann. 1,367, sugar 16 mg, air 1,209, deepest 59 |
+| m1-colony 1 | 297 / 331 | 1,282 / 1,478 | 2,494 / 46, sugar 0 | 2,295 / 0, laying 0, 56 starved (gd 30: 2,181) |
+| m1-colony 2 | 335 / 346 | 1,319 / 1,514 | 2,529 / 104, sugar 0 | 2,341 / 0, laying 0, 108 starved (gd 30: 2,221) |
+
+**Is the F7 target right? No: 1,200 is too low by about half a doubling. Three checks:**
+
+1. **Time compression.** Life history runs at ×28/365 (ADR-001), so the 28 gd of the year are 365
+   real days of development, and `m2-nest` has no winter and a constant 25 °C. That is about 2.4
+   real active seasons of 150 days (M1 §10, "watch for M3"). Real colonies (M1 §4.1, `gen`, verify):
+   about 150 workers (50–300) at the end of year 2 and about 1,000 (500–2,000) at the end of year 3;
+   with ad lib food and constant warmth the upper half is expected. The literal real figure "end of
+   the first year" (about 10 workers) does not apply: it includes a winter and a founding late in
+   the season, which M2 does not have.
+2. **The M1 growth the sim actually runs.** The F7 note derived 1,000–1,400 from the M1 *cohort
+   model* (1,000 workers at gd 20.5). The built M1 colony reaches 1,000 at gd 18.3 (B2 median,
+   inside its 17–25 band) and about 1,850 at gd 22. The founding colony lags `m1-colony` by
+   6.0–6.5 gd (measured: m2 at gd 10–12 equals m1 at gd 4–6, 10 nanitics at OPEN against 10
+   workers and 25 brood at gd 0), so gd 28 of `m2-nest` is m1's gd 21.5–22: **about 1,800**. That
+   is what the sim shows. M2 adds no growth of its own: digging, rooms and brood carrying do not
+   speed the egg rule.
+3. **Supply.** The rich supply (140.6 mg sugar per gd) carries about 1,650 workers at 85.4 mg per
+   1,000 (`fm budget m1-colony`), the B10 plateau (1,300–2,300). At gd 28 the colony is at that
+   plateau and still rising: the sugar store is falling and cannibalism climbs (1,200–1,400 brood
+   eaten). `m1-colony` shows what comes next: an overshoot to about 2,500 by m1's gd 24, the store
+   empty, laying and brood at 0 and workers starving back towards the plateau (B10 measures at gd
+   40). The seeds near 3,000 at gd 28 are seeds that opened early and are already in that overshoot.
+   This boom and bust is a property of the M1 colony model, not of M2, and is outside this pass
+   (§16.5).
+
+**Decision: F7 target 1,800, band 1,300–2,300 (the B10 band: at one year the colony should sit at
+its supply plateau), wide 800–3,000.** The wide band is the founding timing spread: F5's wide
+band is ±0.7 gd, and near the top the colony grows about 40 % per 2 gd, so ±0.7 gd is about ×0.8
+to ×1.25 around the median, plus the overshoot. The measured median (about 1,850) is in band, and
+1 of 20 seeds (3,112) is outside the wide band, which the 18-of-20 rule allows.
+
+**F8 and F10 follow.** Both were derived from 1,200 workers and a brood : worker ratio of 1.3
+(§6.1: (1,200 + 1,560) × 0.5 cm² + 25 % tunnels). At gd 28 the colony is braking: brood : worker is
+0.33–0.64, and digging, which reacts to crowding, runs 2–3 gd behind a colony that grows 40 % per
+2 gd (air at gd 28 ≈ 0.5 cm² × the entities of gd 25). Measured air at gd 28: 1,132–1,252 cm²,
+0.63–0.70 cells per worker.
+
+- **F8 nest air: target 1,500 cm², band 1,000–2,500, wide 800–3,500.** Steady state (1,800 + 0.6
+  × 1,800) × 0.5 × 1.25 = 1,800; the lag takes about 20 % off. If F7 is in band and F8 is below,
+  the lever is the marking pace (`autoMarkCellsPerWindowCount`, `cellsPerDiggerCount`), not
+  `expandAboveRatio`, which would change the comfort density.
+- **F10 mound per worker: target 0.7, band 0.5–1.1, wide 0.4–1.5**, and the conservation identity
+  in every seed as before. Steady state 0.5 × 1.6 × 1.25 = 1.0 cells per worker; with the lag 0.7.
+  With the old band (0.9–2.2) every measured seed fails although nothing is wrong.
+- **F9 deepest cell 45 cm (25–70):** measured 57–60 rows below the ground line at gd 28. Unchanged:
+  in band.
+- **F14 rooms, F15 CO₂:** not measured here; unchanged. F15 at 1,800 workers and about 1,500 cm²
+  with one entrance is near the onset (ADR-006 §11.1 Q3): if it fails, it is the missing entrance
+  rule, not a balance value.
+
+**Soil load (§16.1), measured on the same seeds** (main patched with `loadExtraQ8[6]` = 230, 28 gd):
+
+| Seed | Workers gd 28, today → with 230 | Air gd 24 | Air gd 28 | Deepest gd 28 |
+| --- | --- | --- | --- | --- |
+| 1 | 1,775 → 1,772 | 938 → 894 | 1,252 → 1,099 | 60 → 55 |
+| 2 | 1,807 → 1,843 | 943 → 901 | 1,132 → 1,162 | 57 → 59 |
+| 3 | 1,799 → 1,768 | 972 → 952 | 1,209 → 1,144 | 59 → 59 |
+
+Workers do not move. Air is 2–5 % lower at gd 24 in all three seeds and 5 % lower on average at
+gd 28 (one seed −12 %, one +3 %). That is more than the < 1 % of the refill estimate in §16.1:
+the refill detour is longer than assumed, because `storeReachGate` makes a hungry digger walk
+from a deep face to the store and back. It is still inside every band (F8 1,000–2,500 with the
+fix's 1,099–1,162). If the 20-seed F8 median lands under 1,000 after the fix, raise
+`cellsPerDiggerCount` 2 → 3 before anything else.
+
+**Which lever if the year count is still off.**
+
+| Case | Lever | Predicted effect | Do not use |
+| --- | --- | --- | --- |
+| Median above 2,300 | `m2-nest` supply only: renew and cap of all six piles × 0.8 (sugar and prey together, as M1 did) | The plateau scales with sugar supply (about 11.7 workers per mg per gd): 1,650 → about 1,320. Growth before the store runs out (to about gd 24) is set by the egg rule and does not change, so gd 28 drops by about 15 % (median about 1,850 → 1,550), and starvation and cannibalism rise a little. M1's own history: supply × 1.5 → × 1.25 moved B10 2,326 → 1,659 (elasticity about 1.9 at the plateau, smaller before it). | Queen laying (`eggsPerWorkerPerRealDay` 0.04) and the brood stage table: both are species data shared with M1 (B1–B3, B6, B7 move) and with the founding (F3, F5 through `foundingBroodDurationRatio`), and both are sourced. |
+| Median below 1,300 | First F5 (late opening) and F4a (fewer first workers); then the nurse throughput rows of M1 D2.2 | Each 0.7 gd of later opening costs about 20 % at gd 28. | Supply: below the plateau it does not limit growth. |
+| Median in band, spread too wide | None in M2: the spread is the founding timing (F5) multiplied by fast growth | — | — |
+
+### 16.4 Data and rule changes for the developer (M2-E)
+
+| Row | Old | New | Where | Conf |
+| --- | --- | --- | --- | --- |
+| `soilLoadMassFraction` (*new*) | — (SOIL reads `undefined`, walk cost 0) | 0.30; sources `mikheyev2004`, `pielstrom2014`; verify true | `lasius_niger.json` `castes.worker` (schema field, unit suffix `Fraction`, 0–1) | rel |
+| `loadExtraQ8` | `Int32Array(6)`, SOIL (6) unlisted | `Int32Array(7)`; `loadExtraQ8[6] = round(walkQ8 × externalLoadCostRatio × soilLoadMassFraction)` = 230; BROOD (5) stays 0; a loader assertion that every `Carried` id has an entry | `runtime/species.ts` | — |
+| `climate.broodMoveProb` | 0.1, no row | 0.1 (0.05–0.25), row §16.2; sources for the data file `roces1996`, `holldobler1990`; verify true | `tuning.json` sources map if it has one; no value change | des |
+| F7 | 1,200; 800–1,700; wide 500–2,100 | 1,800; 1,300–2,300; wide 800–3,000 | `fm nest` year gate | — |
+| F8 | 1,700 cm²; 1,100–2,800; wide 800–3,500 | 1,500; 1,000–2,500; wide 800–3,500 | `fm nest` | — |
+| F10 | 1.4; 0.9–2.2; wide 0.7–3.0 | 0.7; 0.5–1.1; wide 0.4–1.5; conservation in every seed | `fm nest` | — |
+| `dig.test.ts` block room | STORE 15 of 16 cells pinned | at least 14 of 16 | test | — |
+
+The SOIL row changes the hash of every M2 scenario that digs and the `m2-nest` golden save (data
+hash); no legacy hash moves. Expected after it: `fm founding` unchanged within seed noise (the queen
+pays rest, and nanitics carry only a few grains before the first food), `fm nest-rain` F12/F12b unchanged, workers at gd 28 unchanged within
+seed noise, nest air about 5 % lower.
+
+### 16.5 For the owner (not for M2-E)
+
+- **M1 boom and bust.** `m1-colony` overshoots to about 2,500 workers by gd 24, then the store is
+  empty, laying and brood fall to 0 for several game days and workers starve back to the plateau
+  that B10 measures at gd 40. The founding colony of `m2-nest` reaches the same peak a little
+  after gd 28. A player sees a colony that stops breeding entirely for a few game days. A laying
+  brake that reacts to the store's trend rather than only to an empty store would smooth it; that
+  is an M1 model change with its own bands, after M2.
+- **`Carried.BROOD` cost** stays 0 until M3 (§16.1).
