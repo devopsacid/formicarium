@@ -198,6 +198,8 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
     ['climate', 'co2OnsetQ8', 128],
     ['climate', 'co2MinSpeedQ8', 192],
     ['climate', 'broodMoveProb', 0.1],
+    ['climate', 'queenMinStayGameDays', 0.25],
+    ['climate', 'queenWalkTimeoutS', 300],
     ['founding', 'foundingPickTimeoutS', 120],
     ['founding', 'foundingHazardPerGameHour', 0.002],
     ['founding', 'foundingSealCellsCount', 2],
