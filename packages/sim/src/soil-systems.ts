@@ -42,7 +42,11 @@ export function installSoilSystems(c: Colony, walker: NestWalker): void {
     ceilingSpanQ8: species === undefined ? 256 : species.ceilingSpanQ8,
     vibrationSpanQ8: tuning.collapse.vibrationSpanQ8,
     ants: c.sim.world.ants,
-    bury: (i) => void death?.die(i, DeathCause.BURIED),
+    bury: (i) => {
+      // the corpse of a buried adult is under the debris: it is removed, not left inside rock
+      death?.die(i, DeathCause.BURIED);
+      c.sim.world.ants.kill(i);
+    },
   });
   living.collapse = collapse;
   living.moisture = moisture;

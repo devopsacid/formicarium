@@ -355,3 +355,49 @@ describe('the colony marks cells by rule when crowded', () => {
     expect(c.nests.tagCells(0, ZoneKind.STORE)).toBeGreaterThanOrEqual(24);
   }, 120_000);
 });
+
+describe('the marked-face count is derived from the planes', () => {
+  it('equals a brute-force count after random plane edits at random ticks', () => {
+    const c = colony(5);
+    c.sim.step();
+    const g = c.nests.soil;
+    let s = 99;
+    const next = (): number => {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      return s;
+    };
+    const brute = (): number => {
+      let n = 0;
+      for (let y = 0; y < 64; y++)
+        for (let x = 0; x < 128; x++) {
+          const b = g.getSoil(0, x, y);
+          const m = g.getMark(0, x, y);
+          if (b === 0) {
+            if (m & Mark.FILL) n++;
+          } else if (m & Mark.DIG && (b & 15) !== 0 && b >> 4 <= 4) {
+            const air = (cx: number, cy: number): boolean =>
+              cx >= 0 && cy >= 0 && cx < 128 && cy < 64 && g.getSoil(0, cx, cy) === 0;
+            if ((y > 0 && air(x, y - 1)) || air(x - 1, y) || air(x + 1, y) || air(x, y + 1)) n++;
+          }
+        }
+      return n;
+    };
+    for (let round = 0; round < 12; round++) {
+      for (let k = 0; k < 8; k++) {
+        const x = next() % 128;
+        const y = 1 + (next() % 62);
+        const r = next() % 3;
+        if (r === 0) g.setMark(0, x, y, g.getMark(0, x, y) | Mark.DIG);
+        else if (r === 1) g.setMark(0, x, y, g.getMark(0, x, y) | Mark.FILL);
+        else g.setSoil(0, x, y, 0);
+      }
+      for (let t = next() % 5; t >= 0; t--) c.sim.step();
+      // the drawn marks may be consumed by diggers in between: compare at a tick boundary
+      expect(c.living?.dig?.markedFaceCells(0)).toBe(brute());
+    }
+  });
+});

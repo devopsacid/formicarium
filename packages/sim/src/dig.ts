@@ -1039,15 +1039,21 @@ export class DigSystem implements DigHooks, System<World> {
     this.fillsDone++;
     if (cy <= 1) syncEntranceFlags(nests, row);
     this.#o.collapse.buryOccupants(row);
-    c.taskState[i] = DigState.TO_FACE;
+    // a worker that left by the entrance walks back on the surface (RETURN, set by `#stepOut`)
+    if (c.layer[i] !== 0) c.taskState[i] = DigState.TO_FACE;
     c.taskTimer[i] = 0;
     c.taskTarget[i] = 0;
     walker.walk(i);
   }
 
-  /** Move worker `i` to the centre of an air neighbour of `(cx, cy)` (N, E, S, W, then the diagonals). */
+  /**
+   * Move worker `i` out of the cell `(cx, cy)` that is about to be filled: to the centre of an air
+   * neighbour (N, E, S, W, then the diagonals); a worker in a shaft cell with none leaves by the
+   * entrance (it is still open) onto the surface.
+   */
   #stepOut(i: number, row: number, cx: number, cy: number): void {
-    const soil = this.#o.nests.soil;
+    const { nests } = this.#o;
+    const soil = nests.soil;
     const c = this.#c;
     for (let k = 0; k < 8; k++) {
       const dx = k === 1 || k === 4 || k === 5 ? 1 : k === 3 || k === 6 || k === 7 ? -1 : 0;
@@ -1058,5 +1064,6 @@ export class DigSystem implements DigHooks, System<World> {
         return;
       }
     }
+    if (cy === 0 && nests.crossToSurface(row, c, i)) c.taskState[i] = DigState.RETURN;
   }
 }

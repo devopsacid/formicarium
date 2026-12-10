@@ -15,6 +15,8 @@ function allocatedPerTick(
   scenario = 'bench-20k',
   antCount = 5000,
   warmupTicks = 1200,
+  setup?: (c: ReturnType<typeof createScenarioSim>) => void,
+  done?: (c: ReturnType<typeof createScenarioSim>) => void,
 ): { median: number; p90: number } {
   const c = createScenarioSim(
     antCount > 0 ? { seed: 1, scenario, antCount } : { seed: 1, scenario },
@@ -32,6 +34,7 @@ function allocatedPerTick(
     });
     c.sim.applyIntent({ kind: 'speed', level: 10, tick: 50, seq: 2 });
   }
+  setup?.(c);
   let last = 0;
   let samples: number[] = [];
   let sampling = false;
@@ -73,6 +76,7 @@ function allocatedPerTick(
     // so the first window after warm-up does not win a tie just by coming first
     if (median < best.median || (median === best.median && p90 < best.p90)) best = { median, p90 };
   }
+  done?.(c);
   return best;
 }
 
@@ -121,6 +125,38 @@ describe('zero allocation in the agent tick path', () => {
 
   it('an M2 nest with the disease system on allocates (almost) nothing: bench-20k-nest', () => {
     const r = allocatedPerTick(false, 150, 4, 0, 'bench-20k-nest', 0, 2500);
+    expect(r.median).toBeLessThan(300);
+    expect(r.p90).toBeLessThan(3000);
+  }, 600_000);
+
+  it('an M2 nest allocates (almost) nothing while it digs: bench-20k-nest with 264 cells marked', () => {
+    let dug = 0;
+    const r = allocatedPerTick(
+      false,
+      150,
+      4,
+      0,
+      'bench-20k-nest',
+      0,
+      2500,
+      (c) =>
+        c.sim.applyIntent({
+          kind: 'blueprint',
+          nest: 0,
+          op: 0,
+          tag: 0,
+          x0: 56,
+          y0: 8,
+          x1: 64,
+          y1: 41,
+          tick: 5,
+          seq: 1,
+        }),
+      (c) => {
+        dug = c.nests.cellsDug[0] as number;
+      },
+    );
+    expect(dug).toBeGreaterThan(0); // the probe covers a digging nest, not an idle one
     expect(r.median).toBeLessThan(300);
     expect(r.p90).toBeLessThan(3000);
   }, 600_000);

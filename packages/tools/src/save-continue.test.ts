@@ -63,6 +63,13 @@ const REDUCED: Intent[] = [
   { kind: 'speed', level: 10, tick: 2300, seq: 4 },
 ];
 
+/** A dig, a seal and an unmark (ADR-006 section 7.5): saves land mid-dig, with grains in the mandibles. */
+const DIGGING: Intent[] = [
+  { kind: 'blueprint', nest: 0, op: 0, tag: 2, x0: 54, y0: 4, x1: 62, y1: 8, tick: 20, seq: 1 },
+  { kind: 'blueprint', nest: 0, op: 4, tag: 0, x0: 90, y0: 0, x1: 91, y1: 1, tick: 600, seq: 2 },
+  { kind: 'blueprint', nest: 0, op: 1, tag: 0, x0: 58, y0: 4, x1: 62, y1: 8, tick: 1800, seq: 3 },
+];
+
 const VARIANTS: Variant[] = [
   { name: 'trail-toy', scenario: 'trail-toy', seed: 7 },
   { name: 'war-duel', scenario: 'war-duel', seed: 7 },
@@ -70,6 +77,12 @@ const VARIANTS: Variant[] = [
   { name: 'm2-nest', scenario: 'm2-nest', seed: 3 },
   { name: 'm2-rain-collapse', scenario: 'm2-rain-collapse', seed: 3 },
   { name: 'm2-founding', scenario: 'm2-founding', seed: 3 },
+  {
+    name: 'm2-rain-collapse with a dig, a seal and an unmark',
+    scenario: 'm2-rain-collapse',
+    seed: 3,
+    script: DIGGING,
+  },
   { name: 'm1-colony at 10x reduced detail', scenario: 'm1-colony', seed: 3, script: REDUCED },
   { name: 'm2-nest at 10x reduced detail', scenario: 'm2-nest', seed: 3, script: REDUCED },
   { name: 'trail-toy at 10x reduced detail', scenario: 'trail-toy', seed: 7, script: REDUCED },

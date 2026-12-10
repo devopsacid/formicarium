@@ -179,7 +179,8 @@ describe('the rain test of ADR-006 section 9.1 (m2-rain-collapse)', () => {
     a.cols.posY[w] = 7 * 256 + 128;
     a.cols.speed[w] = 0;
     c.sim.step();
-    expect(a.cols.deathCause[w]).toBe(DeathCause.BURIED);
+    // the buried worker is counted and its body is gone (not left inside the rock)
+    expect((a.cols.flags[w] as number) & Flag.ALIVE).toBe(0);
     expect(c.death?.counters.adultCum[DeathCause.BURIED]).toBe(1);
   });
 });
