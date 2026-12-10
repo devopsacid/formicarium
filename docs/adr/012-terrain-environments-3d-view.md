@@ -913,7 +913,7 @@ addendum wins. The status is now **Accepted**.
 | E9 | **Climbing waits** for M3.4 and M3.6 (a vertical plant layer). In ENV, PLANT and TALL_GRASS are slow ground cover and TRUNK blocks. | |
 | E10 | **Props are procedural** low-poly geometry and generated textures until the M5.10 art pass. No glTF loader, no asset pipeline. | |
 
-### 3. E3 *Formica* for the forest floor: still open (owner question)
+### 3. E3 *Formica* for the forest floor (answered: *F. polyctena*, see §7)
 
 The body (§13 E3) recommended *F. fusca*; ENV-C recommends a scaled-down *F. polyctena*
 (EN§0.3 E2, EN§10.1 Q6). Both fit after MS (O1); neither is in ADR-009's roster yet.
@@ -1045,7 +1045,26 @@ addendum "M2-BAL3 queen placement") is on the M2 critical path, not ENV's.
 
 ### 6. Still open for the owner
 
+Closed by §7 (2026-12-10). The original list:
+
 - **E3** *Formica* species (§3 above).
 - From ENV-C, not blocking ENV: EN§10.1 Q8 (how thatch is built: a species mechanic or a general
   mound material with M5's terrain deltas) and Q9 (should a temperate species lose something when
   `urban` gives it no winter).
+
+### 7. Further owner answers (2026-12-10, architect, lane `arch-m2x`)
+
+Later on 2026-12-10 the owner answered the points of §6 and revised E2. Where this section and
+§1–§6 differ, this section wins.
+
+| # | Owner decision | Effect |
+| --- | --- | --- |
+| E3 | **The forest floor's species is a scaled-down *Formica polyctena*** with its needle-thatch mound (ENV-C's recommendation, EN§0.3 E2), not *F. fusca*. | The game-designer writes a *F. polyctena* numbers file after MS (ADR-009 owner decision O1 unchanged). It depends on two pieces of work that do not exist yet: (1) **MS polydomy** (ADR-009 §3, `mechanics.polydomy`, built in MS with *Linepithema*), because *F. polyctena* is polygynous and polydomous (EN§0.3, `seifert2021`); (2) a new **mound-building lane** (working name **MOUND**): THATCH (material 9, G8) built by carrying litter (needles, later resin) to the mound, a BUILD variant of DIG or a DUMP-like task, the carried type it needs, and the mound heat core (EN§3.6). MOUND needs its own architect addendum before it starts (carried type and protocol, hash sections, the THATCH row in `materials-env.json`), and comes after MS polydomy. The forest floor still ships with *L. niger* until then (E4). *F. fusca* stays wanted later as the host of *F. sanguinea* and *F. rufa* (EN§3.5). |
+| G7 | **Headroom is decided with the MOUND lane.** | The 32 headroom rows and `moundHeightMaxCm` ≤ 30 of G7 stay for ENV. Whether a wood-ant mound needs more (for example 64 rows) is decided in the MOUND addendum against the ADR-006 §13 memory budget, not before. |
+| Q8 | **How thatch is built (EN§10.1 Q8) goes to the MOUND lane** (designer and architect together). | Closed here as a scheduling question; the mechanic itself is that lane's design. |
+| Phones | **Phones are a version 1 goal.** | `docs/spec-revision-2026-12-10.md` Change 1 drops "mobile phones" from the v1 non-goals, and its Change 5 target-platform row ("phones supported") is now part of the requested change, not optional. Both are updated in that file. |
+| E2 (revised) | **Phone players may raise the 3D preset above `low`.** | 3D on a phone still *starts* at `low` (§4.9, E2), and the preset selector in Settings offers `medium` and `high` on phones too. This was the default in E2; it is now the owner's decision. The automatic downgrade of §4.1 (render CPU p95 over 33 ms for 5 s) still applies. UI-3D must not hide the selector on a coarse pointer. |
+| Q9 | **No penalty for *L. niger* without winter in `urban`** (EN§10.1 Q9, designer question closed). | A temperate species in `urban` simply skips hibernation; no fitness cost, no missing brood pause. Nothing to build. If M3.8 (winter) later adds a cost for skipped hibernation, it needs a new owner decision. |
+
+Still open for the owner from this ADR: nothing. Open design work: the MOUND lane (after MS) and
+its addendum.

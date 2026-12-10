@@ -1990,3 +1990,175 @@ above are in. How the code deviates from the text, and the measurements:
 9. **Found, not fixed:** `validateState` refuses a save taken while a nurse carries a brood item
    ("carried but not a corpse", `save/validate-state.ts`): the M2-C carry sets `Flag.CARRIED` on
    brood. Loading such a save fails with `corrupt`.
+
+## Addendum 2026-12-10: M2-BAL3 review, the queen's nurses, the S1 limit and the M2 exit review (architect, lane `arch-m2x`)
+
+### 1. Flooded refuge: S2 revised (confirms "M2-BAL3 as built" item 6c)
+
+**Decision.** The as-built rule replaces the "known limit" of the S2 addendum §6. The room the
+queen lives in is `nav.queenTarget(row)` (`flowfield.ts`):
+
+1. the preferred BROOD room `P`, when there is one;
+2. otherwise (every BROOD room flooded or none listed) the **lowest-id dry room with QUEEN-tagged
+   cells**;
+3. otherwise 0: she stays where she is, and drowning applies (`water.ts`).
+
+Every place the S2 addendum names `P` for the walk reads `queenTarget` instead: the walk start and
+the minimum-stay waiver (`queen.ts` `#place`), the per-tick walk and its abort test (`#walk`), and
+the QUEEN seeds while she walks (`#seedsAndFields`, seat code −2). Seated seeds are unchanged (her
+room, or her cell in a tunnel).
+
+**Review of the code** (`queen-walk.ts`, `flowfield.ts` `queenTarget`, `queen.ts` `#place` and
+`#walk`, `queen-place.test.ts`):
+
+- **Consistent.** The walk descends `Field.QUEEN`, and while she walks that field is seeded on
+  `queenTarget`. Both read the same function of hashed state (planes, climate flags, her columns),
+  so the walk target and the field cannot disagree. When the target changes mid-walk (a flood
+  starts or ends), `environment(row)` reruns the seed pass when the climate changes, and `#walk`
+  reads the new target on the same tick.
+- **Pure and save-safe.** `queenTarget` reads only room tags and FLOODED flags, both derived from
+  hashed planes and rebuilt by `restoreDerived`. No new state, no draw, no allocation.
+- **Reachability.** The start tests `Field.BROOD` at her cell only when the target is `P`. For the
+  refuge it relies on the first step: if no neighbour lowers the QUEEN cost, she aborts at once.
+  Accepted: the abort is the same path as a closed tunnel.
+- **Test.** "every BROOD room flooded: she walks to the dry QUEEN room" covers rule 2.
+  "a flooded room waives the minimum stay" covers the waiver.
+- **Why the QUEEN-tagged room, not any dry room.** It is the founding chamber, the shallowest
+  listed room in practice, so groundwater reaches it last. It always carries the QUEEN tag (the dig
+  rules never retag it). A "nearest dry room" rule would need a distance to every room, which no
+  field gives (§3 below). Accepted for M2.
+
+**Remaining limits, accepted for M2 (*des*):** (a) a queen seated in a **tunnel** that floods does
+not get the waiver (the room is 0, so it has no FLOODED flag) and waits out `queenMinStayTicks`;
+(b) if the QUEEN room is flooded too, she stays (rule 3). Both are rare in the 20-seed year
+(F12b 19/20; seed 17 dies in founding). Revisit with the M3 room-graph work of §3.
+
+### 2. Seed 1 at gd 26: the queen's nurses (a selection flaw, does not block the exit)
+
+**Reproduced** on main `b43e238` with a scratch census, `m2-nest` seed 1. The run is
+deterministic, so the numbers match the BAL3 report exactly:
+
+| gd | nurses | GO to the queen | hungry larvae (room) | queen room / P | queen buffer / cap | prey store |
+| --- | --- | --- | --- | --- | --- | --- |
+| 22 | 230 | 192 | 89 (4) | 4 / 4 | 0.469 / 0.963 mg | 7.9 mg |
+| 24 | 333 | 92 | 107 (4) | 4 / 4 | 0.699 / 1.40 mg | 7.5 mg |
+| 25 | 342 | 0 (209 in SEEK) | 163 (4) | 4 / 4 | 0.885 / 1.72 mg | 8.7 mg |
+| 26 | 494 | **389** (all with a portion) | 242 (4) | 4 / 4 | **1.025 / 2.08 mg** | 1.7 mg |
+| 27 | 500 | 397 | 151 (4) | 4 / 4 | 1.244 / 2.49 mg | 0.8 mg |
+| 28 | 153 | 153 (none in room 4) | 0 | 4 / 4 | 1.485 / 2.98 mg | 33 mg |
+
+The GO nurses at gd 26 are in rooms 0 to 4 (54, 65, 76, 85 and 109). The queen never walks in
+gd 16–28, and the hungry larvae are always in her room.
+
+**Diagnosis: a hair trigger, not scarcity.** The queen is hungry while `broodFed × 2 <
+queenBufferCapNg` (ADR-008, 2026-11-30 addendum §2). At gd 26 she is **15 µg under that
+threshold**, which is one 15 µg portion. Even so, 389 portions (5.8 mg, three times her whole cap)
+are on their way to her. The cause is three rules acting together:
+
+1. no claim on the queen;
+2. queen first in `#findTarget`, for any nurse on her layer, at any distance;
+3. a binary threshold at half the cap. Every egg (3,068 ng, see below) takes her below it again.
+
+So each egg sends every SEEK nurse in the nest towards her within one `nurseFindPeriodTicks` (5
+ticks). The first arrival fills her, the rest drop back to SEEK at their next `#valid` check, and
+the cycle repeats at the next egg. It also repeats whenever the cap grows. The cap follows the
+**target** rate, which rises with the worker count, not the laying rate, which the M1 brake cuts
+when sugar runs out (at gd 27–28 laying is 1–3 % of target). So in gd 26–28 she sits within 3–15 µg
+of the threshold the whole time, and her buffer gains only 0.24 mg (16 portions) per game day,
+while 150–400 nurses are committed to her. Most nurses spend their time on short GO legs. The census
+catches them at the top of a cycle (gd 26) or between cycles (gd 25). Prey is not scarce in this
+run (7.5–8.7 mg at gd 22–25). The 1.7 mg at gd 26 is a dip, not the cause.
+
+**Why F7 still passes.** S2 seats the queen in `P`, and every hungry larva is also in `P` (room
+4). The GO legs therefore point the right way, and a nurse that drops in room 4 finds a larva
+there. The waste is detours and walking from other rooms, not starvation. Before S2 the same flaw
+sent nurses away from the brood (N2§17.1 item 2).
+
+**A number to correct (designer, N2§17.1 item 2 and §17.5).** The queen's need is not 800–1,000
+portions per game day. `proteinPerEggNg` is a life-history total, converted with ×28/365
+(`runtime/convert.ts` `lifeHistoryTotalNg`, ADR-001): 40 µg real is 3,068 ng per egg in the game.
+The portion is a stock, 15,000 ng (`stockNg`). At 400 eggs per game day she needs about 1.23 mg,
+which is **about 82 portions per game day**, roughly one every 88 ticks. My S2 addendum repeated
+the old figure when it rejected option (a). S2 itself stands on its other grounds: biology,
+in-room feeding walks, and the refuge. But the "a cap would throttle laying" argument against
+limiting the queen's nurses no longer holds.
+
+**Decision (follow-up lane `M2-NQ`, sim side, not needed for the M2 exit).** Match the commitment
+to her demand. This is not a fixed cap, so it is not option (a):
+
+- `#findTarget` may pick the queen only while `inboundNg < cap − broodFed`. Here `inboundNg` is the
+  portion total carried by her colony's nurses in GO with `taskTarget` = her id, so the nurses in
+  flight fill her to the full cap and no further. At the threshold that is about 70 portions at gd
+  26, not 389. When she is under the threshold but already covered, the nurse falls through to the
+  larva scan.
+- `inboundNg` is **recounted from the columns once per tick and colony**, in the same pass as
+  `#seekRoom`. That is derived state, so a loaded save answers like a straight run: no new hashed
+  word, no save, layout or protocol change, and no allocation.
+- Active only in nests with more than one room, like S1 and S2. The legacy hashes (trail-toy
+  `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony seed 3 `f04fd50efbf24d3e`) must not
+  move. The `m2-nest` golden save re-pins.
+- Acceptance: the census in seeds 1 and 4 at gd 22–28 shows at most 25 % of nurses in GO to the
+  queen at every sample; her protein satiety does not brake her laying (`protSat` ≥ 0.85); and
+  `fm nest m2-nest --seeds 20 --days 28 --gate` still passes.
+- The game-designer corrects N2§17.1/§17.5 and may add a short-horizon hunger threshold (for
+  example a quarter of the cap) as a numbers-file key if the census still shows waves. Do not
+  change the threshold in M2-NQ without that row.
+- Ordering: after SAVE-BROOD merges, in case that lane touches the brood-carry code in
+  `nurse.ts`. Before any M3 lane that edits `nurse.ts`.
+
+Also seen, not analysed here: the sugar store is **0 mg from gd 26 to 28** in seed 1. `layRateQ24`
+falls to 22 %, then 3 %, then 1 % of target, and the larvae fall from 593 (gd 26) to 1 (gd 28),
+although F7 for the seed is 1,836. That is a sugar shortage in the boom. It is for the designer's
+next balance look, not for M2-NQ.
+
+### 3. The S1 limit: larvae in a room with no field (waits for M3, with the hysteresis)
+
+S1 searches only rooms a field leads into (`#seekRoom`: the preferred BROOD room, a QUEEN or a
+STORE room). Larvae in another BROOD room are reached only by the brood movers. `#findBrood`
+finds them by a column probe, but `#pick` walks to them **in a straight line** (`walker.steer`),
+not by a field, so a nurse in another room may never reach them before `nurseSeekTimeoutS`. That
+is the M2-C "nurses reaching rooms they cannot see" remainder.
+
+**Decision: wait for M3.** Reasons:
+
+- In the 20-seed year every hungry larva in the census is in `P` (seed 1 above; seed 4 in the BAL3
+  report). Larvae end up outside `P` mainly when `P` flips, and with no day curve in M2 it flips
+  rarely (N2§17.5).
+- M3 brings the day curve, so `P` will flip daily. That is when the gap starts to matter, and the
+  hysteresis of N2§17.5 (a margin of a few °C, `roces1996`) is the first defence. Both belong in
+  one M3 lane (working name `M3-NEST-NAV`), with an architect addendum before it starts.
+- The fix needs a navigation primitive M2 does not have. The two options for that addendum:
+  - (a) a ninth exact field per nest, `NURSE`, seeded on the room that `#seekRoom` picks and
+    reseeded only when that room changes (the `reseed` path S2 built). It is exact and reuses the
+    machinery. It costs 1/8 more field memory per nest and one recompute per change. `FIELD_COUNT`
+    and the snapshot field-chunk count change, so it is a protocol addendum.
+  - (b) a room graph: rooms and tunnel portals with a next-hop table per room pair, rebuilt on
+    topology commits. It is cheaper in memory but needs local steering inside each room.
+
+  Recommendation for M3: (a), unless the M3 field budget (ADR-006 §13) says otherwise. `#pick`
+  then steers by the same field.
+- If a seed in M2-NQ's gate shows every hungry larva outside a field-reachable room while prey is
+  in the store, this decision is reopened.
+
+### 4. M2 exit review (plan "M2 Nest" exit gate, ADR-006 §13 and §15)
+
+**Verdict: not passed, and not "passed pending SAVE-BROOD".** The sim side of the gate (the year in
+Node) passes. Three criteria have no evidence on main beyond the SAVE-BROOD bug: the save and load
+time budget, the idle-machine tick budget, and a full year in the browser.
+`docs/implementation-plan.md` is therefore **not** updated.
+
+| Criterion (plan exit gate / ADR) | Evidence on main `b43e238` | State |
+| --- | --- | --- |
+| Founds, digs and runs a nest for 28 game days | Node: `fm nest m2-nest --seeds 20 --days 28 --gate` passes (BAL3 item 7: F7 1,885, F8 1,180, F10 0.600, F14 5, F12b 19/20; F9, F13, F15, F16, F10c, SC are gate rows of `nest-year.ts`). Browser: `e2e/nest-real.spec.ts` founds, digs a blueprint, checks 10x and runs `FM_NEST_DAYS` game days, **default 8**, in CI on three browsers (CI run 48588677407 green) | **Node pass; browser year not shown.** Needs one recorded run with `FM_NEST_DAYS=28` in Chromium (time, final workers, no page error), or an owner decision that 8 days in the browser plus the Node year is enough |
+| Save, load, continue gives the uninterrupted hash | SC in `fm nest` (seeds 1–3, saved at gd 14), `save-continue.test.ts` (including `m2-rain-collapse`), the golden save cross-load in three browsers (`e2e/nest-golden.spec.ts`), the real-backend save e2e (`e2e/saves.spec.ts`) | **Blocked by SAVE-BROOD**: a save taken while a nurse carries brood fails to load (`corrupt`, BAL3 item 9). Normal play (autosave) hits this, and SC passes only because no brood is carried at the gd-14 save tick of seeds 1–3. SAVE-BROOD must add a save-continue case taken mid-carry |
+| Save ≤ 2 s and load ≤ 2 s (plan; ADR-007 decision 8, "gated in CI") | ADR-007 M2-S addendum "Not done": not measured at 20,000 ants. No e2e asserts it | **Missing.** Needs a Chromium e2e on the `bench-20k-nest` state (save and load end-to-end times, gated in Chromium, reported elsewhere) |
+| A chamber wider than the span collapses in the rain test | `collapse.test.ts` "the rain test of ADR-006 section 9.1 (m2-rain-collapse)" | **Pass** |
+| `bench-20k-nest` ≤ 10 ms mean on an idle machine and ≤ 1 ms over `bench-20k-living` (§13) | CI gate is `--max-ms 25` (passes). M2-N (load 1–2): nest 10.90–11.11 ms, +0.1 ms over living. M2-E (busy host, load 2.2): nest 16.8 ms, living 14.3 ms, +2.2 ms. No idle measurement since M2-C, M2-G, M2-F and BAL3 landed. The absolute 10 ms also inherits the open M1 X1 (living 10.9 ms) | **Missing.** Needs a paired ABBA run of nest and living on an idle host (load < 1, quoted). If the relative +1 ms holds and only the absolute 10 ms fails by X1's margin, the architect will propose to the owner that the absolute part moves with X1 into the M1 tail. That needs the owner's yes; it is not decided here |
+| M2-E "done when" (§15): `fm nest`, the bench in the CI job, the browser e2e, one golden update | All present | **Pass** |
+| §13 worst tick (full recompute ≤ 5 ms) | M2-N: 8 fields in 3.4 ms, but a closing commit costs 10 ms in all (load 3–6) | Not a plan exit criterion; carried as a risk for M3 (larger sections) |
+
+**Order to the exit:** SAVE-BROOD (in progress) → the save/load budget e2e (frontend-dev with the
+developer, ADR-007 §7 "Budget" row) and the idle paired bench (developer, quiet host) in parallel
+→ one 28-day browser run (tester-ui) → re-review. M2-NQ (§2) may run in parallel. It is not a
+gate. When all four rows above pass, the plan row may read "M2 exit gate passed" with this table's
+evidence.

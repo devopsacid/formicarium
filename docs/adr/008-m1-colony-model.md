@@ -1938,3 +1938,17 @@ nest (every M1 and legacy chamber) nothing changes and no hash moves:
 
 Trophallaxis (§d), satiety, the laying rate and brake (§c.3, 2026-11-30 addendum §4.4), famine
 (§c.5) and queen death are unchanged.
+
+## Addendum 2026-12-10: the refuge room and demand-matched queen nursing (architect, lane `arch-m2x`)
+
+ADR-006 addendum "M2-BAL3 review, the queen's nurses, the S1 limit and the M2 exit review"
+(2026-12-10) changes two rows of the addendum above. Both apply only in a nest of several rooms:
+
+| Rule | Change |
+| --- | --- |
+| "She lives in the preferred BROOD room" | She lives in the room `nav.queenTarget(row)` gives: the preferred BROOD room, or, when every BROOD room is flooded, the lowest-id dry room with QUEEN-tagged cells (as built in M2-BAL3) |
+| 2026-11-30 addendum §2 "No claim" and "Priority" (decided, built by lane M2-NQ) | A nurse picks the queen first only while the portions already carried to her by her colony's GO nurses are below `cap − broodFed`. That total is recounted from the columns once per tick. The queen still takes no claim column, and one-room nests are unchanged. Reason: at the half-cap threshold one portion satisfies her, yet every SEEK nurse in the nest commits (seed 1, gd 26: 389 of 494 nurses for a 15 µg deficit) |
+
+Correction to the numbers used against a cap in the S2 addendum: one egg costs 3,068 ng in the game
+(`proteinPerEggUgPrey` 40 × 28/365, `lifeHistoryTotalNg`), and a portion is 15,000 ng. So at 400
+eggs per game day the queen needs about 82 portions, not 800–1,000.
