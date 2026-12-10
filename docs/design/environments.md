@@ -1,21 +1,25 @@
-# Environment numbers: garden, forest floor, dry steppe and town (ENV-D)
+# Environment numbers: garden, forest floor, dry steppe and urban (ENV-C)
 
-- Status: Draft for ADR-012 (terrain, environments and the 3D view; written in parallel by the
-  architect) and for the biome data files of ADR-009 §5.1. Owner: game-designer.
+- Status: Draft for lane ENV-C of ADR-012 (terrain, environments and the 3D view, merged as
+  `1779281` while this file was written; the brief called the lane ENV-D) and for the biome files
+  of ADR-012 §3. Owner: game-designer.
 - Date: 2026-12-10
-- Read with: `docs/spec.md` §3, §6, §7, §9; `docs/adr/001-time-scales.md` with its addenda;
-  `docs/adr/005-data-schema-and-units.md` §3 (suffixes); `docs/adr/006-layers-underground-navigation.md`
-  §3 (materials, ids 9–15 reserved); `docs/adr/009-species-and-biomes.md` §5 and its addendum;
-  `docs/design/m2-nest-numbers.md` (cited as N2§x; soil, water and climate rules this file
-  extends); `docs/design/species-messor-structor.md` (M§x); `docs/design/species-linepithema-humile.md`
-  (L§x); `docs/design/species-research.md` (R§x); `docs/design/ux-direction.md` §8.2 (palette P2);
-  `docs/design/bibliography.md`.
-- Consumers: ADR-012 (mechanics and engine limits), the biome files `biomes/<id>.json` (D1 in
-  ADR-009, or the ADR-012 lane), `materials.json` (four new rows, §2.3), M3.1 clock and environment,
-  M3.2 weather, M3.3 map generator, M3.10 overlays and art, the illustrator (art notes per
-  environment), the client lane (i18n, §8).
-- **No data JSON is changed by this file.** §9 maps every row to an existing key or names the new
-  key it needs.
+- Read with: `docs/adr/012-terrain-environments-3d-view.md` (cited as A12§x; binding for the
+  structure: biome ids, feature kinds, planes, rules); `docs/spec.md` §3, §6, §7, §9;
+  `docs/adr/001-time-scales.md` with its addenda; `docs/adr/005-data-schema-and-units.md` §3
+  (suffixes); `docs/adr/006-layers-underground-navigation.md` §3 (materials, ids 9–15 reserved);
+  `docs/adr/009-species-and-biomes.md` §5 and its addendum; `docs/design/m2-nest-numbers.md`
+  (cited as N2§x; soil, water and climate rules this file extends);
+  `docs/design/species-messor-structor.md` (M§x); `docs/design/species-linepithema-humile.md`
+  (L§x); `docs/design/species-research.md` (R§x); `docs/design/ux-direction.md` §8.2 (palette
+  P2); `docs/design/bibliography.md`.
+- Consumers: D-ENV (`biomes/{garden,forest_floor,steppe,urban}.json`, `surfaces.json`,
+  `tuning.terrain`), then this lane's data pass after D-ENV merges (A12§9); S-TER (rules); M3.1
+  clock and environment, M3.2 weather, M3.3 map generator; ART (`docs/design/environments-art.md`
+  starts from the art notes here); UI-3D (i18n, §8); `materials.json` if the three proposed
+  materials are accepted (§2.3).
+- **No data JSON is changed by this file.** §9 maps every row to an A12 key, an existing key or a
+  proposed new key.
 
 ## 0. How to read this file
 
@@ -57,20 +61,19 @@ meteorological seasons, so game day 0 is 1 March, and each month is 28/12 = 2.33
 | Sep, Oct, Nov | 14–16.33, 16.33–18.67, 18.67–21 | autumn |
 | Dec, Jan, Feb | 21–23.33, 23.33–25.67, 25.67–28 | winter |
 
-### 0.2 Engine limits checked or assumed
-
-ADR-012 was not on main when this file was written. The rows below assume the owner's stated
-model (a 2.5D layered grid: a surface height map with features, plus nest side-sections; the 3D
-view only draws it) and the limits already fixed elsewhere. Every place where a value depends on
-an ADR-012 choice is listed in §10.1.
+### 0.2 Engine limits checked (ADR-012 and earlier)
 
 | Limit | Where | Consequence here |
 | --- | --- | --- |
-| World size: today 600 × 600 cm; generic log bound 4,096 cm (pu) | ADR-009 §5.1, §7.3 | Garden and town stay 600 × 600; forest and steppe ask for 1,000 × 1,000 (§3.1, §4.1), inside the bound. Cost of the larger fields (2 cm field cells: 4.0 × the cells of 600 × 600 at 1,200; 2.8 × at 1,000) is for the architect (Q2). |
-| Section ≤ 512 × 200 cm plus 32 headroom rows above ground | ADR-006 §3.3, N2§0.3 | A wood-ant mound taller than 30 cm does not fit. The forest mound is capped at 30 cm in the section (§3.6) unless ADR-012 raises the headroom (Q4). |
-| Materials: ids 0–8 fixed, 9–15 reserved | ADR-006 §3.1 | Four new materials proposed: 9 THATCH, 10 LOESS, 11 GRAVEL, 12 PAVING (§2.3). PAVING can fall back to STONE if the architect prefers no new id. |
-| Climate values are Q8; the depth curve is a Q16 table; no `exp` at run time | N2§0.3, ADR-002 §4 | All curves here are tables or sums of table lookups (12 monthly values, the existing depth curve). |
-| ≤ 16 nest rows, ≤ 4 entrances per nest | ADR-006, A9§3.1 | The town supercolony keeps L§'s 12 nests. |
+| Terrain cell 2 cm, environment cell 16 cm, height unit ¼ mm (data in `Mm`), grade clamped at about ±63° | A12§2.1 | Relief is given in mm as octaves of value noise (A12§2.6); features smaller than 2 cm are not drawn as kinds (a joint is one 2 cm CRACK cell). |
+| World ≤ 1,200 × 1,200 cm in ENV (*des*); generic bound 4,096 cm | A12§3.2, E8 | Garden and urban 600 × 600; forest floor and steppe 1,000 × 1,000 (§3.1, §4.1). |
+| Feature kinds: the closed list of `surfaces.json`, ids 0–17, 18–63 reserved | A12§2.3 | §1.5 gives every per-kind value A12 asks for. One new kind is proposed: 18 TRUNK (no kind holds a tree today). |
+| Height does not change the section ground line; mounds stay in the 32 headroom rows and are drawn as a bump in 3D | A12§2.5, ADR-006 §3.3 | A wood-ant mound taller than 30 cm does not fit in the section; the 3D view may draw it taller (Q4). |
+| Stone cap: a nest column under STONE or PAVING gets STONE in its top `capDepthCm` rows | A12§2.5 | No PAVING material is needed (the earlier draft of this file proposed one). |
+| Materials: ids 0–8 fixed, 9–15 reserved | ADR-006 §3.1 | Three new materials proposed: 9 THATCH, 10 LOESS, 11 GRAVEL (§2.3). |
+| Climate in ENV: only `climate.temperatureC` is read; the rest is stored for M3.1 | A12§3.1 | The monthly tables and microclimate rows here are M3.1 inputs. |
+| M3.1 surface temperature = `Tair + heatOffset(heatQ8) − shade(coverQ8)` | A12§2.4 rule 6 | The per-kind `heatOffsetC` and `coverFraction` of §1.5 feed it. |
+| ≤ 16 nest rows, ≤ 4 entrances per nest | ADR-006, A9§3.1 | The urban supercolony keeps L§'s 12 nests. |
 | One colour per map meaning (palette P2) | ux-direction §8.2 | Terrain and water must avoid the reserved hues: sugar sky blue `#56b4e9`, prey vermillion `#d55e00`, trail yellow `#f0e442`, home bluish green `#009e73`, no-entry pink `#cc79a7`, colony amber `#c27a00` and blue `#2a7fc0` (§1.6). |
 
 ### 0.3 Brief and earlier documents: what this file corrects or questions
@@ -78,31 +81,29 @@ an ADR-012 choice is listed in §10.1.
 | # | Where | Says | This file recommends | Why |
 | --- | --- | --- | --- | --- |
 | E1 | brief, environment 3 | "Dry steppe/desert (*Messor structor*)" | **Dry steppe** (Pannonian loess and sand grassland). Keep "desert" for `arid_saltpan` (*Cataglyphis*, ADR-009 O3). | *M. structor* s. str. is recorded from Austria, Czechia and Hungary (`steiner2018`), at its northern limit in Lower Austria (R§2.1): warm dry grassland and vineyards, not desert. A desert biome for it would contradict the field guide. |
-| E2 | brief, environment 2 | "*Formica rufa*/*polyctena* group" | Build the forest for the group, play it as ***Formica polyctena*** first | Continental *F. rufa* is single-queen and founds by temporary social parasitism of *Serviformica* (`seifert2021`, `bwars2026d`), which needs a host species on the map. *F. polyctena* is polygynous and polydomous (`seifert2021`) and reuses the polygyny, polydomy and budding code of ADR-009 §3. Neither species has a numbers file yet (Q6). |
-| E3 | brief, environment 4 | "Urban/indoor (*Linepithema humile*)" | A **Mediterranean town** courtyard with a house (Barcelona normals), not a Central European town | The Argentine ant's European supercolonies are in southern Europe (`giraud2002`); the sourced brood optimum is 26 °C (`abril2010`). Central European outdoor winters would make the species' outdoor play implausible (no source for its frost limit was found; `verify`). |
-| E4 | ADR-009 §5.1 | `garden_warm` as the *Linepithema* biome | `town` (this file) replaces `garden_warm`; `garden_warm` stays only if the owner wants an outdoor-only variant | One warm biome is enough; the town carries the paving, walls and kitchen the species needs (Q7). |
-| E5 | N2§2.2 | M2 test schedule: 6 rain events per game year | M3 weather: **10 rain days per game year** in the garden, most of them light (§1.4) | The Bratislava normals give 136 days with ≥ 1 mm per real year (`enwiki2026f`): 136 × 28/365 = 10.4. The M2 schedule stays as a test fixture (the M2-BAL2 run grew 1,388–3,112 workers by game day 28 in 20 seeds under it, N2§16.3), and the M3 intensity mix (mean 0.25) is gentler than the M2 schedule (mean 0.58). |
+| E2 | brief, environment 2; A12§13 E3 | "*Formica rufa*/*polyctena* group"; A12 recommends *F. fusca* first | Build the forest floor for the mound builders, play it first as ***Formica polyctena***, scaled down as every game colony is | The needle-thatch mound is the forest's signature (`enwiki2026a`, `kadochova2014`); *F. fusca* builds none (soil and stumps, R§2.1). Continental *F. rufa* is single-queen and founds by temporary social parasitism of *Serviformica* (`seifert2021`, `bwars2026d`), which needs a host on the map. *F. polyctena* is polygynous and polydomous (`seifert2021`) and reuses ADR-009 §3. The forest's food (§3.4) holds about 900 *Formica* workers, so no ADR-010 aggregate is needed for a playable colony; only the spec's boss colony of 100,000+ needs it. Owner decides (Q6). |
+| E3 | brief, environment 4; A12§3.2 | "Urban/indoor (*Linepithema humile*)" | `urban` as a **Mediterranean** courtyard with a kitchen region (Barcelona normals), not a Central European town | The Argentine ant's European supercolonies are in southern Europe (`giraud2002`); the sourced brood optimum is 26 °C (`abril2010`). Central European outdoor winters would make the species' outdoor play implausible (no source for its frost limit was found; `verify`). |
+| E4 | ADR-009 §5.1 | `garden_warm` as the *Linepithema* biome | Agree with A12§3.2 (E5 there): `urban` replaces `garden_warm` | One warm biome is enough; `urban` carries the paving, walls and kitchen the species needs. |
+| E5 | N2§2.2 | M2 test schedule: 6 rain events per game year | M3 weather: **10 rain days per game year** in the garden, most of them light (§1.4) | The Bratislava normals give 136 days with ≥ 1 mm per real year (`enwiki2026f`): 136 × 28/365 = 10.4. The M2 schedule stays as a test fixture (the M2-BAL2 run grew 1,388–3,112 workers by game day 28 in 20 seeds under it, N2§16.3), and the M3 intensity mix (mean 0.15) is gentler than the M2 schedule (mean 0.58). |
 | E6 | N2§5.1 `deepCoolingC` 8 | constant offset `Tdeep = Tsurf − 8` | In M3 replace by the annual mean soil temperature plus the damped annual wave (§1.3) | The deep soil follows the year, not the afternoon. |
 
 ---
 
 ## 1. Shared model: what every environment record holds
 
-### 1.1 Environment record (proposed extension of ADR-009 §5.1)
+### 1.1 Biome file blocks (A12§3.1) and the M3.1 additions
 
-ADR-009 §5.1 already gives a biome file with `worldWidthCm`, `worldHeightCm`, `entrance`,
-`pileRules`, `regions`, `environment` (`temperatureC`, `dayAmplitudeC`, `dayPeakHour`,
-`nightFraction`, `seasonAmplitudeC`, `humidityFraction`) and `soil`. This file fills those keys
-and proposes these additions (all new keys listed again in §9):
+A12§3.1 fixes the blocks `world`, `terrain`, `regions`, `soil`, `climate`, `rain`, `light`,
+`pileRules` and the reserved `predators`. This file fills them per biome (§2–§5, collected in §9)
+and proposes the following additions for M3.1 and M3.2, which ENV stores but does not read:
 
-| Block | New keys | Why |
+| Block | Proposed keys | Why |
 | --- | --- | --- |
-| `climate` (M3.1) | `monthlyAirHighC[12]`, `monthlyAirLowC[12]`, `monthlyHumidityFraction[12]` (March first), `airOffsetC`, `dayPeakHour`, `dayLengthSummerHours`, `dayLengthWinterHours`, `soilAnnualOffsetC` | A sinusoid fits both stations (§1.2), but a 12-entry table is as cheap, exact and lets later biomes (rainforest wet season) differ. `airOffsetC` moves a station to the site (altitude). |
-| `microclimate` | `sunOffsetC`, `canopyCoverFraction`, `canopyHighDampingC`, `canopyLowLiftC`, `surfaces[]` (per surface kind: `overAirMaxC`) | Where the ants are: sun, shade and the surface type change the afternoon peak by tens of degrees (§1.3). |
-| `weather` (M3.2) | `rainDaysPerYearCount`, `rainIntensityMeanFraction`, `heavyRainPerYearCount`, `rainInterceptionFraction`, `runoffToJointsRatio`, `drySpellPerYearCount`, `drySpellGameDays`, `frostDaysPerYearCount` | Rain frequency and strength differ more between the four environments than temperature does. |
-| `terrain` (ADR-012) | `relief { amplitudeCm, wavelengthCm, terraceStepCm }`, `features[]` `{ kind, perSquareMetreCount, sizeMinCm, sizeMaxCm, heightMinCm, heightMaxCm, region }`, `litterDepthMinCm`, `litterDepthMaxCm`, `vegetationHeightCm`, `bareGroundFraction`, `puddleDepressionsCount` | The height map and the objects on it (§1.5). |
-| `soil` (exists, N2§2.3) | values per environment; new material ids 9–12 (§2.3) | Bands, stones, roots, groundwater, moisture. |
-| `tuningOverrides` | per-biome values for keys that are global in `tuning.json` today: `water.rainGroundwaterRiseCm`, `collapse.rainWetDepthCm`, `climate.moundBonusC` | These depend on the soil and the nest form. The alternative is to move them into the biome file (Q3). |
+| `climate` | `monthlyAirHighC[12]`, `monthlyAirLowC[12]`, `monthlyHumidityFraction[12]` (March first), `airOffsetC`, `surfacePeakHour`, `dayLengthSummerHours`, `dayLengthWinterHours`, `soilAnnualOffsetC`, `canopyHighDampingC`, `canopyLowLiftC`; `indoorTemperatureC`, `indoorHumidityFraction` (urban) | A sinusoid fits both stations (§1.2), but a 12-entry table is as cheap and exact, and later biomes (a rainforest wet season) need it. `airOffsetC` moves a station to the site (altitude). Day lengths replace the single `light.nightFraction`. |
+| `climate` (calibration only) | `sunOffsetC` | A target for an M3.1 test, not read by the sim (§1.3). |
+| `rain` | `rainDaysPerYearCount`, `rainIntensityMeanFraction`, `heavyRainPerYearCount`, `rainInterceptionFraction`, `drySpellPerYearCount`, `drySpellGameDays`, `frostDaysPerYearCount` | For M3.2 weather, which replaces `rain.defaultEvents`. |
+| `tuningOverrides` | per-biome values for keys that are global in `tuning.json` today: `water.rainGroundwaterRiseCm`, `collapse.rainWetDepthCm`, `climate.moundBonusC` | They depend on the soil and the nest form (Q3). |
+| `soil` | `variant` (steppe: `loess` or `sand`), `cavityCount`, `cavityWidthCm`, `cavityHeightCm` (urban) | §4.2, §5.6. |
 
 ### 1.2 Station climates used
 
@@ -133,7 +134,7 @@ Fitted sinusoid (for `seasonAmplitudeC`): annual mean 11.2 °C, amplitude 11.0 �
 (`dayAmplitudeC`): 5.5–6.0 °C from April to September, 2.6–3.8 °C in winter.
 
 **Barcelona city, Can Bruixa** (`enwiki2026e`: temperatures and precipitation SMC 1987–2010; rain
-days ≥ 1 mm and humidity AEMET). Used by the town.
+days ≥ 1 mm and humidity AEMET). Used by `urban`.
 
 | Month | Game days | High °C | Low °C | Mean °C | Rain days ≥ 1 mm | Rain chance per game day | Precipitation mm | RH % |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -154,7 +155,7 @@ days ≥ 1 mm and humidity AEMET). Used by the town.
 Fitted sinusoid: mean 18.2 °C, amplitude 7.2 °C, warmest early August (game day 11.9), coldest
 mid-January. `dayAmplitudeC` 2.8–3.3 °C all year (the sea damps the day). The city station already
 contains the urban heat island (the city is up to 2 °C warmer than the airport, `enwiki2026e`),
-so the town adds no further heat-island offset.
+so `urban` adds no further heat-island offset.
 
 ### 1.3 Temperature at the ant: air, surface, soil
 
@@ -174,8 +175,9 @@ Troom       = Tsurface + (Tdeep − Tsurface) × depthCurveQ16[depth] / 65536 + 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `dayPeakHour` (air) | 15 | 14–16 | clock hour | campbell1998 | gen | no | The daily air maximum lags solar noon by two to three hours; the ground surface peaks near 13:00. Same in all four environments. |
 | `surfacePeakHour` | 13 | 12–14 | clock hour | campbell1998 | gen | no | New key (surface curve). |
+| `aspectSunGainC` | 4 | 2–6 | °C added to the surface at noon on a 30° south-facing slope, × sin(slope) × cos(aspect) | campbell1998 | gen (direction), des (value) | yes | South slopes get more sun in the northern hemisphere. Computable from A12's `gradX`/`gradY` at load into the environment cell's `heatQ8`. Matters on the steppe bank. |
 | `dayLengthSummerHours` / `dayLengthWinterHours` at 48° N | 16.0 / 8.4 | — | hours of daylight at the solstices | — | gen | no | Astronomical day length at the latitude of Bratislava (48.2° N). Replaces the single `nightFraction` (ADR-009 §5.1): night is 0.33 of the day in June, 0.65 in December. Garden, forest, steppe. |
-| `dayLengthSummerHours` / `dayLengthWinterHours` at 41° N | 15.1 / 9.3 | — | hours | — | gen | no | Barcelona (41.4° N). Town. |
+| `dayLengthSummerHours` / `dayLengthWinterHours` at 41° N | 15.1 / 9.3 | — | hours | — | gen | no | Barcelona (41.4° N). Urban. |
 | `soilAnnualOffsetC` (open ground) | 1 | 0–2 | °C, mean soil temperature at 1 m minus mean air | campbell1998, hillel1998 | gen | yes | Mean soil temperature in temperate open ground lies about 1–2 °C above mean air (sun on the ground, snow insulation in winter). Per environment in §2.4–§5.4. |
 | `overAirMaxC` lawn (mown grass) | 8 | 4–12 | °C above air at full summer sun | campbell1998 | des | yes | A dense lawn transpires and stays nearer air temperature than bare soil. The order lawn < litter-free bare soil < dark paving is `gen`; the numbers are design values. |
 | `overAirMaxC` bare dry soil, loess or sand | 20 | 15–30 | °C | campbell1998 | gen | yes | Dry bare ground in full sun is commonly 20–30 °C above air at midday (`gen`, textbook energy balance; no figure opened). July steppe: 28 + 20 = 48 °C at the surface. |
@@ -184,45 +186,65 @@ Troom       = Tsurface + (Tdeep − Tsurface) × depthCurveQ16[depth] / 65536 + 
 | `overAirMaxC` leaf or needle litter, shaded | 2 | 0–4 | °C | seifert2017 | rel | yes | A thick dry litter layer is a strong insulator that hampers heat uptake by the soil (`seifert2017` §3.6.7). Under a closed canopy little sun reaches it. |
 | `overAirMaxC` thatch mound surface, sunlit | 12 | 8–18 | °C | kadochova2014 | des | yes | Mounds absorb heat faster than underground nests, in sun and shade; the mound works as a solar collector, and ants clear shading grass from its south side (`kadochova2014`). Number `des`. |
 | `overAirMaxC` stone top | 15 | 10–20 | °C | campbell1998 | des | yes | Sunlit stones heat through and keep heat into the evening (N2§1.5); the M2 `stoneBonusC` 3 under the stone stays the nest-side rule. |
-| `sunOffsetC` (calibration target, not an added term: habitat warmth at 3.5 cm on a sunny summer day, relative to the garden) | garden 0; forest shade −5.8; forest clearing −0.5; steppe +3.7 (range +3.7 to +5.8); town 0 | — | °C | seifert2017 | rel | yes | Seifert's TMAX is the soil temperature at 35 mm on a standard radiation day (80 % of possible sunshine), the same method for every plot in Central Europe (`seifert2017` §3.6.1, Tables 4 and 6). Mean TMAX of the plots where each species nests: *L. niger* 24.5, *F. polyctena* 18.7, *F. rufa* 24.0, *Tetramorium caespitum* 28.2, *Formica cinerea* (warm sand) 30.3 °C. The differences are the targets the M3 model must reproduce at 3.5 cm (a headless check, `fm climate` or a unit test); they tune `overAirMaxC` and the canopy terms and are not added on top, which would count shade twice. Check of the values in this file: the July surface peak is 36 °C on the lawn, about 25 °C on shaded litter and 48 °C on bare loess; damped to 3.5 cm (swing × 0.75, N2§5.1) the differences come out near −6 and +5 °C. No *Messor* value exists, so the steppe uses *T. caespitum* (warm open ground) with *F. cinerea* as the upper range. Town: `town` uses its own paving surfaces, so 0. |
+| `sunOffsetC` (calibration target, not an added term: habitat warmth at 3.5 cm on a sunny summer day, relative to the garden) | garden 0; forest shade −5.8; forest clearing −0.5; steppe +3.7 (range +3.7 to +5.8); town 0 | — | °C | seifert2017 | rel | yes | Seifert's TMAX is the soil temperature at 35 mm on a standard radiation day (80 % of possible sunshine), the same method for every plot in Central Europe (`seifert2017` §3.6.1, Tables 4 and 6). Mean TMAX of the plots where each species nests: *L. niger* 24.5, *F. polyctena* 18.7, *F. rufa* 24.0, *Tetramorium caespitum* 28.2, *Formica cinerea* (warm sand) 30.3 °C. The differences are the targets the M3 model must reproduce at 3.5 cm (a headless check, `fm climate` or a unit test); they tune `overAirMaxC` and the canopy terms and are not added on top, which would count shade twice. Check of the values in this file: the July surface peak is 36 °C on the lawn, about 25 °C on shaded litter and 48 °C on bare loess; damped to 3.5 cm (swing × 0.75, N2§5.1) the differences come out near −6 and +5 °C. No *Messor* value exists, so the steppe uses *T. caespitum* (warm open ground) with *F. cinerea* as the upper range. Town: `urban` uses its own paving surfaces, so 0. |
 
 ### 1.4 Rain model per environment (M3.2)
 
-| id | Garden | Forest | Steppe | Town | unit | source | conf | verify | note |
+| id | Garden | Forest floor | Steppe | Urban | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `rainDaysPerYearCount` | 10 | 10 | 10 | 4 | rain days per 28-day year | enwiki2026f, enwiki2026e | gen | no | 136 and 55 days with ≥ 1 mm per real year × 28/365. The monthly chance per game day is in §1.2. The steppe uses the same macroclimate as the garden (Bratislava lies in the Pannonian basin); its dryness is in the soil and the surface (§4). |
-| `rainIntensityMeanFraction` | 0.25 | 0.25 (× interception) | 0.25 | 0.55 | intensity 0..1 of one event (N2§2.2) | derived | des | yes | Intensity = daily amount / 20 mm, capped at 1 (*des* scale: 20 mm in a day is a heavy rain that wets the top decimetre, N2 `rainWetDepthCm`). Bratislava mean per rain day 2.8–6.1 mm → 0.14–0.3; Barcelona station mm / AEMET rain days 6.6–16.4 mm → 0.33–0.82 (two different stations, so only an order of magnitude). |
+| `rain.mmPerGameHourAtFull` (A12) | 8 | 8 | 10 | 12 | mm per game hour at intensity 1 | — | gen (order), des (value) | yes | Heavy rain is about 8 mm per hour and more (`gen`, the usual meteorological class of heavy rain; not opened). The steppe's and the Mediterranean town's rain comes more often as short convective storms, so their full rate is higher. Rain enters the A12 runoff at this rate × intensity. |
+| `rainIntensityMeanFraction` | 0.15 | 0.15 | 0.15 | 0.3 | mean intensity of one event | derived | des | yes | Mean rain per rain day / (full rate × 4.8 game hours, a 0.2 game-day event): Bratislava 574 / 136 = 4.2 mm → 4.2 / 38 = 0.11, raised to 0.15 so that ordinary showers still wet the top cells; Barcelona 572 / 55 = 10.4 mm → 10.4 / 58 = 0.18, raised to 0.3 for the autumn storms (Sep–Oct mean 16 mm per rain day; station mm and AEMET rain days, so an order of magnitude). |
+| `edgeDrainFlag` (A12) | true | true | true | false | — | — | des | no | Water leaves at the map edge, except in the walled urban courtyard (puddles stay until they infiltrate or evaporate). |
 | `heavyRainPerYearCount` (intensity 1) | 1 | 1 | 1 | 1 | events per game year | — | des | yes | One storm per year keeps rain a threat the player plans for (N2§15.3); the town's heavy event falls in game days 14–19 (September–October, the wettest months in Barcelona). |
 | `rainInterceptionFraction` | 0 | 0.25 | 0 | 0 | fraction of rain held by the canopy | — | des | yes | A closed conifer canopy holds a share of a light rain (forestry literature reports tens of per cent; no source opened). Reduces intensity and delays wetting under trees. |
-| `runoffToJointsRatio` | 0 | 0 | 0 | 3 | × the rain intensity in paving joints, slab edges and the tree pit | — | des | yes | Paving sheds water to its joints and edges: a rain of 0.3 floods the sand under the joints like a rain of 0.9 (capped at 1). This is why the town floods despite little rain, and why the Argentine ant moves into houses in heavy rain (`enwiki2026b`). |
 | `drySpellPerYearCount` / `drySpellGameDays` | 0 / — | 0 / — | 1 / 7 | 1 / 7 | events, game days | M§8.1 O7 | des | yes | A summer week without rain and with food renewal × 0.3 on seed and nectar piles (ADR-009 addendum: `cutFood` event). Steppe in game days 9–13, town in game days 9–12 (July has 2 rain days in Barcelona). |
 | `frostDaysPerYearCount` (air below 0 °C) | 4 | 5 | 4 | 0 | game days | enwiki2026f, enwiki2026e | des | yes | Bratislava's mean daily low is below 0 °C from December to February (6.9 game days); a frost day is one whose low is below 0. The town: Barcelona city has frost "very rarely" (`enwiki2026e`). Hibernation (M3.8) runs over the winter anyway. |
 
-### 1.5 Terrain features (kinds for ADR-012)
+### 1.5 Feature kinds: per-kind values for `surfaces.json` (A12§2.3)
 
-One closed list of feature kinds, ids fixed once ADR-012 accepts them; each environment uses a
-subset with its own density (§2.1, §3.1, §4.1, §5.1). Sizes are real centimetres on the map
-(the map is at real scale; only ants and nest geometry are exaggerated, N2§0.2).
+All values are `des` and `verify: yes` unless a note says otherwise. **No published walking
+speed of ants on these substrates was found** in this lane's search (Europe PMC, 2026-12-10);
+the factors keep the order the brief and A12 give (paving and bare ground fastest, litter and
+tall grass slowest). Heat offsets are the midday excess of the surface over air in full summer
+sun (§1.3; M3.1 multiplies them by the sun height, so they are maxima). Cover is the fraction
+of sun the kind itself blocks at ground level (canopy shade is `light.canopyShadeFraction`).
+Infiltration orders follow soil physics (`gen`, hillel1998: sand ≫ loam ≫ clay, crusts and
+paving near zero).
 
-| Kind | What it is in the sim | Ant effect (proposal for ADR-012) | Environments |
-| --- | --- | --- | --- |
-| `stone` | solid object on the height map | impassable footprint, climbable top; heat store (`overAirMaxC` stone); nest under it gets `stoneBonusC` | all |
-| `log` | lying deadwood cylinder | climbable bridge; shade; prey source (beetle larvae, springtails); a nest site for wood species (WOOD material, N2§1.1) | forest, garden (rare) |
-| `stump` | vertical deadwood | as log; mound often built against it | forest |
-| `trunk` | living tree trunk | climbable to the canopy (honeydew source at its base until arboreal movement exists) | forest, garden (one tree), town (one street tree) |
-| `rootSurface` | exposed root ridge | low ridge, slows walking a little, anchors soil in the section (ROOT) | forest |
-| `tuft` | grass tussock or herb clump | slows walking, gives shade; seed source in season (steppe), aphid host (garden) | garden, steppe, forest (bilberry, ferns) |
-| `plant` | host plant (rose, bean, thistle) | aphid herd and nectar source (M3.4, M3.6) | garden, town (planter), steppe (thistle) |
-| `litter` | a layer, not objects: depth per cell | slows walking (litter is a maze), insulates the ground, hides prey | forest, garden beds (thin) |
-| `moss` | ground cover patch | holds moisture after rain; cool | forest |
-| `sandPatch` | bare sand region | fast digging, antlion pits | steppe, garden (rare) |
-| `paving` | slab grid with joints | impassable slab tops except joints for digging; hot surface | town, garden (path) |
-| `crack` | joint or crack in paving or a wall | an entrance site; the only diggable cells under paving | town |
-| `wall` | vertical building face | climbable; shade on one side; door gap to the indoor layer (spec §3) | town |
-| `kerb` | step in the paving | climbable step 10–15 cm | town |
-| `puddle` | depression that fills in rain | impassable while wet; drowning hazard; dries over hours (diel) | all (few in steppe) |
-| `mound` | ant-built mound | from the dig system (N2§7.2); thatch for wood ants (§3.6) | all |
-| `object` | human item (bin, pot, bowl, bench) | climbable; food source if a bin or bowl | town, garden |
+| Id | Kind | `walkSpeedFraction` | `blocksFlag` | `nestSiteFlag` | `capMaterial` / `capDepthCm` | `coverFraction` | `heatOffsetC` | `infiltrationMmPerGameHour` | `heightProfile` | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | BARE | 1.0 | no | yes | — | 0 | 20 | 10 | none | A12 fixes walk 1. Dry bare soil 20–30 °C over air at noon (`gen`, campbell1998). |
+| 1 | SHORT_GRASS | 0.85 | no | yes | — | 0.3 | 8 | 15 | none | Mown turf: a forest of stems at ant scale, but short. Transpiring turf stays near air temperature. |
+| 2 | TALL_GRASS | 0.5 | no | yes | — | 0.8 | 3 | 15 | none | Tussocks: slow, shady. Height for the 3D view comes from the placement rule. |
+| 3 | LEAF_LITTER | 0.6 | no | yes | — | 0.6 | 2 | 20 | none | A maze of leaves. A thick dry litter layer insulates the soil (`seifert2017` §3.6.7, `rel`): low heat. |
+| 4 | NEEDLE_LITTER | 0.7 | no | yes | — | 0.4 | 2 | 25 | none | Finer than leaf litter, easier to cross; the *Formica* mound material (§3.6). |
+| 5 | MOSS | 0.8 | no | yes | — | 0.2 | 1 | 30 | none | A sponge: takes water fast, stays moist. |
+| 6 | STONE | 0.9 | no | no | STONE / 5 | 0 | 15 | 0 | dome | Smooth top, a small detour. 5 cm cap: the garden's stones are 3–15 cm; under the cap `stoneBonusC` 3 (N2§5.1) applies. |
+| 7 | GRAVEL | 0.75 | no | yes | — | 0 | 12 | 60 | none | Pebbles are boulders to an ant. Drains fast. |
+| 8 | SAND | 0.8 | no | yes | — | 0 | 20 | 50 | none | Loose grains slip under the feet; hot. Antlion pits only here (`enwiki2026d`). |
+| 9 | LOG | 0.9 | no | no | — | 0.5 | 5 | 0 | cylinder | Ants run along it; it sheds water to its sides. Logs 15–40 cm diameter. |
+| 10 | ROOT | 0.8 | no | no | — | 0.1 | 3 | 0 | dome | Ridges 3–8 cm high. |
+| 11 | PLANT | 0.5 | no | yes | — | 0.7 | 2 | 15 | none | Herb or shrub base; climbing waits for M3.4 (A12 E9). |
+| 12 | PAVING | 1.0 | no | no | STONE / 6 | 0 | 18 | 1 | none | A slab is several cm thick (§5.2). Heat between light (12) and dark (22) paving; EPA measured up to 67 °C on asphalt (`epa2026a`, `gen`). Water runs off to CRACK and BARE cells (A12 runoff). Ants may also walk faster on smooth ground than 1.0 allows; A12 caps the factor at 1, so BARE and PAVING share the top. |
+| 13 | CRACK | 0.9 | no | yes | — | 0 | 15 | 40 | none | Sand-filled joint: the only diggable way under paving; takes the paving's runoff, so it floods first (§5.2). |
+| 14 | WALL | — | yes | no | — | — | — | 0 | none | House walls, kerb faces, bins and benches (as blocking footprints until objects exist). |
+| 15 | FLOOR | 1.0 | no | no | — | 1.0 | 0 | 0 | none | Indoor tiles: no sun. Its temperature is `indoorTemperatureC` (§5.3) once M3.1 reads it. |
+| 16 | WATER | — | yes | no | — | — | — | — | none | Garden pond only. |
+| 17 | DRY_CRUST | 0.95 | no | yes | — | 0 | 20 | 3 | none | Steppe surface crust on loess: water runs off it into hollows, as on paving but less. |
+| 18 (*new*) | TRUNK | — | yes | no | — | 1.0 | 0 | 0 | cylinder | Proposed kind for a living tree trunk (20–60 cm): blocks until arboreal movement exists; a honeydew pile sits at its base (§3.4). Without it, trees can only be LOG or WALL footprints. |
+
+**`tuning.terrain` values (A12§2.4).**
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `slopeSpeed` uphill breakpoints | grade 0 → 1.0; 30° (`gradQ6` 37) → 0.85; 45° (64) → 0.7; 63° (127) → 0.55 | — | speed fraction | — | des | yes | Ants climb vertical faces, so slope never stops them; it slows them. Linear between breakpoints. |
+| `slopeSpeed` downhill breakpoints | 0 → 1.0; 30° → 1.0; 45° → 0.9; 63° → 0.8 | — | speed fraction | — | des | yes | Steep descents need grip too. |
+| `waterBlockDepthMm` (`waterBlockDepthHq`) | 2 | 1–4 | mm (8 hq) | — | des | yes | About the height of a 4 mm worker's body above the ground; deeper water is not entered. |
+| `wadeSpeedFraction` (`wadeSpeedQ8`) | 0.4 | 0.2–0.6 | speed fraction | — | des | yes | Shallow film: slow and slippery. |
+| `surfaceDrownHazardPerGameHour` | 0.1 | 0.05–0.2 | probability per game hour | N2§2.2 | des | yes | Twice the nest value (0.05): moving water on the surface. Diel class (N2§0.1). |
+| `entranceFloodDepthMm` (`entranceFloodDepthHq`) | 2 | 1–4 | mm | — | des | no | Water at an entrance deeper than an ant's body runs in. |
+| `evapMmPerGameHour` (`evapHq` until M3.1) | 0.3 | 0.1–0.6 | mm per game hour | — | des | yes | A 3 mm puddle on paving dries in about 10 game hours (5 min at 1×): the next morning. The converter needs an accumulator, because 0.3 mm per game hour is 0.2 hq per 50-tick cadence. |
 
 ### 1.6 Art constraints shared by all four environments
 
@@ -248,23 +270,30 @@ subset with its own density (§2.1, §3.1, §4.1, §5.1). Sizes are real centime
 The current `m2-nest` world, written as an environment. A Central European lawn with beds, a
 path, stones and one tree; the default biome of the MVP (ADR-009 O1).
 
-### 2.1 Terrain and features (600 × 600 cm)
+### 2.1 Terrain (A12 `world` and `terrain` blocks)
+
+`worldWidthCm` × `worldHeightCm` 600 × 600 (as today, `des`); entrance at the map centre.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `worldWidthCm` / `worldHeightCm` | 600 / 600 | — | cm | ADR-009 §5.1 | des | no | As today. |
-| `relief.amplitudeCm` | 6 | 3–10 | cm, peak to trough of the base noise | — | des | no | A lawn is nearly flat; gentle undulation shows in the 3D view without changing play. |
-| `relief.wavelengthCm` | 150 | 80–300 | cm | — | des | no | |
-| bed edge step | 10 | 5–15 | cm, beds raised above the lawn | — | des | no | Beds in 1–2 regions covering 15–25 % of the map. |
-| `vegetationHeightCm` lawn | 5 | 3–8 | cm | — | des | no | Mown lawn; the mower (M5) resets it. Beds: plants 20–80 cm. |
-| `bareGroundFraction` | 0.1 | 0.05–0.2 | fraction | — | des | no | Bed soil, path edges, molehills. |
-| `stone` | 0.5 | 0.2–1 | per m², size 3–15 cm | — | des | no | About 18 surface stones: enough for 3–5 good nest sites under sun-warmed stones (*L. niger* nests "often under sun-warmed stones, paving" N2§4.1, `seifert2017`). |
-| `paving` path | 1 strip, 60 cm wide | — | slabs 40 × 40 cm | spec §3 | des | no | The patio zone of the spec in miniature; *Tetramorium* rival likes it. |
-| `plant` (aphid host) | 0.3 in beds | 0.1–0.6 | per m² of bed | spec §6 | des | no | Roses and beans with aphids (M3.6). |
-| `trunk` | 1 | 0–1 | per map, 20–40 cm diameter | spec §3 | des | no | "Old tree and deadwood" zone; tree aphids, *L. fuliginosus* later. |
-| `log` | 0–1 | — | per map | — | des | no | |
-| `puddleDepressionsCount` | 2 | 1–4 | per map, 20–50 cm across, 1–3 cm deep | — | des | no | Fill in rain of intensity ≥ 0.5, dry in 6–12 game hours. |
-| `litterDepthMaxCm` | 1 | 0–2 | cm, beds only | — | des | no | Lawn thatch and bed mulch. |
+| `relief.baseMm` | 500 | — | mm | — | des | no | Base above zero so that the pond and basins can sit below it. |
+| `relief.octaves` | `{150 cm, ±30 mm}`, `{40 cm, ±8 mm}` | amplitude 15–50 mm | — | — | des | no | A lawn is nearly flat: about 6 cm peak to trough. Relief is cosmetic here. |
+| `basins` | 2 × radius 10–25 cm, depth 20 mm | 1–4 | count, cm, mm | — | des | no | Puddle beds in the lawn; fill in rain of intensity ≥ 0.5 (A12 runoff), dry in about 10 game hours. |
+| `pondDepthMm` | 200 | 100–300 | mm | — | des | no | The A12 "pond edge" (spec §3 pond zone). |
+
+| Rule (in file order) | `kind` | `mode` | `over` | Amount | Size / height | Region | conf | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Lawn | SHORT_GRASS | `noise` | BARE | cover 0.9 | — | `any` | des | Base turf; the rest stays BARE (bed soil, molehills). |
+| 2 Beds | PLANT | `rect` | SHORT_GRASS, BARE | 2 beds, 15–25 % of the map | plants 20–80 cm; 0.3 aphid hosts per m² of bed | `beds` | des | Roses and beans for M3.6 aphids. |
+| 3 Tufts | TALL_GRASS | `scatter` | SHORT_GRASS | 0.3 per m² | 10–25 cm, 15–30 cm high | `any` | des | Unmown edges. |
+| 4 Path | PAVING | `rect` | all ground kinds | one strip 60 cm wide | slabs 40 × 40 cm | `path` | des | The spec's patio zone in miniature; a *Tetramorium* rival likes it. |
+| 5 Path joints | CRACK | `joints` | PAVING | 40 cm grid | one cell | `path` | des | |
+| 6 Stones | STONE | `scatter` | grass kinds, BARE | 0.5 per m² | 3–15 cm, dome 2–8 cm | `any` | des | About 18 stones: 3–5 good nest sites under sun-warmed stones (*L. niger*, N2§4.1, `seifert2017`). |
+| 7 Tree | TRUNK (or WALL footprint until TRUNK exists) | `scatter` | all | 1 per map | 20–40 cm | `edge` | des | Old tree: tree aphids, later *L. fuliginosus*. |
+| 8 Log | LOG | `scatter` | grass kinds | 0–1 per map | 15–25 cm × 100–200 cm | `edge` | des | |
+| 9 Pond | WATER | `rect` | all | 1, 80 × 120 cm | — | `pond` | des | A12 garden. |
+
+Vegetation height for the view: lawn 3–8 cm (the mower, M5, resets it).
 
 ### 2.2 Soil column
 
@@ -272,12 +301,12 @@ Unchanged from N2§2.1 (default `garden`, scenario `m2-nest`): topsoil to 25 cm,
 clay-rich subsoil to 200; stones 6 per m² of section, radius 1–6 cm; woody roots 2 per m to 50 cm;
 groundwater 150 cm (heavy rain +40 cm, N2§2.2); `moistureBaseFraction` 0.6. Diggability and
 collapse: topsoil fast but falls when dry or rain-wet over 4–8 cm spans, clay slow and stable,
-perched water on clay floors (N2§1). `rainWetDepthCm` 10. **Under the path:** PAVING 0–5 cm over
-SAND bedding 5–8 cm, then the garden bands (as the town, §5.2, but one strip).
+perched water on clay floors (N2§1). `rainWetDepthCm` 10. **Under the path:** the A12 stone cap
+(STONE, 6 cm) over SAND bedding 6–10 cm, then the garden bands (as `urban`, §5.2, but one strip).
 
-### 2.3 New materials (for the forest, steppe and town)
+### 2.3 New materials (for the forest floor and the steppe)
 
-Rows in the format of N2§1.1; ids proposed for ADR-006 §3.1's reserved range. All `des` except
+Rows in the format of N2§1.1; ids proposed for ADR-006 §3.1's reserved range. (Paving needs no material: A12's stone cap writes STONE under PAVING.) All `des` except
 where a note says otherwise; reasons per row.
 
 | Material | Id | `grainDigS` | `moistureDigFactorQ8` dry / moist / wet | `spanDryCm` | `spanMoistCm` | `spanWetCm` | `drainageCmPerGameDay` | `heatStoreRatio` | diggable | passable when dug | anchor |
@@ -285,18 +314,16 @@ where a note says otherwise; reasons per row.
 | THATCH | 9 | 0.8 | 256 / 256 / 320 | 4 | 4 | 3 | 60 | 0.4 | yes | yes | no |
 | LOESS | 10 | 2.5 | 448 / 256 / 320 | 14 | 10 | 2 | 15 | 0.9 | yes | yes | no |
 | GRAVEL | 11 | 6.0 | 256 / 256 / 256 | 3 | 4 | 3 | 150 | 1.1 | yes | yes | no |
-| PAVING | 12 | — | — | anchor | anchor | anchor | 0 | 1.8 | no | no | yes |
 
 | id | note | conf | verify |
 | --- | --- | --- | --- |
 | THATCH | Needles, twigs and resin of a wood-ant mound. Loose, light, carried rather than dug (0.8 s, faster than LOOSE 1.0 because the pieces are separate). Spans 4/4/3: interlocked needles bound with resin make the nest "less prone to collapse" and more weatherproof (`enwiki2026a`, citing Brütsch & Chapuisat 2014 and others), so better than LOOSE (1/3/1). Sheds water fast (60). Heat store 0.4: an insulator, which is how mounds hold a heat core (`kadochova2014`). Builds the mound above ground (§3.6). | des | yes |
 | LOESS | Wind-blown silt, the Pannonian steppe soil. Homogeneous, porous, with vertical capillaries, so it stands in **steep or vertical faces** and is easily excavated (`enwiki2026c`): wide dry spans (14) and slow-ish digging when dry (factor ×1.75). Loess is a classic collapsible soil that loses strength when soaked (`gen`, geotechnical textbook knowledge; not opened): wet span 2, so a storm is the one real threat to a deep steppe nest (§4.2). | gen (stands, collapses when wet); des (numbers) | yes |
 | GRAVEL | Road and paving sub-base, river terraces. Pebbles bigger than an ant can lift; ants move fines between them (6.0 s per grain, slow). Very fast drainage (150, above SAND 80). Rooms hardly hold (3/4/3). | des | yes |
-| PAVING | Concrete or stone slab. Not diggable, impassable, anchors ceilings (as STONE). Heat store 1.8 (concrete, a little below STONE 2.0). Drainage 0; its water goes to the joints (`runoffToJointsRatio`). Joints and cracks are SAND or LOOSE cells, the only way down. If no new id is wanted, use STONE and let the renderer draw slabs from the biome. | des | yes |
 
 **Section colours (nest view, both themes):** THATCH warm dark brown with needle strokes; LOESS
 pale yellow-buff (lighter than topsoil, a classic loess colour); GRAVEL grey with rounded
-pebbles; PAVING flat grey with a darker joint line.
+pebbles. The STONE cap under paving keeps the STONE colour.
 
 ### 2.4 Climate (Bratislava normals, §1.2)
 
@@ -328,7 +355,7 @@ pebbles; PAVING flat grey with a darker joint line.
 | *Tetramorium* colony under the path | AI rival (ADR-011) | 1 per map | border battles in spring | spec §7, `moss2022` |
 | *Myrmica rubra* in damp corners, *Lasius flavus* mounds | AI rival / neutral | 0–1 each | | spec §7 |
 | Spiders (wolf, jumping), ground beetles | hunter | 2–4 on the map | kill single foragers on trails | spec §7 |
-| Antlion | ambusher | only in a `sandPatch` | pits | `enwiki2026d` |
+| Antlion | ambusher | only on SAND cells | pits | `enwiki2026d` |
 | Birds (blackbird), toad | vertebrate area event | 1 per 2–4 game days in daylight | eat foragers in an area | spec §7 |
 | Lawnmower | human | every 0.54 game days or weekly (ADR-001 point 8) | resets grass height, kills exposed ants, flattens mounds | spec §9 |
 | Rain | weather | 10 per year (§1.4) | collapse, perched water, drowning (N2§2.2) | N2 |
@@ -340,7 +367,7 @@ pebbles; PAVING flat grey with a darker joint line.
 | *Lasius niger* | player | Soil nest with a small crater or mound, often under a stone or the path edge; mass-recruitment trails to aphids and prey 40–200 cm; open, sunny ground (shrub and tree cover class 1.5 of 9, `seifert2017` Table 6) | `seifert2017`, N2§4.1 |
 | *Tetramorium caespitum* | rival | Under paving and stones, warm open ground (TMAX 28.2) | `seifert2017`, `moss2022` |
 | *Messor structor* | playable here in the `dryPatch` (ADR-009) | granary game; garden is its second biome | M§5.2 |
-| *Linepithema humile* | playable (fallback) | at 25 °C; its home is the town | L§3.1 |
+| *Linepithema humile* | playable (fallback) | at 25 °C; its home is `urban` | L§3.1 |
 
 ### 2.8 What the player sees and does
 
@@ -359,30 +386,38 @@ stone, the rose bush with aphids, the path, the mower lane.
 
 ---
 
-## 3. Forest floor (`forest`, *Formica polyctena* / *F. rufa* group)
+## 3. Forest floor (`forest_floor`, *Formica polyctena* / *F. rufa* group)
 
 A Central European mixed conifer forest with a sunny clearing. Wood ants build thatch mounds in
 woodland where sun reaches them, often against a stump (`enwiki2026a`); the *F. rufa* group avoids
 pure beech woods when it can (`seifert2017` §4.2.10).
 
-### 3.1 Terrain and features (1,000 × 1,000 cm)
+### 3.1 Terrain (A12 `world`, `terrain` and `light` blocks)
+
+`worldWidthCm` × `worldHeightCm` 1,000 × 1,000 (range 600–1,200, `des`): wood ants forage far
+(trails up to 100 m, `enwiki2026a`); 10 m holds a mound, 3–5 trees and the trunk trails between
+them. Entrance at the clearing edge.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `worldWidthCm` / `worldHeightCm` | 1,000 / 1,000 | 600–1,200 | cm | — | des | no | Wood ants forage far (trails up to 100 m, `enwiki2026a`); 10 m holds a mound, 3–5 trees and the trunk trails between them. Larger maps cost field memory (Q2). |
-| `relief.amplitudeCm` | 30 | 15–60 | cm | — | des | yes | Pit-and-mound microrelief from fallen trees, root plates and old stumps; much rougher than a lawn. |
-| `relief.wavelengthCm` | 120 | 60–250 | cm | — | des | no | |
-| `canopyCoverFraction` | 0.7 overall; 0 in a clearing of radius 150–250 cm | 0.5–0.9 | fraction | seifert2017 | rel | yes | *F. rufa* plots: shrub and tree cover class 6.25 (about 0.6), *F. polyctena* 7.67 (about 0.8) of Seifert's 9 classes (`seifert2017` Tables 5 and 6). The player's start is at the clearing edge. |
-| `trunk` | 0.04 | 0.02–0.1 | per m², 20–60 cm diameter | — | des | yes | 4 trunks on 100 m², about 400 stems per hectare, a mature stand (`gen`, order of magnitude). Each trunk is an aphid source (§3.5). |
-| `stump` | 0.02 | 0–0.05 | per m², 20–50 cm, 10–40 cm high | — | des | no | Two stumps; the player's mound starts against one. |
-| `log` | 0.02 | 0.01–0.05 | per m², 15–40 cm diameter, 100–400 cm long | — | des | no | Two logs as bridges, shade and prey stores. |
-| `rootSurface` | 1 | 0.5–2 | ridges per m², 3–8 cm high, 30–150 cm long | — | des | no | Radiating from trunks. |
-| `litterDepthMinCm` / `litterDepthMaxCm` | 2 / 8 | 1–10 | cm | — | des | yes | Needle and leaf litter (L and F layers); thicker under the conifers, thin in the clearing. Thick litter insulates the ground (`seifert2017` §3.6.7). |
-| `moss` | 0.2 | 0.1–0.4 | cover fraction | — | des | no | Holds water after rain. |
-| `tuft` (bilberry, fern) | 1 | 0.5–2 | per m², 20–40 cm | — | des | no | Mostly in the clearing and at its edge. |
-| `stone` | 0.2 | 0–0.5 | per m², 5–30 cm | — | des | no | |
-| `puddleDepressionsCount` | 2 | 1–4 | per map, in pit hollows, 30–80 cm | — | des | no | Moist hollows stay wet longer (moss). |
-| `bareGroundFraction` | 0.05 | 0–0.1 | fraction | — | des | no | Litter covers nearly everything. |
+| `relief.baseMm` | 1,000 | — | mm | — | des | no | |
+| `relief.octaves` | `{300 cm, ±150 mm}`, `{120 cm, ±80 mm}`, `{30 cm, ±20 mm}` | — | — | — | des | yes | About 30 cm of pit-and-mound microrelief from fallen trees, root plates and old stumps: much rougher than a lawn. |
+| `basins` | 2 × radius 15–40 cm, depth 60 mm | 1–4 | count, cm, mm | — | des | no | Wet hollows of old root plates, mossy. |
+| `light.canopyShadeFraction` | 0.7 overall; 0 in a clearing of radius 150–250 cm | 0.5–0.9 | fraction | seifert2017 | rel | yes | *F. rufa* plots: shrub and tree cover class 6.25 (about 0.6), *F. polyctena* 7.67 (about 0.8) of Seifert's 9 classes (`seifert2017` Tables 5 and 6). A12 has one value per biome; the clearing needs a region (Q5). |
+| `light.nightFraction` | 0.33 (June) to 0.65 (December) | — | fraction of the day | — | gen | no | 48° N; one value in A12, a seasonal pair proposed (§1.1). |
+| Litter depth (reference for the walk and heat values) | 2–8 cm under conifers, thin in the clearing | 1–10 | cm | — | des | yes | L and F layers. Thick litter insulates the ground (`seifert2017` §3.6.7). Not a key: A12 has litter as a kind, not a depth. |
+
+| Rule (in file order) | `kind` | `mode` | `over` | Amount | Size / height | Region | conf | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Needle floor | NEEDLE_LITTER | `noise` | BARE | cover 0.7 | — | `any` | des | Under the conifers. |
+| 2 Leaf floor | LEAF_LITTER | `noise` | BARE | cover 0.8 of the rest | — | `any` | des | Under the broadleaves; the *F. rufa* group avoids pure beech woods (`seifert2017` §4.2.10), so leaves are the minority. |
+| 3 Moss | MOSS | `noise` | litter kinds | cover 0.2 | — | `any` | des | In hollows. |
+| 4 Clearing | TALL_GRASS, PLANT | `noise` | litter kinds | cover 0.5 inside the clearing | bilberry and ferns 20–40 cm, 1 per m² | `clearing` | des | The sun patch for the mound. |
+| 5 Trunks | TRUNK | `scatter` | all | 0.04 per m² (4 per map) | 20–60 cm | `any` outside the clearing | des | About 400 stems per hectare, a mature stand (`gen`, order of magnitude). Each is an aphid source (§3.4). |
+| 6 Stumps | LOG (dome) | `scatter` | litter kinds | 0.02 per m² | 20–50 cm, 10–40 cm high | `any` | des | The player's mound starts against one (`enwiki2026a`: mounds often against a rotting stump). |
+| 7 Logs | LOG | `scatter` | litter kinds, MOSS | 0.02 per m² | 15–40 cm × 100–400 cm | `any` | des | Bridges, shade and prey stores. |
+| 8 Roots | ROOT | `scatter` | litter kinds | 1 ridge per m² near trunks | 30–150 cm long, 3–8 cm high | near TRUNK | des | Radiating from trunks. |
+| 9 Stones | STONE | `scatter` | litter kinds | 0.2 per m² | 5–30 cm | `any` | des | |
 
 ### 3.2 Soil column
 
@@ -494,22 +529,31 @@ Pannonian warm dry grassland on loess and sand: bunch grasses, bare ground betwe
 slopes, seeds in summer. The same macroclimate as Bratislava; the dryness and heat are in the
 soil, the slope and the bare surface.
 
-### 4.1 Terrain and features (1,000 × 1,000 cm)
+### 4.1 Terrain (A12 `world` and `terrain` blocks)
+
+`worldWidthCm` × `worldHeightCm` 1,000 × 1,000 (range 600–1,200, `des`): seed patches are spread
+out and harvester trunk trails are long (game `foraging.maxRangeCm` 400, `des`; no *Messor*
+range figure found).
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `worldWidthCm` / `worldHeightCm` | 1,000 / 1,000 | 600–1,200 | cm | — | des | no | Seed patches are spread out; harvester trunk trails are long (game `foraging.maxRangeCm` 400, *des*; no *Messor* range figure found). |
-| `relief.amplitudeCm` | 20 | 10–40 | cm | — | des | no | Hummocks and gullies. |
-| `relief.terraceStepCm` | 30 | 0–50 | cm, one loess terrace edge across the map | enwiki2026c | des | no | Loess stands in steep faces (`enwiki2026c`); one terrace gives a south-facing bank, the warm nest site. |
-| `aspectSunGainC` (*new*) | 4 | 2–6 | °C added to surface temperature on a south-facing 30° slope at noon, × sin(slope) × cos(aspect) | campbell1998 | gen (direction), des (value) | yes | South slopes receive more sun in the northern hemisphere. Same rule in every environment, but only the steppe has slopes that matter. |
-| `bareGroundFraction` | 0.45 | 0.3–0.6 | fraction | — | des | yes | Open ground between tussocks. |
-| `tuft` (feather grass, fescue) | 4 | 2–6 | per m², 10–30 cm across, 20–60 cm high | — | des | no | Seed sources in season, shade at noon. |
-| `plant` (herbs, thistle) | 0.8 | 0.3–1.5 | per m² | — | des | no | Nectar, aphids (minor). |
-| `sandPatch` | 2 | 1–4 | per map, 100–200 cm across | — | des | no | Antlion pits (§4.5). |
-| `stone` | 0.3 | 0.1–0.5 | per m², 3–20 cm | — | des | no | Gravel patches on the terrace edge. |
-| `puddleDepressionsCount` | 1 | 0–2 | per map | — | des | no | Loess crusts can hold a puddle after a storm; it is gone within a few game hours. |
-| `litterDepthMaxCm` | 0.5 | 0–1 | cm | — | des | no | Dry grass only. |
-| `vegetationHeightCm` | 30 | 15–60 | cm | — | des | no | |
+| `relief.baseMm` | 1,000 | — | mm | — | des | no | |
+| `relief.octaves` | `{600 cm, ±150 mm}`, `{150 cm, ±50 mm}`, `{40 cm, ±10 mm}` | — | — | — | des | no | Rolling ground with hummocks; the long octave stands in for a loess bank. |
+| terrace step (*not in A12*) | 30 cm, one bank across the map | 0–50 | cm | enwiki2026c | des | yes | Loess stands in steep faces (`enwiki2026c`). A12 has no step profile; a 4th octave of long wavelength gives a slope, not a bank. A south-facing bank is the warm nest site (`aspectSunGainC`, §4.3). Proposal for S-TER: a `step` relief term (Q5). |
+| `basins` | 1 × radius 20–40 cm, depth 15 mm | 0–2 | count, cm, mm | — | des | no | A crusted hollow that holds a puddle for a few game hours after a storm. |
+| `pondDepthMm` | none | — | — | — | des | no | |
+
+| Rule (in file order) | `kind` | `mode` | `over` | Amount | Size / height | Region | conf | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Crust | DRY_CRUST | `noise` | BARE | cover 0.5 | — | `any` | des | Loess crust between plants; sheds water into hollows. |
+| 2 Tussocks | TALL_GRASS | `scatter` | BARE, DRY_CRUST | 4 per m² | 10–30 cm, 20–60 cm high | `any` | des | Feather grass and fescue; the seed sources in season (§4.4). |
+| 3 Herbs | PLANT | `scatter` | BARE, DRY_CRUST | 0.8 per m² | 10–40 cm | `any` | des | Thistles and herbs: nectar, a few aphids. |
+| 4 Sand patches | SAND | `noise` | BARE, DRY_CRUST | 2 patches of 100–200 cm (cover 0.06) | — | `any` | des | Antlion pits (§4.5); on the `sand` soil variant, cover 0.6. |
+| 5 Gravel | GRAVEL | `scatter` | BARE, DRY_CRUST | 0.1 per m² | 20–60 cm | the bank | des | On the bank edge. |
+| 6 Stones | STONE | `scatter` | BARE, DRY_CRUST, GRAVEL | 0.3 per m² | 3–20 cm | `any` | des | |
+
+The rest stays BARE: about 45 % bare ground, 30–60 % (`des`, `verify`). Vegetation height for
+the view: 15–60 cm.
 
 ### 4.2 Soil column
 
@@ -565,7 +609,7 @@ must live on it for the 12 game days without seed fall.
 | Threat | Template | Frequency (design) | Effect | source |
 | --- | --- | --- | --- | --- |
 | Midday heat on bare ground | environment | daily in summer | surface above *Messor*'s `optimumHighC` 32 °C (M§5.1) from about 10:00 to 17:00 in July; foragers caught out die above the lethal temperature once M3 heat death exists | §4.3, A9§1.2 `heatDeath` |
-| Antlion pits | ambusher | 3–6 pits per `sandPatch`, 2–5 cm across | kill single foragers; trails learn to avoid them | `enwiki2026d`, spec §7 |
+| Antlion pits | ambusher | 3–6 pits per sand patch, 2–5 cm across, only on SAND | kill single foragers; trails learn to avoid them | `enwiki2026d`, spec §7 |
 | *Tetramorium* and other warm-ground ants | AI rival | 1 per map | compete for seeds and insects | `seifert2017` |
 | Lizards, birds | vertebrate area event | 1 per 2 game days in daylight | eat foragers on open ground | spec §7 |
 | Seed thieves (rodents) at the midden or open granary chambers | grazer | 0–1 per year | removes stored seed near the surface (*des*) | — |
@@ -601,33 +645,41 @@ count as sugar; otherwise they need their own shape (ADR-009 §2.6, visual detai
 
 ---
 
-## 5. Town courtyard and house (`town`, *Linepithema humile*)
+## 5. Urban courtyard and kitchen (`urban`, *Linepithema humile*)
 
-A Mediterranean town courtyard: paving with sand-filled joints, a house wall with a door gap to
+A Mediterranean courtyard: paving with sand-filled joints, a house wall with a door gap to
 the kitchen, planters, one street tree, a bin. Warm all year; humans and their food set the pace.
 
-### 5.1 Terrain and features (600 × 600 cm surface plus the indoor layer)
+### 5.1 Terrain (A12 `world` and `terrain` blocks)
+
+`worldWidthCm` × `worldHeightCm` 600 × 600 (L§0.1 sized budding to this map: bud ring
+60–150 cm). The kitchen is a FLOOR region on layer 0 (A12 E6); the real indoor layer comes with
+M5.1.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `worldWidthCm` / `worldHeightCm` | 600 / 600 | — | cm | L§0.1 | des | no | L§ sized budding to this map (bud ring 60–150 cm). |
-| `relief.amplitudeCm` | 1 | 0–2 | cm | — | des | no | Paving is flat; settlement makes shallow low spots. |
-| `kerb` | 1 line, 12 cm | 10–15 | cm | — | des | no | Courtyard to street edge. |
-| `wall` | 1 house wall along one map edge, 300 cm high in the 3D view | — | cm | spec §3 | des | no | Climbable; one door gap of 1 cm × 80 cm to the indoor layer (spec §3: "cracks and door gaps"). |
-| `paving` | slabs 40 × 40 cm over 70 % of the map | 20–60 cm | cm | — | des | no | Joints 1 cell wide (the game cell; real joints are a few mm). |
-| `crack` | 1 | 0.5–2 | per m², extra cracks in old slabs and at the wall foot | — | des | no | Entrance sites for a species that digs poorly (§5.6). |
-| `plant` in planters / pots | 3 | 2–5 | per map | — | des | no | Aphid and scale hosts, damp soil. |
-| `trunk` in a tree pit | 1 | 0–1 | per map, pit 100 × 100 cm of soil | — | des | no | The main honeydew source (§5.4). |
-| `object` | bin 1, bench 1, pet bowl 0–1 | — | per map | spec §9 | des | no | |
-| `puddleDepressionsCount` | 3 | 2–5 | per map | — | des | no | Low spots on paving after rain. |
-| `bareGroundFraction` | 0.05 | — | fraction | — | des | no | Tree pit and planters only. |
-| indoor layer (M5) | kitchen 300 × 300 cm: counter, floor gaps, a wall void 300 × 20 cm | — | cm | spec §3, §9 | des | no | Constant food, human awareness (spec §9). |
+| `relief.baseMm` | 500 | — | mm | — | des | no | |
+| `relief.octaves` | `{200 cm, ±5 mm}` | 0–10 mm | — | — | des | no | Settled paving: flat with shallow low spots. |
+| `basins` | 3 × radius 15–40 cm, depth 8 mm | 2–5 | count, cm, mm | — | des | no | Low spots on paving where rain puddles stand (no edge drain, §1.4). |
+
+| Rule (in file order) | `kind` | `mode` | `over` | Amount | Size / height | Region | conf | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 Courtyard paving | PAVING | `rect` | all | 70 % of the map | slabs 40 × 40 cm, 6 cm thick (cap) | `courtyard` | des | |
+| 2 Joints | CRACK | `joints` | PAVING | 40 cm grid | one 2 cm cell | `courtyard` | des | Real joints are a few mm; the game cell is 2 cm. |
+| 3 Old cracks | CRACK | `scatter` | PAVING | 1 per m² | 10–40 cm lines | `courtyard`, wall foot | des | Extra entrance sites for a species that digs poorly (§5.6). |
+| 4 Tree pit | BARE, then PLANT | `rect` | PAVING | 1 pit, 100 × 100 cm | — | `pit` | des | Soil and one street tree (TRUNK, 20–40 cm, rule 5). |
+| 5 Street tree | TRUNK | `scatter` | BARE | 1 | 20–40 cm | `pit` | des | Main honeydew source (§5.4). |
+| 6 Planters | PLANT on BARE | `scatter` | PAVING | 3 per map | 30–60 cm | `courtyard` | des | Pots with damp soil: aphids, scale insects. |
+| 7 Kerb | WALL | `line` | PAVING | 1 line along the street edge | 12 cm high, with a gap every 200 cm | `edge` | des | A12 has no climbable step yet: the kerb blocks except at its gaps (Q5). |
+| 8 House wall | WALL | `line` | all | 1 line along one map edge, door gap 80 cm | 300 cm high in the 3D view | `house` | des | spec §3: "cracks and door gaps". |
+| 9 Kitchen | FLOOR | `rect` | all | 300 × 200 cm inside the wall | — | `kitchen` | des | Counter as a WALL `line` with a gap; crumbs as piles (§5.4). |
+| 10 Bin, bench | WALL | `scatter` | PAVING | 1 each | 40–60 cm | `courtyard` | des | Blocking footprints until objects exist; the bin is a food source. |
 
 ### 5.2 Soil column (under the slabs)
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| band 1 | 0–6 PAVING | 5–8 | cm | — | gen | yes | A paving slab or block is several centimetres thick (`gen`, construction practice). |
+| band 1 | 0–6 STONE, written by the A12 stone cap under PAVING (`capDepthCm` 6); the soil bands start below it | 5–8 | cm | A12§2.5 | gen | yes | A paving slab or block is several centimetres thick (`gen`, construction practice). Under CRACK cells the column has no cap, so band 2 sand reaches the surface. |
 | band 2 | 6–10 SAND | 3–5 | cm | — | gen | yes | Sand bedding layer; joints are SAND to the top. This warm, moist, diggable layer under the slabs is the nest site. |
 | band 3 | 10–35 GRAVEL | 15–30 | cm | — | gen | yes | Sub-base. |
 | band 4 | 35–100 LOOSE 0.5, CLAY 0.3, SAND 0.2 | — | cm | — | des | no | Old fill with rubble. |
@@ -636,7 +688,7 @@ the kitchen, planters, one street tree, a bin. Warm all year; humans and their f
 | wall foundation | BEDROCK-like column under the wall, 40 cm wide, to 100 cm | — | cm | — | des | no | Impassable; its foot is a crack line. |
 | `groundwaterDepthCm` | 300 | 200–400 | cm | — | des | no | Below the section. |
 | `moistureBaseFraction` | 0.5 | 0.4–0.6 | fraction | — | des | yes | Slabs block evaporation, so the sand under them stays moist in a dry climate (`des`). |
-| `runoffToJointsRatio` | 3 | 2–4 | × | — | des | yes | §1.4. |
+| runoff to joints | from the A12 runoff: PAVING infiltrates 1 mm per game hour, CRACK 40 (§1.5), so the slabs' water collects in the joints | — | — | A12§2.4 | des | yes | This is why `urban` floods despite little rain, and why the Argentine ant moves into houses in heavy rain (`enwiki2026b`). With no edge drain the courtyard's water stays until it infiltrates. |
 | `tuningOverrides.collapse.rainWetDepthCm` | 15 | 10–20 | cm under joints | — | des | no | |
 | `tuningOverrides.water.rainGroundwaterRiseCm` | 15 | 0–25 | cm | — | des | no | Perched water on the clay of the fill after a storm. |
 
@@ -669,7 +721,7 @@ the joints first; then the colony moves (§5.5).
 | Honeydew (tree pit, planters: aphids and scale insects) | `honeydew` | 2 piles × 37.5 mg per game day, cap 75 mg (L§5.2) | all year, × 0.5 in winter | L§5.2, `carroll2021` | des | Tends aphids and scale insects (L§5.1). |
 | Sugar (spilled drinks, fruit, bin) | `sugar` | 2 piles × 37.5 mg per game day, cap 75 mg (L§5.2) | daily, follows the human routine after M5 | L§5.2, spec §9 | des | |
 | Prey (dead insects at the wall light, small arthropods) | `prey` | 3 piles × 20 mg per game day, cap 40 mg (L§5.2) | all year | L§5.2 | des | Prey-limited plateau 3,500–4,500 workers (L§5.2). |
-| Kitchen (indoor, M5) | `human` crumbs and spills | 1–3 sources × 40 mg per game day, rich in both nutrients | meals at fixed game hours (spec §9) | spec §9 | des | The greed trap: awareness rises with visible trails (spec §9). |
+| Kitchen (FLOOR region on layer 0 in ENV; the indoor layer from M5.1) | `human` crumbs and spills | 1–3 sources × 40 mg per game day, rich in both nutrients | meals at fixed game hours (spec §9) | spec §9 | des | The greed trap: awareness rises with visible trails (spec §9). |
 | Pet bowl | `human` (protein) | 1 × 60 mg per game day | daily | spec §9 | des | |
 
 ### 5.5 Predators, competitors, hazards
@@ -725,9 +777,9 @@ tree pit, the bin, the kitchen counter.
 
 ## 6. Side-by-side summary
 
-| | Garden | Forest floor | Dry steppe | Town |
+| | Garden | Forest floor | Dry steppe | Urban |
 | --- | --- | --- | --- | --- |
-| Biome id | `garden` | `forest` | `steppe` | `town` |
+| Biome id | `garden` | `forest_floor` | `steppe` | `urban` |
 | Player species | *Lasius niger* | *Formica polyctena* (later *F. rufa*) | *Messor structor* | *Linepithema humile* |
 | Map | 600 × 600 | 1,000 × 1,000 | 1,000 × 1,000 | 600 × 600 + indoor |
 | Relief | 6 cm, beds +10 | 30 cm, pits and roots | 20 cm, loess bank 30 | 1 cm, kerb 12, wall |
@@ -771,17 +823,17 @@ sýpka (granary), hrabanka (forest litter), superkolónia (supercolony). Rows ma
 | --- | --- | --- |
 | `biome.garden.name` | Garden and meadow | Záhrada a lúka |
 | `biome.garden.blurb` | A Central European lawn with flower beds, stones and plants full of aphids: mild weather, easy digging, plenty of neighbours. | Stredoeurópsky trávnik so záhonmi, kameňmi a rastlinami plnými vošiek: mierne počasie, ľahké kopanie a veľa susedov. |
-| `biome.forest.name` | Forest floor | Lesná hrabanka (TODO(sk-review)) |
-| `biome.forest.blurb` | Shady conifer forest with logs, roots and deep needle litter, where wood ants build sun-warmed mounds and farm aphids high in the trees. | Tienistý ihličnatý les s kmeňmi, koreňmi a hrubou vrstvou ihličia, kde si lesné mravce stavajú slnkom vyhrievané kopce a chovajú vošky vysoko v korunách stromov. |
+| `biome.forest_floor.name` | Forest floor | Lesná hrabanka (TODO(sk-review)) |
+| `biome.forest_floor.blurb` | Shady conifer forest with logs, roots and deep needle litter, where wood ants build sun-warmed mounds and farm aphids high in the trees. | Tienistý ihličnatý les s kmeňmi, koreňmi a hrubou vrstvou ihličia, kde si lesné mravce stavajú slnkom vyhrievané kopce a chovajú vošky vysoko v korunách stromov. |
 | `biome.steppe.name` | Dry steppe | Suchá step |
 | `biome.steppe.blurb` | Hot, open grassland on loess and sand: seeds fall in summer, the midday sun burns, and a storm can bring shallow tunnels down. | Horúca otvorená step na spraši a piesku: v lete padajú semená, napoludnie páli slnko a búrka dokáže zrútiť plytké chodby. |
-| `biome.town.name` | Town and house | Mesto a dom |
-| `biome.town.blurb` | A warm Mediterranean courtyard of paving and walls next to a kitchen: rich food, cracks for nests, and people who notice ants. | Teplé stredomorské nádvorie z dlažby a múrov vedľa kuchyne: veľa jedla, škáry na hniezda a ľudia, ktorí si mravce všimnú. |
+| `biome.urban.name` | Town and kitchen | Mesto a kuchyňa |
+| `biome.urban.blurb` | A warm Mediterranean courtyard of paving and walls next to a kitchen: rich food, cracks for nests, and people who notice ants. | Teplé stredomorské nádvorie z dlažby a múrov vedľa kuchyne: veľa jedla, škáry na hniezda a ľudia, ktorí si mravce všimnú. |
 
 Notes for the client lane: "spraš" is Slovak for loess; "hrabanka" is the forest litter layer
 (the common Slovak term in forestry); "kopec" is used for the wood-ant mound here, while the
 glossary has "kopček" for the small soil mound of the garden. The SK blurbs use "hniezda" in the
-town line as "nest sites" in general; if the glossary's "mravenisko" is wanted, use "škáry na
+urban line as "nest sites" in general; if the glossary's "mravenisko" is wanted, use "škáry na
 mraveniská" (TODO(sk-review)).
 
 ---
@@ -790,54 +842,59 @@ mraveniská" (TODO(sk-review)).
 
 ### 9.1 Existing keys and the values per environment
 
-| Key | Garden | Forest | Steppe | Town | Where |
+| Key | Garden | Forest floor | Steppe | Urban | Where |
 | --- | --- | --- | --- | --- | --- |
-| `worldWidthCm` / `worldHeightCm` | 600 | 1,000 | 1,000 | 600 | biome file (A9§5.1) |
-| `environment.temperatureC` (until M3) | 25 | 25 | 25 | 26 | biome file |
-| `environment.seasonAmplitudeC` | 11.0 | 11.0 | 11.0 | 7.2 | biome file (or replaced by the monthly tables) |
-| `environment.dayAmplitudeC` (summer) | 5.9 | 3.5 under canopy (5.9 × 0.6, *des*) | 5.9 | 3.0 | biome file |
-| `environment.dayPeakHour` | 15 | 15 | 15 | 15 | biome file |
-| `environment.nightFraction` | replaced by day lengths (§1.3) | | | | — |
-| `environment.humidityFraction` (annual) | 0.70 | 0.78 | 0.65 | 0.72 | biome file |
-| `soil.bands`, `stones`, `roots`, `groundwaterDepthCm`, `moistureBaseFraction` | N2§2.1 | §3.2 | §4.2 | §5.2 | biome file `soil` (N2§2.3 shape) |
+| `world.worldWidthCm` / `worldHeightCm` | 600 | 1,000 | 1,000 | 600 | A12§3.1 |
+| `climate.temperatureC` (until M3.1) | 25 | 25 | 25 | 26 | biome file |
+| `climate.seasonAmplitudeC` | 11.0 | 11.0 | 11.0 | 7.2 | biome file (or replaced by the monthly tables) |
+| `climate.dayAmplitudeC` (summer) | 5.9 | 3.5 under canopy (5.9 × 0.6, *des*) | 5.9 | 3.0 | biome file |
+| `climate.dayPeakHour` | 15 | 15 | 15 | 15 | biome file |
+| `light.nightFraction` | 0.33–0.65 (seasonal pair proposed) | same | same | 0.37–0.61 | A12§3.1 |
+| `light.canopyShadeFraction` | 0.1 (one tree) | 0.7 (clearing 0) | 0 | 0.05 | A12§3.1 |
+| `rain.mmPerGameHourAtFull`, `edgeDrainFlag` | 8, true | 8, true | 10, true | 12, false | A12§3.1 (§1.4) |
+| `rain.defaultEvents` | 10 per year, mean intensity 0.15, one at 1 | same, × 0.75 (interception) | 10, mean 0.15, one at 1; dry spell gd 9–13 | 4, mean 0.3, one at 1 in gd 14–19 | A12§3.1, until M3.2 |
+| `terrain.relief`, `basins`, `rules`, `pondDepthMm` | §2.1 | §3.1 | §4.1 | §5.1 | A12§3.1 |
+| `surfaces.json` per-kind values | §1.5 | | | | A12§2.3 |
+| `tuning.terrain` (`slopeSpeed`, wade, block, drown, entrance flood, evaporation) | §1.5 | | | | A12§2.4 |
+| `climate.humidityFraction` (annual) | 0.70 | 0.78 | 0.65 | 0.72 | biome file |
+| `soil.bands`, `stones`, `roots`, `groundwaterDepthCm`, `moistureBaseFraction` | N2§2.1 | §3.2 | §4.2 | §5.2 | `soil` (A12§2.5, the ADR-006 §3.3 shape) |
 | `pileRules` | §2.5 | §3.4 | §4.4 | §5.4 | biome file |
 | `tuning.water.rainGroundwaterRiseCm` | 40 | 30 | 0 | 15 | needs a per-biome override (Q3) |
 | `tuning.collapse.rainWetDepthCm` | 10 | 8 | 20 (sand 30) | 15 | per-biome override |
 | `tuning.climate.moundBonusC` | 2 | 6 (thatch) | 2 | 0 (no mound) | per-biome or per-material (THATCH) |
-| `tuning.climate.stoneBonusC` | 3 | 3 | 3 | 3 (slabs: see Q10) | unchanged |
+| `tuning.climate.stoneBonusC` | 3 | 3 | 3 | 3 (under the A12 stone cap of PAVING too) | unchanged |
 | `tuning.climate.dailyDampingDepthCm` | 12 | 12 | 12 (loess, sand dry: 10–14) | 12 | unchanged |
 | `tuning.climate.deepCoolingC` | replaced in M3 by `soilAnnualOffsetC` and the annual wave (E6) | | | | — |
 | `tuning.climate.pupaPreferredC` | 28 | 29 (species) | 28 | 28 (species 26 survival) | per species later |
 | species `foraging.maxRangeCm` | as *L. niger* file | 500 | 400 | 300 (`interNestMaxDistanceCm`) | species files |
-| `materials.json` | — | THATCH 9 | LOESS 10, GRAVEL 11 | PAVING 12 | §2.3 |
+| `materials.json` | — | THATCH 9 | LOESS 10, GRAVEL 11 | GRAVEL 11 | §2.3 |
 
-### 9.2 New keys
+### 9.2 New keys (not in A12)
 
 | Key | Kind | Unit | First user | Note |
 | --- | --- | --- | --- | --- |
 | `climate.monthlyAirHighC[12]`, `monthlyAirLowC[12]`, `monthlyHumidityFraction[12]` | biome, sourced | °C, fraction | M3.1 | March first. |
 | `climate.airOffsetC` | biome, design | °C | M3.1 | altitude |
 | `climate.surfacePeakHour` | tuning | clock hour | M3.1 | 13 |
-| `climate.dayLengthSummerHours`, `dayLengthWinterHours` | biome, sourced | hours | M3.1 | replaces `nightFraction` |
+| `climate.dayLengthSummerHours`, `dayLengthWinterHours` | biome, sourced | hours | M3.1 | seasonal `nightFraction` |
 | `climate.soilAnnualOffsetC` | biome | °C | M3.1 | replaces `deepCoolingC` |
 | `climate.annualDampingDepthCm` | tuning | cm | M3.1 | 220 (N2§5.1 has the value, `tuning.json` has no key yet) |
-| `microclimate.sunOffsetC` | biome, rel; a calibration target for a test, not read by the sim | °C | M3.1 | |
-| `microclimate.canopyCoverFraction`, `canopyHighDampingC`, `canopyLowLiftC` | biome | fraction, °C | M3.1 | forest |
-| `microclimate.surfaces[].overAirMaxC` (lawn, bareSoil, darkPaving, lightPaving, litter, thatch, stone) | tuning or biome | °C | M3.1 | surface kind per height-map cell |
-| `microclimate.aspectSunGainC` | tuning | °C | M3.1 + ADR-012 | slope and aspect |
-| `weather.rainDaysPerYearCount`, `rainIntensityMeanFraction`, `heavyRainPerYearCount`, `rainInterceptionFraction`, `runoffToJointsRatio`, `drySpellPerYearCount`, `drySpellGameDays`, `frostDaysPerYearCount` | biome | counts, fractions | M3.2 | |
-| `terrain.relief.{amplitudeCm, wavelengthCm, terraceStepCm}` | biome | cm | ADR-012 | |
-| `terrain.features[]` `{ kind, perSquareMetreCount, sizeMinCm, sizeMaxCm, heightMinCm, heightMaxCm, region }` | biome | | ADR-012, M3.3 | kinds of §1.5 |
-| `terrain.litterDepthMinCm`, `litterDepthMaxCm`, `vegetationHeightCm`, `bareGroundFraction`, `puddleDepressionsCount`, `canopyClearingRadiusCm` | biome | cm, fraction, count | ADR-012 | |
-| `soil.variant` (`loess` \| `sand`) | biome | enum | M3.3 | steppe |
-| `soil.cavityCount`, `cavityWidthCm`, `cavityHeightCm` | biome | count, cm | MS | town |
-| `tuningOverrides` block | biome | | M3 | Q3 |
-| `moundHeatCoreC`, `moundHeatCoreMinWorkersCount` | species mechanic (`moundHeatCore`, a new mechanic id 16) | °C, count | *Formica* | |
+| `climate.canopyHighDampingC`, `canopyLowLiftC` | biome | °C | M3.1 | forest floor |
+| `climate.sunOffsetC` | biome, rel; a calibration target for a test, not read by the sim | °C | M3.1 | |
+| `tuning.terrain.aspectSunGainC` | tuning | °C | M3.1 | from the A12 gradients |
+| `rain.rainDaysPerYearCount`, `rainIntensityMeanFraction`, `heavyRainPerYearCount`, `rainInterceptionFraction`, `drySpellPerYearCount`, `drySpellGameDays`, `frostDaysPerYearCount` | biome | counts, fractions | M3.2 | replace `defaultEvents` |
+| feature kind 18 TRUNK | `surfaces.json` | | D-ENV | §1.5 |
+| relief `step` term (terrace bank) | biome `terrain.relief` | cm | S-TER (optional) | §4.1, Q5 |
+| a canopy region (clearing) | biome `light` | fraction per region | M3.1 | §3.1, Q5 |
+| `soil.variant` (`loess` \| `sand`) | biome | enum | D-ENV | steppe |
+| `soil.cavityCount`, `cavityWidthCm`, `cavityHeightCm` | biome | count, cm | MS | urban |
+| `tuningOverrides` block | biome | | D-ENV or M3 | Q3 |
+| `moundHeatCoreC`, `moundHeatCoreMinWorkersCount` | species mechanic (`moundHeatCore`, new mechanic id 16) | °C, count | *Formica* | |
 | `moundHeightMaxCm` | species or biome | cm | *Formica* | bounded by headroom |
-| THATCH, LOESS, GRAVEL, PAVING rows | `materials.json` | | ADR-006 addendum | §2.3 |
-| `indoorTemperatureC`, `indoorHumidityFraction` | biome | °C, fraction | M5 | town |
+| THATCH 9, LOESS 10, GRAVEL 11 | `materials.json` | | ADR-006 addendum | §2.3 |
+| `climate.indoorTemperatureC`, `indoorHumidityFraction` | biome | °C, fraction | M3.1 / M5 | urban kitchen |
 | item kind `resin`; carried type for nest material (needles) | protocol and sim | | *Formica* | Q8 |
-| `biome.<id>.name`, `biome.<id>.blurb` | i18n | | client lane | §8 |
+| `biome.<id>.blurb` | i18n | | UI-3D | §8 (`biome.<id>.name` is in A12§9) |
 
 ---
 
@@ -845,42 +902,43 @@ mraveniská" (TODO(sk-review)).
 
 ### 10.1 For the owner and the architect (ADR-012)
 
-1. **Q1 Biome ids.** `garden`, `forest`, `steppe`, `town`. `town` replaces `garden_warm` (E4).
-   Accept?
-2. **Q2 Map size and cost.** Forest and steppe ask for 1,000 × 1,000 cm (2.8 × the field cells of
-   today's map). If that is too costly, both work at 600 × 600 with 3 trunks (forest) and 3 seed
-   patches (steppe); the trunk trails just get shorter.
+1. **Q1 Biome ids.** This file follows A12: `garden`, `forest_floor`, `steppe`, `urban`. The
+   display names in §8 say "Town and kitchen" for `urban`.
+2. **Q2 Map size.** Forest floor and steppe at 1,000 × 1,000 cm (inside A12's 1,200). If the
+   bench says no, both work at 600 × 600 with 3 trunks and 3 seed patches; the trunk trails just
+   get shorter.
 3. **Q3 Per-biome tuning.** `rainGroundwaterRiseCm`, `rainWetDepthCm` and `moundBonusC` are global
    in `tuning.json`. A `tuningOverrides` block in the biome file, or move these keys into the
    biome (or the material) for good?
 4. **Q4 Mound headroom.** The section has 32 headroom rows; wood-ant mounds are far taller in
-   nature. Raise the headroom for the forest (64 rows), or keep the 30 cm cap and let the 3D view
-   draw the mound taller than the sim section (a visual exaggeration)?
-5. **Q5 Height map resolution and effects.** This file assumes relief changes water pooling
-   (puddles), sun by slope (`aspectSunGainC`) and the view; it proposes no slope speed penalty
-   (ants climb anything at this scale). If ADR-012 adds one, the forest's relief amplitude (30 cm)
-   may need to drop.
-6. **Q6 *Formica*.** There is no numbers file for *F. polyctena* or *F. rufa*. The forest's food
-   supply (§3.4) supports about 900 *Formica* workers; the spec's boss colony needs more food or
-   ADR-010 aggregates. Which species ships first (recommended *F. polyctena*, E2), and when?
-7. **Q7 `garden_warm`.** Keep as an outdoor-only *Linepithema* variant, or drop in favour of
-   `town`?
+   nature. A12 draws mounds in 3D from `moundCells` as a bump. Raise the headroom for the forest
+   floor (64 rows), or keep the 30 cm cap and let the 3D view exaggerate the bump?
+5. **Q5 Gaps in A12 found while filling it.** (a) No kind for a living tree: TRUNK (18)
+   proposed. (b) One `canopyShadeFraction` per biome: the forest floor's clearing needs a region
+   value. (c) No step relief for the steppe's loess bank. (d) The kerb is a WALL, so it blocks
+   instead of being a climbable step; gaps every 200 cm stand in. (e) `walkSpeedFraction` is
+   capped at 1 (BARE), so smooth paving cannot be faster than bare soil.
+6. **Q6 *Formica*** (A12 E3). There is no numbers file for any *Formica*. A12 recommends
+   *F. fusca* (fits today's engine); this file recommends *F. polyctena* scaled down (E2): the
+   forest's food (§3.4) supports about 900 *Formica* workers without ADR-010, and the thatch
+   mound is the reason to have a forest floor at all. Only the spec's boss colony needs ADR-010.
+7. **Q7** (closed: A12 E5, `urban` replaces `garden_warm`.)
 8. **Q8 Nest material.** Thatch mounds need workers to carry needles (and resin) to the mound:
-   a carried type and a BUILD variant of DIG. Species mechanic or a general "mound material" in
-   ADR-012?
-9. **Q9 Warm biome and hibernation.** In the town, *L. niger* (playable there) never gets a cold
+   a carried type and a BUILD variant of DIG that takes NEEDLE_LITTER near the nest. A12 keeps
+   the height plane static, so needle collection cannot thin the litter in ENV. Species
+   mechanic, or a general "mound material" with M5's terrain deltas?
+9. **Q9 Warm biome and hibernation.** In `urban`, *L. niger* (playable there) never gets a cold
    winter; hibernation (M3.8) is then skipped. Fine for the game, or should temperate species
    lose something without winter?
-10. **Q10 Slabs as heat stores.** A slab (PAVING) over a nest is a large stone. Should
-    `stoneBonusC` apply under slabs (the classic *Tetramorium* and *Lasius* nest under paving), or
-    does the M3 surface temperature already cover it?
+10. **Q10** (closed by A12§2.5: the stone cap under PAVING gets `stoneBonus`, the spec's "warm
+    stones for brood chambers".)
 
 ### 10.2 Review checklist (myrmecologist, climatologist, soil physics)
 
 - [ ] `overAirMaxC` per surface kind (§1.3): lawn 8, bare soil 20, dark paving 22, light paving
       12, litter 2, thatch 12, stone 15 °C (only the EPA paving ceiling is sourced).
 - [ ] Seifert TMAX offsets used as habitat warmth (§1.3): fair use of the plot means?
-- [ ] `soilAnnualOffsetC` 1 (open), 0 (forest), 2 (steppe, town).
+- [ ] `soilAnnualOffsetC` 1 (open), 0 (forest), 2 (steppe, urban).
 - [ ] Canopy damping 3 °C on highs, +1 °C on lows (direction from `defrenne2019`).
 - [ ] Rain intensity scale (20 mm per day = 1) and interception 0.25.
 - [ ] Loess: wide dry spans and hydro-collapse when wet (§2.3); THATCH stability.

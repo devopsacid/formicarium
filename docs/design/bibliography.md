@@ -305,7 +305,7 @@ attributed. Page numbers are given as Crossref has them.
 
 ## Entries added by the environments lane (2026-12-10)
 
-Written **with** web access for `docs/design/environments.md` (lane ENV-D). `verified` means the
+Written **with** web access for `docs/design/environments.md` (lane ENV-C of ADR-012, called ENV-D in the brief). `verified` means the
 page, the abstract or the table was opened on 2026-12-10 and the claim in "used for" is in it.
 Wikipedia pages are used for climate tables that reproduce national weather-service normals and
 for general facts that the article states; claims marked "citation needed" there are not used.
