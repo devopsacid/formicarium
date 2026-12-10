@@ -1,9 +1,9 @@
 # Bibliography (source keys for data files and the field guide)
 
 - Status: Draft, started for M1. Owner: game-designer.
-- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30; M1-D3 entries 2026-11-30; M2 grooming entries and `ugelvig2007` status 2026-12-10)
+- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30; M1-D3 entries 2026-11-30; M2 grooming entries and `ugelvig2007` status 2026-12-10; environments lane entries 2026-12-10)
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
-  `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
+  `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`, `environments.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
 
 ## Rules
@@ -302,6 +302,27 @@ attributed. Page numbers are given as Crossref has them.
 | `okuno2012` | Okuno, M., Tsuji, K., Sato, H. & Fujisaki, K. (2012). Plasticity of grooming behavior against entomopathogenic fungus *Metarhizium anisopliae* in the ant *Lasius japonicus*. *Journal of Ethology* 30, 23–27. doi:10.1007/s10164-011-0285-x (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *L. japonicus* raises allogrooming rather than self-grooming against the fungus; fungal dose and group size shape grooming; survival over 30 days rose with group size. Supports allogrooming clearing faster than self-grooming (`allogroomContactsPerRealDay`, §14.2). |
 | `reber2011` | Reber, A., Purcell, J., Buechel, S. D., Buri, P. & Chapuisat, M. (2011). The expression and impact of antifungal grooming in ants. *Journal of Evolutionary Biology* 24, 954–964. doi:10.1111/j.1420-9101.2011.02230.x (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *Formica selysi*; self-grooming rises with spores, allogrooming does not; allogrooming lowers spore numbers but did not prevent infection at a high dose groomed late; transmission to groomers extremely low. Limits of the grooming effect (§14.2). |
 | `theis2015` | Theis, F. J., Ugelvig, L. V., Marr, C. & Cremer, S. (2015). Opposing effects of allogrooming on disease transmission in ant societies. *Phil. Trans. R. Soc. B* 370, 20140108. doi:10.1098/rstb.2014.0108 (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *L. neglectus* with *Metarhizium*; exposed ants increase self-grooming and decrease allogrooming of others; allogrooming of exposed ants can raise or lower colony disease risk depending on infectiousness and defence efficiency (SIS model). Why contact transmission stays low (§14.2). |
+
+## Entries added by the environments lane (2026-12-10)
+
+Written **with** web access for `docs/design/environments.md` (lane ENV-D). `verified` means the
+page, the abstract or the table was opened on 2026-12-10 and the claim in "used for" is in it.
+Wikipedia pages are used for climate tables that reproduce national weather-service normals and
+for general facts that the article states; claims marked "citation needed" there are not used.
+`seifert2017` and `kadochova2014` (above) were reopened for this lane: `seifert2017` Tables 4–6
+and 8 and §3.6.1, §3.6.7, §4.2.10; `kadochova2014` on mound heating and nest moisture.
+
+| key | reference | status | used for |
+| --- | --- | --- | --- |
+| `enwiki2026a` | English Wikipedia, "Formica rufa". https://en.wikipedia.org/wiki/Formica_rufa (accessed 2026-12-10) | verified | Mounds of grass, twigs or conifer needles, often against a rotting stump in woodland clearings where sun reaches them; old colonies several metres in height and diameter; foraging trails up to 100 m (citing Robinson 2004); prey in canopies near the nest; resin collected for the nest (structure, weatherproofing, antimicrobial; citing Brütsch & Chapuisat 2014 and others); spring fights between neighbouring colonies. |
+| `enwiki2026b` | English Wikipedia, "Argentine ant". https://en.wikipedia.org/wiki/Argentine_ant (accessed 2026-12-10) | verified | Opportunistic nesting: in the ground, in cracks in concrete walls, between boards and timbers, among belongings in houses; shallow nests in leaf litter or under small stones because of poor digging; takes over abandoned nests; enters buildings for food or water in dry or hot weather and to escape flooded nests in heavy rain; colonies push outward in summer and retreat in winter; minimal brood production in midwinter. |
+| `enwiki2026c` | English Wikipedia, "Loess". https://en.wikipedia.org/wiki/Loess (accessed 2026-12-10) | verified | Wind-blown, mostly silt-sized sediment; homogeneous and porous with vertical capillaries, so it forms steep or vertical faces ("vertical cleavage") and is easily excavated. |
+| `enwiki2026d` | English Wikipedia, "Antlion". https://en.wikipedia.org/wiki/Antlion (accessed 2026-12-10) | verified | Larvae dig pits to trap passing ants, mostly in dry, sandy habitats. |
+| `enwiki2026e` | English Wikipedia, "Climate of Barcelona", climate tables (Can Bruixa 1987–2010, Servei Meteorològic de Catalunya; rain days ≥ 1 mm and relative humidity, AEMET). https://en.wikipedia.org/wiki/Climate_of_Barcelona (accessed 2026-12-10) | verified | Monthly mean highs, lows and precipitation for Barcelona city; 55 rain days per year; humidity 69–75 %; the city up to 2 °C warmer than outside (heat island); frost very rare. |
+| `enwiki2026f` | English Wikipedia, "Bratislava", climate table (Bratislava Airport, 1991–2020 normals). https://en.wikipedia.org/wiki/Bratislava (accessed 2026-12-10) | verified | Monthly mean highs, lows, means, precipitation, days with ≥ 1 mm (136.1 per year), relative humidity and sunshine hours. |
+| `defrenne2019` | De Frenne, P., Zellweger, F., Rodríguez-Sánchez, F., Scheffers, B. R., Hylander, K., Luoto, M. et al. (2019). Global buffering of temperatures under forest canopies. *Nature Ecology & Evolution* 3, 744–749. doi:10.1038/s41559-019-0842-1 (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: paired measurements at 98 sites on 5 continents; forests cool the understorey when it is hot and warm it when it is cold, the offset growing with more extreme temperatures. Direction only; no figure attributed. |
+| `epa2026a` | US Environmental Protection Agency, "Using Cool Pavements to Reduce Heat Islands". https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands (accessed 2026-12-10) | verified | Conventional asphalt reached surface temperatures up to 152 °F (67 °C) at midday in an Arizona pilot study; cool pavements stayed 10–16 °F cooler. |
+| `epa2026b` | US Environmental Protection Agency, "Learn About Heat Islands". https://www.epa.gov/heatislands/learn-about-heat-islands (accessed 2026-12-10) | verified | Heat islands make US urban daytime temperatures about 1–7 °F and night temperatures about 2–5 °F higher than outlying areas. |
 
 ## Leads (not cited for any value; for the reviewer)
 

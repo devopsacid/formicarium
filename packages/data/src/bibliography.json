@@ -1086,6 +1086,60 @@
       "reference": "Theis, F. J., Ugelvig, L. V., Marr, C. & Cremer, S. (2015). Opposing effects of allogrooming on disease transmission in ant societies. *Phil. Trans. R. Soc. B* 370, 20140108. doi:10.1098/rstb.2014.0108 (abstract via Europe PMC, accessed 2026-12-10)",
       "status": "verified",
       "usedFor": "Abstract only: *L. neglectus* with *Metarhizium*; exposed ants increase self-grooming and decrease allogrooming of others; allogrooming of exposed ants can raise or lower colony disease risk depending on infectiousness and defence efficiency (SIS model). Why contact transmission stays low (§14.2)."
+    },
+    "enwiki2026a": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Formica rufa\". https://en.wikipedia.org/wiki/Formica_rufa (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Mounds of grass, twigs or conifer needles, often against a rotting stump in woodland clearings where sun reaches them; old colonies several metres in height and diameter; foraging trails up to 100 m (citing Robinson 2004); prey in canopies near the nest; resin collected for the nest (structure, weatherproofing, antimicrobial; citing Brütsch & Chapuisat 2014 and others); spring fights between neighbouring colonies."
+    },
+    "enwiki2026b": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Argentine ant\". https://en.wikipedia.org/wiki/Argentine_ant (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Opportunistic nesting: in the ground, in cracks in concrete walls, between boards and timbers, among belongings in houses; shallow nests in leaf litter or under small stones because of poor digging; takes over abandoned nests; enters buildings for food or water in dry or hot weather and to escape flooded nests in heavy rain; colonies push outward in summer and retreat in winter; minimal brood production in midwinter."
+    },
+    "enwiki2026c": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Loess\". https://en.wikipedia.org/wiki/Loess (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Wind-blown, mostly silt-sized sediment; homogeneous and porous with vertical capillaries, so it forms steep or vertical faces (\"vertical cleavage\") and is easily excavated."
+    },
+    "enwiki2026d": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Antlion\". https://en.wikipedia.org/wiki/Antlion (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Larvae dig pits to trap passing ants, mostly in dry, sandy habitats."
+    },
+    "enwiki2026e": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Climate of Barcelona\", climate tables (Can Bruixa 1987–2010, Servei Meteorològic de Catalunya; rain days ≥ 1 mm and relative humidity, AEMET). https://en.wikipedia.org/wiki/Climate_of_Barcelona (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Monthly mean highs, lows and precipitation for Barcelona city; 55 rain days per year; humidity 69–75 %; the city up to 2 °C warmer than outside (heat island); frost very rare."
+    },
+    "enwiki2026f": {
+      "type": "article",
+      "reference": "English Wikipedia, \"Bratislava\", climate table (Bratislava Airport, 1991–2020 normals). https://en.wikipedia.org/wiki/Bratislava (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Monthly mean highs, lows, means, precipitation, days with ≥ 1 mm (136.1 per year), relative humidity and sunshine hours."
+    },
+    "defrenne2019": {
+      "type": "article",
+      "reference": "De Frenne, P., Zellweger, F., Rodríguez-Sánchez, F., Scheffers, B. R., Hylander, K., Luoto, M. et al. (2019). Global buffering of temperatures under forest canopies. *Nature Ecology & Evolution* 3, 744–749. doi:10.1038/s41559-019-0842-1 (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only: paired measurements at 98 sites on 5 continents; forests cool the understorey when it is hot and warm it when it is cold, the offset growing with more extreme temperatures. Direction only; no figure attributed."
+    },
+    "epa2026a": {
+      "type": "article",
+      "reference": "US Environmental Protection Agency, \"Using Cool Pavements to Reduce Heat Islands\". https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Conventional asphalt reached surface temperatures up to 152 °F (67 °C) at midday in an Arizona pilot study; cool pavements stayed 10–16 °F cooler."
+    },
+    "epa2026b": {
+      "type": "article",
+      "reference": "US Environmental Protection Agency, \"Learn About Heat Islands\". https://www.epa.gov/heatislands/learn-about-heat-islands (accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Heat islands make US urban daytime temperatures about 1–7 °F and night temperatures about 2–5 °F higher than outlying areas."
     }
   }
 }
