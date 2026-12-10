@@ -1501,6 +1501,14 @@
           "description": "Rate per real day at which an exposed ant clears itself (life-history rate).",
           "x-unit": "PerRealDay"
         },
+        "allogroomContactsPerRealDay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Grooming contacts per real day of an exposed ant on a nest layer with at least one other ant in its 4 cm bucket (life-history rate; 0 = proximity allogrooming off). Each contact runs the contact rule.",
+          "x-unit": "PerRealDay",
+          "x-verify": true
+        },
         "nurseBroodGroomClearFraction": {
           "type": "number",
           "minimum": 0,

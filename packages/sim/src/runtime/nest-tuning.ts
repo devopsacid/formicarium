@@ -112,6 +112,8 @@ export interface RuntimeDisease {
   groomClearQ32: number;
   /** Per tick. */
   selfGroomPerTickQ32: number;
+  /** Per tick: proximity allogrooming contacts of an exposed ant (0 = off). */
+  allogroomContactsPerTickQ32: number;
   nurseBroodGroomClearQ32: number;
   exposedCarryTicks: number;
   infectionLethalTicks: number;
@@ -231,6 +233,11 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
         t.disease.selfGroomClearPerRealDay,
         basis,
         p('disease.selfGroomClearPerRealDay'),
+      ),
+      allogroomContactsPerTickQ32: lifeHistoryRateQ32(
+        t.disease.allogroomContactsPerRealDay,
+        basis,
+        p('disease.allogroomContactsPerRealDay'),
       ),
       nurseBroodGroomClearQ32: q32(
         t.disease.nurseBroodGroomClearFraction,

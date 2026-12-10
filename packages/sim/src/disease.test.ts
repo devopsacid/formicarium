@@ -358,6 +358,9 @@ describe('proximity allogrooming (numbers file section 14.2)', () => {
       cols.deathTick[b] = 0;
       setExposed(c, a, t0);
       for (let t = t0; t < t0 + 550; t += 10) {
+        // the partner stays healthy (a spore-bearing partner makes a contact a no-op: the 0.80 is
+        // the all-healthy case of the numbers file; with spread on it is about 0.71)
+        cols.infection[b] = 0;
         D(c).visit(a, t);
         if (cols.infection[a] === 0) break;
       }

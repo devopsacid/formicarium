@@ -594,6 +594,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
       ants: sim.world.ants,
       nests: c.nests,
       tuning: rt.tuning.nest.disease,
+      hash,
       periodTicks: rt.tuning.colony.physiologyPeriodTicks,
       seed: sim.world.seed,
       clock: () => sim.nextTick,

@@ -188,7 +188,7 @@ export interface Tuning {
   /** Tunnel congestion (ADR-006 6.1, numbers file 6.2). The slowdown factor is ant.crowdSpeedFraction. */
   tunnel: { tunnelAntsPerCmWidthCount: number };
   /** Disease (M2.7, numbers file 7). Spores from infectious corpses in rooms and from exposed nestmates; grooming clears them. Hashed only by M2 scenarios. */
-  disease: { corpseInfectiousAfterRealDays: number; roomExposurePerCorpsePerRealDay: number; contactTransmissionFraction: number; contactInfectionKillFraction: number; groomingClearFraction: number; selfGroomClearPerRealDay: number; nurseBroodGroomClearFraction: number; exposedCarryRealDays: number; infectionLethalRealDays: number; infectionKillFraction: number };
+  disease: { corpseInfectiousAfterRealDays: number; roomExposurePerCorpsePerRealDay: number; contactTransmissionFraction: number; contactInfectionKillFraction: number; groomingClearFraction: number; selfGroomClearPerRealDay: number; allogroomContactsPerRealDay: number; nurseBroodGroomClearFraction: number; exposedCarryRealDays: number; infectionLethalRealDays: number; infectionKillFraction: number };
 }
 
 /** Pheromone field engine settings. */

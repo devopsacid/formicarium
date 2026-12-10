@@ -197,6 +197,21 @@ export class LayeredSpatialHash {
     return this.counts[(this.#bucketBase[s] as number) + y * bx + x] as number;
   }
 
+  /**
+   * Bucket number of a position on a layer, or -1 off the layer's grid or without one (no
+   * clamping, unlike `rebuild`). After `order()`, its entries are
+   * `entries[bucketStart[b] .. bucketStart[b + 1])`, ascending by slot.
+   */
+  bucketAt(layer: number, xPu: number, yPu: number): number {
+    const s = this.#slot(layer);
+    if (s < 0) return -1;
+    const bx = this.#bucketsX[s] as number;
+    const x = xPu >> BUCKET_SHIFT;
+    const y = yPu >> BUCKET_SHIFT;
+    if (xPu < 0 || yPu < 0 || x >= bx || y >= (this.#bucketsY[s] as number)) return -1;
+    return (this.#bucketBase[s] as number) + y * bx + x;
+  }
+
   /** Entries in the 3 x 3 buckets around the position, on one layer. */
   countNear(layer: number, xPu: number, yPu: number): number {
     const s = this.#slot(layer);

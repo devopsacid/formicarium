@@ -239,6 +239,7 @@
     "contactInfectionKillFraction": 0.05,
     "groomingClearFraction": 0.2,
     "selfGroomClearPerRealDay": 0.5,
+    "allogroomContactsPerRealDay": 8,
     "nurseBroodGroomClearFraction": 0.3,
     "exposedCarryRealDays": 1,
     "infectionLethalRealDays": 3,

@@ -29,6 +29,7 @@ import { randInto, SystemId, systemKey } from './rng.ts';
 import type { RuntimeDisease } from './runtime/nest-tuning.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { World } from './sim.ts';
+import type { LayeredSpatialHash } from './spatial-hash.ts';
 import { Flag, Kind, type AntColumns, type AntStore } from './store.ts';
 
 /** `infection & STATE_MASK`. */
@@ -44,7 +45,19 @@ const ROOM_TAGS = 16;
 export const DISEASE_CAUSE = 8;
 
 /** Random draw streams of this system. */
-const Draw = { ROOM: 0, SELF: 1, FATE: 2, CONTACT: 3, GROOM: 4 } as const;
+const Draw = {
+  ROOM: 0,
+  SELF: 1,
+  FATE: 2,
+  CONTACT: 3,
+  GROOM: 4,
+  /** Proximity allogrooming: does a contact happen this visit, and with whom. */
+  ALLO: 5,
+  PARTNER: 6,
+  /** The contact rule run for an allogrooming contact (its own numbers, apart from trophallaxis). */
+  ALLO_CONTACT: 7,
+  ALLO_GROOM: 8,
+} as const;
 
 export interface DiseaseCounters {
   exposedRoom: number;
@@ -52,12 +65,16 @@ export interface DiseaseCounters {
   infected: number;
   recovered: number;
   groomed: number;
+  /** Proximity allogrooming contacts (a diagnostic, like the rest). */
+  allogroomContacts: number;
 }
 
 export interface DiseaseOptions {
   ants: AntStore;
   nests: NestTable;
   tuning: RuntimeDisease;
+  /** The layered hash, rebuilt every tick: proximity allogrooming reads the 4 cm bucket of an ant. */
+  hash: LayeredSpatialHash;
   /** Physiology period in ticks. */
   periodTicks: number;
   seed: number;
@@ -75,6 +92,7 @@ export class DiseaseSystem implements System<World> {
     infected: 0,
     recovered: 0,
     groomed: 0,
+    allogroomContacts: 0,
   };
   /**
    * The room of a point of a nest: a key `nest * 16 + tag` or -1 outside a room. Default: the
@@ -184,7 +202,8 @@ export class DiseaseSystem implements System<World> {
         c.deathTick[i] = 0;
         return false;
       }
-      if (age >= t.exposedCarryTicks) {
+      if (t.allogroomContactsPerTickQ32 > 0) this.#allogroom(i, id, tick);
+      if (inf === (c.infection[i] as number) && age >= t.exposedCarryTicks) {
         const kill = inf & ROUTE_CONTACT ? t.contactKillQ32 : t.killQ32;
         const fatal = this.#draw(tick, id, Draw.FATE, kill);
         c.infection[i] = InfectionState.INFECTED | (inf & ROUTE_CONTACT) | (fatal ? FATAL : 0);
@@ -201,22 +220,57 @@ export class DiseaseSystem implements System<World> {
     return false;
   };
 
+  /**
+   * Proximity allogrooming of the exposed ant `i` (after its self-grooming draw failed): on a
+   * nest layer with another entry in its own 4 cm bucket, one contact per visit with probability
+   * `allogroomContactsPerTickQ32 x period`, with a partner drawn from the bucket (never itself).
+   */
+  #allogroom(i: number, id: number, tick: number): void {
+    const c = this.#cols;
+    if (this.#o.nests.nestOfLayer(c.layer[i] as number) < 0) return;
+    const hash = this.#o.hash;
+    const b = hash.bucketAt(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
+    if (b < 0 || (hash.counts[b] as number) < 2) return;
+    const q = this.#o.tuning.allogroomContactsPerTickQ32 * this.#o.periodTicks;
+    if (!this.#draw(tick, id, Draw.ALLO, q > 0xffffffff ? 0xffffffff : q)) return;
+    hash.order();
+    const from = hash.bucketStart[b] as number;
+    const n = (hash.bucketStart[b + 1] as number) - from;
+    if (n < 2) return;
+    randInto(this.#r, 0, this.#o.seed, this.#key, tick, id, Draw.PARTNER);
+    // k = floor(u * (n - 1)) over the other entries, in the bucket's order
+    let k = Math.floor(((this.#r[0] as number) / 4_294_967_296) * (n - 1));
+    if (k >= n - 1) k = n - 2;
+    let at = from + k;
+    // the pick counts the others only: when self sits at or before it, move on one entry
+    for (let e = from; e <= at; e++) {
+      if ((hash.entries[e] as number) === i) {
+        at++;
+        break;
+      }
+    }
+    if (at >= from + n) return;
+    const partner = hash.entries[at] as number;
+    this.counters.allogroomContacts++;
+    this.#contact(i, partner, tick, Draw.ALLO_CONTACT, Draw.ALLO_GROOM);
+  }
+
   /** A trophallaxis exchange between two ants (`TrophallaxisSystem.onExchange`). */
   onContact = (a: number, b: number): void => {
-    this.#contact(a, b);
-    this.#contact(b, a);
+    const tick = this.#o.clock();
+    this.#contact(a, b, tick, Draw.CONTACT, Draw.GROOM);
+    this.#contact(b, a, tick, Draw.CONTACT, Draw.GROOM);
   };
 
   /** `a` is exposed and in contact with a healthy `b`: it may pass spores on and be groomed clean. */
-  #contact(a: number, b: number): void {
+  #contact(a: number, b: number, tick: number, contactDraw: number, groomDraw: number): void {
     const c = this.#cols;
     if (((c.infection[a] as number) & STATE_MASK) !== InfectionState.EXPOSED) return;
     if ((c.infection[b] as number) & STATE_MASK) return;
-    const tick = this.#o.clock();
     const t = this.#o.tuning;
     const id = this.#o.ants.idOf(a);
-    if (this.#draw(tick, id, Draw.CONTACT, t.contactTransmissionQ32)) this.#expose(b, true, tick);
-    if (this.#draw(tick, id, Draw.GROOM, t.groomClearQ32)) {
+    if (this.#draw(tick, id, contactDraw, t.contactTransmissionQ32)) this.#expose(b, true, tick);
+    if (this.#draw(tick, id, groomDraw, t.groomClearQ32)) {
       c.infection[a] = 0;
       c.deathTick[a] = 0;
       this.counters.groomed++;
