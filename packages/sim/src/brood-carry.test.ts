@@ -8,9 +8,11 @@ import { WorkerVisual, ZoneKind, packVisual, KindCode, BroodVisual } from '@form
 import { Field } from './flowfield.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { Mark, markByte } from './soil.ts';
-import { Flag, Kind } from './store.ts';
+import { Flag, Kind, idIndex as idIndexOf } from './store.ts';
 import { Carried, TaskId } from './tasks.ts';
 import { NurseState } from './nurse.ts';
+import { captureSave, restoreSave } from './save/index.ts';
+import { validateState } from './save/validate-state.ts';
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -265,5 +267,71 @@ describe('nest-layer speed and the CO2 index (ADR-006 section 10.2)', () => {
     expect(nav.speedQ8At(0, 60 * CM, 15 * CM + 128)).toBe(256); // tunnel
     expect(nav.speedQ8At(0, 0, 0)).toBe(256);
     void Field;
+  });
+});
+
+describe('save and load while a nurse carries brood (ADR-007)', () => {
+  const hashOf = (c: Colony): string => {
+    const l = c.sim.hash();
+    return `${l[0]}:${l[1]}`;
+  };
+  const carriedBrood = (c: Colony): number => {
+    const a = c.sim.world.ants;
+    for (let i = 0; i < a.hwm; i++)
+      if (
+        ((a.cols.flags[i] as number) & (Flag.ALIVE | Flag.CARRIED)) === (Flag.ALIVE | Flag.CARRIED) &&
+        a.cols.kind[i] === Kind.BROOD
+      )
+        return i;
+    return -1;
+  };
+  const midCarry = (): Colony => {
+    const { c } = twoRooms(3);
+    for (let t = 0; t < 3000 && carriedBrood(c) < 0; t++) c.sim.step();
+    expect(carriedBrood(c)).toBeGreaterThanOrEqual(0);
+    return c;
+  };
+
+  it('a save taken mid-carry validates, loads and continues with the straight-run hash', () => {
+    const c = midCarry();
+    expect(validateState(c)).toBeNull();
+    const cap = captureSave(c, { antCount: c.scenario.antCount, log: null });
+    const b = createScenarioSim({ seed: 3, scenario: 'm1-colony' });
+    restoreSave(b, cap);
+    expect(hashOf(b)).toBe(hashOf(c));
+    expect(carriedBrood(b)).toBe(carriedBrood(c));
+    for (let t = 0; t < 600; t++) {
+      b.sim.step();
+      c.sim.step();
+    }
+    expect(hashOf(b)).toBe(hashOf(c));
+    expect(validateState(b)).toBeNull();
+  });
+
+  it('rejects carried brood whose carrier is dead, missing or not carrying it', () => {
+    const c = midCarry();
+    const cols = c.sim.world.ants.cols;
+    const j = carriedBrood(c);
+    const carrier = cols.taskTarget[j] as number;
+    const ci = Number(carrier) & 0xfffff;
+    void ci;
+    const saved = cols.taskTarget[j] as number;
+    cols.taskTarget[j] = 0;
+    expect(validateState(c)).toMatch(/carried/);
+    cols.taskTarget[j] = saved;
+    expect(validateState(c)).toBeNull();
+    const a = c.sim.world.ants;
+    const k = idIndexOf(saved);
+    const keepFlags = cols.flags[k] as number;
+    cols.flags[k] = keepFlags & ~Flag.ALIVE;
+    expect(validateState(c)).toMatch(/carried/);
+    cols.flags[k] = keepFlags;
+    // a carrier that does not hold the item
+    const keepType = cols.carriedType[k] as number;
+    cols.carriedType[k] = Carried.NONE;
+    expect(validateState(c)).toMatch(/carried/);
+    cols.carriedType[k] = keepType;
+    expect(validateState(c)).toBeNull();
+    void a;
   });
 });
