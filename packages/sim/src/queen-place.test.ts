@@ -190,6 +190,21 @@ describe('the queen field and the queen room edge cases', () => {
     expect(t).toBeLessThan(400);
     expect(300 + t).toBeLessThan(MIN_STAY);
   });
+  it('every BROOD room flooded: she walks to the dry QUEEN room instead of staying to drown', () => {
+    const { c, roomA, roomB, q } = twoRooms(3);
+    const k = c.sim.world.ants.cols;
+    for (let t = 1; t <= 7000 && !(t > MIN_STAY && k.taskTarget[q] === 0); t++) c.sim.step();
+    for (let t = 0; t < 100; t++) c.sim.step();
+    expect(roomOf(c, q)).toBe(roomB);
+    const g = c.nests.soil;
+    for (let cy = 10; cy < 30; cy++)
+      for (let cx = 80; cx < 100; cx++) g.setMark(0, cx, cy, g.getMark(0, cx, cy) | Mark.WET);
+    c.nav!.environment(0);
+    expect(c.nav!.climate.preferredBrood(0)).toBe(0);
+    expect(c.nav!.queenTarget(0)).toBe(roomA);
+    for (let t = 0; t < 2500 && roomOf(c, q) !== roomA; t++) c.sim.step();
+    expect(roomOf(c, q)).toBe(roomA);
+  });
 });
 
 describe('save and load around the queen walk (ADR-007)', () => {

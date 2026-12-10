@@ -14,7 +14,7 @@
  * answers the steering and congestion queries of the tasks. Nothing allocates after construction.
  */
 import { ZoneKind } from '@formicarium/protocol';
-import { NestClimate, type ClimateOptions } from './climate.ts';
+import { NestClimate, RoomFlag, type ClimateOptions } from './climate.ts';
 import { EntranceFlag, MAX_ENTRANCES_PER_NEST } from './world.ts';
 import { NO_ENTRANCE, type NestTable } from './nest.ts';
 import type { RuntimeNestTuning } from './runtime/nest-tuning.ts';
@@ -357,6 +357,24 @@ export class NestNavigation {
   }
 
   /**
+   * The room the queen lives in: the preferred BROOD room; when every BROOD room is flooded (none
+   * is preferred), the lowest-id dry room with QUEEN-tagged cells, so that she is not left to
+   * drown in a flooded brood room (a deviation from ADR-006 M2-BAL3 S2, which left her there);
+   * 0 when there is none.
+   */
+  queenTarget(row: number): number {
+    const p = this.climate.preferredBrood(row);
+    if (p > 0) return p;
+    for (let r = 1, n = this.rooms.count(row); r <= n; r++)
+      if (
+        this.rooms.tagCount(row, r, ZoneKind.QUEEN) > 0 &&
+        (this.climate.roomFlags(row, r) & RoomFlag.FLOODED) === 0
+      )
+        return r;
+    return 0;
+  }
+
+  /**
    * Run the effective-seed pass of a row again without a plane change or a room rebuild: the
    * QUEEN seeds follow the queen (`queenSeat`). Only the fields whose seeds changed are
    * recomputed. Called when she starts or aborts a walk and when she dies.
@@ -548,9 +566,10 @@ export class NestNavigation {
     const seatHook = this.queenSeat;
     if (seatHook !== null && this.rooms.count(row) > 1) {
       const seat = seatHook(row);
-      if (seat === -2 && prefBrood > 0) {
+      const target = seat === -2 ? this.queenTarget(row) : 0;
+      if (seat === -2 && target > 0) {
         seated = true;
-        seatRoom = prefBrood;
+        seatRoom = target;
       } else if (seat >= 0) {
         const cx = seat & 0xffff;
         const cy = seat >>> 16;

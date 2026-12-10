@@ -429,7 +429,7 @@ export class QueenSystem implements System<World> {
       if (((cols.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       if (cols.kind[i] !== Kind.QUEEN) continue;
       const nest = this.#placeRow(cols, i, c);
-      const p = nest < 0 ? 0 : nav.climate.preferredBrood(nest);
+      const p = nest < 0 ? 0 : nav.queenTarget(nest);
       if (nest < 0 || p === 0) {
         // rooms merged, or every BROOD room is gone: she seats where she stands
         const row = this.#nests.nestOfLayer(cols.layer[i] as number);
@@ -469,14 +469,18 @@ export class QueenSystem implements System<World> {
     if ((cols.taskTimer[i] as number) === 0) nav.reseed(nest);
     const t = (cols.taskTimer[i] as number) + period;
     cols.taskTimer[i] = t > 65_535 ? 65_535 : t;
-    const p = nav.climate.preferredBrood(nest);
+    const p = nav.queenTarget(nest);
     const cx = (cols.posX[i] as number) >> 8;
     const cy = (cols.posY[i] as number) >> 8;
     const room = nav.rooms.roomAt(nest, cx, cy);
     if (p === 0 || room === p) return;
     const flooded = room > 0 && (nav.climate.roomFlags(nest, room) & RoomFlag.FLOODED) !== 0;
     if (!flooded && t < this.#minStayTicks) return;
-    if (nav.fields.cost(nest, Field.BROOD, cx, cy) >= UNREACHABLE) return;
+    if (
+      p === nav.climate.preferredBrood(nest) &&
+      nav.fields.cost(nest, Field.BROOD, cx, cy) >= UNREACHABLE
+    )
+      return;
     // start: the QUEEN field now seeds the preferred room, and she takes her first step
     cols.taskTimer[i] = 0;
     cols.taskTarget[i] = 1 + ((cy << 16) | cx);
