@@ -113,6 +113,16 @@ export class NestClimate {
   depthCm(row: number, room: number): number {
     return this.#rooms.depthCm(row, room);
   }
+  /**
+   * Set or clear `RoomFlag.UNSTABLE` of a room (the collapse code's scan, ADR-006 section 9.1: the
+   * room has a ceiling run wider than its span at the moist value). `recompute` keeps the bit.
+   */
+  setUnstable(row: number, room: number, on: boolean): void {
+    const i = row * SLOTS + room;
+    this.#flags[i] = on
+      ? (this.#flags[i] as number) | RoomFlag.UNSTABLE
+      : (this.#flags[i] as number) & ~RoomFlag.UNSTABLE;
+  }
   /** The preferred BROOD room of a row (0 = none eligible). */
   preferredBrood(row: number): number {
     return this.#brood[row] as number;

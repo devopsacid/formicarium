@@ -353,6 +353,11 @@ export class NestTable {
     return this.#airCount[nest] as number;
   }
 
+  /** Depth in cells of the deepest air cell of the nest (its lowest row + 1), 0 without air. */
+  airDeepest(nest: number): number {
+    return this.#airCount[nest] === 0 ? 0 : (this.#airBox[nest * 4 + 3] as number) + 1;
+  }
+
   /** Bounding box (cells) of a tag into `out[0..3]` = minX, minY, maxX, maxY; false when empty. */
   tagBox(nest: number, kind: number, out: Int32Array): boolean {
     if ((this.#tagCount[nest * TAGS + kind] as number) === 0) return false;

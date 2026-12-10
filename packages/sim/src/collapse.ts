@@ -10,9 +10,11 @@
  * brood in a filled cell are buried (`bury`), corpses are removed. The ground skin above row 0
  * never falls. Grains are conserved. A trigger that changes cells flags a topology commit.
  */
+import type { NestClimate } from './climate.ts';
 import { EntranceFlag, MAX_ENTRANCES_PER_NEST } from './world.ts';
 import { NO_ENTRANCE, type NestTable } from './nest.ts';
 import type { RuntimeMaterials } from './runtime/materials.ts';
+import { MAX_ROOMS_PER_NEST, type RoomMap } from './rooms.ts';
 import { GRAINS_PER_CELL, Mark, Material, SOIL_HEADROOM, soilByte } from './soil.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { SoilMoisture } from './water.ts';
@@ -58,6 +60,8 @@ export class CollapseSystem {
 
   readonly #o: CollapseOptions;
   readonly #fall: Int32Array;
+  /** Scratch of `refreshUnstable`: one byte per room id. */
+  readonly #mark = new Uint8Array(MAX_ROOMS_PER_NEST + 1);
 
   constructor(o: CollapseOptions) {
     this.#o = o;
@@ -144,6 +148,52 @@ export class CollapseSystem {
     syncEntranceFlags(nests, row);
     this.buryOccupants(row);
     return count;
+  }
+
+  /**
+   * Set `RoomFlag.UNSTABLE` on every room of `row` that has a ceiling cell which would fall at the
+   * moist value (the span rule of `trigger` with the moist class for every cell, no vibration) and
+   * clear it on the others. Reads the planes only; run on the environment cadence.
+   */
+  refreshUnstable(row: number, rooms: RoomMap, climate: NestClimate): void {
+    const soil = this.#o.nests.soil;
+    const count = rooms.count(row);
+    const mark = this.#mark;
+    mark.fill(0, 0, count + 1);
+    if (soil.isFilled(row) && count > 0) {
+      const plane = soil.soil(row);
+      const stride = soil.stride;
+      const w = soil.width(row);
+      const d = soil.depth(row);
+      const m = this.#o.materials;
+      for (let y = 0; y < d - 1; y++) {
+        const above = (y + SOIL_HEADROOM) * stride;
+        const below = above + stride;
+        let x = 0;
+        while (x < w) {
+          if (!this.#holds(plane, above, below, x, m)) {
+            x++;
+            continue;
+          }
+          const start = x;
+          let minSpan = 255;
+          while (x < w && this.#holds(plane, above, below, x, m)) {
+            const span = m.spanMoistCells[(plane[above + x] as number) >> 4] as number;
+            if (span < minSpan) minSpan = span;
+            x++;
+          }
+          const len = x - start;
+          const span = (minSpan * this.#o.ceilingSpanQ8) >> 8;
+          if (len <= span) continue;
+          for (let k = 0; k < len; k++) {
+            if (2 * (k + 1) <= span || 2 * (len - k) <= span) continue;
+            const r = rooms.roomAt(row, start + k, y + 1);
+            if (r > 0) mark[r] = 1;
+          }
+        }
+      }
+    }
+    for (let r = 1; r <= count; r++) climate.setUnstable(row, r, mark[r] === 1);
   }
 
   #holds(plane: Uint8Array, above: number, below: number, x: number, m: RuntimeMaterials): boolean {

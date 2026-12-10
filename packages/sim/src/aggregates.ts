@@ -20,14 +20,20 @@ import {
   Agg,
   ColonyFlag,
   DEATH_CAUSE_COUNT,
+  DeathCause,
   QueenState,
   writeColonyPanel,
   type ColonyPanel,
 } from '@formicarium/protocol';
+import { RoomFlag } from './climate.ts';
 import { Census, DEATH_CAUSES, TICKS_PER_GAME_DAY } from './colony.ts';
+import { InfectionState } from './disease.ts';
+import { SOIL_HEADROOM } from './soil.ts';
+import { EntranceFlag, MAX_ENTRANCES_PER_NEST } from './world.ts';
+import { NO_ENTRANCE } from './nest.ts';
 import type { Colony, LivingHandles } from './scenario.ts';
 import { Carried } from './tasks.ts';
-import { Flag } from './store.ts';
+import { Flag, Kind } from './store.ts';
 import { writeWarAggregates } from './war/aggregates.ts';
 
 const INT32_MAX = 2_147_483_647;
@@ -214,6 +220,7 @@ function writeLiving(c: Colony, l: LivingHandles, out: Int32Array, offset: numbe
     loadMultiplierSugar: loadMultiplierOf(c, 0),
     loadMultiplierPrey: loadMultiplierOf(c, 1),
   });
+  if (l.dig !== null) writeNestWords(c, l, out, offset);
   // ADR-006 section 8 and 11.4: the founding state, the cause the run ended with and the nanitics
   const f = l.founding;
   if (f !== null) {
@@ -221,4 +228,110 @@ function writeLiving(c: Colony, l: LivingHandles, out: Int32Array, offset: numbe
     out[offset + Agg.RUN_END_CAUSE] = f.ended(0) ? f.endCause(0) : 0;
     out[offset + Agg.NANITICS_ECLOSED] = f.nanitics(0);
   }
+}
+
+/**
+ * Words 448..470 (ADR-006 section 11.4) of a colony with a soil block: sums over the nests of
+ * colony 0 from the nest counters, the derived rooms and climate, and one pass over the entity
+ * columns for the three carrier and infection counts.
+ */
+function writeNestWords(c: Colony, l: LivingHandles, out: Int32Array, offset: number): void {
+  for (let k = Agg.CELLS_DUG_CUM; k <= Agg.INFECTED_COUNT; k++) out[offset + k] = 0;
+  const nests = c.nests;
+  const nav = c.nav;
+  const world = nests.world;
+  const book = l.book;
+  let dug = 0;
+  let grains = 0;
+  let marked = 0;
+  let air = 0;
+  let rooms = 0;
+  let open = 0;
+  let sealed = 0;
+  let deepest = 0;
+  let collapses = 0;
+  let fallen = 0;
+  let flooded = 0;
+  let mound = 0;
+  let co2 = 0;
+  let main = -1;
+  for (let n = 0; n < nests.count; n++) {
+    if (nests.colony[n] !== 0 || nests.active[n] !== 1) continue;
+    if (main < 0) main = n;
+    dug += nests.cellsDug[n] as number;
+    grains += nests.grainsToMound[n] as number;
+    marked += l.dig?.markedFaceCells(n) ?? 0;
+    air += nests.airCells(n);
+    const deep = nests.airDeepest(n);
+    if (deep > deepest) deepest = deep;
+    collapses += nests.collapses[n] as number;
+    fallen += nests.cellsCollapsed[n] as number;
+    for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
+      const e = nests.entranceList[n * MAX_ENTRANCES_PER_NEST + k] as number;
+      if (e === NO_ENTRANCE) continue;
+      const f = world.entranceFlags[e] as number;
+      if ((f & EntranceFlag.OPEN) !== 0) open++;
+      else if ((f & EntranceFlag.SEALED) !== 0) sealed++;
+      mound += world.entranceMound[e] as number;
+    }
+    if (nav !== null) {
+      const rm = nav.rooms;
+      const count = rm.count(n);
+      rooms += count;
+      for (let r = 1; r <= count; r++) {
+        const v = nav.climate.co2Q8(n, r);
+        if (v > co2) co2 = v;
+        if ((nav.climate.roomFlags(n, r) & RoomFlag.FLOODED) !== 0) flooded += rm.cellCount(n, r);
+      }
+    }
+    // mound cells: the solid cells of the headroom above the ground line, 8 grains each
+    const soil = nests.soil;
+    const plane = soil.soil(n);
+    const w = soil.width(n);
+    for (let y = 0; y < SOIL_HEADROOM; y++)
+      for (let x = 0, at = y * soil.stride; x < w; x++) if (plane[at + x] !== 0) mound += 8;
+  }
+  out[offset + Agg.CELLS_DUG_CUM] = dug;
+  out[offset + Agg.GRAINS_DUG_CUM] = grains;
+  out[offset + Agg.GRAINS_ON_MOUND] = mound;
+  out[offset + Agg.DIG_MARKED_CELLS] = marked;
+  out[offset + Agg.AIR_CELLS] = air;
+  out[offset + Agg.ROOM_COUNT] = rooms;
+  out[offset + Agg.ENTRANCES_OPEN] = open;
+  out[offset + Agg.ENTRANCES_SEALED] = sealed;
+  out[offset + Agg.DEEPEST_CM] = deepest;
+  out[offset + Agg.COLLAPSES_CUM] = collapses;
+  out[offset + Agg.CELLS_COLLAPSED_CUM] = fallen;
+  out[offset + Agg.BURIED_CUM] =
+    (book.deaths.adultCum[DeathCause.BURIED] as number) +
+    (book.deaths.broodCum[DeathCause.BURIED] as number);
+  out[offset + Agg.FLOODED_CELLS] = flooded;
+  if (main >= 0) out[offset + Agg.GROUNDWATER_DEPTH_CM] = (nests.groundwaterY[main] as number) >> 8;
+  out[offset + Agg.RAIN_ACTIVE] = l.rain?.active ?? 0;
+  out[offset + Agg.CO2_MAX_Q8] = co2;
+  if (nav !== null && main >= 0) {
+    const p = nav.climate.preferredBrood(main);
+    out[offset + Agg.BROOD_ROOM_TEMPERATURE_CQ8] =
+      p === 0 ? 0 : nav.climate.temperatureCQ8(main, p);
+  }
+  const ants = c.sim.world.ants;
+  const { flags, carriedType, colony, infection, kind } = ants.cols;
+  let soilCarriers = 0;
+  let broodCarried = 0;
+  let infected = 0;
+  for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+    if (((flags[i] as number) & Flag.ALIVE) === 0 || colony[i] !== 0) continue;
+    const t = carriedType[i];
+    if (t === Carried.SOIL) soilCarriers++;
+    else if (t === Carried.BROOD) broodCarried++;
+    const k = kind[i];
+    if (
+      (k === Kind.WORKER || k === Kind.QUEEN) &&
+      ((infection[i] as number) & 3) === InfectionState.INFECTED
+    )
+      infected++;
+  }
+  out[offset + Agg.SOIL_CARRIERS] = soilCarriers;
+  out[offset + Agg.BROOD_CARRIED] = broodCarried;
+  out[offset + Agg.INFECTED_COUNT] = infected;
 }

@@ -619,6 +619,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   // S2-C nest tasks: nurses carry the protein while the allocation is on, and the brood and the
   // queen stop drawing it from the store themselves
   const nav = c.nav as NestNavigation;
+  living.queen.navigation = nav; // eggs go to the preferred BROOD room of a nest with several rooms
   const walker = new NestWalker(
     sim.world.ants.cols,
     c.tuning.ant,
@@ -719,6 +720,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
         if ((ctx.tick + row) % envPeriod === 0) {
           c.living?.water?.environment(row, ctx.tick); // M2-G: groundwater and ponds, then the climate
           nav.environment(row);
+          c.living?.collapse?.refreshUnstable(row, nav.rooms, nav.climate); // RoomFlag.UNSTABLE
         }
     },
   });
