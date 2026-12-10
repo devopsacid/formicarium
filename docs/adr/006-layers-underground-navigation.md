@@ -1471,3 +1471,79 @@ Implements section 15 of `docs/design/m2-nest-numbers.md` (commit `6a713fd`).
   year is M2-E.
 - **`fm disease-bands --seeds 20 --gate`**: D3 pass (pooled B/A 6.16), D2 pass (exposed share 0.49,
   a death in 20 of 20), D3b B/A 8.34 (report only, 4-10x expected).
+
+## Addendum 2026-12-10: M2-C brood carrying and the CO2 slowdown as built (`lane/m2-c`)
+
+M2-C built the §15 row (§10.3, §10.2 "effect in M2"). Where the code differs from the text above:
+
+1. **Nurse states 4 PICK_BROOD and 5 CARRY_BROOD** (`NurseState`, `nurse.ts`). `Carried` in `tasks.ts`
+   now lists BROOD 5 and SOIL 6 (dig.ts keeps its local constant). A nurse in FETCH (no portion), at the
+   `nurseFindPeriodTicks` cadence, draws against `tuning.climate.broodMoveProb` (0.1, *des*; a new key
+   in the climate section, so legacy data hashes are unchanged). On a hit it reads a window of
+   `queryScanMax` x 2 consecutive slots from a random start (the brood "odour" reaches the whole nest:
+   a spatial-hash 3 x 3 search found brood only next to the store and moved one item per thousand
+   ticks) and claims the first egg, larva or pupa of its layer that lies outside the room it belongs in and that it can
+   walk to (`nav.reachable`: the same room, or air all along). **Brood belongs in** the preferred
+   BROOD room (egg, larva) or `preferredPupa` (pupa, which falls back to the BROOD room); a nest
+   without such a room (all flooded, no tag) moves nothing. The claim is the brood's `taskTarget` = the
+   nurse's id, the same claim a feeding nurse sees (`claimedByOther`), so a carried larva is not fed
+   meanwhile. PICK walks straight at the item and picks it up inside the feed radius: `Flag.CARRIED` on
+   the brood item, `carriedType` 5, `carriedAmount` = the brood id as an int32 (the target is
+   `taskTarget`, as for corpses). CARRY steers by `Field.BROOD`, or `Field.PUPA` for a pupa (re-read each
+   tick, so a larva that pupates on the way changes target), towards a waypoint drawn in the target room.
+   On entering the room the item is put down at a draw inside it (`pointInRoom`) and the nurse returns
+   to FETCH. A timeout of `nurseSeekTimeoutTicks`, a vanished home room or a dead or cannibalised item
+   puts it down where it is.
+2. **The follow pass is in `nurse.ts`**, next to the undertaker's, not in `ants.ts`: `interact` copies
+   layer and position of the carrier to the item in CARRY. No `ants.ts` change was needed for it.
+3. **Release paths.** A carrier that changes task (`leave`) or dies (`death.ts`, which no longer books
+   the brood id as lost food) clears `Flag.CARRIED` and the claim; a pupa that ecloses in its carrier's arms loses the flag (`brood.ts`). The
+   brood visual carries `BroodVisual.CARRIED` (`tasks.ts`); the nurse keeps the plain NURSE visual.
+4. **Only nests with more than one listed room search.** A legacy chamber is one room, so the FETCH
+   branch costs one `rooms.count` read and no draw: every legacy hash, band and bench is unchanged.
+   Placement is unchanged: the queen still lays at a BROOD-zone point (else the QUEEN zone of a
+   founding queen, else the chamber), so "eggs leave the queen room" works for a founding queen whose
+   BROOD room is dug later, and for brood left in a room that is no longer preferred.
+5. **CO2 slowdown.** `NestClimate` builds `co2SpeedQ8` (256 up to `co2OnsetQ8`, linear to
+   `co2MinSpeedQ8` at 255, integer arithmetic) and `NestNavigation.speedQ8At(row, x, y)` reads the room
+   id plane and that table; `AntSystem` multiplies the nest-layer speed by it after the tunnel
+   congestion test (rooms only: tunnels, rock and legacy-less cells read 256). A legacy chamber has
+   a CO2 index below the onset, so its speed is unchanged (hash check below).
+6. **`loadExtraQ8`** (`runtime/species.ts`) had 5 entries; a worker carrying SOIL (6) read `undefined`
+   into the activity factor (NaN). It now has 8 entries (BROOD and SOIL cost nothing extra); no pinned hash changed.
+7. **PUPA as its own zone.** `zoneKindM1` (PUPA to BROOD) was already unused by every call site since M2-N;
+   pupae now have their own destination (`preferredPupa`, `Field.PUPA`). The function stays for its test.
+8. **Not done.** Brood disease exposure (`nurseBroodGroomClearFraction` stays unused: there is no brood
+   exposure model, and it is not trivial). Queen laying still ignores the preferred room (an egg laid in
+   another BROOD-tagged room is carried afterwards). Nurses find stranded brood only in rooms they can
+   reach in a straight walk (the same room or line of sight): a room that nobody visits (the
+   SEEK wander follows `Field.BROOD` and so stays in the preferred room) keeps its brood until a nurse
+   passes; a field towards non-preferred rooms would fix that and is M2-N's area.
+
+Tests: `brood-carry.test.ts` (brood of the chamber ends in the preferred room; pupae go to the PUPA
+room; eggs laid in the queen room leave it when a BROOD room is dug; brood leaves a flooding room;
+a carried item follows, is flagged and is released when its carrier dies; the CO2 speed table and
+`speedQ8At`).
+
+### M2-C measurements (2026-12-10)
+
+- **Hashes.** No legacy hash moved: trail-toy seed 7 3000 ticks `cfcf824cd9eee1f0`, war-duel seed 7 6000
+  ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e` (the new key is in the
+  climate section, which a legacy living scenario does not hash; a first version put it in `colony` and
+  moved the legacy data hashes). The golden save `m2-nest.fmsave` was re-pinned because `climate.broodMoveProb`
+  is part of an M2 scenario's data hash: tick 1200 `90804ddafb56a6dc` -> `a692f35821eff235`, continued 600
+  ticks `99877edb77709fce` -> `db37ecf3e3e0afe0`. The golden save has no ants at that tick, so it does not exercise carrying.
+- **Gates.** `fm founding m2-founding --seeds 20 --gate`: 19 of 20 OPEN, every row as after M2-F (the
+  founding nest is one room, so no carrying; its CO2 index is 255 while sealed, which slows a sealed queen
+  and her nanitics to x0.75 without moving a band). `fm disease-bands --seeds 20 --gate` passes (D3 pooled
+  B/A 6.16). The legacy bands (`fm colony m1-colony`, cut scenarios, emergence, war) are unchanged because
+  every hash is.
+- **CO2 in the benches.** The rooms of `bench-20k-nest` have a CO2 index of 238 to 255 (one entrance for
+  20,000 ants), so everyone in them moves at x0.75 to x0.77. That is the spec's "too few shafts in a big nest";
+  M2-E should give the bench nest enough entrances if it wants the old speed.
+- **Tick cost** (`fm bench ... --ants 20000`, Node 22, machine load 1.1 to 1.7, alternating runs against main
+  `6a713fd`): `bench-20k-living` 11.28/11.67/11.16 ms on main, 11.61/11.53/11.38 here; `bench-20k-nest`
+  12.54/12.75/12.32 on main, 13.05/12.84 here (the first search window of `queryScanMax` x 8 and a
+  probability of 0.25 cost +1.0 ms; the window of x 2 and 0.1 cost about +0.4 ms; the CO2 lookup about +0.15 ms).
+  The nest bench was already +1.26 ms above the living bench on main (the "nest <= living + 1 ms" budget
+  of the lane brief), it is +1.4 ms now.
