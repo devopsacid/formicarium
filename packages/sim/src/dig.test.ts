@@ -633,3 +633,23 @@ describe('a missing-kind block is only marked where the colony can dig to it (M2
     expect(c.nests.cellsDug[0]).toBeGreaterThan(0); // it widens the QUEEN room instead of standing still
   }, 60_000);
 });
+
+describe('a room that reached its size cap starts a separate room (M2-DIG, F14)', () => {
+  it('the colony adds rooms instead of widening the first one forever', () => {
+    const rt0 = crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE);
+    const dig = { ...rt0.tuning.nest.dig, autoRoomMaxCells: 48 };
+    const rt = { ...rt0, tuning: { ...rt0.tuning, nest: { ...rt0.tuning.nest, dig } } };
+    const c = colony(11, rt);
+    c.sim.step();
+    gatherInB(c);
+    const rooms = c.nav!.rooms;
+    for (let k = 0; k < 24_000; k++) c.sim.step();
+    expect(c.nests.airCells(0)).toBeGreaterThan(150);
+    // QUEEN, BROOD and STORE rooms, and more of them once the first ones are at the cap
+    expect(rooms.count(0)).toBeGreaterThanOrEqual(4);
+    const n = rooms.count(0);
+    let biggest = 0;
+    for (let r = 1; r <= n; r++) biggest = Math.max(biggest, rooms.cellCount(0, r));
+    expect(biggest).toBeLessThanOrEqual(48 + 30);
+  }, 120_000);
+});
