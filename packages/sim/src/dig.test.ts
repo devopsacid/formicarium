@@ -634,6 +634,58 @@ describe('a missing-kind block is only marked where the colony can dig to it (M2
   }, 60_000);
 });
 
+describe('a missing-kind block beside the nearest room to the queen (numbers file 17.6 S5)', () => {
+  it('with no block fitting beside the QUEEN room, the nearer room by path (higher id) is tried before the farther one', () => {
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE),
+    );
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    // roots around the QUEEN room (x 50..53, y 4..7): no block fits beside it
+    for (let y = 1; y <= 16; y++)
+      for (let x = 36; x <= 68; x++)
+        if (g.getSoil(0, x, y) !== 0) g.setSoil(0, x, y, (Material.ROOT << 4) | 15);
+    const room = (x: number, y: number, tag: number): void => {
+      for (let yy = y; yy < y + 4; yy++)
+        for (let xx = x; xx < x + 8; xx++) {
+          g.setSoil(0, xx, yy, 0);
+          g.setMark(0, xx, yy, tag << 4);
+        }
+    };
+    const tunnel = (x0: number, y0: number, x1: number, y1: number): void => {
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          g.setSoil(0, x, y, 0);
+          g.setMark(0, x, y, 0);
+        }
+    };
+    room(10, 12, ZoneKind.STORE); // room 2 by scan order, far: a 45-cell tunnel along y 6
+    tunnel(11, 6, 49, 6);
+    tunnel(11, 6, 11, 11);
+    room(50, 20, ZoneKind.STORE); // room 3, straight below the QUEEN room
+    tunnel(51, 8, 51, 19);
+    g.commitTopology();
+    const rooms = c.nav!.rooms;
+    const far = rooms.roomAt(0, 12, 13);
+    const near = rooms.roomAt(0, 52, 21);
+    expect(far).toBeLessThan(near);
+    for (let k = 0; k < 60; k++) c.sim.step();
+    let nearMarks = 0;
+    let farMarks = 0;
+    for (let y = 8; y < 60; y++)
+      for (let x = 0; x < 100; x++) {
+        const m = g.getMark(0, x, y);
+        if (g.getSoil(0, x, y) === 0 || (m & Mark.DIG) === 0 || m >> 4 !== ZoneKind.BROOD) continue;
+        if (x < 36) farMarks++;
+        else if (y >= 18) nearMarks++;
+      }
+    expect(nearMarks).toBeGreaterThan(0);
+    expect(farMarks).toBe(0);
+  }, 60_000);
+});
+
 describe('a room that reached its size cap starts a separate room (M2-DIG, F14)', () => {
   it('a QUEEN room over the cap gets a block of its own kind a tunnel away, not a wider wall', () => {
     const rt0 = crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE);
