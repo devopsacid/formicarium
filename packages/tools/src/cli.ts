@@ -9,7 +9,8 @@
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
  *   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
-  fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
+ *   fm founding [scenario] [--seeds N] [--days D] [--gate]   founding bands F1-F6 of the M2 numbers file
+ *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
  *
  * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
@@ -26,6 +27,7 @@ import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
 import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
+import { foundingCommand, formatFounding } from './founding.ts';
 import { formatWar, runWarSeed, warCommand } from './war.ts';
 import { runWarParallel } from './war-parallel.ts';
 import { formatDiseaseBands, runD3, runD3b } from './disease-bands.ts';
@@ -46,6 +48,7 @@ const USAGE = `usage:
   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
+  fm founding [scenario] [--seeds N] [--days D] [--gate]   M2 founding bands F1 to F6 (ADR-006 section 8)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
@@ -283,6 +286,16 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         io.out(formatColony(out.report));
         return out.code;
       });
+    }
+    if (command === 'founding') {
+      const out = foundingCommand({
+        scenario: positional[0] ?? 'm2-founding',
+        seeds: intFlag(flags, 'seeds', 20),
+        days: intFlag(flags, 'days', 8),
+        gate: flags.has('gate'),
+      });
+      io.out(formatFounding(out.report));
+      return out.code;
     }
     if (command === 'colony-seed') {
       // internal: one seed of `colony --jobs N`; prints the SeedMeasure as JSON

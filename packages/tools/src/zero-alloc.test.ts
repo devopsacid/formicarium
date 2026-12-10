@@ -160,4 +160,30 @@ describe('zero allocation in the agent tick path', () => {
     expect(r.median).toBeLessThan(300);
     expect(r.p90).toBeLessThan(3000);
   }, 600_000);
+
+  it('founding allocates (almost) nothing: m2-founding from the landing to the seal, and the activation tick', () => {
+    // sampled ticks 1000 to 5200: the pick timeout ends at 1200, the dig and the seal follow
+    const r = allocatedPerTick(false, 700, 6, 0, 'm2-founding', 0, 1000);
+    expect(r.median).toBeLessThan(300);
+    expect(r.p90).toBeLessThan(3000);
+    // the tick that generates the soil section, registers the entrance and starts the dig
+    const c = createScenarioSim({ seed: 1, scenario: 'm2-founding' });
+    const f = c.living?.founding;
+    expect(f).toBeTruthy();
+    c.sim.run(1150);
+    const spent: number[] = [];
+    let last = getHeapStatistics().used_heap_size;
+    let activation = -1;
+    for (let k = 0; k < 120; k++) {
+      c.sim.step();
+      const used = getHeapStatistics().used_heap_size;
+      spent.push(Math.max(0, used - last - SAMPLER_BYTES));
+      last = used;
+      if (activation < 0 && c.nests.active[0] === 1) activation = k;
+    }
+    expect(activation).toBeGreaterThanOrEqual(0); // the window covers the activation
+    // generating 51,200 cells happens once per founding: a boxed 32-bit draw per cell is about 0.5 MB
+    // transient on that one tick (measured 0.48 MB), but never a per-cell object or array (several MB)
+    expect(Math.max(...spent)).toBeLessThan(2_000_000);
+  }, 120_000);
 });

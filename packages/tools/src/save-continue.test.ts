@@ -54,6 +54,9 @@ interface Variant {
   scenario: string;
   seed: number;
   script?: Intent[];
+  /** Run length and save points when the variant needs more than the default 3,000 ticks. */
+  total?: number;
+  saves?: number[];
 }
 
 const REDUCED: Intent[] = [
@@ -70,6 +73,16 @@ const DIGGING: Intent[] = [
   { kind: 'blueprint', nest: 0, op: 1, tag: 0, x0: 58, y0: 4, x1: 62, y1: 8, tick: 1800, seq: 3 },
 ];
 
+/**
+ * A whole founding (ADR-006 section 8): the player picks a site, the queen walks, digs, seals herself
+ * in, lays the batch, the nanitics hatch and dig the seal out. Saves land while she walks, digs and
+ * seals, with the batch in the egg, larva and pupa stages, when the first nanitic has eclosed, with
+ * the seal marked and after it is open.
+ */
+const FOUNDING: Intent[] = [
+  { kind: 'nestSite', colony: 0, x: 150 * 256, y: 310 * 256, tick: 30, seq: 1 },
+];
+
 const VARIANTS: Variant[] = [
   { name: 'trail-toy', scenario: 'trail-toy', seed: 7 },
   { name: 'war-duel', scenario: 'war-duel', seed: 7 },
@@ -82,6 +95,14 @@ const VARIANTS: Variant[] = [
     scenario: 'm2-rain-collapse',
     seed: 3,
     script: DIGGING,
+  },
+  {
+    name: 'm2-founding from the nestSite pick to OPEN',
+    scenario: 'm2-founding',
+    seed: 3,
+    script: FOUNDING,
+    total: 30_000,
+    saves: [100, 700, 2900, 3250, 7000, 15_000, 25_500, 26_300, 27_400, 28_300],
   },
   { name: 'm1-colony at 10x reduced detail', scenario: 'm1-colony', seed: 3, script: REDUCED },
   { name: 'm2-nest at 10x reduced detail', scenario: 'm2-nest', seed: 3, script: REDUCED },
@@ -109,9 +130,11 @@ describe('save-continue through the file path', () => {
       { timeout: 240_000 },
       () => {
         // the uninterrupted reference
+        const total = v.total ?? TOTAL;
+        const saveTicks = v.saves ?? SAVE_TICKS;
         const ref = prepare(v);
         const refCp = new Map<number, string>();
-        runTo(ref.colony, TOTAL, refCp);
+        runTo(ref.colony, total, refCp);
         const refEnd = hashOf(ref.colony);
 
         // the same run, saving at each point (saving must not disturb it)
@@ -120,10 +143,10 @@ describe('save-continue through the file path', () => {
         const files = new Map<number, Uint8Array>();
         runTo(
           run.colony,
-          TOTAL,
+          total,
           cp,
           (t) => {
-            if (SAVE_TICKS.includes(t))
+            if (saveTicks.includes(t))
               files.set(
                 t,
                 packSave(
@@ -136,14 +159,14 @@ describe('save-continue through the file path', () => {
         run.colony.sim.onCheckpoint = null;
         expect(hashOf(run.colony)).toBe(refEnd);
         expect([...cp]).toEqual([...refCp]);
-        expect([...files.keys()]).toEqual(SAVE_TICKS);
+        expect([...files.keys()]).toEqual(saveTicks);
 
-        for (const t of SAVE_TICKS) {
+        for (const t of saveTicks) {
           const loaded = loadSaveFile(files.get(t) as Uint8Array);
           expect(loaded.colony.sim.nextTick).toBe(t);
           expect(hex16(loaded.result.hashA, loaded.result.hashB)).toBe(hashOf(loaded.colony));
           const got = new Map<number, string>();
-          runTo(loaded.colony, TOTAL, got);
+          runTo(loaded.colony, total, got);
           const want = [...refCp].filter(([tick]) => tick >= t);
           expect([...got], `save at ${t}`).toEqual(want);
           expect(hashOf(loaded.colony), `save at ${t}`).toBe(refEnd);
