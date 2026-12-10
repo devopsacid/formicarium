@@ -5,8 +5,16 @@
  */
 import { spawn } from 'node:child_process';
 import { buildNestRainReport, type NestRainOptions, type NestSeed } from './nest.ts';
+import { buildYearReport, type YearOptions, type YearSeed } from './nest-year.ts';
 
-function runJob(scenario: string, seed: number, days: number): Promise<NestSeed> {
+/** One child process of the CLI (`nest-seed` or `year-seed`) for one seed; resolves its JSON line. */
+export function runSeedJob<T>(
+  command: string,
+  scenario: string,
+  seed: number,
+  days: number,
+  extra: readonly string[] = [],
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const script = process.argv[1];
     if (script === undefined) {
@@ -18,12 +26,13 @@ function runJob(scenario: string, seed: number, days: number): Promise<NestSeed>
       [
         ...process.execArgv,
         script,
-        'nest-seed',
+        command,
         scenario,
         '--seed',
         String(seed),
         '--days',
         String(days),
+        ...extra,
       ],
       { stdio: ['ignore', 'pipe', 'inherit'] },
     );
@@ -32,7 +41,7 @@ function runJob(scenario: string, seed: number, days: number): Promise<NestSeed>
     child.once('error', reject);
     child.once('close', (code) => {
       if (code !== 0) reject(new Error(`seed job ${scenario}/${seed} exited with ${code}`));
-      else resolve(JSON.parse(out) as NestSeed);
+      else resolve(JSON.parse(out) as T);
     });
   });
 }
@@ -42,8 +51,27 @@ export async function runNestRainParallel(o: NestRainOptions, jobs: number) {
   let next = 1;
   async function lane(): Promise<void> {
     for (let seed = next++; seed <= o.seeds; seed = next++)
-      results.push(await runJob(o.scenario, seed, o.days));
+      results.push(await runSeedJob<NestSeed>('nest-seed', o.scenario, seed, o.days));
   }
   await Promise.all(Array.from({ length: Math.max(1, jobs) }, () => lane()));
   return buildNestRainReport(o, results);
+}
+
+export async function runYearParallel(o: YearOptions, jobs: number) {
+  const results: YearSeed[] = [];
+  let next = 1;
+  async function lane(): Promise<void> {
+    for (let seed = next++; seed <= o.seeds; seed = next++)
+      results.push(
+        await runSeedJob<YearSeed>(
+          'year-seed',
+          o.scenario,
+          seed,
+          o.days,
+          seed <= (o.saveSeeds ?? 3) ? ['--save-continue'] : [],
+        ),
+      );
+  }
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, () => lane()));
+  return buildYearReport(o, results);
 }

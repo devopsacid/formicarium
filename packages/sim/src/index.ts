@@ -24,6 +24,7 @@ export * from './spatial-hash.ts';
 export * from './ants.ts';
 export * from './aggregates.ts';
 export * from './nest.ts';
+export { RoomFlag } from './climate.ts';
 export * from './soil.ts';
 export * from './events.ts';
 export * from './world-objects.ts';

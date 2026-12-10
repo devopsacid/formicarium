@@ -53,7 +53,10 @@ describe('fm nest bands', () => {
   });
 
   it('passes a seed set in the middle of every band', () => {
-    const { code, report } = buildYearReport(o, run(() => ({})));
+    const { code, report } = buildYearReport(
+      o,
+      run(() => ({})),
+    );
     expect(code).toBe(0);
     expect(report.gates.every((g) => g.pass !== false)).toBe(true);
   });
@@ -97,7 +100,12 @@ describe('fm nest bands', () => {
   });
 
   it('reports collapses and re-digs per seed', () => {
-    const text = formatYear(buildYearReport(o, run((n) => ({ fallen: n, redug: n - 1 }))).report);
+    const text = formatYear(
+      buildYearReport(
+        o,
+        run((n) => ({ fallen: n, redug: n - 1 })),
+      ).report,
+    );
     expect(text).toContain('re-dug');
     expect(text).toContain('F7');
     expect(text).toContain('A1');
@@ -117,10 +125,13 @@ describe('fm nest measurement', () => {
 
   it('is a CLI command', async () => {
     const out: string[] = [];
-    const code = await main(['nest', 'm2-nest', '--seeds', '1', '--days', '2', '--save-seeds', '0'], {
-      out: (s: string) => out.push(s),
-      err: (s: string) => out.push(s),
-    });
+    const code = await main(
+      ['nest', 'm2-nest', '--seeds', '1', '--days', '2', '--save-seeds', '0'],
+      {
+        out: (s: string) => out.push(s),
+        err: (s: string) => out.push(s),
+      },
+    );
     expect(code).toBe(0);
     expect(out.join('')).toContain('nest m2-nest: 1 seeds, 2 game days');
   }, 120_000);

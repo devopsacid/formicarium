@@ -16,8 +16,8 @@
 import { DeathCause, FoundingState } from '@formicarium/protocol';
 import { Flag, Kind, Material, Mark, createScenarioSim, type Colony } from '@formicarium/sim';
 
-const DAY = 7200;
-const SAMPLE = 72;
+export const DAY = 7200;
+export const SAMPLE = 72;
 /** EXIT cost of a room with no path to an entrance (`RoomMap.exitDistance`). */
 const NO_PATH = 65_535;
 const MARK_AUTO = 8;
@@ -43,7 +43,7 @@ export interface NestSeed {
 
 const round3 = (x: number): number => Math.round(x * 1000) / 1000;
 
-function count(c: Colony): { workers: number; queens: number } {
+export function count(c: Colony): { workers: number; queens: number } {
   const a = c.sim.world.ants;
   let workers = 0;
   let queens = 0;
@@ -57,7 +57,7 @@ function count(c: Colony): { workers: number; queens: number } {
 }
 
 /** True when some tagged room of nest row 0 has no path to an entrance. */
-function cutOff(c: Colony): boolean {
+export function cutOff(c: Colony): boolean {
   const rooms = c.nav?.rooms;
   if (rooms === undefined) return false;
   for (let r = 1, n = rooms.count(0); r <= n; r++)
@@ -66,7 +66,7 @@ function cutOff(c: Colony): boolean {
 }
 
 /** Debris (LOOSE) cells inside the section that still carry the colony's dig mark. */
-function pendingDebris(c: Colony): number {
+export function pendingDebris(c: Colony): number {
   const g = c.nests.soil;
   let n = 0;
   for (let y = 0; y < g.depth(0); y++)
@@ -79,26 +79,15 @@ function pendingDebris(c: Colony): number {
   return n;
 }
 
-export function measureNestSeed(scenario: string, seed: number, days: number): NestSeed {
-  const c = createScenarioSim({ seed, scenario });
-  if (c.nests.count === 0 || c.death === null) throw new Error(`${scenario} has no nest`);
-  const end = days * DAY;
-  let cutoffTicks = 0;
-  let spanStart = -1;
-  let longest = 0;
-  while (c.sim.nextTick < end) {
-    c.sim.step();
-    const t = c.sim.nextTick;
-    if (t % SAMPLE !== 0) continue;
-    // a sealed founding chamber has no path to an entrance by design: count from the opening
-    const f = c.living?.founding;
-    if (f !== null && f !== undefined && f.state(0) !== FoundingState.OPEN) continue;
-    if (cutOff(c)) {
-      cutoffTicks += SAMPLE;
-      if (spanStart < 0) spanStart = t - SAMPLE;
-      if (t - spanStart > longest) longest = t - spanStart;
-    } else spanStart = -1;
-  }
+/** The rain-side fields of a seed from a colony that has run `days` game days. */
+export function nestSeedOf(
+  c: Colony,
+  seed: number,
+  days: number,
+  cutoffTicks: number,
+  longest: number,
+): NestSeed {
+  if (c.death === null) throw new Error('a nest seed needs a living colony');
   const { workers, queens } = count(c);
   const fallen = c.nests.cellsCollapsed[0] as number;
   return {
@@ -115,6 +104,38 @@ export function measureNestSeed(scenario: string, seed: number, days: number): N
     cutoffDays: round3(cutoffTicks / DAY),
     cutoffMaxDays: round3(longest / DAY),
   };
+}
+
+/** A3 bookkeeping: call after every tick; it samples every `SAMPLE` ticks once a founding colony is open. */
+export class CutoffTracker {
+  ticks = 0;
+  longest = 0;
+  #spanStart = -1;
+
+  sample(c: Colony): void {
+    const t = c.sim.nextTick;
+    if (t % SAMPLE !== 0) return;
+    // a sealed founding chamber has no path to an entrance by design: count from the opening
+    const f = c.living?.founding;
+    if (f !== null && f !== undefined && f.state(0) !== FoundingState.OPEN) return;
+    if (cutOff(c)) {
+      this.ticks += SAMPLE;
+      if (this.#spanStart < 0) this.#spanStart = t - SAMPLE;
+      if (t - this.#spanStart > this.longest) this.longest = t - this.#spanStart;
+    } else this.#spanStart = -1;
+  }
+}
+
+export function measureNestSeed(scenario: string, seed: number, days: number): NestSeed {
+  const c = createScenarioSim({ seed, scenario });
+  if (c.nests.count === 0 || c.death === null) throw new Error(`${scenario} has no nest`);
+  const end = days * DAY;
+  const cut = new CutoffTracker();
+  while (c.sim.nextTick < end) {
+    c.sim.step();
+    cut.sample(c);
+  }
+  return nestSeedOf(c, seed, days, cut.ticks, cut.longest);
 }
 
 export interface NestGate {

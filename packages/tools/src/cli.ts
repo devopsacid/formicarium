@@ -10,6 +10,7 @@
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
  *   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
  *   fm founding [scenario] [--seeds N] [--days D] [--gate]   founding bands F1-F6 of the M2 numbers file
+ *   fm nest [scenario] [--seeds N] [--days D] [--jobs N] [--save-seeds K] [--gate]   year bands F7-F16, F10 conservation, save-continue over a year
  *   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   rain bands F12, F12b and A3 on m2-nest
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
@@ -30,7 +31,8 @@ import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
 import { foundingCommand, formatFounding } from './founding.ts';
 import { formatNestRain, measureNestSeed, nestRainCommand } from './nest.ts';
-import { runNestRainParallel } from './nest-parallel.ts';
+import { runNestRainParallel, runYearParallel } from './nest-parallel.ts';
+import { formatYear, measureYearSeed, yearCommand } from './nest-year.ts';
 import { formatWar, runWarSeed, warCommand } from './war.ts';
 import { runWarParallel } from './war-parallel.ts';
 import { formatDiseaseBands, runD2, runD3, runD3b } from './disease-bands.ts';
@@ -52,6 +54,7 @@ const USAGE = `usage:
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm founding [scenario] [--seeds N] [--days D] [--gate]   M2 founding bands F1 to F6 (ADR-006 section 8)
+  fm nest [scenario] [--seeds N] [--days D] [--jobs N] [--save-seeds K] [--gate]   M2 year bands F7-F16, grain conservation, save-continue over a year (numbers file 9)
   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   M2 rain bands F12, F12b, A3 (numbers file 9, 15.3)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
@@ -63,6 +66,7 @@ class UsageError extends Error {}
 
 const BOOLEAN_FLAGS = new Set([
   'gate',
+  'save-continue',
   'no-trail',
   'no-controls',
   'no-d2',
@@ -302,6 +306,39 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       });
       io.out(formatFounding(out.report));
       return out.code;
+    }
+    if (command === 'nest') {
+      const options = {
+        scenario: positional[0] ?? 'm2-nest',
+        seeds: intFlag(flags, 'seeds', 20),
+        days: intFlag(flags, 'days', 28),
+        gate: flags.has('gate'),
+        saveSeeds: intFlag(flags, 'save-seeds', 3),
+      };
+      getScenario(options.scenario); // fail early on an unknown id, before spawning
+      const jobs = intFlag(flags, 'jobs', 1);
+      if (jobs <= 1) {
+        const out = yearCommand(options);
+        io.out(formatYear(out.report));
+        return out.code;
+      }
+      return runYearParallel(options, jobs).then((out) => {
+        io.out(formatYear(out.report));
+        return out.code;
+      });
+    }
+    if (command === 'year-seed') {
+      // internal: one seed of `nest --jobs N`; prints the YearSeed as JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('year-seed needs a scenario');
+      io.out(
+        JSON.stringify(
+          measureYearSeed(scenario, intFlag(flags, 'seed'), intFlag(flags, 'days', 28), {
+            saveContinue: flags.has('save-continue'),
+          }),
+        ),
+      );
+      return 0;
     }
     if (command === 'nest-rain') {
       const options = {
