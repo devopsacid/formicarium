@@ -173,9 +173,9 @@ describe('species founding block in runtime units', () => {
   const f = loadDefaultRuntime('m2-nest').species[0]!.founding;
   it('geometry and stocks', () => {
     expect([f.shaftDepthCells, f.chamberWidthCells, f.chamberHeightCells]).toEqual([10, 4, 4]);
-    expect(f.reserveNg).toBe(1_100_000);
+    expect(f.reserveNg).toBe(1_250_000);
     expect(f.proteinNg).toBe(750_000);
-    expect(f.eggBatch).toBe(15);
+    expect(f.eggBatch).toBe(12);
   });
   it('time classes: first egg is life history, walking is a speed, the rest are ratios in Q8', () => {
     // 2 real days: 2 x 28 x 7200 / 365 = 1,104.7 -> 1,105 ticks (numbers file 3.3)
