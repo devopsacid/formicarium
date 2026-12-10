@@ -673,6 +673,40 @@ describe('a room that reached its size cap starts a separate room (M2-DIG, F14)'
     expect(far).toBeGreaterThan(0);
   }, 60_000);
 
+  it('widens a room under the cap while the block of the capped room is being dug (numbers file 17.6 S3)', () => {
+    const rt0 = crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE);
+    const dig = { ...rt0.tuning.nest.dig, autoRoomMaxCells: 48 };
+    const rt = { ...rt0, tuning: { ...rt0.tuning, nest: { ...rt0.tuning.nest, dig } } };
+    const c = colony(11, rt);
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    for (let y = 1; y <= 8; y++)
+      for (let x = 46; x <= 53; x++) {
+        g.setSoil(0, x, y, 0);
+        g.setMark(0, x, y, ZoneKind.QUEEN << 4);
+      }
+    for (let x = 60; x < 64; x++)
+      for (let y = 20; y < 24; y++) {
+        g.setSoil(0, x, y, 0);
+        g.setMark(0, x, y, ZoneKind.BROOD << 4);
+        g.setSoil(0, x + 6, y, 0);
+        g.setMark(0, x + 6, y, ZoneKind.STORE << 4);
+      }
+    for (let k = 0; k < 40; k++) c.sim.step();
+    let block = 0;
+    let beside = 0;
+    for (let y = 0; y < 40; y++)
+      for (let x = 30; x < 80; x++) {
+        const m = g.getMark(0, x, y);
+        if (g.getSoil(0, x, y) === 0 || (m & Mark.DIG) === 0) continue;
+        if (m >> 4 === ZoneKind.QUEEN) block++;
+        else if (y >= 18 && (m >> 4 === ZoneKind.BROOD || m >> 4 === ZoneKind.STORE)) beside++;
+      }
+    expect(block).toBeGreaterThan(0); // the capped room's block is marked and being dug
+    expect(beside).toBeGreaterThan(0); // and the rooms under the cap are widened meanwhile
+  }, 60_000);
+
   it('a room under the cap is still widened', () => {
     const c = colony(11, crowded());
     c.sim.step();
