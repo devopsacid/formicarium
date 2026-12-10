@@ -350,9 +350,10 @@ describe('the colony marks cells by rule when crowded', () => {
     c.sim.step();
     gatherInB(c);
     expect(c.nests.tagCells(0, ZoneKind.BROOD)).toBe(0);
-    for (let k = 0; k < 60_000 && c.nests.tagCells(0, ZoneKind.STORE) < 24; k++) c.sim.step();
-    expect(c.nests.tagCells(0, ZoneKind.BROOD)).toBeGreaterThanOrEqual(24); // a 6 x 4 block, then it may grow
-    expect(c.nests.tagCells(0, ZoneKind.STORE)).toBeGreaterThanOrEqual(24);
+    for (let k = 0; k < 60_000 && c.nests.tagCells(0, ZoneKind.STORE) < 16; k++) c.sim.step();
+    // a 6 x 4 block, or 4 x 4 where its ceiling would be rain-wet (numbers file 14.1)
+    expect(c.nests.tagCells(0, ZoneKind.BROOD)).toBeGreaterThanOrEqual(16);
+    expect(c.nests.tagCells(0, ZoneKind.STORE)).toBeGreaterThanOrEqual(16);
   }, 120_000);
 });
 

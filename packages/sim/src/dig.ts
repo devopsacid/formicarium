@@ -28,6 +28,7 @@ import type { Runtime } from './runtime/load.ts';
 import type { TickContext } from './scheduler.ts';
 import { NestState } from './nest.ts';
 import { Mark, Material, SOIL_HEADROOM, soilByte } from './soil.ts';
+import { Moisture } from './climate.ts';
 import { Census } from './colony.ts';
 import type { ColonyBook } from './colony.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
@@ -127,6 +128,11 @@ export class DigSystem implements DigHooks, System<World> {
   readonly #moundHalf: number;
   readonly #spacing: number;
   readonly #fillTicks: number;
+  /** Planning classes (numbers file 14.1): the rain-wet layer, the groundwater a rain raises to, the base class. */
+  readonly #wetDepth: number;
+  readonly #gwWetPu: number;
+  readonly #baseClass: number;
+  readonly #ratioQ8: number;
 
   constructor(o: DigOptions) {
     this.#o = o;
@@ -150,6 +156,17 @@ export class DigSystem implements DigHooks, System<World> {
     this.#autoTunnel = t.dig.autoTunnelCells;
     this.#blockW = t.dig.autoRoomBlockWidthCells;
     this.#blockH = t.dig.autoRoomBlockHeightCells;
+    this.#wetDepth = t.collapse.rainWetDepthCells;
+    const m2 = o.rt.scenario.nestM2;
+    this.#baseClass =
+      m2 !== null && m2.soil.moistureBaseQ8 < t.collapse.moistThresholdQ8
+        ? Moisture.DRY
+        : Moisture.MOIST;
+    // the level a rain of intensity 1 raises the water table to (never above the first rows)
+    const gwBase = m2 === null ? 0 : m2.soil.groundwaterDepth * 256;
+    this.#gwWetPu = gwBase <= 0 ? 0 : Math.max(256, gwBase - t.water.rainGroundwaterRisePu);
+    const species = o.rt.species[o.rt.scenario.speciesIndex];
+    this.#ratioQ8 = species === undefined ? 256 : species.ceilingSpanQ8;
     o.nests.soil.onTopologyCommit((row) => this.#countFace(row));
     o.registry.register(this.#handler());
   }
@@ -492,7 +509,7 @@ export class DigSystem implements DigHooks, System<World> {
    * than `autoMarkCellsMax` marked faces and no player marks, the colony marks up to
    * `autoMarkCellsPerWindow` solid cells on the boundary of its most crowded tagged room, deeper
    * first, with that room's tag, skipping cells that would make a ceiling run longer than the
-   * moist span. A nest with no BROOD or no STORE room gets a block of that kind first.
+   * span of the planned (rain-wet) moisture class (`#planned`, numbers file 14.1). A nest with no BROOD or no STORE room gets a block of that kind first.
    */
   #autoMark(row: number): void {
     const { nests, nav, book } = this.#o;
@@ -588,8 +605,47 @@ export class DigSystem implements DigHooks, System<World> {
   }
 
   /**
+   * The moisture class a ceiling cell `(cx, ceilY)` of nest row `row` would have in a rain of
+   * intensity 1, used whatever the weather (numbers file 14.1): WET within `rainWetDepthCells` of
+   * the ground, within the rain path length of an open entrance (`SoilMoisture`'s metric: EXIT cost
+   * of the air cell below at most 2 per wet cell; a cell not yet open takes its cheapest open
+   * neighbour plus one step), or at or below the water table a rain raises; else the base class.
+   */
+  #planned(row: number, cx: number, ceilY: number): number {
+    if (ceilY < this.#wetDepth) return Moisture.WET;
+    const gw = this.#gwWetPu;
+    if (gw > 0 && ceilY * 256 >= gw) return Moisture.WET;
+    const { nests, nav } = this.#o;
+    const limit = 2 * this.#wetDepth;
+    const f = nav.fields;
+    const ay = ceilY + 1;
+    let cost = f.cost(row, F_EXIT, cx, ay);
+    if (cost === UNREACHABLE) {
+      const w = nests.soil.width(row);
+      const d = nests.soil.depth(row);
+      if (cx > 0) cost = Math.min(cost, f.cost(row, F_EXIT, cx - 1, ay) + 2);
+      if (cx + 1 < w) cost = Math.min(cost, f.cost(row, F_EXIT, cx + 1, ay) + 2);
+      if (ay + 1 < d) cost = Math.min(cost, f.cost(row, F_EXIT, cx, ay + 1) + 2);
+    }
+    return cost <= limit ? Moisture.WET : this.#baseClass;
+  }
+
+  /** The span of the material `above` at the planned class of the ceiling cell, in cells. */
+  #plannedSpan(row: number, cx: number, ceilY: number, above: number): number {
+    const m = this.#o.rt.materials;
+    const cls = this.#planned(row, cx, ceilY);
+    const mat = above >> 4;
+    return cls === Moisture.DRY
+      ? (m.spanDryCells[mat] as number)
+      : cls === Moisture.MOIST
+        ? (m.spanMoistCells[mat] as number)
+        : (m.spanWetCells[mat] as number);
+  }
+
+  /**
    * True when opening `(cx, cy)` would give the ceiling run of row `cy - 1` over it a length above
-   * the smallest moist span of its cells (cells already open or marked count as open).
+   * its planned span: the smallest span of its cells at their planned class times the species
+   * `ceilingSpanRatio` (cells already open or marked count as open).
    */
   #overspan(row: number, cx: number, cy: number): boolean {
     const soil = this.#o.nests.soil;
@@ -608,11 +664,30 @@ export class DigSystem implements DigHooks, System<World> {
         const above = plane[here - stride] as number;
         if (!open || above === 0 || (above & 15) === 0 || m.anchor[above >> 4] === 1) break;
         len++;
-        const sp = m.spanMoistCells[above >> 4] as number;
+        const sp = this.#plannedSpan(row, x, cy - 1, above);
         if (sp < span) span = sp;
       }
     }
-    return len > span;
+    return len > (span * this.#ratioQ8) >> 8;
+  }
+
+  /**
+   * The widest block of `width` cells at column `bx`, air row `by` whose ceiling run stays inside
+   * its planned span (at least 1): a block whose ceiling would be rain-wet is narrowed (the 6 wide
+   * block of topsoil becomes 4 wide, numbers file 14.1).
+   */
+  #blockWidth(row: number, bx: number, by: number, width: number): number {
+    const soil = this.#o.nests.soil;
+    const m = this.#o.rt.materials;
+    let span = 255;
+    for (let x = bx; x < bx + width; x++) {
+      const above = soil.getSoil(row, x, by - 1);
+      if ((above & 15) === 0 || m.anchor[above >> 4] === 1) continue;
+      const sp = this.#plannedSpan(row, x, by - 1, above);
+      if (sp < span) span = sp;
+    }
+    const cap = (span * this.#ratioQ8) >> 8;
+    return cap >= width ? width : cap < 1 ? 1 : cap;
   }
 
   /** The block of a missing room kind: `w x h` cells below the QUEEN room, joined by a one-cell tunnel. */
@@ -626,7 +701,7 @@ export class DigSystem implements DigHooks, System<World> {
     if (queen === 0) return false;
     const w = soil.width(row);
     const d = soil.depth(row);
-    const bw = this.#blockW;
+    const bwFull = this.#blockW;
     const bh = this.#blockH;
     const gap = this.#autoTunnel;
     // directions in a fixed order: below, right, left
@@ -637,9 +712,13 @@ export class DigSystem implements DigHooks, System<World> {
         bx = rooms.maxX(row, queen) + 1 + gap;
         by = rooms.minY(row, queen);
       } else if (dir === 2) {
-        bx = rooms.minX(row, queen) - gap - bw;
+        bx = rooms.minX(row, queen) - gap - bwFull;
         by = rooms.minY(row, queen);
       }
+      if (bx < 1 || by < 2 || bx + bwFull >= w || by + bh >= d - 1) continue;
+      // narrowed at its right end; a block on the left keeps its edge at the tunnel
+      const bw = this.#blockWidth(row, bx, by, bwFull);
+      if (dir === 2) bx += bwFull - bw;
       if (bx < 1 || by < 2 || bx + bw >= w || by + bh >= d - 1) continue;
       const gw = nests.groundwaterY[row] as number;
       if (gw > 0 && (by + bh) * 256 >= gw) continue;
