@@ -155,6 +155,8 @@ export interface DeathOptions {
   periodTicks: number;
   /** The tick being run (`sim.nextTick` during a step). */
   clock: () => number;
+  /** A queen died on nest row `row`: the QUEEN field reverts to its tag rule (ADR-006 M2-BAL3, rule S2). */
+  onQueenDeath?: (row: number) => void;
 }
 
 export class DeathSystem implements System<World> {
@@ -197,6 +199,10 @@ export class DeathSystem implements System<World> {
     if (cause === DeathCause.STARVATION && c.layer[i] === 0) k.starveSurfaceCum[colony]!++;
     becomeCorpse(c, i, cause, this.#o.clock());
     c.taskTimer[i] = 0;
+    if (kind === Kind.QUEEN && this.#o.onQueenDeath !== undefined) {
+      const row = this.#o.nests.nestOfLayer(c.layer[i] as number);
+      if (row >= 0) this.#o.onQueenDeath(row);
+    }
     k.adultCum[slot]!++;
     k.adultDay[slot]!++;
     return true;

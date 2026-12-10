@@ -20,7 +20,9 @@
  * - Per-colony state lives in `ColonyLedger`, hashed in the COLONY section (colony.ts, `writeLedger`).
  */
 import { QueenState } from '@formicarium/protocol';
-import type { NestNavigation } from './flowfield.ts';
+import { Field, UNREACHABLE, type NestNavigation } from './flowfield.ts';
+import { RoomFlag } from './climate.ts';
+import { stepQueenTo } from './queen-walk.ts';
 import type { NestTable } from './nest.ts';
 import { SPAWN_ROLE_LAID_EGG } from './newborn.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
@@ -28,9 +30,13 @@ import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
 import type { System, TickContext } from './scheduler.ts';
 import type { WordSink, WordSource, World } from './sim.ts';
-import { Flag, Kind } from './store.ts';
+import { Flag, Kind, idIndex, type AntStore } from './store.ts';
 import type { NestStores } from './stores.ts';
 import { ZoneKind } from '@formicarium/protocol';
+
+/** The 8-neighbourhood in the order of the fields: N, E, S, W, NE, SE, SW, NW. */
+const DX = Int8Array.from([0, 1, 0, -1, 1, 1, -1, -1]);
+const DY = Int8Array.from([-1, 0, 1, 0, -1, 1, 1, -1]);
 
 const ONE_Q16 = 65_536;
 /** One egg in the Q24 laying accumulator. */
@@ -220,6 +226,8 @@ export function emaStep(cur: number, x: number, period: number, window: number):
 export interface QueenFoundingGate {
   /** True while colony `colony` is sealed in: the sugar-store brake does not apply (she pays from her reserve). */
   claustral(colony: number): boolean;
+  /** True once the colony is open (founding is over): the queen's walk to the BROOD room may run. */
+  settled(colony: number): boolean;
   /** False while the colony may not lay (before the seal and its first-egg delay, after the batch). */
   mayLay(colony: number, tick: number): boolean;
   /** Size marker of an egg laid now (0 = an ordinary egg): the nanitic size of founding brood. */
@@ -253,6 +261,9 @@ export class QueenSystem implements System<World> {
   readonly #count: Uint32Array;
   readonly #key = systemKey(SystemId.QUEEN, 0);
   readonly #pt = new Int32Array(2);
+  readonly #minStayTicks: number;
+  readonly #walkTimeoutTicks: number;
+  readonly #walkStep: number;
 
   constructor(rt: Runtime, nests: NestTable, stores: NestStores, ledger: ColonyLedger) {
     this.#rt = rt;
@@ -261,6 +272,11 @@ export class QueenSystem implements System<World> {
     this.#ledger = ledger;
     this.#slot = new Int32Array(ledger.colonyCount).fill(-1);
     this.#count = new Uint32Array(ledger.colonyCount);
+    const nt = rt.tuning.nest;
+    this.#minStayTicks = nt.climate.queenMinStayTicks;
+    this.#walkTimeoutTicks = nt.climate.queenWalkTimeoutTicks;
+    const sp = rt.species[rt.scenario.speciesIndex];
+    this.#walkStep = Math.max(1, ((sp?.founding?.queenWalkSpeedUnits ?? 0) + 8) >> 4);
   }
 
   /**
@@ -284,8 +300,191 @@ export class QueenSystem implements System<World> {
 
   run = (ctx: TickContext, w: World): void => {
     if (ctx.tick % this.#rt.tuning.colony.physiologyPeriodTicks === 0) this.#evaluate(ctx.tick, w);
+    if (this.navigation !== null) this.#walk(w);
     this.#lay(ctx, w);
   };
+
+  // ---- the queen lives in the preferred BROOD room (ADR-006 addendum M2-BAL3, rule S2) ----
+
+  /**
+   * The nest row of colony `c`'s queen `i` when rule S2 applies to her (a navigation, a nest of
+   * several rooms, a settled colony), else -1. A queen of any other nest is never written.
+   */
+  #placeRow(cols: AntStore['cols'], i: number, c: number): number {
+    const nav = this.navigation;
+    if (nav === null) return -1;
+    const nest = this.#nests.nestOfLayer(cols.layer[i] as number);
+    if (nest < 0 || nav.rooms.count(nest) <= 1) return -1;
+    const g = this.foundingGate;
+    return g !== null && !g.settled(c) ? -1 : nest;
+  }
+
+  /**
+   * The seat of the queen of nest `row` for the QUEEN field (`NestNavigation.queenSeat`): -1 = none,
+   * -2 = walking, else `cy << 16 | cx`. Reads the ledger and her columns, not the slot caches, so
+   * it is right after a load. Allocates nothing.
+   */
+  seatOf(row: number, ants: AntStore): number {
+    const L = this.#ledger;
+    const colony = this.#nests.colony[row] as number;
+    if (L.queenState[colony] !== QueenState.ALIVE) return -1;
+    const id = L.queenId[colony] as number;
+    if (id === 0 || !ants.isAlive(id)) return -1;
+    const i = idIndex(id);
+    const c = ants.cols;
+    if (
+      c.kind[i] !== Kind.QUEEN ||
+      ((c.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
+      c.layer[i] !== this.#nests.layer[row]
+    )
+      return -1;
+    const g = this.foundingGate;
+    if (g !== null && !g.settled(colony)) return -1;
+    if ((c.taskTarget[i] as number) !== 0) return -2;
+    return (((c.posY[i] as number) >> 8) << 16) | ((c.posX[i] as number) >> 8);
+  }
+
+  #air(nest: number, x: number, y: number): boolean {
+    const soil = this.#nests.soil;
+    return (
+      x >= 0 &&
+      y >= 0 &&
+      x < soil.width(nest) &&
+      y < soil.depth(nest) &&
+      soil.getSoil(nest, x, y) === 0
+    );
+  }
+
+  /** A step to neighbour `k` of `(x, y)` is allowed: the cell is air, and a diagonal passes air corners. */
+  #canStep(nest: number, x: number, y: number, k: number): boolean {
+    const dx = DX[k] as number;
+    const dy = DY[k] as number;
+    if (!this.#air(nest, x + dx, y + dy)) return false;
+    return k < 4 || (this.#air(nest, x + dx, y) && this.#air(nest, x, y + dy));
+  }
+
+  /**
+   * The next cell of a walk from `(x, y)` as `1 + (cy << 16 | cx)`, or 0 when none improves: in the
+   * preferred room `p` the seat step (strictly nearer the room's centroid by Chebyshev distance;
+   * ties the smaller squared distance, then the order), else the neighbour with the lowest QUEEN
+   * cost strictly below the cost here (ties the order).
+   */
+  #nextCell(nest: number, p: number, x: number, y: number): number {
+    const nav = this.navigation as NestNavigation;
+    const rooms = nav.rooms;
+    let best = -1;
+    if (rooms.roomAt(nest, x, y) === p) {
+      const gx = rooms.centroidX(nest, p);
+      const gy = rooms.centroidY(nest, p);
+      const ax = x > gx ? x - gx : gx - x;
+      const ay = y > gy ? y - gy : gy - y;
+      const cur = ax > ay ? ax : ay;
+      let bc = cur;
+      let bs = 0;
+      for (let k = 0; k < 8; k++) {
+        const nx = x + (DX[k] as number);
+        const ny = y + (DY[k] as number);
+        if (rooms.roomAt(nest, nx, ny) !== p || !this.#canStep(nest, x, y, k)) continue;
+        const dx = nx > gx ? nx - gx : gx - nx;
+        const dy = ny > gy ? ny - gy : gy - ny;
+        const c = dx > dy ? dx : dy;
+        if (c >= cur) continue;
+        const sq = dx * dx + dy * dy;
+        if (best >= 0 && (c > bc || (c === bc && sq >= bs))) continue;
+        bc = c;
+        bs = sq;
+        best = k;
+      }
+    } else {
+      let bv = nav.fields.cost(nest, Field.QUEEN, x, y);
+      for (let k = 0; k < 8; k++) {
+        if (!this.#canStep(nest, x, y, k)) continue;
+        const v = nav.fields.cost(nest, Field.QUEEN, x + (DX[k] as number), y + (DY[k] as number));
+        if (v >= bv) continue;
+        bv = v;
+        best = k;
+      }
+    }
+    if (best < 0) return 0;
+    return 1 + (((y + (DY[best] as number)) << 16) | (x + (DX[best] as number)));
+  }
+
+  #sit(cols: AntStore['cols'], i: number): void {
+    cols.taskTarget[i] = 0;
+    cols.taskTimer[i] = 0;
+  }
+
+  #abort(cols: AntStore['cols'], i: number, nest: number): void {
+    this.#sit(cols, i);
+    (this.navigation as NestNavigation).reseed(nest);
+  }
+
+  /** Every tick: a walking queen takes a step (before she lays). */
+  #walk(w: World): void {
+    const cols = w.ants.cols;
+    const nav = this.navigation as NestNavigation;
+    for (let c = 0; c < this.#ledger.colonyCount; c++) {
+      const i = this.#slot[c] as number;
+      if (i < 0 || (cols.taskTarget[i] as number) === 0) continue;
+      if (((cols.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+      if (cols.kind[i] !== Kind.QUEEN) continue;
+      const nest = this.#placeRow(cols, i, c);
+      const p = nest < 0 ? 0 : nav.climate.preferredBrood(nest);
+      if (nest < 0 || p === 0) {
+        // rooms merged, or every BROOD room is gone: she seats where she stands
+        const row = this.#nests.nestOfLayer(cols.layer[i] as number);
+        this.#sit(cols, i);
+        if (row >= 0) nav.reseed(row);
+        continue;
+      }
+      const t = (cols.taskTimer[i] as number) + 1;
+      cols.taskTimer[i] = t > 65_535 ? 65_535 : t;
+      const code = (cols.taskTarget[i] as number) - 1;
+      const nx = code & 0xffff;
+      const ny = code >>> 16;
+      if (this.#air(nest, nx, ny)) {
+        if (!stepQueenTo(cols, i, nx * 256 + 128, ny * 256 + 128, this.#walkStep)) continue;
+      }
+      // at the centre of the cell, or the cell was closed: choose the next one from her own cell
+      const cx = (cols.posX[i] as number) >> 8;
+      const cy = (cols.posY[i] as number) >> 8;
+      const next = this.#nextCell(nest, p, cx, cy);
+      if (next !== 0) cols.taskTarget[i] = next;
+      else if (nav.rooms.roomAt(nest, cx, cy) === p)
+        this.#sit(cols, i); // seated
+      else this.#abort(cols, i, nest);
+    }
+  }
+
+  /** Once per physiology period: a seated queen counts her stay and may start a walk; a walk may time out. */
+  #place(cols: AntStore['cols'], i: number, c: number, period: number): void {
+    const nest = this.#placeRow(cols, i, c);
+    if (nest < 0) return;
+    const nav = this.navigation as NestNavigation;
+    if ((cols.taskTarget[i] as number) !== 0) {
+      if ((cols.taskTimer[i] as number) >= this.#walkTimeoutTicks) this.#abort(cols, i, nest);
+      return;
+    }
+    // the first look after she sat down (or the rule came on): the QUEEN field takes her seat
+    if ((cols.taskTimer[i] as number) === 0) nav.reseed(nest);
+    const t = (cols.taskTimer[i] as number) + period;
+    cols.taskTimer[i] = t > 65_535 ? 65_535 : t;
+    const p = nav.climate.preferredBrood(nest);
+    const cx = (cols.posX[i] as number) >> 8;
+    const cy = (cols.posY[i] as number) >> 8;
+    const room = nav.rooms.roomAt(nest, cx, cy);
+    if (p === 0 || room === p) return;
+    const flooded = room > 0 && (nav.climate.roomFlags(nest, room) & RoomFlag.FLOODED) !== 0;
+    if (!flooded && t < this.#minStayTicks) return;
+    if (nav.fields.cost(nest, Field.BROOD, cx, cy) >= UNREACHABLE) return;
+    // start: the QUEEN field now seeds the preferred room, and she takes her first step
+    cols.taskTimer[i] = 0;
+    cols.taskTarget[i] = 1 + ((cy << 16) | cx);
+    nav.reseed(nest);
+    const next = this.#nextCell(nest, p, cx, cy);
+    if (next === 0) this.#abort(cols, i, nest);
+    else cols.taskTarget[i] = next;
+  }
 
   #evaluate(tick: number, w: World): void {
     const ants = w.ants;
@@ -364,6 +563,7 @@ export class QueenSystem implements System<World> {
       L.layRateQ24[c] = Math.floor(
         (Math.floor((target * L.satietyQ16(c)) / ONE_Q16) * brake) / ONE_Q16,
       );
+      if (this.navigation !== null) this.#place(cols, i, c, period);
     }
   }
 
@@ -385,6 +585,11 @@ export class QueenSystem implements System<World> {
       const gate = this.foundingGate;
       if (gate !== null && !gate.mayLay(c, ctx.tick)) continue;
       let acc = (L.acc[c] as number) + (L.layRateQ24[c] as number);
+      if ((cols.taskTarget[i] as number) !== 0) {
+        // walking to the BROOD room: no egg, and no burst after the walk (rule S2)
+        L.acc[c] = acc > EGG_Q24 ? EGG_Q24 : acc;
+        continue;
+      }
       if (acc >= EGG_Q24) {
         const buf = cols.broodFed[i] as number;
         if (buf >= prot && ants.liveCount < room && this.#spawnEgg(ctx, w, i, c)) {
@@ -415,7 +620,17 @@ export class QueenSystem implements System<World> {
     const nav = this.navigation;
     const preferred =
       nav !== null && nav.rooms.count(nest) > 1 ? nav.climate.preferredBrood(nest) : 0;
-    if (preferred > 0) nav?.rooms.pointInRoom(nest, preferred, lo, hi, pt);
+    // rule S2: a settled queen of a nest with several rooms lays into the room she sits in
+    const seat =
+      nav !== null && this.#placeRow(cols, queen, colony) >= 0
+        ? nav.rooms.roomAt(
+            nest,
+            (cols.posX[queen] as number) >> 8,
+            (cols.posY[queen] as number) >> 8,
+          )
+        : 0;
+    if (seat > 0) nav?.rooms.pointInRoom(nest, seat, lo, hi, pt);
+    else if (preferred > 0) nav?.rooms.pointInRoom(nest, preferred, lo, hi, pt);
     else if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt)) {
       // a founding queen's only room is hers (M2-F); a legacy chamber has no gate and a BROOD zone
       if (this.foundingGate === null || !nests.pointInZoneHalves(nest, ZoneKind.QUEEN, lo, hi, pt))

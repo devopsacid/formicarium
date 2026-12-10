@@ -90,6 +90,8 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
     hungry(i) {
       const c = ants.cols;
       if (c.kind[i] !== Kind.QUEEN || ledger.famine[c.colony[i] as number] !== 0) return false;
+      // she is not fed while she walks to the BROOD room (ADR-006 M2-BAL3, rule S2)
+      if ((c.taskTarget[i] as number) !== 0) return false;
       return (c.broodFed[i] as number) * 2 < capOf(i);
     },
     feed(i, ng) {

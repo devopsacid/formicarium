@@ -33,6 +33,7 @@ import { MARK_AUTO, type DigSystem } from './dig.ts';
 import { syncEntranceFlags } from './collapse.ts';
 import type { NaniticHooks } from './brood.ts';
 import type { ColonyLedger, QueenFoundingGate } from './queen.ts';
+import { stepQueenTo } from './queen-walk.ts';
 import { EGG_Q24 } from './queen.ts';
 import type { BroodSystem } from './brood.ts';
 import { NestState, type NestTable } from './nest.ts';
@@ -293,6 +294,11 @@ export class FoundingSystem implements System<World>, QueenFoundingGate {
   claustral(colony: number): boolean {
     const s = this.ledger.state[colony] as number;
     return s === FoundingState.SEALED || s === FoundingState.NANITICS;
+  }
+
+  /** The colony is open: the queen's own rules (the walk to the BROOD room) apply, not founding's. */
+  settled(colony: number): boolean {
+    return (this.ledger.state[colony] as number) >= FoundingState.OPEN;
   }
 
   mayLay(colony: number, tick: number): boolean {
@@ -614,20 +620,7 @@ export class FoundingSystem implements System<World>, QueenFoundingGate {
 
   /** Move the queen one step toward `(tx, ty)` (section pu): vertical first. True when she is there. */
   #stepTo(q: number, tx: number, ty: number): boolean {
-    const cols = this.#c;
-    const step = this.#walkStep;
-    let x = cols.posX[q] as number;
-    let y = cols.posY[q] as number;
-    if (y !== ty) {
-      y = y < ty ? Math.min(ty, y + step) : Math.max(ty, y - step);
-      cols.heading[q] = ty > (cols.posY[q] as number) ? 16_384 : 49_152;
-    } else if (x !== tx) {
-      x = x < tx ? Math.min(tx, x + step) : Math.max(tx, x - step);
-      cols.heading[q] = tx > (cols.posX[q] as number) ? 0 : 32_768;
-    }
-    cols.posX[q] = x;
-    cols.posY[q] = y;
-    return x === tx && y === ty;
+    return stepQueenTo(this.#c, q, tx, ty, this.#walkStep);
   }
 
   #seal(c: number, q: number, tick: number): void {

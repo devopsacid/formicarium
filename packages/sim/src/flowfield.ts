@@ -263,6 +263,13 @@ export class FlowFields {
  * rooms, EXIT field, room distances, climate and preferred rooms, the remaining fields.
  */
 export class NestNavigation {
+  /**
+   * The seat of the queen of a row (set by the scenario installer, null elsewhere): -1 = no queen
+   * or the rule is off, -2 = she is walking to the preferred BROOD room, otherwise `cy << 16 | cx`
+   * of the cell she sits in. In a row with several rooms it moves the QUEEN seeds to her room
+   * (ADR-006 addendum M2-BAL3, rule S2). Must read hashed state only and allocate nothing.
+   */
+  queenSeat: ((row: number) => number) | null = null;
   readonly nests: NestTable;
   readonly soil: SoilGrid;
   readonly rooms: RoomMap;
@@ -344,6 +351,18 @@ export class NestNavigation {
   environment(row: number): void {
     if (!this.soil.isFilled(row)) return;
     if (!this.climate.recompute(row)) return;
+    this.fields.prev(row).set(this.fields.state(row));
+    this.#listN = 0;
+    this.#seedsAndFields(row, false);
+  }
+
+  /**
+   * Run the effective-seed pass of a row again without a plane change or a room rebuild: the
+   * QUEEN seeds follow the queen (`queenSeat`). Only the fields whose seeds changed are
+   * recomputed. Called when she starts or aborts a walk and when she dies.
+   */
+  reseed(row: number): void {
+    if (!this.soil.isFilled(row)) return;
     this.fields.prev(row).set(this.fields.state(row));
     this.#listN = 0;
     this.#seedsAndFields(row, false);
@@ -521,6 +540,25 @@ export class NestNavigation {
     const en = 1 << Field.ENTRY;
     const sp = 1 << Field.SPARE;
     const queenOwn = cQueen > 0;
+    // a nest of several rooms with a queen who lives in it: the QUEEN seeds are her room (or her
+    // cell in a tunnel); while she walks, the preferred BROOD room (rule S2)
+    let seatRoom = 0;
+    let seatCell = -1;
+    let seated = false;
+    const seatHook = this.queenSeat;
+    if (seatHook !== null && this.rooms.count(row) > 1) {
+      const seat = seatHook(row);
+      if (seat === -2 && prefBrood > 0) {
+        seated = true;
+        seatRoom = prefBrood;
+      } else if (seat >= 0) {
+        const cx = seat & 0xffff;
+        const cy = seat >>> 16;
+        seatRoom = this.rooms.roomAt(row, cx, cy);
+        seatCell = (cy + HEAD) * stride + cx;
+        seated = true;
+      }
+    }
     const storeOwn = cStore > 0;
     const entryOwn = cEntry > 0;
     let n = this.#listN;
@@ -534,7 +572,17 @@ export class NestNavigation {
       const was = prev[i] as number;
       const r = raw[i] as number;
       let e = old & (AIR | 1); // AIR and EXIT as scanned
-      if (queenOwn ? (r & R_QUEEN) !== 0 : queenRoom > 0 ? ids[i] === queenRoom : (old & 1) !== 0)
+      if (
+        seated
+          ? seatRoom > 0
+            ? ids[i] === seatRoom
+            : i === seatCell
+          : queenOwn
+            ? (r & R_QUEEN) !== 0
+            : queenRoom > 0
+              ? ids[i] === queenRoom
+              : (old & 1) !== 0
+      )
         e |= q;
       if (prefBrood > 0 ? ids[i] === prefBrood && (r & R_BROOD) !== 0 : (e & q) !== 0) e |= b;
       if (prefPupa > 0 ? ids[i] === prefPupa && (r & R_PUPA) !== 0 : (e & b) !== 0) e |= p;

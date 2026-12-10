@@ -465,6 +465,9 @@ function loadLiving(
       decayTicks: tuning.colony.corpseDecayTicks,
       periodTicks: tuning.colony.physiologyPeriodTicks,
       clock: () => sim.nextTick,
+      onQueenDeath: (row) => {
+        if (nav.queenSeat !== null) nav.reseed(row);
+      },
     },
     scenario.colonyCount,
   );
@@ -619,7 +622,8 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   // S2-C nest tasks: nurses carry the protein while the allocation is on, and the brood and the
   // queen stop drawing it from the store themselves
   const nav = c.nav as NestNavigation;
-  living.queen.navigation = nav; // eggs go to the preferred BROOD room of a nest with several rooms
+  living.queen.navigation = nav; // the queen lives in the preferred BROOD room of a nest with several rooms (S2)
+  nav.queenSeat = (row) => living.queen.seatOf(row, sim.world.ants);
   const walker = new NestWalker(
     sim.world.ants.cols,
     c.tuning.ant,
