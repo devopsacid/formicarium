@@ -587,3 +587,49 @@ describe('the colony digs collapse debris out again (numbers file 15.3 R2)', () 
     expect(loose()).toBe(0);
   }, 60_000);
 });
+
+describe('a missing-kind block is only marked where the colony can dig to it (M2-DIG, seed 11 of m2-nest)', () => {
+  const blockMarks = (c: Colony, tag: number, x0: number, x1: number): number => {
+    const g = c.nests.soil;
+    let n = 0;
+    for (let y = 1; y < 64; y++)
+      for (let x = x0; x < x1; x++)
+        if ((g.getMark(0, x, y) & Mark.DIG) !== 0 && g.getMark(0, x, y) >> 4 === tag) n++;
+    return n;
+  };
+
+  it('a ROOT line across the right-hand tunnel and one in the way below: the block goes left, never behind the root', () => {
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE),
+    );
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    // room B is x 50..53, y 4..7: a root line along its right wall, a root cell in the block below
+    for (let y = 1; y < 60; y++) g.setSoil(0, 54, y, (Material.ROOT << 4) | 15);
+    g.setSoil(0, 51, 14, (Material.ROOT << 4) | 15);
+    for (let k = 0; k < 40 && c.nests.tagCells(0, ZoneKind.BROOD) === 0; k++) c.sim.step();
+    for (let k = 0; k < 40; k++) c.sim.step();
+    expect(blockMarks(c, ZoneKind.BROOD, 55, 128)).toBe(0);
+    expect(blockMarks(c, ZoneKind.BROOD, 0, 50)).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('roots on every side: the colony marks no block and falls back to widening its room', () => {
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE),
+    );
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    for (let y = 1; y < 60; y++) {
+      g.setSoil(0, 54, y, (Material.ROOT << 4) | 15);
+      g.setSoil(0, 46, y, (Material.ROOT << 4) | 15);
+    }
+    g.setSoil(0, 51, 14, (Material.ROOT << 4) | 15);
+    for (let k = 0; k < 400; k++) c.sim.step();
+    expect(blockMarks(c, ZoneKind.BROOD, 0, 128)).toBe(0);
+    expect(c.nests.cellsDug[0]).toBeGreaterThan(0); // it widens the QUEEN room instead of standing still
+  }, 60_000);
+});
