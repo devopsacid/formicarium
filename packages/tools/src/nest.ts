@@ -8,12 +8,12 @@
  * - F12b: the colony is alive at the end (a queen and at least one worker) in at least 95 % of the
  *   seeds (19 of 20).
  * - A3 (report only): game days in which a tagged room has no path to an entrance, and the
- *   longest such span (sampled every 72 ticks, 0.01 gd).
+ *   longest such span (sampled every 72 ticks, 0.01 gd, from the opening of a founding colony).
  *
  * Per seed it also reports the cells fallen, the collapse triggers that changed cells, the debris
  * cells the colony has re-dug (cells fallen minus debris still marked at the end) and the workers.
  */
-import { DeathCause } from '@formicarium/protocol';
+import { DeathCause, FoundingState } from '@formicarium/protocol';
 import { Flag, Kind, Material, Mark, createScenarioSim, type Colony } from '@formicarium/sim';
 
 const DAY = 7200;
@@ -90,6 +90,9 @@ export function measureNestSeed(scenario: string, seed: number, days: number): N
     c.sim.step();
     const t = c.sim.nextTick;
     if (t % SAMPLE !== 0) continue;
+    // a sealed founding chamber has no path to an entrance by design: count from the opening
+    const f = c.living?.founding;
+    if (f !== null && f !== undefined && f.state(0) !== FoundingState.OPEN) continue;
     if (cutOff(c)) {
       cutoffTicks += SAMPLE;
       if (spanStart < 0) spanStart = t - SAMPLE;
