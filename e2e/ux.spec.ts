@@ -45,6 +45,8 @@ test.describe('first-run guidance', () => {
     await expect(page.locator('#help-dialog')).toBeVisible();
     await expect(page.locator('#help-dialog')).toContainText('find food and lay trails');
     await expect(page.locator('#help-keys')).toContainText('Pause or resume');
+    // Escape is read by the dialog only once focus is inside it: wait for that state, not a delay
+    await expect(page.locator('#help-title')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#help-dialog')).toHaveCount(0);
   });
@@ -350,6 +352,7 @@ test.describe('failure states', () => {
     await page.locator('#problem-choose').click();
     await expect(page.locator('#world-dialog')).toBeVisible();
     await expect(page.locator('#world-dialog input[name="world-scenario"]').first()).toBeVisible();
+    await expect(page.locator('#world-title')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#world-dialog')).toHaveCount(0);
     await page.locator('#problem-default').click();

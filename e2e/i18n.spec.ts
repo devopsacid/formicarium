@@ -166,6 +166,7 @@ test.describe('Slovak layout', () => {
           return bad;
         });
       expect(await report()).toEqual([]);
+      await expect(page.locator('#help-title')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.locator('#help-dialog')).toHaveCount(0);
       await openMenu(page);

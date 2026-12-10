@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
 import {
   MAX_NEW_WORLD_ANTS,
@@ -25,7 +25,9 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
   const { state, store, handlers } = props;
   const open = state.worldOpen;
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
+  // Layout effect: focus is inside the dialog before the first paint, so an Escape pressed the
+  // moment the dialog is visible reaches its key handler (a passive effect ran after the paint).
+  useLayoutEffect(() => {
     if (open) title.current?.focus();
   }, [open]);
   if (!open) return null;
@@ -81,32 +83,34 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
           </div>
           <fieldset class="world-cards">
             <legend>{t('world.scenario')}</legend>
-            {worldChoices(state.warScenarios, state.livingScenarios).map((c) => (
-              <label
-                class="world-card"
-                key={c.id}
-                data-scenario={c.id}
-                data-current={running === c.id}
-                data-selected={state.draftScenario === c.id}
-              >
-                <input
-                  type="radio"
-                  name="world-scenario"
-                  id={`world-scenario-${c.id}`}
-                  value={c.id}
-                  checked={state.draftScenario === c.id}
-                  onChange={() => store.set({ draftScenario: c.id })}
-                />
-                <span class="world-card-title">
-                  {t(c.title)}
-                  <span class={`world-tag world-tag-${c.tag}`}>{t(TAG_KEY[c.tag])}</span>
-                  {running === c.id && (
-                    <span class="world-tag world-tag-current">{t('world.current')}</span>
-                  )}
-                </span>
-                <span class="world-card-desc">{t(c.desc)}</span>
-              </label>
-            ))}
+            {worldChoices(state.warScenarios, state.livingScenarios, state.nestScenarios).map(
+              (c) => (
+                <label
+                  class="world-card"
+                  key={c.id}
+                  data-scenario={c.id}
+                  data-current={running === c.id}
+                  data-selected={state.draftScenario === c.id}
+                >
+                  <input
+                    type="radio"
+                    name="world-scenario"
+                    id={`world-scenario-${c.id}`}
+                    value={c.id}
+                    checked={state.draftScenario === c.id}
+                    onChange={() => store.set({ draftScenario: c.id })}
+                  />
+                  <span class="world-card-title">
+                    {t(c.title)}
+                    <span class={`world-tag world-tag-${c.tag}`}>{t(TAG_KEY[c.tag])}</span>
+                    {running === c.id && (
+                      <span class="world-tag world-tag-current">{t('world.current')}</span>
+                    )}
+                  </span>
+                  <span class="world-card-desc">{t(c.desc)}</span>
+                </label>
+              ),
+            )}
           </fieldset>
           <details class="world-advanced">
             <summary>{t('world.advanced')}</summary>

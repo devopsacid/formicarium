@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { QUICKLOAD_KEY, QUICKSAVE_KEY } from '../saves/saves-store.ts';
 import { t, tt, type MessageKey } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
@@ -34,7 +34,9 @@ export function HelpDialog(props: { state: HudState; store: HudStore; handlers: 
   const { state, store, handlers } = props;
   const open = state.helpOpen;
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
+  // Layout effect: focus is inside the dialog before the first paint, so an Escape pressed the
+  // moment the dialog is visible reaches its key handler (a passive effect ran after the paint).
+  useLayoutEffect(() => {
     if (open) title.current?.focus();
   }, [open]);
   if (!open) return null;

@@ -41,8 +41,10 @@ interface Fm {
 for (const { mode, url } of STUB_V2_MODES) {
   test.describe(`protocol v3 on the v2 stub: ${mode}`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.goto(url);
-      await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(FIXTURE_TICK_A);
+      // WebKit sometimes never reaches `load` here (CI run 48476532728 waited out the 90 s test
+      // timeout in goto): the test needs the app's state, not the load event, so wait for that.
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await expect.poll(() => tickOf(page), { timeout: 30_000 }).toBeGreaterThan(FIXTURE_TICK_A);
       await expect.poll(async () => (await info(page)).piles).toBe(2);
     });
 

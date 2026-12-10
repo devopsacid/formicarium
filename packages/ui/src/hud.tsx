@@ -1,6 +1,6 @@
 import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protocol';
 import { render, type ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
 import { formatNumber, plural, t, tt, type MessageKey } from './i18n/index.ts';
 import { useLocale } from './i18n/use-locale.ts';
@@ -238,8 +238,8 @@ export function IntroCard(props: { handlers: HudHandlers }) {
   };
   const primary = useRef<HTMLButtonElement>(null);
   // The card is the first thing a new player meets: the main button takes focus, and Escape
-  // means "Just explore".
-  useEffect(() => {
+  // means "Just explore". A layout effect, so focus is there before the card is first seen.
+  useLayoutEffect(() => {
     primary.current?.focus({ preventScroll: true });
   }, []);
   return (
@@ -357,7 +357,7 @@ export function ConfirmNewWorld(props: {
   const { state, store, handlers } = props;
   const choice = state.confirmNew;
   const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (choice !== null) keep.current?.focus();
   }, [choice]);
   if (choice === null) return null;
