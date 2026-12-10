@@ -515,6 +515,39 @@ describe('colony marking uses the rain-wet span', () => {
   });
 });
 
+describe('the block tunnel passes the planned span (numbers file 15.3 R1)', () => {
+  it('a sand pocket in the ceiling of the side tunnel: the STORE block tunnel is shortened to the planned span', () => {
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE),
+    );
+    c.sim.step();
+    gatherInB(c);
+    const g = c.nests.soil;
+    // the queen room B is x 50..53, y 4..7: sand in the ceiling row (5) of its right-hand tunnel (row 6)
+    for (let x = 54; x < 62; x++) g.setSoil(0, x, 5, (Material.SAND << 4) | 15);
+    const storeMarks = (): number => {
+      let n = 0;
+      for (let y = 1; y < 40; y++)
+        for (let x = 0; x < 128; x++)
+          if (g.getSoil(0, x, y) !== 0 && g.getMark(0, x, y) === ((ZoneKind.STORE << 4) | 9)) n++;
+      return n;
+    };
+    for (let k = 0; k < 60_000 && storeMarks() === 0; k++) c.sim.step();
+    expect(storeMarks()).toBeGreaterThan(0);
+    // the colony's tunnel cells on row 6 right of room B: general tag, marked by the colony
+    let tunnel = 0;
+    for (let x = 54; x < 70; x++) {
+      const m = g.getMark(0, x, 6);
+      if ((m & 8) !== 0 && m >> 4 === 0) tunnel++;
+    }
+    expect(tunnel).toBeGreaterThan(0);
+    expect(tunnel).toBeLessThanOrEqual(5);
+    // sand is the planned span 3 in the wet layer: the tunnel and the block both pass `overspan`
+    expect(tunnel).toBe(3);
+  }, 60_000);
+});
+
 describe('the colony digs collapse debris out again (numbers file 15.3 R2)', () => {
   it('a collapse marks the debris, and the DIG task turns it back into air', () => {
     const c = colony(11);
