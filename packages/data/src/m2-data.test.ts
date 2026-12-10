@@ -614,6 +614,7 @@ describe('tuning section disease (numbers file section 7.2)', () => {
     ['contactInfectionKillFraction', 0.05],
     ['groomingClearFraction', 0.2],
     ['selfGroomClearPerRealDay', 0.5],
+    ['allogroomContactsPerRealDay', 8],
     ['nurseBroodGroomClearFraction', 0.3],
     ['exposedCarryRealDays', 1],
     ['infectionLethalRealDays', 3],
@@ -625,6 +626,18 @@ describe('tuning section disease (numbers file section 7.2)', () => {
     const a = clone(TUNING) as unknown as { disease: Record<string, number> };
     a.disease['infectionKillFraction'] = 0.9;
     expect(() => validateTuning(a)).toThrow(/tuning\.disease\.infectionKillFraction/);
+  });
+  it('allogroomContactsPerRealDay accepts 0 (off) to 20 and rejects outside', () => {
+    for (const v of [0, 20]) {
+      const a = clone(TUNING) as unknown as { disease: Record<string, number> };
+      a.disease['allogroomContactsPerRealDay'] = v;
+      expect(() => validateTuning(a)).not.toThrow();
+    }
+    for (const v of [-1, 21]) {
+      const a = clone(TUNING) as unknown as { disease: Record<string, number> };
+      a.disease['allogroomContactsPerRealDay'] = v;
+      expect(() => validateTuning(a)).toThrow(/tuning\.disease\.allogroomContactsPerRealDay/);
+    }
   });
   it('the contact route is no deadlier than the room route', () => {
     const a = clone(TUNING) as unknown as { disease: Record<string, number> };

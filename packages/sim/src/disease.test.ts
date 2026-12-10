@@ -10,6 +10,8 @@ import { DAY, base, hashOf, run, variant, workersOf } from './nest-test-util.ts'
 vi.setConfig({ testTimeout: 120_000 });
 
 const CERTAIN = 0xffffffff;
+/** Hash of the rate-0 test below, taken on the trophallaxis-only model before the rule existed. */
+const RATE_ZERO_HASH = '7f2692ba914ed805';
 
 /** A runtime whose disease numbers are overridden, and whose corpses are never cue-active (no undertakers). */
 function rtOf(over: Partial<RuntimeDisease> = {}, workers = 40): Runtime {
@@ -25,8 +27,13 @@ function rtOf(over: Partial<RuntimeDisease> = {}, workers = 40): Runtime {
   };
 }
 
-function colonyWith(over: Partial<RuntimeDisease> = {}, disease = true): Colony {
-  const c = createScenarioSim({ seed: 5, scenario: 'm1-colony', runtime: rtOf(over), disease });
+function colonyWith(over: Partial<RuntimeDisease> = {}, disease = true, workers = 40): Colony {
+  const c = createScenarioSim({
+    seed: 5,
+    scenario: 'm1-colony',
+    runtime: rtOf(over, workers),
+    disease,
+  });
   c.tasks!.allocationEnabled = false;
   c.sim.step();
   return c;
@@ -298,5 +305,162 @@ describe('no effect when there is no source', () => {
     }
     expect(hashOf(a)).toBe(hashOf(b));
     expect(base.scenario.id).toBe('m1-colony');
+  });
+});
+
+describe('proximity allogrooming (numbers file section 14.2)', () => {
+  const D = (c: Colony) => c.living!.disease!;
+
+  /** A colony of `n` workers; nobody is stepped, so positions stay as placed. */
+  function still(over: Partial<RuntimeDisease>, n = 6): Colony {
+    return colonyWith(over, true, n);
+  }
+
+  /** Put every living entity far from the pair's bucket, then the pair `a`, `b` together. */
+  function isolate(c: Colony, ids: number[]): void {
+    const cols = c.sim.world.ants.cols;
+    const keep = new Set(ids);
+    for (let i = 0; i < c.sim.world.ants.hwm; i++) {
+      if (((cols.flags[i] as number) & 1) === 0 || keep.has(i)) continue;
+      place(c, i, ZoneKind.STORE, 4);
+    }
+    ids.forEach((i) => place(c, i, ZoneKind.BROOD, 0));
+    c.hash.rebuild(cols, c.sim.world.ants.hwm, true);
+  }
+
+  function setExposed(c: Colony, i: number, tick: number): void {
+    const cols = c.sim.world.ants.cols;
+    cols.infection[i] = InfectionState.EXPOSED;
+    cols.deathTick[i] = tick;
+  }
+
+  it('converts allogroomContactsPerRealDay 8 to 0.1448 per 10-tick visit (life-history rate)', () => {
+    const d = loadDefaultRuntime('m2-nest').tuning.nest.disease;
+    expect((d.allogroomContactsPerTickQ32 * 10) / 4_294_967_296).toBeCloseTo(0.1448, 3);
+  });
+
+  it('with no self-grooming, 0.77-0.83 of 2,000 exposed ants with a healthy partner are cleared within the carry', () => {
+    const c = still({ selfGroomPerTickQ32: 0, killQ32: 0 });
+    const [a, b] = workersOf(c) as [number, number];
+    isolate(c, [a, b]);
+    expect(
+      c.hash.countAt(
+        c.sim.world.ants.cols.layer[a]!,
+        c.sim.world.ants.cols.posX[a]!,
+        c.sim.world.ants.cols.posY[a]!,
+      ),
+    ).toBe(2);
+    const cols = c.sim.world.ants.cols;
+    let cleared = 0;
+    for (let trial = 0; trial < 2_000; trial++) {
+      const t0 = 100_000 + trial * 1_000;
+      cols.infection[b] = 0;
+      cols.deathTick[b] = 0;
+      setExposed(c, a, t0);
+      for (let t = t0; t < t0 + 550; t += 10) {
+        D(c).visit(a, t);
+        if (cols.infection[a] === 0) break;
+      }
+      if (cols.infection[a] === 0) cleared++;
+    }
+    expect(cleared / 2_000).toBeGreaterThan(0.77);
+    expect(cleared / 2_000).toBeLessThan(0.83);
+  });
+
+  it('an exposed ant alone in its bucket has no allogrooming contacts', () => {
+    const c = still({ selfGroomPerTickQ32: 0, allogroomContactsPerTickQ32: CERTAIN / 10 });
+    const [a] = workersOf(c) as [number];
+    isolate(c, [a]);
+    setExposed(c, a, 5_000);
+    for (let t = 5_000; t < 5_500; t += 10) D(c).visit(a, t);
+    expect(D(c).counters.allogroomContacts).toBe(0);
+    expect(state(c, a)).toBe(InfectionState.EXPOSED);
+  });
+
+  it('a surface ant gets no allogrooming', () => {
+    const c = still({ selfGroomPerTickQ32: 0, allogroomContactsPerTickQ32: CERTAIN / 10 });
+    const [a, b] = workersOf(c) as [number, number];
+    isolate(c, [a, b]);
+    const cols = c.sim.world.ants.cols;
+    cols.layer[a] = 0;
+    cols.layer[b] = 0;
+    c.hash.rebuild(cols, c.sim.world.ants.hwm, true);
+    setExposed(c, a, 5_000);
+    for (let t = 5_000; t < 5_500; t += 10) D(c).visit(a, t);
+    expect(D(c).counters.allogroomContacts).toBe(0);
+  });
+
+  it('the partner is exposed by contact at about 0.05 per contact, and a contact happens once per visit', () => {
+    const c = still({
+      selfGroomPerTickQ32: 0,
+      groomClearQ32: 0,
+      allogroomContactsPerTickQ32: CERTAIN / 10,
+    });
+    const [a, b] = workersOf(c) as [number, number];
+    isolate(c, [a, b]);
+    const cols = c.sim.world.ants.cols;
+    const n = 4_000;
+    let hit = 0;
+    for (let k = 0; k < n; k++) {
+      const t = 10_000 + k * 10;
+      cols.infection[b] = 0;
+      cols.deathTick[b] = 0;
+      setExposed(c, a, t);
+      D(c).visit(a, t);
+      if (((cols.infection[b] as number) & 3) === InfectionState.EXPOSED) {
+        hit++;
+        expect(cols.infection[b]! & 4).toBe(4); // contact route
+      }
+    }
+    expect(D(c).counters.allogroomContacts).toBe(n);
+    expect(hit / n).toBeGreaterThan(0.035);
+    expect(hit / n).toBeLessThan(0.065);
+  });
+
+  it('draws the partner among the others of the bucket (never itself), all of them reachable', () => {
+    const c = still({
+      selfGroomPerTickQ32: 0,
+      groomClearQ32: 0,
+      contactTransmissionQ32: CERTAIN,
+      allogroomContactsPerTickQ32: CERTAIN / 10,
+    });
+    const ws = workersOf(c);
+    const [a, ...others] = ws.slice(0, 4) as [number, number, number, number];
+    isolate(c, [a, ...others]);
+    const cols = c.sim.world.ants.cols;
+    const seen = new Set<number>();
+    for (let k = 0; k < 200; k++) {
+      const t = 20_000 + k * 10;
+      for (const o of others) cols.infection[o] = 0;
+      setExposed(c, a, t);
+      D(c).visit(a, t);
+      for (const o of others) if (cols.infection[o]) seen.add(o);
+      expect(state(c, a)).toBe(InfectionState.EXPOSED);
+    }
+    expect([...seen].sort()).toEqual([...others].sort());
+  });
+
+  it('rate 0 reproduces the trophallaxis-only model (pinned hash of a disease run)', () => {
+    const c = colonyWith({
+      allogroomContactsPerTickQ32: 0,
+      contactTransmissionQ32: CERTAIN / 4,
+      groomClearQ32: CERTAIN / 5,
+    });
+    const cols = c.sim.world.ants.cols;
+    workersOf(c).forEach((w, k) => {
+      place(c, w, ZoneKind.BROOD, k % 3);
+      cols.crop[w] = k % 2 === 1 ? 0 : base.species[0]!.worker.cropCapNg;
+      if (k % 4 === 0) D(c).expose(w, false);
+    });
+    run(c, 1_200);
+    expect(D(c).counters.allogroomContacts).toBe(0);
+    expect(hashOf(c)).toBe(RATE_ZERO_HASH);
+  });
+
+  it('D1: m2-nest for one game day still has 0 exposures with the rule on', () => {
+    const on = createScenarioSim({ seed: 2, scenario: 'm2-nest' });
+    run(on, DAY);
+    const k = on.living!.disease!.counters;
+    expect(k.exposedRoom + k.exposedContact + k.allogroomContacts).toBe(0);
   });
 });
