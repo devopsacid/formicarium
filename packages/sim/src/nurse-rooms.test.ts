@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { ZoneKind } from '@formicarium/protocol';
+import { Lane } from './allocation.ts';
 import { NurseState } from './nurse.ts';
 import { colonyOf, slotsOf, variant, workersOf } from './nest-test-util.ts';
 import type { Colony } from './scenario.ts';
@@ -13,11 +14,11 @@ import { TaskId } from './tasks.ts';
 vi.setConfig({ testTimeout: 180_000 });
 
 /**
- * A chamber A (STORE, QUEEN) with two BROOD rooms off it: a big one B (the preferred room) and a
- * small one C. All larvae are put into C, so the preferred room holds none. Brood carrying is off,
- * so the larvae stay where they are.
+ * A chamber A (STORE, QUEEN) with a BROOD room B off it (the preferred room). All larvae are put
+ * into A, so the preferred room holds none (a queen room that holds the brood, as seeds 14 and 20
+ * of `fm nest` do). Brood carrying is off, so the larvae stay where they are.
  */
-function bigAndSmall(seed: number): { c: Colony; roomC: number; larvae: number[] } {
+function bigAndSmall(seed: number): { c: Colony; larvae: number[] } {
   const rt = variant({ piles: false, workers: 40, queens: 0, eggs: 0, larvae: 12, pupae: 0 });
   const rt2 = {
     ...rt,
@@ -28,6 +29,7 @@ function bigAndSmall(seed: number): { c: Colony; roomC: number; larvae: number[]
   };
   const c = colonyOf(rt2, seed);
   c.allocation!.freezeStimuli = true;
+  c.allocation!.setStimulus(0, Lane.NURSE, 255);
   c.nests.storePrey[0] = 1_000_000_000;
   c.nests.storeSugar[0] = 1_000_000_000;
   const g = c.nests.soil;
@@ -39,27 +41,24 @@ function bigAndSmall(seed: number): { c: Colony; roomC: number; larvae: number[]
       }
   g.carve(0, 80, 10, 24, 24, ZoneKind.BROOD); // B, big
   g.carve(0, 40, 15, 40, 1, 0);
-  g.carve(0, 80, 60, 8, 8, ZoneKind.BROOD); // C, small, below B
-  g.carve(0, 40, 17, 1, 50, 0);
-  g.carve(0, 40, 66, 41, 1, 0);
   g.commitTopology();
   const nav = c.nav!;
   const roomB = nav.rooms.roomAt(0, 90, 20);
-  const roomC = nav.rooms.roomAt(0, 84, 64);
-  expect(roomB).not.toBe(roomC);
+  const roomA = nav.rooms.roomAt(0, 10, 10);
+  expect(roomB).not.toBe(roomA);
   expect(nav.climate.preferredBrood(0)).toBe(roomB);
   const a = c.sim.world.ants.cols;
   const larvae = slotsOf(c, Kind.BROOD);
   larvae.forEach((l, k) => {
-    a.posX[l] = (81 + (k % 6)) * 256;
-    a.posY[l] = (61 + Math.floor(k / 6) * 3) * 256;
+    a.posX[l] = (6 + (k % 6)) * 256;
+    a.posY[l] = (6 + Math.floor(k / 6) * 3) * 256;
     a.broodFed[l] = 0;
   });
-  return { c, roomC, larvae };
+  return { c, larvae };
 }
 
 describe('SEEK goes to the room with the hungry larvae', () => {
-  it('feeds larvae that lie in a small room while a bigger BROOD room is preferred', () => {
+  it('feeds larvae that lie in the queen room while a BROOD room is preferred', () => {
     const { c, larvae } = bigAndSmall(5);
     const cols = c.sim.world.ants.cols;
     for (const w of workersOf(c)) c.tasks!.setTask(w, TaskId.NURSE, NurseState.FETCH);

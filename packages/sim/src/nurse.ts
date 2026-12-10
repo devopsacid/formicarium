@@ -14,7 +14,8 @@
  * dies or quits leaves nothing to clean up.
  */
 import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
-import type { NestTable } from './nest.ts';
+import { MAX_NESTS, type NestTable } from './nest.ts';
+import { MAX_ROOMS_PER_NEST } from './rooms.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { ColonyLedger } from './queen.ts';
 import { queenBufferCapNg } from './queen.ts';
@@ -139,6 +140,10 @@ export class NurseTask {
   readonly #probeMax: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
   readonly #lookMax: number;
+  /** Per nest: the tick `#seekRoomOf` was computed at (-1: never) and its answer. */
+  readonly #seekTick = new Int32Array(MAX_NESTS).fill(-1);
+  readonly #seekRoomOf = new Int32Array(MAX_NESTS);
+  readonly #roomHungry = new Int32Array(MAX_ROOMS_PER_NEST + 1);
 
   constructor(o: NurseOptions) {
     this.#o = o;
@@ -285,6 +290,28 @@ export class NurseTask {
       randTo(ctx.seed, this.#key, Math.floor(ctx.tick / this.#waypointTicks), id, 20);
       const lo = (randCell[0] as number) & 0xffff;
       const hi = (randCell[0] as number) >>> 16;
+      // a nest of several rooms: the room that holds the most hungry larvae (numbers file 17.6 S1)
+      const rooms = this.#o.nav.rooms;
+      if (rooms.count(nest) > 1) {
+        const room = this.#seekRoom(nest, ctx.tick);
+        if (room > 0) {
+          rooms.pointInRoom(nest, room, lo, hi, pt);
+          const field =
+            room === this.#o.nav.climate.preferredBrood(nest) ? F_BROOD : this.#fieldOf(nest, room);
+          walker.steerTo(
+            i,
+            dt,
+            id,
+            ctx,
+            this.#o.nav,
+            nest,
+            field,
+            pt[0] as number,
+            pt[1] as number,
+          );
+          return;
+        }
+      }
       if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
         nests.pointInChamberHalves(nest, lo, hi, pt);
       walker.steerTo(i, dt, id, ctx, this.#o.nav, nest, F_BROOD, pt[0] as number, pt[1] as number);
@@ -321,6 +348,59 @@ export class NurseTask {
         c.posY[j] as number,
       );
     else walker.steer(i, dt, id, ctx, dx, dy);
+  }
+
+  /** The flow field that leads into a room other than the preferred BROOD room (F_BROOD: none does). */
+  #fieldOf(nest: number, room: number): number {
+    const rooms = this.#o.nav.rooms;
+    if (rooms.tagCount(nest, room, ZoneKind.QUEEN) > 0) return F_QUEEN;
+    return rooms.tagCount(nest, room, ZoneKind.STORE) > 0 ? F_STORE : F_BROOD;
+  }
+
+  /**
+   * The room a nurse with a portion searches in a nest of several rooms: the room holding the most
+   * hungry larvae (ties: the preferred BROOD room, then the lowest id), the preferred BROOD room
+   * when no larva is hungry. Only rooms a flow field leads to qualify (the preferred BROOD room,
+   * the QUEEN room and a STORE room: the BROOD field is seeded in the preferred room only); a
+   * larva elsewhere is carried to the preferred room by the brood movers. Computed once per tick
+   * and nest from the columns, so a loaded save gives the same answer as a straight run.
+   */
+  #seekRoom(nest: number, tick: number): number {
+    if (this.#seekTick[nest] === tick) return this.#seekRoomOf[nest] as number;
+    const { ants, nests, hooks, nav } = this.#o;
+    const c = ants.cols;
+    const rooms = nav.rooms;
+    const pref = nav.climate.preferredBrood(nest);
+    const per = this.#roomHungry;
+    const count = rooms.count(nest);
+    per.fill(0, 0, count + 1);
+    const layer = nests.layer[nest] as number;
+    const brood = hooks.brood;
+    if (brood !== null)
+      for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
+        if (
+          c.layer[i] !== layer ||
+          c.kind[i] !== Kind.BROOD ||
+          c.broodStage[i] !== 1 ||
+          ((c.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
+          !brood.hungry(i)
+        )
+          continue;
+        const r = rooms.roomAt(nest, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+        if (r > 0) per[r] = (per[r] as number) + 1;
+      }
+    let best = pref;
+    let bestN = pref > 0 ? (per[pref] as number) : 0;
+    for (let r = 1; r <= count; r++) {
+      const n = per[r] as number;
+      if (n <= bestN) continue;
+      if (r !== pref && this.#fieldOf(nest, r) === F_BROOD) continue;
+      best = r;
+      bestN = n;
+    }
+    this.#seekTick[nest] = tick;
+    this.#seekRoomOf[nest] = best;
+    return best;
   }
 
   /** The target is gone or no longer wants food: look for another one with the portion. */
