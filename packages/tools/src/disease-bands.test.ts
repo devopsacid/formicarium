@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatDiseaseBands, runD3 } from './disease-bands.ts';
+import { formatDiseaseBands, runD2, runD3 } from './disease-bands.ts';
 import { main } from './cli.ts';
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -25,5 +25,20 @@ describe('fm disease-bands', () => {
     const code = main(['bogus'], { out: () => undefined, err: (t) => err.push(t) });
     expect(code).not.toBe(0);
     expect(err.join('')).toContain('fm disease-bands');
+  });
+});
+
+describe('D2: corpse room, arm A (numbers file 7.3, 15.4)', () => {
+  const r = runD2(3);
+  it('exposes a tenth of the room occupants and kills in most seeds', () => {
+    expect(r.runs).toHaveLength(3);
+    expect(r.share).toBeGreaterThanOrEqual(0.1);
+    expect(r.withDeath).toBe(3);
+    expect(r.pass).toBe(true);
+  });
+  it('prints the D2 table and the 4-10 expectation of D3b', () => {
+    const text = formatDiseaseBands(runD3(1), { a: [1], b: [4], ratio: 4 }, r);
+    expect(text).toContain('D2 PASS');
+    expect(text).toContain('about 4-10');
   });
 });

@@ -8,7 +8,7 @@
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
- *   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
+ *   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
  *   fm founding [scenario] [--seeds N] [--days D] [--gate]   founding bands F1-F6 of the M2 numbers file
  *   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   rain bands F12, F12b and A3 on m2-nest
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
@@ -33,7 +33,7 @@ import { formatNestRain, measureNestSeed, nestRainCommand } from './nest.ts';
 import { runNestRainParallel } from './nest-parallel.ts';
 import { formatWar, runWarSeed, warCommand } from './war.ts';
 import { runWarParallel } from './war-parallel.ts';
-import { formatDiseaseBands, runD3, runD3b } from './disease-bands.ts';
+import { formatDiseaseBands, runD2, runD3, runD3b } from './disease-bands.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
@@ -54,7 +54,7 @@ const USAGE = `usage:
   fm founding [scenario] [--seeds N] [--days D] [--gate]   M2 founding bands F1 to F6 (ADR-006 section 8)
   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   M2 rain bands F12, F12b, A3 (numbers file 9, 15.3)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
-  fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
+  fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -65,6 +65,7 @@ const BOOLEAN_FLAGS = new Set([
   'gate',
   'no-trail',
   'no-controls',
+  'no-d2',
   'no-d3b',
   'json',
   'mirror',
@@ -265,9 +266,10 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
     if (command === 'disease-bands') {
       const seeds = intFlag(flags, 'seeds', 20);
       const d3 = runD3(seeds);
-      const d3b = flags.has('no-d3b') ? null : runD3b(Math.min(seeds, 5));
-      io.out(formatDiseaseBands(d3, d3b));
-      return flags.has('gate') && !d3.pass ? 1 : 0;
+      const d2 = flags.has('no-d2') ? null : runD2(seeds);
+      const d3b = flags.has('no-d3b') ? null : runD3b(Math.min(seeds, 5), d2 ?? undefined);
+      io.out(formatDiseaseBands(d3, d3b, d2));
+      return flags.has('gate') && (!d3.pass || (d2 !== null && !d2.pass)) ? 1 : 0;
     }
     if (command === 'colony') {
       const [scenario] = positional;

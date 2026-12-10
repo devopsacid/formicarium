@@ -93,8 +93,21 @@ export function pulseDeaths(seed: number, arm: Arm): { deaths: number; cohort: n
   return { deaths, cohort: cohort.length };
 }
 
-/** D3b: DISEASE deaths of a nest with 10 infectious corpses in the brood room, 2 game days. */
-export function corpseRoomDeaths(seed: number, arm: Arm): number {
+export interface CorpseRoomRun {
+  /** DISEASE deaths in 2 game days. */
+  deaths: number;
+  /** Workers that stood in the brood room at some tick. */
+  occupants: number;
+  /** Of those, workers that were exposed (or infected) at some tick. */
+  exposed: number;
+}
+
+/**
+ * The D2 set-up (also the arm of D3b): undertakers off, 10 infectious corpses in the brood room,
+ * 2 game days. Counts DISEASE deaths, the workers that stood in the brood room and, of those, the
+ * ones that were exposed at some tick.
+ */
+export function corpseRoomRun(seed: number, arm: Arm): CorpseRoomRun {
   const c = colonyOf(seed, arm, false);
   const cols = c.sim.world.ants.cols;
   const out = new Int32Array(2);
@@ -108,8 +121,59 @@ export function corpseRoomDeaths(seed: number, arm: Arm): number {
     cols.nest[w] = 0;
     cols.deathTick[w] = (c.sim.nextTick - 2_000) >>> 0;
   });
-  for (let t = 0; t < 2 * DAY; t++) c.sim.step();
-  return c.death!.counters.adultCum[DeathCause.DISEASE] as number;
+  const hwm = c.sim.world.ants.hwm;
+  const inRoom = new Uint8Array(hwm);
+  const exposed = new Uint8Array(hwm);
+  for (let t = 0; t < 2 * DAY; t++) {
+    c.sim.step();
+    for (let i = 0; i < hwm; i++) {
+      if (cols.kind[i] !== Kind.WORKER || ((cols.flags[i] as number) & Flag.ALIVE) === 0) continue;
+      if (
+        inRoom[i] === 0 &&
+        c.nests.nestOfLayer(cols.layer[i] as number) >= 0 &&
+        c.nests.zoneAt(0, cols.posX[i] as number, cols.posY[i] as number) === ZoneKind.BROOD
+      )
+        inRoom[i] = 1;
+      if (inRoom[i] === 1 && ((cols.infection[i] as number) & 3) !== 0) exposed[i] = 1;
+    }
+  }
+  let occupants = 0;
+  let nExposed = 0;
+  for (let i = 0; i < hwm; i++) {
+    occupants += inRoom[i] as number;
+    nExposed += exposed[i] as number;
+  }
+  return {
+    deaths: c.death!.counters.adultCum[DeathCause.DISEASE] as number,
+    occupants,
+    exposed: nExposed,
+  };
+}
+
+/** D3b: DISEASE deaths of a nest with 10 infectious corpses in the brood room, 2 game days. */
+export function corpseRoomDeaths(seed: number, arm: Arm): number {
+  return corpseRoomRun(seed, arm).deaths;
+}
+
+export interface D2Result {
+  seeds: number;
+  runs: CorpseRoomRun[];
+  /** Workers exposed over workers that stood in the brood room, pooled over the seeds. */
+  share: number;
+  withDeath: number;
+  pass: boolean;
+}
+
+/** D2: arm A of the corpse-room run; at least 10 % of the room occupants exposed, a disease death in 18 of 20 seeds. */
+export function runD2(seeds: number): D2Result {
+  const runs: CorpseRoomRun[] = [];
+  for (let s = 1; s <= seeds; s++) runs.push(corpseRoomRun(s, 'A'));
+  const occ = runs.reduce((p, r) => p + r.occupants, 0);
+  const exp = runs.reduce((p, r) => p + r.exposed, 0);
+  const share = occ === 0 ? 0 : exp / occ;
+  const withDeath = runs.filter((r) => r.deaths >= 1).length;
+  const need = Math.ceil((18 * seeds) / 20);
+  return { seeds, runs, share, withDeath, pass: share >= 0.1 && withDeath >= need };
 }
 
 export interface D3Result {
@@ -158,11 +222,12 @@ export interface D3bResult {
   ratio: number;
 }
 
-export function runD3b(seeds: number): D3bResult {
+export function runD3b(seeds: number, d2?: D2Result): D3bResult {
   const a: number[] = [];
   const b: number[] = [];
   for (let s = 1; s <= seeds; s++) {
-    a.push(corpseRoomDeaths(s, 'A'));
+    // arm A is the D2 run: reuse it when it was made
+    a.push(d2?.runs[s - 1]?.deaths ?? corpseRoomDeaths(s, 'A'));
     b.push(corpseRoomDeaths(s, 'B'));
   }
   const sum = (x: number[]): number => x.reduce((p, q) => p + q, 0);
@@ -172,7 +237,11 @@ export function runD3b(seeds: number): D3bResult {
 const f2 = (x: number): string => (Number.isFinite(x) ? x.toFixed(2) : 'inf');
 
 /** The report: D3 with its verdict, then D3b (report only) when it was run. */
-export function formatDiseaseBands(d3: D3Result, d3b: D3bResult | null): string {
+export function formatDiseaseBands(
+  d3: D3Result,
+  d3b: D3bResult | null,
+  d2: D2Result | null = null,
+): string {
   const need = Math.ceil((16 * d3.seeds) / 20);
   const lines = [
     `D3 grooming pulse, ${d3.seeds} seeds, cohort ${COHORT} exposed at tick ${PULSE_TICK}, deaths to tick ${END_TICK}`,
@@ -182,12 +251,21 @@ export function formatDiseaseBands(d3: D3Result, d3b: D3bResult | null): string 
     `  deaths per cohort ant: A ${f2(d3.perAntA)} (0.04-0.18)   B ${f2(d3.perAntB)} (0.28-0.45)`,
     `  D3 ${d3.pass ? 'PASS' : 'FAIL'}`,
   ];
+  if (d2 !== null) {
+    const need = Math.ceil((18 * d2.seeds) / 20);
+    lines.push(
+      `D2 corpse room, arm A, ${d2.seeds} seeds, 10 corpses, 2 game days`,
+      `  deaths per seed: ${d2.runs.map((r) => r.deaths).join(' ')}`,
+      `  exposed share of the brood-room occupants ${f2(d2.share)} (>= 0.10)   a death in ${d2.withDeath}/${d2.seeds} (>= ${need})`,
+      `  D2 ${d2.pass ? 'PASS' : 'FAIL'}`,
+    );
+  }
   if (d3b !== null)
     lines.push(
       `D3b corpse room (report only), ${d3b.a.length} seeds, 10 corpses, 2 game days`,
       `  A deaths: ${d3b.a.join(' ')}`,
       `  B deaths: ${d3b.b.join(' ')}`,
-      `  B/A ${f2(d3b.ratio)} (designer expected about 1.5-3)`,
+      `  B/A ${f2(d3b.ratio)} (designer expects about 4-10, report only)`,
     );
   return `${lines.join('\n')}\n`;
 }
