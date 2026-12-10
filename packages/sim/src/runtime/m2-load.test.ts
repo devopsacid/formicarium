@@ -122,14 +122,14 @@ describe('nest tuning in runtime units', () => {
     expect(t.dig.sizeFactorMinQ8).toBe(128);
     expect(t.dig.sizeFactorMaxQ8).toBe(384);
     expect(t.dig.sizeExponentQ8).toBe(256);
-    expect(t.dig.cellsPerDigger).toBe(2);
+    expect(t.dig.cellsPerDigger).toBe(1);
     expect(t.dig.foragerBiasQ8).toBe(128);
     expect(t.dig.moundRadiusPu).toBe(768);
     expect(t.dig.autoMarkCellsPerWindow).toBe(4);
-    expect(t.dig.autoMarkCellsMax).toBe(24);
+    expect(t.dig.autoMarkCellsMax).toBe(48);
     expect(t.dig.autoTunnelCells).toBe(6);
     expect([t.dig.autoRoomBlockWidthCells, t.dig.autoRoomBlockHeightCells]).toEqual([6, 4]);
-    expect(t.dig.expandAboveQ16).toBe(6554);
+    expect(t.dig.expandAboveQ16).toBe(4588);
   });
   it('collapse', () => {
     expect(t.collapse.moistThresholdQ8).toBe(102);
@@ -161,6 +161,8 @@ describe('nest tuning in runtime units', () => {
     expect(t.climate.co2OnsetQ8).toBe(128);
     expect(t.climate.co2MinSpeedQ8).toBe(192);
     expect(t.climate.broodMoveQ16).toBe(6554);
+    expect(t.climate.queenMinStayTicks).toBe(1800);
+    expect(t.climate.queenWalkTimeoutTicks).toBe(3000);
   });
   it('founding and tunnel', () => {
     expect(t.founding.pickTimeoutTicks).toBe(1200);

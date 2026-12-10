@@ -7,6 +7,7 @@
 import type { Tuning } from '@formicarium/data';
 import {
   behaviourTicksOf,
+  designGameDaysTicks,
   dielHazardPerVisitQ32,
   dielPerUpdate,
   lifeHistoryRateQ32,
@@ -91,6 +92,10 @@ export interface RuntimeNestTuning {
     co2MinSpeedQ8: number;
     /** Chance per search that a nurse takes up misplaced brood, Q16 (ADR-006 10.3). */
     broodMoveQ16: number;
+    /** Ticks a queen of a nest with several rooms stays in a room before she walks to the BROOD room. */
+    queenMinStayTicks: number;
+    /** A walk that lasts this many ticks is aborted. */
+    queenWalkTimeoutTicks: number;
   };
   founding: {
     pickTimeoutTicks: number;
@@ -206,6 +211,11 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
       co2OnsetQ8: c.co2OnsetQ8,
       co2MinSpeedQ8: c.co2MinSpeedQ8,
       broodMoveQ16: q16(c.broodMoveProb),
+      queenMinStayTicks: designGameDaysTicks(
+        c.queenMinStayGameDays,
+        p('climate.queenMinStayGameDays'),
+      ),
+      queenWalkTimeoutTicks: behaviourTicksOf(p('climate.queenWalkTimeoutS'), c.queenWalkTimeoutS),
     },
     founding: {
       pickTimeoutTicks: behaviourTicksOf(

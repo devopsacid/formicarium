@@ -1425,6 +1425,22 @@
           "maximum": 1,
           "description": "A nurse without a portion that searches takes up brood lying outside its preferred room with this probability per search (ADR-006 10.3; des, balance pass).",
           "x-unit": "Prob"
+        },
+        "queenMinStayGameDays": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "The queen of a nest with several rooms stays at least this long in a room before she walks to the preferred BROOD room (ADR-006 M2-BAL3 S2; des).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "queenWalkTimeoutS": {
+          "type": "number",
+          "minimum": 60,
+          "maximum": 1200,
+          "description": "A walk of the queen to the preferred BROOD room that lasts longer is aborted (ADR-006 M2-BAL3 S2; about 10 x the longest expected walk).",
+          "x-unit": "S",
+          "x-class": "behaviour"
         }
       }
     },
