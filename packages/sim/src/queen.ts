@@ -20,6 +20,7 @@
  * - Per-colony state lives in `ColonyLedger`, hashed in the COLONY section (colony.ts, `writeLedger`).
  */
 import { QueenState } from '@formicarium/protocol';
+import type { NestNavigation } from './flowfield.ts';
 import type { NestTable } from './nest.ts';
 import { SPAWN_ROLE_LAID_EGG } from './newborn.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
@@ -237,6 +238,12 @@ export class QueenSystem implements System<World> {
   directFeeding = true;
   /** Founding hooks (M2-F); null outside a founding scenario. */
   foundingGate: QueenFoundingGate | null = null;
+  /**
+   * Rooms and climate of the nests (set at install). A nest with more than one listed room lays
+   * into its preferred BROOD room; a nest with one room (every legacy chamber) lays at a BROOD-zone
+   * point as before, so every legacy hash is unchanged.
+   */
+  navigation: NestNavigation | null = null;
 
   readonly #rt: Runtime;
   readonly #nests: NestTable;
@@ -405,7 +412,11 @@ export class QueenSystem implements System<World> {
     const lo = (randCell[0] as number) & 0xffff;
     const hi = (randCell[0] as number) >>> 16;
     const pt = this.#pt;
-    if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt)) {
+    const nav = this.navigation;
+    const preferred =
+      nav !== null && nav.rooms.count(nest) > 1 ? nav.climate.preferredBrood(nest) : 0;
+    if (preferred > 0) nav?.rooms.pointInRoom(nest, preferred, lo, hi, pt);
+    else if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt)) {
       // a founding queen's only room is hers (M2-F); a legacy chamber has no gate and a BROOD zone
       if (this.foundingGate === null || !nests.pointInZoneHalves(nest, ZoneKind.QUEEN, lo, hi, pt))
         nests.pointInChamberHalves(nest, lo, hi, pt);
