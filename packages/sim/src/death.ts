@@ -190,7 +190,8 @@ export class DeathSystem implements System<World> {
     }
     if (kind !== Kind.WORKER && kind !== Kind.QUEEN) return false;
     const carried = c.carriedType[i] as number;
-    if (carried === Carried.CORPSE) this.#release(c.taskTarget[i] as number);
+    if (carried === Carried.CORPSE || carried === Carried.BROOD)
+      this.#release(c.taskTarget[i] as number);
     else if (carried !== Carried.NONE) k.foodLostNg[colony]! += c.carriedAmount[i] as number;
     k.foodLostNg[colony]! += (c.crop[i] as number) + (c.reserve[i] as number);
     if (cause === DeathCause.STARVATION && c.layer[i] === 0) k.starveSurfaceCum[colony]!++;
@@ -201,12 +202,13 @@ export class DeathSystem implements System<World> {
     return true;
   }
 
-  /** A carrier died: its corpse stays where it is, no longer carried. */
+  /** A carrier died: its corpse (or brood item) stays where it is, no longer carried. */
   #release(corpseId: number): void {
     const ants = this.#o.ants;
     const j = idIndex(corpseId);
     const c = ants.cols;
-    if (!ants.isAlive(corpseId) || c.kind[j] !== Kind.CORPSE) return;
+    if (!ants.isAlive(corpseId) || (c.kind[j] !== Kind.CORPSE && c.kind[j] !== Kind.BROOD)) return;
+    if (c.kind[j] === Kind.BROOD) c.taskTarget[j] = 0;
     c.flags[j] = (c.flags[j] as number) & ~Flag.CARRIED;
   }
 

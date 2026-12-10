@@ -404,6 +404,7 @@ export class BroodSystem implements System<World> {
     const colony = cols.colony[i] as number;
     const marker = cols.size[i] as number;
     cols.kind[i] = Kind.WORKER;
+    cols.flags[i] = (cols.flags[i] as number) & ~Flag.CARRIED; // a pupa that ecloses in its carrier's arms
     cols.caste[i] = cols.destinedCaste[i] as number;
     cols.destinedCaste[i] = 0;
     cols.birthTick[i] = tick;

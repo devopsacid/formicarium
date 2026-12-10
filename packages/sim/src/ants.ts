@@ -533,6 +533,11 @@ export class AntSystem {
         const cap = nav.tunnelCapacityAt(lay - NEST_LAYER0, x, y);
         if (cap !== 0 && hash.countAt(lay, x, y) > cap) s = (s * a.crowdSpeedQ8) >> 8;
       }
+      if (lay !== 0 && nav !== null) {
+        // CO2 of the room (ADR-006 section 10.2): too few shafts in a big nest slow everything in it
+        const f = nav.speedQ8At(lay - NEST_LAYER0, x, y);
+        if (f !== 256) s = (s * f) >> 8;
+      }
       let nx = x + dispX(s, h) * dt;
       let ny = y + dispY(s, h) * dt;
       if (lay !== 0) {

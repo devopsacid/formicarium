@@ -1404,6 +1404,13 @@
           "maximum": 256,
           "description": "Nest-layer speed factor (256 = 1) at CO2 index 255: too few shafts in a big nest slow everything.",
           "x-unit": "Q8"
+        },
+        "broodMoveProb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "A nurse without a portion that searches takes up brood lying outside its preferred room with this probability per search (ADR-006 10.3; des, balance pass).",
+          "x-unit": "Prob"
         }
       }
     },

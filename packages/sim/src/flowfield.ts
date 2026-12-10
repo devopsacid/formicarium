@@ -676,6 +676,19 @@ export class NestNavigation {
     return this.canSee(row, x0, y0, x1, y1);
   }
 
+  /**
+   * Speed factor (Q8, 256 = 1) of a mover at `(x, y)`: the CO2 slowdown of the room of its cell
+   * (ADR-006 10.2); tunnels, rock and cells outside the section are 256.
+   */
+  speedQ8At(row: number, x: number, y: number): number {
+    const cx = x >> 8;
+    const cy = y >> 8;
+    if (cx < 0 || cy < 0 || cx >= (this.#w[row] as number) || cy >= (this.#d[row] as number))
+      return 256;
+    const rid = (this.#idPlanes[row] as Uint16Array)[(cy + HEAD) * this.#stride + cx] as number;
+    return rid === 0 ? 256 : this.climate.co2SpeedQ8(row, rid);
+  }
+
   /** Ants a 4 cm bucket holds at this point before it slows (0: a room, rock or outside). */
   tunnelCapacityAt(row: number, x: number, y: number): number {
     const cx = x >> 8;

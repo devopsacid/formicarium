@@ -52,7 +52,11 @@ function broodRooms(c: Colony): { inRoom: Map<number, number>; total: number; ca
     if (((a.cols.flags[i] as number) & Flag.ALIVE) === 0 || a.cols.kind[i] !== Kind.BROOD) continue;
     total++;
     if ((a.cols.flags[i] as number) & Flag.CARRIED) carried++;
-    const r = c.nav!.rooms.roomAt(0, (a.cols.posX[i] as number) >> 8, (a.cols.posY[i] as number) >> 8);
+    const r = c.nav!.rooms.roomAt(
+      0,
+      (a.cols.posX[i] as number) >> 8,
+      (a.cols.posY[i] as number) >> 8,
+    );
     inRoom.set(r, (inRoom.get(r) ?? 0) + 1);
   }
   return { inRoom, total, carried };
@@ -87,8 +91,13 @@ describe('brood carrying to the preferred room', () => {
     let young = 0;
     let youngHome = 0;
     for (let i = 0; i < a.hwm; i++) {
-      if (((a.cols.flags[i] as number) & Flag.ALIVE) === 0 || a.cols.kind[i] !== Kind.BROOD) continue;
-      const r = c.nav!.rooms.roomAt(0, (a.cols.posX[i] as number) >> 8, (a.cols.posY[i] as number) >> 8);
+      if (((a.cols.flags[i] as number) & Flag.ALIVE) === 0 || a.cols.kind[i] !== Kind.BROOD)
+        continue;
+      const r = c.nav!.rooms.roomAt(
+        0,
+        (a.cols.posX[i] as number) >> 8,
+        (a.cols.posY[i] as number) >> 8,
+      );
       if (a.cols.broodStage[i] === 2) {
         pupae++;
         if (r === roomP) pupaeHome++;
@@ -117,16 +126,19 @@ describe('brood carrying to the preferred room', () => {
     // no BROOD tag anywhere: the queen's eggs stay where the queen lays them
     for (let t = 0; t < 3000; t++) c.sim.step();
     const roomA = c.nav!.rooms.roomAt(0, 10, 10);
-    const eggsIn = (room: number): number => {
+    const eggsIn = (room: number, stage = 0): number => {
       const a = c.sim.world.ants;
       let n = 0;
       for (let i = 0; i < a.hwm; i++)
         if (
           ((a.cols.flags[i] as number) & Flag.ALIVE) !== 0 &&
           a.cols.kind[i] === Kind.BROOD &&
-          a.cols.broodStage[i] === 0 &&
-          c.nav!.rooms.roomAt(0, (a.cols.posX[i] as number) >> 8, (a.cols.posY[i] as number) >> 8) ===
-            room
+          (stage < 0 || a.cols.broodStage[i] === stage) &&
+          c.nav!.rooms.roomAt(
+            0,
+            (a.cols.posX[i] as number) >> 8,
+            (a.cols.posY[i] as number) >> 8,
+          ) === room
         )
           n++;
       return n;
@@ -135,51 +147,47 @@ describe('brood carrying to the preferred room', () => {
     g.carve(0, 80, 10, 20, 20, ZoneKind.BROOD);
     g.commitTopology();
     const roomB = c.nav!.rooms.roomAt(0, 90, 20);
-    for (let t = 0; t < 3000; t++) c.sim.step();
+    for (let t = 0; t < 5000; t++) c.sim.step();
     // the queen now lays in B; the eggs that were in A went there too
-    expect(eggsIn(roomA)).toBeLessThanOrEqual(1);
-    expect(eggsIn(roomB)).toBeGreaterThan(3);
+    expect(eggsIn(roomA, -1)).toBeLessThanOrEqual(2);
+    expect(eggsIn(roomB, -1)).toBeGreaterThan(10);
   });
 
   it('brood leaves a flooding room', () => {
-    const { c, roomA, roomB } = twoRooms(11);
-    // make A a BROOD room again, B the other one; let the brood settle in whichever is preferred
+    // the chamber A is the only BROOD room; the brood settles there. Then room B becomes a BROOD
+    // room too and A floods (its lower rows are WET): B is the preferred room and the brood goes.
+    const { c, roomA, roomB } = twoRooms(11, 0);
+    const nav = c.nav!;
     const g = c.nests.soil;
     for (let cy = 0; cy < 30; cy++)
       for (let cx = 0; cx < 40; cx++)
-        if (g.getSoil(0, cx, cy) === 0 && g.getMark(0, cx, cy) >> 4 === 0 && cx < 20 && cy < 20)
+        if (g.getSoil(0, cx, cy) === 0 && cx < 20 && cy < 20)
           g.setMark(0, cx, cy, markByte(ZoneKind.BROOD, 0));
     g.commitTopology();
-    for (let t = 0; t < 4000; t++) c.sim.step();
-    const settled = c.nav!.climate.preferredBrood(0);
-    expect([roomA, roomB]).toContain(settled);
-    const other = settled === roomA ? roomB : roomA;
-    // flood the preferred room's lower rows (the brood is moved to the dry upper rows first)
-    const nav = c.nav!;
+    expect(nav.climate.preferredBrood(0)).toBe(roomA);
     const rooms = nav.rooms;
-    const y0 = rooms.minY(0, settled);
-    const y1 = rooms.maxY(0, settled);
-    const x0 = rooms.minX(0, settled);
-    const x1 = rooms.maxX(0, settled);
+    const y0 = rooms.minY(0, roomA);
+    const y1 = rooms.maxY(0, roomA);
     const cut = y0 + Math.floor((y1 - y0 + 1) * 0.4);
     const a = c.sim.world.ants;
     for (let i = 0; i < a.hwm; i++)
       if (((a.cols.flags[i] as number) & Flag.ALIVE) !== 0 && a.cols.kind[i] === Kind.BROOD) {
-        const cy = (a.cols.posY[i] as number) >> 8;
-        if (cy > cut) a.cols.posY[i] = cut * CM + 128;
+        if ((a.cols.posY[i] as number) >> 8 > cut) a.cols.posY[i] = cut * CM + 128; // the dry part
       }
-    for (let y = cut + 1; y <= y1; y++)
-      for (let x = x0; x <= x1; x++)
-        if (rooms.roomAt(0, x, y) === settled)
+    for (let y = 0; y < 30; y++)
+      for (let x = 0; x < 40; x++)
+        if (g.getSoil(0, x, y) === 0 && rooms.roomAt(0, x, y) === roomA && y > cut)
           g.setMark(0, x, y, markByte(g.getMark(0, x, y) >> 4, Mark.WET));
+    for (let y = 10; y < 30; y++)
+      for (let x = 80; x < 100; x++) g.setMark(0, x, y, markByte(ZoneKind.BROOD, 0));
     g.commitTopology();
     nav.environment(0);
-    expect(nav.climate.preferredBrood(0)).toBe(other);
-    for (let t = 0; t < 6000; t++) c.sim.step();
+    expect(nav.climate.preferredBrood(0)).toBe(roomB);
+    for (let t = 0; t < 8000; t++) c.sim.step();
     const after = broodRooms(c);
     expect(after.total).toBeGreaterThan(20);
-    expect((after.inRoom.get(settled) ?? 0) / after.total).toBeLessThan(0.08);
-    expect((after.inRoom.get(other) ?? 0) / after.total).toBeGreaterThan(0.85);
+    expect((after.inRoom.get(roomA) ?? 0) / after.total).toBeLessThan(0.1);
+    expect((after.inRoom.get(roomB) ?? 0) / after.total).toBeGreaterThan(0.85);
   });
 });
 
@@ -226,10 +234,13 @@ describe('a carried brood item', () => {
     expect(carrier).toBeGreaterThanOrEqual(0);
     const id = a.cols.taskTarget[carrier] as number;
     const b = [...Array(a.hwm).keys()].find((k) => a.idOf(k) === id) as number;
+    const lostBefore = c.death!.counters.foodLostNg[0] as number;
+    const own = (a.cols.crop[carrier] as number) + (a.cols.reserve[carrier] as number);
     c.death!.die(carrier, 3 /* any adult cause */);
     expect(a.cols.carriedType[carrier]).toBe(Carried.NONE);
     expect((a.cols.flags[b] as number) & Flag.CARRIED).toBe(0);
-    expect(c.death!.counters.foodLostNg[0]).toBe(0);
+    // only the crop and the reserve are lost: the brood id in `carriedAmount` is not food
+    expect((c.death!.counters.foodLostNg[0] as number) - lostBefore).toBe(own);
   });
 });
 

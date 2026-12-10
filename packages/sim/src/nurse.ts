@@ -32,6 +32,7 @@ import { Carried, IdleState, TaskId, type TaskHandler, type TaskRegistry } from 
 const F_STORE = Field.STORE;
 const F_BROOD = Field.BROOD;
 const F_QUEEN = Field.QUEEN;
+const F_PUPA = Field.PUPA;
 
 /** What nurses need from the brood system (S1-C `BroodSystem` implements both methods). */
 export interface BroodHooks {
@@ -57,7 +58,18 @@ export interface NurseHooks {
   queen: QueenHooks | null;
 }
 
-export const NurseState = { FETCH: 0, SEEK: 1, GO: 2, RETURN_PORTION: 3 } as const;
+/**
+ * `taskState` of a nurse. PICK_BROOD walks to a claimed egg, larva or pupa that lies outside its
+ * preferred room, CARRY_BROOD brings it there (ADR-006 section 10.3, M2-C).
+ */
+export const NurseState = {
+  FETCH: 0,
+  SEEK: 1,
+  GO: 2,
+  RETURN_PORTION: 3,
+  PICK_BROOD: 4,
+  CARRY_BROOD: 5,
+} as const;
 
 /**
  * The queen's side of nursing on the columns S1-C's queen system keeps: her protein buffer is
@@ -122,6 +134,7 @@ export class NurseTask {
   readonly #portionsPerTrip: number;
   readonly #scanMax: number;
   readonly #famineFeedMinQ16: number;
+  readonly #moveQ16: number;
   /** Entries a nurse looks at per search: `queryScanMax` x 8 (workers included). */
   readonly #lookMax: number;
 
@@ -140,6 +153,7 @@ export class NurseTask {
     this.#feedRadiusSq = r * r;
     this.#scanMax = ct.queryScanMax;
     this.#famineFeedMinQ16 = ct.famineFeedMinProgressQ16;
+    this.#moveQ16 = o.rt.tuning.nest.climate.broodMoveQ16;
     this.#lookMax = ct.queryScanMax * 8;
     o.registry.register(this.#handler());
   }
@@ -198,6 +212,11 @@ export class NurseTask {
       const j = idIndex(tid);
       if (c.kind[j] !== Kind.QUEEN && c.taskTarget[j] === me) c.taskTarget[j] = 0;
     }
+    if (
+      tid !== 0 &&
+      (c.taskState[i] === NurseState.PICK_BROOD || c.carriedType[i] === Carried.BROOD)
+    )
+      this.#releaseBrood(i, tid);
     if (c.carriedType[i] === Carried.PREY_PORTION) {
       const nest = nests.nestOfLayer(c.layer[i] as number);
       if (nest >= 0) stores.depositNutrient(nest, Nutrient.PREY, c.carriedAmount[i] as number);
@@ -214,7 +233,22 @@ export class NurseTask {
     if (nest < 0) return;
     const st = c.taskState[i] as number;
     const pt = this.#pt;
+    if (st === NurseState.PICK_BROOD) {
+      this.#pick(i, dt, id, ctx, nest);
+      return;
+    }
+    if (st === NurseState.CARRY_BROOD) {
+      this.#carry(i, dt, id, ctx, nest);
+      return;
+    }
     if (st === NurseState.FETCH || st === NurseState.RETURN_PORTION) {
+      if (
+        st === NurseState.FETCH &&
+        this.#o.nav.rooms.count(nest) > 1 &&
+        due(i, ctx.tick, dt, this.#findPeriodTicks) &&
+        this.#findBrood(i, id, ctx, nest)
+      )
+        return;
       if (nests.zoneCentre(nest, ZoneKind.STORE, pt))
         walker.steerTo(
           i,
@@ -392,6 +426,10 @@ export class NurseTask {
     const nest = nests.nestOfLayer(c.layer[i] as number);
     if (nest < 0) return;
     const st = c.taskState[i] as number;
+    if (st === NurseState.CARRY_BROOD) {
+      this.#follow(i, idIndex(c.taskTarget[i] as number));
+      return;
+    }
     if (st === NurseState.FETCH || st === NurseState.RETURN_PORTION) {
       if (!this.#inStore(nest, c.posX[i] as number, c.posY[i] as number)) return;
       if (st === NurseState.RETURN_PORTION) {
@@ -465,6 +503,187 @@ export class NurseTask {
       c.taskState[i] = NurseState.FETCH;
     }
     walker.walk(i);
+  }
+
+  // ---- moving brood (ADR-006 section 10.3) ----
+
+  /** The room brood item `j` belongs in: the preferred PUPA room for a pupa, else the BROOD room (0 = none). */
+  #homeRoom(nest: number, j: number): number {
+    const cl = this.#o.nav.climate;
+    return this.#o.ants.cols.broodStage[j] === 2 ? cl.preferredPupa(nest) : cl.preferredBrood(nest);
+  }
+
+  /** True when brood item `j` lies outside the room it belongs in. */
+  #misplaced(nest: number, j: number): boolean {
+    const home = this.#homeRoom(nest, j);
+    if (home === 0) return false;
+    const c = this.#o.ants.cols;
+    return (
+      this.#o.nav.rooms.roomAt(nest, (c.posX[j] as number) >> 8, (c.posY[j] as number) >> 8) !==
+      home
+    );
+  }
+
+  /**
+   * A nurse without a portion looks for brood outside its preferred room. With probability
+   * `nurseBroodMoveProb` it reads a window of `queryScanMax` x 8 consecutive slots from a random
+   * start (the brood odour reaches all of the nest) and claims the first egg, larva or pupa of its
+   * layer that lies outside its room and that it can walk to (the same room, or air all along).
+   * Only a nest with more than one room gets here, so a legacy chamber never scans.
+   */
+  #findBrood(i: number, me: number, ctx: TickContext, nest: number): boolean {
+    const { ants } = this.#o;
+    const c = ants.cols;
+    randTo(ctx.seed, this.#key, ctx.tick, me, 23);
+    if (((randCell[0] as number) & 0xffff) >= this.#moveQ16) return false;
+    const hwm = ants.hwm;
+    const lookMax = hwm < this.#lookMax ? hwm : this.#lookMax;
+    let j = (randCell[0] as number) % hwm;
+    const layer = c.layer[i];
+    for (let k = 0; k < lookMax; k++, j = j + 1 === hwm ? 0 : j + 1) {
+      if (
+        c.kind[j] !== Kind.BROOD ||
+        c.layer[j] !== layer ||
+        ((c.flags[j] as number) & (Flag.ALIVE | Flag.DYING | Flag.CARRIED)) !== Flag.ALIVE ||
+        !this.#misplaced(nest, j) ||
+        this.#claimedByOther(j, me) ||
+        !this.#reachable(i, j)
+      )
+        continue;
+      c.taskTarget[j] = me;
+      c.taskTarget[i] = ants.idOf(j);
+      c.taskState[i] = NurseState.PICK_BROOD;
+      c.taskTimer[i] = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /** Give up a claim on brood (still mine) and go back to fetching. */
+  #releaseBrood(i: number, tid: number): void {
+    const { ants, walker } = this.#o;
+    const c = ants.cols;
+    if (ants.isAlive(tid)) {
+      const j = idIndex(tid);
+      if (c.kind[j] === Kind.BROOD && c.taskTarget[j] === ants.idOf(i)) {
+        c.taskTarget[j] = 0;
+        c.flags[j] = (c.flags[j] as number) & ~Flag.CARRIED;
+      }
+    }
+    if (c.carriedType[i] === Carried.BROOD) {
+      c.carriedType[i] = Carried.NONE;
+      c.carriedAmount[i] = 0;
+    }
+    c.taskTarget[i] = 0;
+    c.taskTimer[i] = 0;
+    walker.walk(i);
+  }
+
+  /** PICK_BROOD: walk to the claimed item and pick it up. */
+  #pick(i: number, dt: number, id: number, ctx: TickContext, nest: number): void {
+    const { ants, walker } = this.#o;
+    const c = ants.cols;
+    const tid = c.taskTarget[i] as number;
+    const j = idIndex(tid);
+    let timer = (c.taskTimer[i] as number) + dt;
+    if (timer > 65_535) timer = 65_535;
+    c.taskTimer[i] = timer;
+    if (
+      !ants.isAlive(tid) ||
+      c.kind[j] !== Kind.BROOD ||
+      ((c.flags[j] as number) & (Flag.DYING | Flag.CARRIED)) !== 0 ||
+      c.taskTarget[j] !== id ||
+      timer >= this.#seekTimeoutTicks ||
+      !this.#misplaced(nest, j)
+    ) {
+      this.#releaseBrood(i, tid);
+      c.taskState[i] = NurseState.FETCH;
+      return;
+    }
+    const dx = (c.posX[j] as number) - (c.posX[i] as number);
+    const dy = (c.posY[j] as number) - (c.posY[i] as number);
+    if (dx * dx + dy * dy <= this.#feedRadiusSq) {
+      c.flags[j] = (c.flags[j] as number) | Flag.CARRIED;
+      c.carriedType[i] = Carried.BROOD;
+      c.carriedAmount[i] = tid | 0;
+      c.taskState[i] = NurseState.CARRY_BROOD;
+      c.taskTimer[i] = 0;
+      this.#follow(i, j);
+      return;
+    }
+    walker.steer(i, dt, id, ctx, dx, dy);
+  }
+
+  /** CARRY_BROOD: follow the field of its room; put it down in that room (or where it is, when it cannot go). */
+  #carry(i: number, dt: number, id: number, ctx: TickContext, nest: number): void {
+    const { ants, walker, nav } = this.#o;
+    const c = ants.cols;
+    const tid = c.taskTarget[i] as number;
+    const j = idIndex(tid);
+    if (
+      !ants.isAlive(tid) ||
+      c.kind[j] !== Kind.BROOD ||
+      ((c.flags[j] as number) & Flag.DYING) !== 0
+    ) {
+      this.#releaseBrood(i, tid);
+      c.taskState[i] = NurseState.FETCH;
+      return;
+    }
+    let timer = (c.taskTimer[i] as number) + dt;
+    if (timer > 65_535) timer = 65_535;
+    c.taskTimer[i] = timer;
+    const home = this.#homeRoom(nest, j);
+    const here = nav.rooms.roomAt(nest, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+    const pt = this.#pt;
+    if (home !== 0 && here === home) {
+      // the first cell of the room, then a draw inside it
+      randTo(ctx.seed, this.#key, ctx.tick, id, 22);
+      nav.rooms.pointInRoom(
+        nest,
+        home,
+        (randCell[0] as number) & 0xffff,
+        (randCell[0] as number) >>> 16,
+        pt,
+      );
+      c.posX[j] = pt[0] as number;
+      c.posY[j] = pt[1] as number;
+      this.#releaseBrood(i, tid);
+      c.taskState[i] = NurseState.FETCH;
+      return;
+    }
+    if (home === 0 || timer >= this.#seekTimeoutTicks) {
+      this.#releaseBrood(i, tid);
+      c.taskState[i] = NurseState.FETCH;
+      return;
+    }
+    randTo(ctx.seed, this.#key, Math.floor(ctx.tick / this.#waypointTicks), id, 24);
+    nav.rooms.pointInRoom(
+      nest,
+      home,
+      (randCell[0] as number) & 0xffff,
+      (randCell[0] as number) >>> 16,
+      pt,
+    );
+    walker.steerTo(
+      i,
+      dt,
+      id,
+      ctx,
+      nav,
+      nest,
+      c.broodStage[j] === 2 ? F_PUPA : F_BROOD,
+      pt[0] as number,
+      pt[1] as number,
+    );
+  }
+
+  /** A carried brood item takes its carrier's layer and position. */
+  #follow(i: number, j: number): void {
+    const c = this.#o.ants.cols;
+    if (c.kind[j] !== Kind.BROOD || ((c.flags[j] as number) & Flag.CARRIED) === 0) return;
+    c.layer[j] = c.layer[i] as number;
+    c.posX[j] = c.posX[i] as number;
+    c.posY[j] = c.posY[i] as number;
   }
 
   #inStore(nest: number, x: number, y: number): boolean {

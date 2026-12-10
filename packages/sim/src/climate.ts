@@ -57,6 +57,8 @@ export class NestClimate {
   readonly #flags: Int32Array;
   readonly #brood: Int32Array;
   readonly #pupa: Int32Array;
+  /** Nest-layer speed factor (Q8, 256 = 1) by CO2 index: 1 up to the onset, linear to the minimum at 255. */
+  readonly #speed = new Uint16Array(256);
 
   constructor(
     nests: NestTable,
@@ -80,6 +82,20 @@ export class NestClimate {
     this.#flags = new Int32Array(n);
     this.#brood = new Int32Array(nests.soil.rows);
     this.#pupa = new Int32Array(nests.soil.rows);
+    const onset = tuning.climate.co2OnsetQ8;
+    const min = tuning.climate.co2MinSpeedQ8;
+    for (let k = 0; k < 256; k++)
+      this.#speed[k] =
+        k <= onset ? 256 : 256 - Math.floor(((256 - min) * (k - onset)) / (255 - onset));
+  }
+
+  /** Speed factor (Q8) of a CO2 index: the lookup of ADR-006 section 10.2. */
+  co2SpeedQ8ForIndex(index: number): number {
+    return this.#speed[index] as number;
+  }
+  /** Speed factor (Q8) in a room of a row (256 for room 0). */
+  co2SpeedQ8(row: number, room: number): number {
+    return this.#speed[this.#co2[row * SLOTS + room] as number] as number;
   }
 
   temperatureCQ8(row: number, room: number): number {

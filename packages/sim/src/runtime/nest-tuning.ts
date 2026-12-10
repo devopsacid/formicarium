@@ -87,6 +87,8 @@ export interface RuntimeNestTuning {
     co2ExitGainQ8: number;
     co2OnsetQ8: number;
     co2MinSpeedQ8: number;
+    /** Chance per search that a nurse takes up misplaced brood, Q16 (ADR-006 10.3). */
+    broodMoveQ16: number;
   };
   founding: {
     pickTimeoutTicks: number;
@@ -199,6 +201,7 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
       co2ExitGainQ8: q8(c.co2ExitGain),
       co2OnsetQ8: c.co2OnsetQ8,
       co2MinSpeedQ8: c.co2MinSpeedQ8,
+      broodMoveQ16: q16(c.broodMoveProb),
     },
     founding: {
       pickTimeoutTicks: behaviourTicksOf(

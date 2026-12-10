@@ -5,7 +5,13 @@
  * hash. Living colonies use `TaskId` (lane + 1, ADR-008 section e.1) with the per-task state
  * tables below; the two id spaces never meet in one run.
  */
-import { CorpseVisual, KindCode, WorkerVisual, packVisual } from '@formicarium/protocol';
+import {
+  BroodVisual,
+  CorpseVisual,
+  KindCode,
+  WorkerVisual,
+  packVisual,
+} from '@formicarium/protocol';
 import type { TickContext } from './scheduler.ts';
 import { Flag, Kind, type AntColumns } from './store.ts';
 
@@ -37,6 +43,10 @@ export const Carried = {
   PREY_LOAD: 2,
   PREY_PORTION: 3,
   CORPSE: 4,
+  /** A nurse carries an egg, larva or pupa; `carriedAmount` is its entity id (ADR-006 10.3). */
+  BROOD: 5,
+  /** A digger carries a grain of soil (ADR-006 7.1). */
+  SOIL: 6,
 } as const;
 
 /** `taskTarget` for a pile or entrance table row: `TARGET_TABLE + index`. */
@@ -193,7 +203,10 @@ export class TaskRegistry {
     }
     if (kind === Kind.BROOD) {
       const s = c.broodStage[i] as number;
-      return packVisual(s === 0 ? KindCode.EGG : s === 1 ? KindCode.LARVA : KindCode.PUPA, 0);
+      return packVisual(
+        s === 0 ? KindCode.EGG : s === 1 ? KindCode.LARVA : KindCode.PUPA,
+        (c.flags[i] as number) & Flag.CARRIED ? BroodVisual.CARRIED : 0,
+      );
     }
     const h = this.#handlers[c.task[i] as number];
     return packVisual(KindCode.WORKER, h === undefined ? WorkerVisual.IDLE : h.visual(i));
