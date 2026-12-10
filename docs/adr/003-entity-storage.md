@@ -226,3 +226,16 @@ this addendum wins.
     and `LayeredSpatialHash` keeps every non-zero task, so a `CORPSE` slot stays in the hash for
     pickup queries. No entity column is added; `SIM_ENTITY_LAYOUT_VERSION` stays 2. SystemIds 26-29
     (`COMBAT`, `WAR_AI`, `WAR`, `WAR_SPAWN`) and hash tag 16 (`WAR`) are taken by the war.
+11. **Zero-allocation probe measures new and old space only** (2026-12-11, lane CI-N26B). The probe in
+    `packages/tools/src/zero-alloc.test.ts` sums `new_space` and `old_space` used bytes from
+    `v8.getHeapSpaceStatistics()` and subtracts a sampler cost measured on the running heap (about
+    3.3 KB), instead of reading `used_heap_size`. `code_space` and `trusted_space` (bytecode,
+    optimised code) grow by 3 to 60 KB on the tick where V8 installs compiled code (Node 26.14.0:
+    62 KB on `war-bench-10k`, 33 KB on `bench-20k-living`); that is JIT output, not a tick-path
+    allocation. The bounds (median 300, p90 3000) and both mutants are unchanged: the mutants measure
+    medians of 320,632 (`bench-20k`, 5,000 objects per tick) and 131,816 (`war-bench-10k`, 2,000),
+    the same on Node 22 and Node 26. Trigger: the Node 26 check job failed on CI run 48631885267 with
+    p90 16 to 201 KB in all five cases while the medians stayed under 300. That failure was not
+    reproduced locally (Node 26.14.0, 12 full runs under contention, no failures; worst p90 1,048).
+    If it recurs, the next step is a CI log with a per-space breakdown (`getHeapSpaceStatistics()`
+    deltas on the spike ticks).

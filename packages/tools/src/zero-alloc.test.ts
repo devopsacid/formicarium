@@ -1,4 +1,9 @@
-/** The real agent's tick path allocates (almost) nothing per tick, at 1x and at 10x far steps. */
+/**
+ * The real agent's tick path allocates (almost) nothing per tick, at 1x and at 10x far steps.
+ * The probe counts only new_space + old_space bytes per tick, not `used_heap_size`: code_space and
+ * trusted_space grow when V8 installs compiled code, which is JIT output and not a tick-path
+ * allocation (ADR-003 addendum 11).
+ */
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8';
 import { describe, expect, it } from 'vitest';
 import { createScenarioSim, SystemId } from '@formicarium/sim';
