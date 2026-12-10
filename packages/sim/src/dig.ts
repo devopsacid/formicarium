@@ -118,6 +118,8 @@ export class DigSystem implements DigHooks, System<World> {
   readonly #autoTunnel: number;
   readonly #blockW: number;
   readonly #blockH: number;
+  /** The marks a block and its tunnel overwrote, to undo a block that fails the span check. */
+  readonly #undo: Uint8Array;
   readonly #key = systemKey(SystemId.DIG, 0);
   readonly #pt = new Int32Array(2);
   readonly #opt = { nest: 0, cellX: 0, flags: 0 };
@@ -156,6 +158,7 @@ export class DigSystem implements DigHooks, System<World> {
     this.#autoTunnel = t.dig.autoTunnelCells;
     this.#blockW = t.dig.autoRoomBlockWidthCells;
     this.#blockH = t.dig.autoRoomBlockHeightCells;
+    this.#undo = new Uint8Array(this.#blockW * this.#blockH + this.#autoTunnel);
     this.#wetDepth = t.collapse.rainWetDepthCells;
     const m2 = o.rt.scenario.nestM2;
     this.#baseClass =
@@ -677,9 +680,11 @@ export class DigSystem implements DigHooks, System<World> {
   /**
    * True when opening `(cx, cy)` would give the ceiling run of row `cy - 1` over it a length above
    * its planned span: the smallest span of its cells at their planned class times the species
-   * `ceilingSpanRatio` (cells already open or marked count as open).
+   * `ceilingSpanRatio` (cells already open or marked count as open). With `aboveMarked`, a ceiling
+   * cell that is itself marked for digging counts as open too (the run ends there): a block's
+   * tunnel row meets the block's own cells.
    */
-  #overspan(row: number, cx: number, cy: number): boolean {
+  #overspan(row: number, cx: number, cy: number, aboveMarked = false): boolean {
     const soil = this.#o.nests.soil;
     const plane = soil.soil(row);
     const mark = soil.mark(row);
@@ -695,6 +700,7 @@ export class DigSystem implements DigHooks, System<World> {
         const open = plane[here] === 0 || ((mark[here] as number) & MARK_DIG) !== 0 || x === cx;
         const above = plane[here - stride] as number;
         if (!open || above === 0 || (above & 15) === 0 || m.anchor[above >> 4] === 1) break;
+        if (aboveMarked && ((mark[here - stride] as number) & MARK_DIG) !== 0) break;
         len++;
         const sp = this.#plannedSpan(row, x, cy - 1, above);
         if (sp < span) span = sp;
@@ -736,15 +742,32 @@ export class DigSystem implements DigHooks, System<World> {
     const bwFull = this.#blockW;
     const bh = this.#blockH;
     const gap = this.#autoTunnel;
+    const diggable = this.#o.rt.materials.diggable;
     // directions in a fixed order: below, right, left
     for (let dir = 0; dir < 3; dir++) {
+      // a side tunnel is shortened to the planned span of its ceiling (numbers file 15.3 R1)
+      let gapSide = gap;
+      const ty = rooms.minY(row, queen) + (bh >> 1);
+      if (dir !== 0) {
+        const tx0 = dir === 1 ? rooms.maxX(row, queen) + 1 : rooms.minX(row, queen) - gap;
+        let spanMin = 255;
+        if (ty >= 2 && tx0 >= 0 && tx0 + gap <= w)
+          for (let x = tx0; x < tx0 + gap; x++) {
+            const above = soil.getSoil(row, x, ty - 1);
+            if (above === 0 || (above & 15) === 0 || diggable[above >> 4] !== 1) continue;
+            const sp = this.#plannedSpan(row, x, ty - 1, above);
+            if (sp < spanMin) spanMin = sp;
+          }
+        const cap = (spanMin * this.#ratioQ8) >> 8;
+        gapSide = Math.min(gap, Math.max(1, cap));
+      }
       let bx = rooms.minX(row, queen);
       let by = rooms.maxY(row, queen) + 1 + gap;
       if (dir === 1) {
-        bx = rooms.maxX(row, queen) + 1 + gap;
+        bx = rooms.maxX(row, queen) + 1 + gapSide;
         by = rooms.minY(row, queen);
       } else if (dir === 2) {
-        bx = rooms.minX(row, queen) - gap - bwFull;
+        bx = rooms.minX(row, queen) - gapSide - bwFull;
         by = rooms.minY(row, queen);
       }
       if (bx < 1 || by < 2 || bx + bwFull >= w || by + bh >= d - 1) continue;
@@ -758,22 +781,45 @@ export class DigSystem implements DigHooks, System<World> {
       for (let y = by; y < by + bh && ok; y++)
         for (let x = bx; x < bx + bw && ok; x++) {
           const b = soil.getSoil(row, x, y);
-          if (b === 0 || this.#o.rt.materials.diggable[b >> 4] !== 1) ok = false;
+          if (b === 0 || diggable[b >> 4] !== 1) ok = false;
         }
       for (let x = bx; x < bx + bw && ok; x++) if (this.#overspan(row, x, by)) ok = false;
       if (!ok) continue;
+      const undo = this.#undo;
+      let u = 0;
       for (let y = by; y < by + bh; y++)
-        for (let x = bx; x < bx + bw; x++)
+        for (let x = bx; x < bx + bw; x++) {
+          undo[u++] = soil.getMark(row, x, y);
           soil.setMark(row, x, y, (tag << 4) | MARK_DIG | MARK_AUTO);
+        }
       // the tunnel: from the edge of the queen room to the block, general tag
-      const tx = dir === 0 ? bx + (bw >> 1) : dir === 1 ? bx - gap : bx + bw;
-      const ty = dir === 0 ? by - gap : by + (bh >> 1);
-      for (let k = 0; k < gap; k++) {
-        const x = dir === 0 ? tx : dir === 1 ? tx + k : tx + k;
-        const y = dir === 0 ? ty + k : ty;
+      const g2 = dir === 0 ? gap : gapSide;
+      const tx = dir === 0 ? bx + (bw >> 1) : dir === 1 ? bx - g2 : bx + bw;
+      const tyy = dir === 0 ? by - gap : ty;
+      const u0 = u;
+      for (let k = 0; k < g2; k++) {
+        const x = dir === 0 ? tx : tx + k;
+        const y = dir === 0 ? tyy + k : tyy;
         const b = soil.getSoil(row, x, y);
-        if (b !== 0 && (b & 15) !== 0 && this.#o.rt.materials.diggable[b >> 4] === 1)
+        undo[u++] = soil.getMark(row, x, y);
+        if (b !== 0 && (b & 15) !== 0 && diggable[b >> 4] === 1)
           soil.setMark(row, x, y, MARK_DIG | MARK_AUTO);
+      }
+      if (dir !== 0) {
+        // every tunnel cell the colony marks keeps its ceiling inside the span, the block counted
+        let fits = true;
+        for (let k = 0; k < g2 && fits; k++) {
+          const x = tx + k;
+          if ((soil.getMark(row, x, tyy) & MARK_AUTO) !== 0 && soil.getSoil(row, x, tyy) !== 0)
+            if (this.#overspan(row, x, tyy, true)) fits = false;
+        }
+        if (!fits) {
+          let r = 0;
+          for (let y = by; y < by + bh; y++)
+            for (let x = bx; x < bx + bw; x++) soil.setMark(row, x, y, undo[r++] as number);
+          for (let k = 0; k < g2; k++) soil.setMark(row, tx + k, tyy, undo[u0 + k] as number);
+          continue;
+        }
       }
       return true;
     }
