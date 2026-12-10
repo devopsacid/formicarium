@@ -1,7 +1,8 @@
 # ADR-012: Terrain, environments and the 3D view
 
-- Status: Proposed (2026-12-10). The owner decisions below are binding. Points still open for
-  the owner are in §13.
+- Status: **Accepted** (2026-12-10). The owner answered §13 on 2026-12-10; the answers, the
+  working defaults and the gap decisions are in the addendum "owner answers to §13" at the end,
+  which wins where it and the body differ. *Formica* (E3) is still open.
 - Date: 2026-12-10
 - Numbering: ADR-010 stays reserved for aggregate populations (ADR-009 §7.3).
 - Governs: the environments milestone **ENV** (new, placed after the M2 exit gate, see §11),
@@ -190,7 +191,8 @@ it is about 11 MB; at today's 600 cm worlds, 0.5 MB. All of it is allocated at l
 | 15 | FLOOR | *des* (fast) | | no | | indoor tile or boards (urban biome) |
 | 16 | WATER | — | **yes** | no | | permanent pond or puddle bed; the ground is lowered and filled at load |
 | 17 | DRY_CRUST | *des* | | yes | | steppe crust; slow infiltration |
-| 18–63 | reserved | | | | | |
+| 18 | TRUNK | — | **yes** | no | | living tree trunk; no height in the sim plane, visual height from the object list (addendum 2026-12-10, G1) |
+| 19–63 | reserved | | | | | |
 
 Per-kind fields in `surfaces.json` (`schemaVersion` 1; values from ENV-C):
 
@@ -735,7 +737,9 @@ check` (and e2e when client code or a golden changed), ff-merge, push, worktree 
 
 **Order:**
 
-1. **Now**, in parallel with M2-E (no file overlap): **ENV-C** and **R3D-S**.
+1. **Now**, in parallel with M2-E (no file overlap): **ENV-C** and **R3D-S**. Status 2026-12-10:
+   R3D-S is done with a **go** (addendum "spike R3D-S result"); ENV-C's first pass is merged
+   (`docs/design/environments.md`, `5fa9c08`) and its data pass waits for D-ENV.
 2. **Wave 1, after the M2 exit gate merges:** **P3** and **D-ENV** in parallel.
 3. **Wave 2:** **S-TER** (after D-ENV and P3); **W-TER** with the stub, then real; **R2D-TER**;
    **R3D** after the spike's go.
@@ -880,3 +884,168 @@ Caveats and consequences for R3D:
 - Screenshots: `/home/claude/share/formicarium-m0/r3d-spike/{chromium,webkit}.png`.
 - Risk 5 (§12) is borne out: software-GL 3D e2e is slow (about 1 to 3 minutes per browser for the
   spike). R3D e2e should use the low preset and a small fixed viewport.
+
+---
+
+## Addendum 2026-12-10: owner answers to §13, gap decisions, accepted (architect, lane `arch-env2`)
+
+The owner answered §13 on 2026-12-10. This addendum records the answers, sets working defaults
+for the points the owner left to the architect, and closes the gaps that ENV-C found while filling
+this ADR (`docs/design/environments.md` §10.1, cited as EN§x). Where it and the body differ, this
+addendum wins. The status is now **Accepted**.
+
+### 1. Owner decisions (binding)
+
+| # | Decision | Effect on the body |
+| --- | --- | --- |
+| E1 | **2D is the default view on every device.** 3D is opt-in. | §4.1 "Default and fallback" stands. The opt-in is an entry in **Settings** (UI-3D). UI-3D adds no 2D/3D button to the view controls unless the owner asks for one; the rotate and tilt buttons of §4.7 show only while 3D is active. The choice is remembered in local settings. |
+| E2 | **Phones may opt in to 3D, at the low preset.** | On a phone (the phone layout of `docs/design/ux-mobile.md`, coarse pointer) enabling 3D starts at `low` (§4.9). Default, owner may revise: the preset selector stays available, so a phone user can raise it. Tablets keep the §4.9 rule (`low` on a coarse pointer, selectable). |
+| E4 | **All four environments are playable with *L. niger*** until the paired species exist. | §3.2 status column and §3.3 `env-*` scenarios stand. Species pairing stays with MS after M5 (ADR-009 owner decision O1). |
+| E5 | **`urban` replaces `garden_warm`, and `steppe` is *Messor*'s first biome.** | §3.2 reconciliation is now binding. ADR-009 decision O3 is amended by the ADR-009 addendum of 2026-12-10 "O3 amended by ADR-012 E5". |
+| E7 | **The spec is revised for the 3D view and the four environments.** | The exact replacement text for spec §1 and §3 is in `docs/spec-revision-2026-12-10.md`, for the owner to apply to the source doc and then re-export `docs/spec.md`. `docs/spec.md` is not edited by agents. |
+
+### 2. Working decisions (default, owner may revise)
+
+| # | Decision | Notes |
+| --- | --- | --- |
+| E6 | The urban "indoor" part is a kitchen **region on surface layer 0** (FLOOR bounded by WALL with a door gap). The real indoor layer (ADR-003 column 7, spec §3) comes with M5.1. | As §3.2. |
+| E8 | ENV worlds are **at most 1,200 × 1,200 cm**. The 30 m garden comes with M3.3 and the same generator. | ENV-C uses 600 × 600 (garden, urban) and 1,000 × 1,000 (forest floor, steppe), inside the bound (EN§0.2). If `bench-20k-terrain` or generation misses §7, those two drop to 600 × 600 (EN§10.1 Q2). |
+| E9 | **Climbing waits** for M3.4 and M3.6 (a vertical plant layer). In ENV, PLANT and TALL_GRASS are slow ground cover and TRUNK blocks. | |
+| E10 | **Props are procedural** low-poly geometry and generated textures until the M5.10 art pass. No glTF loader, no asset pipeline. | |
+
+### 3. E3 *Formica* for the forest floor: still open (owner question)
+
+The body (§13 E3) recommended *F. fusca*; ENV-C recommends a scaled-down *F. polyctena*
+(EN§0.3 E2, EN§10.1 Q6). Both fit after MS (O1); neither is in ADR-009's roster yet.
+
+| | *F. fusca* | *F. polyctena*, scaled down |
+| --- | --- | --- |
+| Forest identity | No mound: it nests in soil and stumps (R§2.1). The forest floor's signature, the needle-thatch mound, is missing for the player. | The thatch mound is the hero object (EN§3.6–3.8). |
+| Engine fit | Fits today's engine: one queen, soil nest, a species numbers file and nothing else. | Needs mechanics that do not exist: THATCH mound building by carrying needles (EN§10.1 Q8, a carried type and a BUILD variant of DIG), the mound heat core (EN§3.6, mechanic 16), probably more headroom (§4 below), and polydomy (ADR-009 §3, built in MS). |
+| Colony size | Small colonies; no ADR-010 needed. | About 900 game workers on the forest's food without ADR-010 (EN§3.4); only the spec's boss colony of 100,000+ needs ADR-010. |
+| Later content | It is the host and victim for *F. sanguinea* raids and *F. rufa* founding (EN§3.5), so it is needed on the map anyway. | It is the iconic wood ant; *F. rufa* can be the AI boss. |
+| Cost and risk | Low: content only. | High: two to three new sim mechanics, a balance pass, and a dependency on MS polydomy. |
+
+Either choice leaves ENV unchanged: the forest floor ships with *L. niger* (E4). The choice decides
+which numbers file the game-designer writes after MS, and whether a mound mechanic lane is
+planned. **Owner question:** *F. fusca* first (cheap, but no mound), or *F. polyctena* (the mound,
+but after the MS mechanics and a mound lane)?
+
+### 4. Gaps in this ADR found by ENV-C (EN§10.1 Q5, Q3, Q4), decided
+
+**G1. TRUNK, feature kind 18** (Q5a). Accepted; id 18 is fixed forever (§2.3 row added).
+
+- `blocksFlag` yes, `nestSiteFlag` no, `coverFraction` 1.0, `infiltrationMmPerGameHour` 0,
+  `heightProfile` **`none` in the sim plane**. A blocking kind is never walked on, and raising the
+  height plane by metres would give the neighbouring cells grades that mean nothing. The visual
+  height is the object list's `heightHq` (§2.6 stage 3: a `scatter` disc with `radiusPu` and a
+  height range from the placement rule). R3D draws it as an instanced tapered cylinder (§4.4); R2D
+  draws a disc in the ART colour.
+- **Piles at trunks** (EN§3.4 honeydew, EN§5.4). `pileRules` entries (ADR-009 §5.1) gain an
+  optional `nearKind` (a `surfaces.json` id) and `perObjectCount`. For each object of that kind,
+  in object-list order, the installer places the pile on the first free cell (not blocking, not
+  WATER, no water at tick 0) found by scanning rings of growing radius around the object's
+  disc, in a fixed order (east first, counter-clockwise). No extra draws.
+- Climbing a trunk waits for arboreal movement (E9).
+
+**G2. Canopy per region** (Q5b). `regions[]` entries (ADR-009 §5.1) gain an optional `shape`
+(`rect`, the default, or `ellipse`, inscribed in the rectangle) and an optional
+`canopyShadeFraction`, which overrides `light.canopyShadeFraction` inside the region (later
+regions win). S-TER derives a plane `canopyQ8` (Uint8, environment grid, derived, not hashed, not
+saved, at most 64 KB) with the other derived planes of §2.6 stage 5. It has **no sim effect before
+M3.1**. M3.1's surface temperature becomes `Tair + heatOffset(heatQ8) − shade(coverQ8, canopyQ8)`;
+M3.1 fixes how the two combine. The views read the biome id only, as before; a dappled-light look
+that needs `canopyQ8` on the main thread goes through the architect (a `terrain` format change).
+
+**G3. Step relief** (Q5c). `terrain.relief` gains `steps[]` (at most 2):
+`{ axis: "x" | "y", atFraction, heightMm, widthCm, lowSide: "before" | "after",
+wobbleAmplitudeCm, wobbleWavelengthCm }`.
+
+- Generation runs right after the octaves of stage 1, with draw stage id **6** in the key formula
+  of §2.6 (`TERRAIN_KEY + 6 × 2^24 + index`), so the ids of stages 1–5 do not move.
+- The step line lies across `axis` at `atFraction` of the world length, moved by a 1D lattice
+  value noise of `wobbleAmplitudeCm` and `wobbleWavelengthCm` (draws as stage 1, the integer
+  smoothstep of stage 1).
+- For each cell, `d` is its signed distance in cells from the line (positive on the high side) and
+  `w = max(1, widthCm / 2)` cells. With `t = clamp(floor((d × 256 + w × 128) / w), 0, 256)`, the cell
+  gains `(heightHq × s(t)) >> 8`, where `s` is the stage-1 smoothstep. Integer only.
+- Every cell on the high side beyond the ramp gets the full height. The grade clamp (±127, about
+  63°) makes a narrow step a steep slope in the sim: slow per `slopeSpeedQ8`, never blocking. The
+  3D view draws the face from the same height texture (the near LOD has 2 cm vertex spacing, §4.3).
+- `widthCm` is at least 2 (one cell). ENV-C sets the loess bank (EN§4.1, 30 cm, *des*).
+
+**G4. The kerb is a step, not a wall** (Q5d). The urban kerb (EN§5.1 rule 7) becomes a G3 step
+term (12 cm, `widthCm` 2, no wobble, the street on the low side). It is not a WALL `line` rule, so
+it needs no gaps. Ants climb it at the steep-slope speed for one or two cells (`gradQ6` clamps at
+127 for a 12 cm rise over one cell). Run-off flows over it to the street side by the runoff rule.
+WALL stays for house walls, counters, bins and benches.
+
+**G5. Walk factor above 1** (Q5e). `walkSpeedFraction` may go up to **1.25** (schema maximum;
+Q8 up to 320). BARE stays exactly 1.0, the reference of the "flat BARE gives the unchanged speed"
+test (§8). The speed rule of §2.4 item 1 is unchanged: `s × 320 >> 8` cannot overflow, and the
+sweep (item 2) sizes its DDA from the actual step length, so a faster step only crosses more
+cells. ENV-C sets PAVING and FLOOR above 1 only with a source or a *des* row with `verify: yes`
+(EN§1.5 found no published value). The emergence report (§8) shows whether faster paving moves
+trail choice.
+
+**G6. Per-biome tuning overrides** (Q3). The biome file gains a `tuningOverrides` block with a
+**closed allow-list** of tuning keys. The initial list: `water.rainGroundwaterRiseCm`,
+`collapse.rainWetDepthCm`, `climate.moundBonusC`.
+
+- Validation: each key exists in the tuning schema, keeps its unit suffix, and its value lies
+  inside that key's schema range.
+- Load: the loader applies the overrides to a copy of the tuning object **before** the runtime
+  conversion (`packages/sim/src/runtime/`), for biome scenarios only. Code reads tuning as today;
+  no call site knows about biomes.
+- Hash: the overrides are part of the biome file, which only biome scenarios hash (§3.3), so no
+  legacy or M2 hash moves. The tuning section itself does not change.
+- The allow-list grows only by an addendum here. A soil variant (G9) may carry its own
+  `tuningOverrides`, which win over the biome's.
+- Rejected: moving the keys into the biome for good. Legacy and M2 scenarios have no biome, so the
+  keys would need a second home and the M2 data hash would move. `moundBonusC` may later become a
+  material property (THATCH); that is decided with the mound mechanic (§3).
+
+**G7. Mound height and headroom** (Q4). The section keeps **32 headroom rows** (ADR-006 §3.3) in
+ENV for every biome; the mound stays at most 30 cm in the sim (`moundHeightMaxCm` ≤ 30). The 3D
+view draws the mound from the entrance record's `moundCells` (§2.5) with a view-only vertical
+scale per biome, an ART token `moundViewScale` in 1–3 (default 1). It changes no sim value and no
+hash. Raising the headroom (for example 64 rows for a wood-ant mound) is decided with the
+*Formica* mound lane, after E3, against the ADR-006 §13 memory budget.
+
+**G8. New soil materials** (EN§2.3). Material ids **THATCH 9, LOESS 10, GRAVEL 11** are accepted
+and fixed forever (ADR-006 §3.1 reserves 9–15). D-ENV puts their rows in a new file
+`packages/data/src/materials-env.json` (the `materials.json` schema), **not** in
+`materials.json`, because `materials.json` is hashed by the M2 scenarios and the `m2-nest` golden
+save stays pinned through ENV (§6.2). `hashedDataFor` adds `materialsEnv` only when
+`scenario.biome` is set, and the sim merges both tables at load for biome scenarios. ENV-C's
+numbers are *des* until reviewed. THATCH has no use until the mound mechanic exists; the row is
+harmless.
+
+**G9. Soil variants** (EN§4.2). `biome.soil` may be either one ADR-006 §3.3 block or
+`{ variants: [{ weight, ...block, tuningOverrides? }] }` (at most 4). The installer picks one at
+load with the WORLDGEN draw `TERRAIN_KEY + 7 × 2^24`, by cumulative integer weights. The choice is a
+pure function of the seed, so it needs no hash word; `fm terrain` prints it.
+
+### 5. Lane plan status (replaces the "Order" status of §9)
+
+| Lane | Status 2026-12-10 | Added scope from this addendum |
+| --- | --- | --- |
+| ENV-C | first pass merged (`ecea2db`, `5fa9c08`); data pass waits for D-ENV | rework EN§5.1 rule 7 as a step (G4); values for TRUNK, steps, region canopy, `tuningOverrides`, soil variants, `materials-env.json` |
+| R3D-S | **done, go** for three.js 0.187.0 (`0ef1dd2`, `71fe065`, `3f823e6`) | — |
+| P3 | after the M2 exit gate | none: feature kind 18 and the G3 heights travel in the existing `terrain` format 1 |
+| D-ENV | after the M2 exit gate | TRUNK row, `relief.steps`, region `shape` and `canopyShadeFraction`, pile `nearKind`/`perObjectCount`, `tuningOverrides` with the allow-list validator, soil `variants`, `materials-env.json` and its conditional hash, `walkSpeedFraction` ≤ 1.25 |
+| S-TER | after D-ENV and P3 | step stage (G3), `canopyQ8` (G2), TRUNK without sim height (G1), piles at trunks (G1), tuning overrides at load (G6), soil variant pick (G9), material merge (G8) |
+| W-TER, R2D-TER | wave 2 | TRUNK disc in 2D |
+| R3D | wave 2; the spike code in `packages/render3d` is its base | TRUNK prop, kerb and bank from the height texture, `moundViewScale` |
+| UI-3D | wave 3 | the opt-in lives in Settings (E1); phone start preset `low` (E2) |
+| ART, E-ENV | waves 3 and 4 | `moundViewScale` per biome |
+
+The M2 exit gate is still the start of wave 1. M2-BAL3 (nest size and the queen rule, ADR-006
+addendum "M2-BAL3 queen placement") is on the M2 critical path, not ENV's.
+
+### 6. Still open for the owner
+
+- **E3** *Formica* species (§3 above).
+- From ENV-C, not blocking ENV: EN§10.1 Q8 (how thatch is built: a species mechanic or a general
+  mound material with M5's terrain deltas) and Q9 (should a temperate species lose something when
+  `urban` gives it no winter).

@@ -1709,3 +1709,228 @@ with a cap of 400 F7 was 1,520, F8 885, F14 3. It looks like digging labour comp
 cannot both be met by the room rule; that is a balance decision (`expandAboveRatio` 0.10 -> about 0.07, or the F8
 band, or `cellsPerDiggerCount`), left to the designer. Open questions: (a) is 250 cells the right room cap for
 F14 6 (it gives 5); (b) may a missing-kind block hang off a non-QUEEN room (7.3 wording); (c) the F8/F10 retune.
+
+## Addendum 2026-12-10: M2-BAL3 queen placement, rule S2 (architect, for lane `m2-bal3`)
+
+**Decision.** In a nest with more than one listed room, the queen **lives in the preferred BROOD
+room**. She **walks** there through the tunnels, cell by cell, at her walking speed, when it
+changes. The **QUEEN field follows her room**, so the nurses' existing GO-to-queen steering
+(`Field.QUEEN`, M2-N addendum item 6) leads to her. She lays only while seated, into the room she
+sits in. One-room nests (every legacy chamber, the founding chamber) are unchanged. This is rule
+S2 of `docs/design/m2-nest-numbers.md` §17.6 (cited N2§17.x). It amends §6.2 (the QUEEN row), the
+M2-E addendum item 5 (laying point) and ADR-008 §c.3 (placement; see the ADR-008 addendum of
+2026-12-10).
+
+### 1. Context and options
+
+N2§17.1: with the queen in the founding chamber and the brood 15–25 cm away, a hungry queen
+draws about 40 % of the nurses across the nest (seed 4, gd 26: 174 of about 400 nurses in GO in the
+QUEEN room), and larvae in the preferred BROOD room starve while prey sits in the store. She needs
+800–1,000 portions per game day at 300–400 eggs per day (N2§17.5).
+
+| Option | For | Against | Verdict |
+| --- | --- | --- | --- |
+| (a) Queen stays; cap the nurses who may target her | Small change | 10 nurses deliver about 240 portions per game day against the 800–1,000 needed: the cap throttles laying (N2§17.5) | Rejected |
+| (b) Teleport her to the preferred room | Trivial | Killed the colony within two game days in the designer's local test. Likely cause (not traced): the QUEEN field kept seeding the founding chamber, so GO nurses steered to an empty room and she got no protein | Rejected |
+| (c) Move the QUEEN tag with her (retag cells) | Fields follow for free | The tags are hashed plane state that the dig rules read ("QUEEN room first", blocks beside the QUEEN room, §7.3 and the M2-DIG addendum): digging would chase the queen, and every move writes planes | Rejected |
+| (d) Nurses steer to her by `Field.BROOD` when she is in the preferred room | No field change | A special case per seat; when she is anywhere else (an aborted walk, a flood) no field leads to her | Rejected |
+| (e) She walks; the QUEEN field seeds the room she lives in | Biology (a queen rests with the eggs and young brood, N2§17.5); nursing walks become in-room steps; nurse code unchanged; one field recompute per move | A walk state and a seed rule that reads her columns | **Chosen** |
+
+### 2. Where she lives and when she moves
+
+Terms: `row` is her nest row, `P = climate.preferredBrood(row)` (§10.3, M2-N item 4), and
+`S = rooms.roomAt(row, cx, cy)` is the room of her cell (0 = tunnel).
+
+**The rule is active** for a colony's queen only when all of these hold; otherwise nothing below
+runs, and her columns are not written:
+
+- `QueenSystem.navigation !== null` and she is alive, not DYING, on a nest layer;
+- `rooms.count(row) > 1`;
+- the colony is settled: `foundingGate === null`, or the founding state is OPEN. Before OPEN,
+  `founding.ts` owns her position (§8). New gate method `QueenFoundingGate.settled(colony)`,
+  which returns `state(colony) >= FoundingState.OPEN`.
+
+**State, in her own entity columns** (no new column, no new hash section, no layout bump). Both
+columns are hashed and saved with the entity section, and no code writes them for a queen today
+(checked: `taskTarget[q]` and `taskTimer[q]` have no writer outside `death.ts`'s reset):
+
+| Column | Meaning |
+| --- | --- |
+| `taskTarget` (u32) | 0 = **SEATED**; otherwise **WALKING**, and the value is `1 + ((ny << 16) | nx)`, the section cell she is stepping to |
+| `taskTimer` (u16) | ticks in the current state, saturating at 65,535 (time since she sat down, or walk duration) |
+
+**Start a walk** (in `QueenSystem.#evaluate`, every `physiologyPeriodTicks`, after the ledger
+update). While SEATED, `taskTimer += period` (saturating). She starts a walk when all of these
+hold:
+
+1. `P > 0` and `S !== P`;
+2. `taskTimer >= queenMinStayTicks`, **or** her room is flooded (`S > 0` and
+   `roomFlags(row, S) & RoomFlag.FLOODED`), which waives the wait;
+3. `P` is reachable: `fields.cost(row, Field.BROOD, cx, cy) < 65,535` at her cell.
+
+To start: `taskTimer = 0`; call `nav.reseed(row)` (§3), so the QUEEN field now seeds `P`; pick
+the first next cell (below). If no neighbour improves, abort at once (§2, "Abort").
+
+**Walk step** (in `QueenSystem.run`, every tick, before `#lay`, for each WALKING queen):
+
+1. Let `(nx, ny)` be the decoded next cell. If it is not air (a collapse or a fill closed it), go to
+   step 3 from her current cell without moving this tick.
+2. Move her toward the centre of `(nx, ny)` (`nx × 256 + 128`, `ny × 256 + 128` pu) by `step`
+   pu, **vertical first**. This is founding's `#stepTo` (`founding.ts`), moved to a shared pure
+   helper that both systems call. `step = max(1, (queenWalkSpeedUnits + 8) >> 4)`, the founding
+   formula, from the species' `foundingParams.queenWalkSpeedCmS` (1.5 cm/s for *L. niger*).
+   Vertical first is safe: a 4-neighbour step stays in a straight line, and a diagonal step is
+   only chosen when both orthogonal cells are air (no corner cutting, as the fields). Set her
+   heading as `#stepTo` does. No tunnel congestion, CO2 or crowd factor applies to her
+   (simplification, *des*). Her `speed` column stays 0, so `AntSystem` does not move her (the
+   lane checks that `#move` skips her, as it does today). The living spatial-hash rebuild
+   (`rebuild(..., true)`) picks up her new position each tick.
+3. **At the centre**, with `cur` as her cell:
+   - if `roomAt(cur) === P`, take a **seat step**: the 8-neighbour (order N, E, S, W, NE, SE, SW,
+     NW; diagonals only past air corners) whose room is `P` and that strictly lowers the Chebyshev
+     distance to `P`'s centroid cell (ties: the smaller squared distance, then the order). If there
+     is none, she is **seated**: `taskTarget = 0`, `taskTimer = 0`. No reseed is needed, because
+     the seeds are `P` either way.
+   - otherwise, take the 8-neighbour with the lowest `fields.cost(row, Field.QUEEN, ·)` strictly
+     below the cost at `cur`, under the same order and corner rule. If there is one, write it to
+     `taskTarget`. If not, abort.
+4. Each tick that ends in `rooms.count(row) <= 1` or `P === 0` also aborts. That happens when rooms
+   merged, or when every BROOD room flooded.
+
+**Abort:** `taskTarget = 0`, `taskTimer = 0`, then `nav.reseed(row)`. She is seated where she
+stands. If that is a tunnel, the QUEEN field seeds her own cell (§3), so nurses still reach her.
+She tries again after `queenMinStayTicks`. **Walk timeout:** in `#evaluate`, a WALKING queen with
+`taskTimer >= queenWalkTimeoutTicks` aborts.
+
+**How often.** At most one walk per `queenMinStayTicks` (0.25 game day), apart from floods. The
+preferred room has no hysteresis (N2§17.5), and this cap stops the queen from following
+sub-degree flips. Nurses still carry brood at once (M2-C). The M3 hysteresis of N2§17.5 stays
+recommended and is separate.
+
+### 3. The QUEEN field follows her room (amends §6.2 and the M2-N addendum item 3)
+
+In `NestNavigation`'s effective-seed pass (`#seedsAndFields`), for a row where `rooms.count(row)
+> 1` and a **seat hook** reports a queen, the QUEEN seeds are:
+
+| Queen | QUEEN seeds |
+| --- | --- |
+| WALKING | every air cell of `P` (if `P === 0`, as SEATED) |
+| SEATED with `S > 0` | every air cell of room `S` |
+| SEATED in a tunnel (`S === 0`) | her own cell |
+| no queen hook, no living queen on the row, or a one-room nest | the §6.2 rule as built (QUEEN-tagged cells, then the fallbacks) |
+
+- **Seat hook** (set by the scenario installer, null elsewhere): `queenSeat(row): number`, with
+  −1 = none, −2 = walking, otherwise `(cy << 16) | cx` of a seated queen. It resolves the colony
+  of the row through `NestTable` and the queen through the **ledger** (`queenState` ALIVE,
+  `queenId` → slot; alive, not DYING, kind QUEEN, on the row's layer). It allocates nothing.
+- **Purity.** The seeds are a function of hashed state: the planes, her columns and the ledger.
+  They change only at the moments that call `nav.reseed(row)`:
+  - walk start and abort (§2);
+  - topology commits (which already rerun the seed pass, so renumbered or reshaped rooms are
+    handled);
+  - the queen's death. `die()` on a QUEEN calls the reseed of her row through a hook, after
+    setting DYING, so the field reverts to the tag rule in the same tick.
+
+  Arrival changes nothing (`P` to `P`). `restoreDerived` rebuilds the seeds from the loaded
+  columns and ledger. It must run after the entity section and the ledger are read, and the hook
+  must not depend on `QueenSystem`'s or `AllocationSystem`'s slot caches, which are empty until
+  their first period after a load.
+- **`nav.reseed(row)`** (new, public): reruns the effective-seed pass for that row with no plane
+  change and no room rebuild, and updates only the fields whose seeds changed (a seed change is a
+  full recompute of that field, §6.2). It uses the preallocated buffers of the commit and
+  allocates nothing. Cost: one pass over the row's air cells plus one QUEEN-field recompute, about
+  once per 0.25 game day.
+- **Who else reads `Field.QUEEN`**, and the effect: GO nurses go to her room, then straight to her
+  (the M2-N same-room rule). That is the point of the change, and `nurse.ts` steering is
+  unchanged. Undertakers in a tunnel head for the queen's room instead of the founding chamber;
+  harmless. The BROOD → QUEEN and STORE → QUEEN fallbacks follow her room when those tags are
+  missing. Rule **S5** (block placement by QUEEN-field distance, N2§17.4) now orders by distance to
+  the queen's room, which is what it wants ("new rooms close to the queen"). So S2 lands before or
+  with S5, and S5's test must set up a seated queen. The dig rules that name "the QUEEN room" use
+  the **tag**, not the field, and are unchanged: the founding chamber stays the QUEEN-tagged room.
+
+### 4. Laying (amends the M2-E addendum item 5)
+
+- **WALKING:** no egg. `#lay` treats her like a blocked spawn: the accumulator stops at one egg
+  (`acc = EGG_Q24`, the existing path), so there is no burst after the walk. At 300–400 eggs per
+  game day (one egg per 18–24 ticks) a walk of 200–400 ticks costs about 10–20 eggs, at most
+  once per 0.25 game day.
+- **SEATED, rule active:** the egg point is `rooms.pointInRoom(row, S, lo, hi)` when `S > 0`. When
+  she sits in `P`, this is exactly M2-E's point, with the same draws (`rand(seed, QUEEN, tick,
+  queenId, 0..1)`). When she sits elsewhere (an abort, `P` unreachable), eggs go to her room, and
+  nurses carry them to `P` (M2-C). With `S === 0`, the existing BROOD-zone chain applies.
+- **Rule inactive** (one room, founding before OPEN, no navigation): unchanged.
+
+### 5. Nurses and the queen's hunger (amends ADR-008; see its addendum)
+
+- `queenHooks.hungry(j)` (`nurse.ts`) is also false while `taskTarget[j] !== 0` (WALKING). No nurse
+  picks her as a new target during a walk. GO nurses drop her at their next `#valid` check and keep
+  the portion for a larva (existing path). The allocation census counts her hunger through the same
+  hook. Her buffer holds two satiety windows (one game day) of laying, so a walk of a few hundred
+  ticks does not move her satiety.
+- The nurse priority (queen first), the no-claim rule and trophallaxis (§d: she may receive while
+  walking) are unchanged. In a legacy nest `taskTarget` of the queen is always 0, so the extra
+  check is inert.
+
+### 6. Flooding, founding, collapse
+
+- **Flooding:** a flooded room is never `P` (M2-N item 4). If her room floods, the minimum stay is
+  waived and she walks to `P`. If no BROOD room is eligible (`P === 0`), she stays; drowning
+  (`water.ts`, which covers queens) applies as today. Known limit, *des*: no escape to a dry
+  non-BROOD room.
+- **Founding:** before OPEN, the founding chamber is the only room and `founding.ts` moves her,
+  so the rule is off twice over. After OPEN, the timer starts only once a second room exists
+  (it counts only while the rule is active). The first move to a dug BROOD room therefore comes
+  `queenMinStayTicks` after that room appears.
+- **Collapse:** a fill or collapse on her cell buries her (cause BURIED, §9.1), which goes through
+  `die()` and so reseeds the row. A closed path cell triggers a replan, then an abort if no
+  neighbour improves.
+
+### 7. Data (M2-only tuning, no legacy data hash moves)
+
+| Key | Value | Class | Converted | Note |
+| --- | --- | --- | --- | --- |
+| `climate.queenMinStayGameDays` | 0.25 (range 0.05–1) | behaviour, *des* | `queenMinStayTicks` = 1,800 | the follow rate of the queen; `climate` is in `M2_TUNING_SECTIONS` |
+| `climate.queenWalkTimeoutS` | 300 (range 60–1,200) | behaviour, *des* | `queenWalkTimeoutTicks` = 3,000 | about 10 × the longest expected walk (30 cm at 1.5 cm/s is 20 s) |
+| species `foundingParams.queenWalkSpeedCmS` | 1.5 (existing) | — | `queenWalkSpeedUnits` (existing) | reused for walks in the nest |
+
+The game-designer may retune both keys in the numbers file. The `m2-nest` golden save re-pins if
+it moves; the three legacy hashes (trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`,
+m1-colony seed 3 at 3,000 ticks `f04fd50efbf24d3e`) **must not move**.
+
+### 8. Determinism and the tick path
+
+- Integer only, with no draws beyond M2-E's egg draws: the walk is a steepest descent on an exact
+  field with fixed tie orders, and the seat step is greedy with fixed ties. No `SystemId` is added.
+- No allocation: scalars in existing columns, and the reseed reuses the commit buffers. The
+  allocation probe gains a two-room fixture with one full relocation (start, walk, seat, egg).
+- Phase: the walk runs in the physiology phase (the QUEEN system), like founding's walk.
+  Position writes there are visible to the next tick's sensing rebuild, as founding's are.
+- No protocol, snapshot, input-log, entity-layout or save-format change. Her position is in the
+  snapshot as before, so the renderer shows the walk.
+
+### 9. Files and ordering (lane `m2-bal3`, sim side)
+
+`queen.ts` (walk, seat, lay gate, timers), the shared step helper taken from `founding.ts` plus
+`QueenFoundingGate.settled`, `flowfield.ts` (seed rule, `reseed`, the seat-hook type), `nurse.ts`
+(`queenHooks.hungry` only), `death.ts` (the reseed hook on a queen's death), `scenario.ts` (hook
+wiring), and `packages/data` (the two keys, schema, validator, runtime conversion). S1 also
+edits `nurse.ts` (SEEK waypoint), so S1 and S2 stay in one lane, in the order of N2§17.6:
+S1, then S2, then S3–S6. S5 reads the QUEEN field, so it comes after S2.
+
+### 10. Tests
+
+| Test | What |
+| --- | --- |
+| Walk (unit) | two-room nest: QUEEN room, and a BROOD room 20 cm away through a tunnel. After `queenMinStayTicks` the queen leaves, is in `P` within `ceil(path cm / 1.5 cm/s) × 10 + 50` ticks, her cell is air on every tick, and she lays no egg while walking and lays inside `P` afterwards |
+| Field follows (unit) | QUEEN seeds are `P`'s air cells while walking and after seating; with the store in a third room, a hungry seated queen is fed within 0.1 game day; `nav-derived` equality (a fresh `NestNavigation` gives the same fields) holds with a seated and with a walking queen |
+| Abort (unit) | the tunnel is filled mid-walk: she seats in place within one step, seeds become her room or cell, nurses still feed her; she retries after the stay |
+| Flood (unit) | her room floods: she leaves without waiting the stay |
+| Death (unit) | `removeQueen` while seated in `P`: in the same tick the QUEEN seeds revert to the tag rule |
+| Save (unit, ADR-007 §7) | save mid-walk and seated, load, continue: every checkpoint hash equals the straight run |
+| Legacy | the three legacy hashes above unchanged; `m1-colony` bands unchanged |
+| Zero allocation | the probe of §8 |
+| Census and gate (N2§17.6 S2) | seed 4 at gd 26: under 25 % of nurses in GO towards the queen; `fm nest m2-nest --seeds 20 --days 28 --gate` with S1–S6: F7 18 of 20 in the wide band, and the acceptance of N2§17.6 |
+
+If the census still shows more than 25 % of nurses walking to her after S2, report it to the
+architect and the designer, with where those nurses are. Do not cap the nurses (option a).

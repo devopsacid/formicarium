@@ -1922,3 +1922,19 @@ not raised again). Verified on Node v26.14.0 installed with `npm i node@26 --pre
 and put first on `PATH`: `vitest run packages/tools/src/zero-alloc.test.ts`, 5/5 passed (it failed
 with the p90 of 6504 before the change). The pattern to remember: never let a double flow through a
 phi with a non-inlined call result in the tick path.
+
+## Addendum 2026-12-10: the queen walks in nests of several rooms (M2-BAL3, rule S2)
+
+ADR-006 addendum "M2-BAL3 queen placement, rule S2" (2026-12-10) is binding for the queen in a nest
+with more than one listed room, after founding. It changes these M1 rules there; in a one-room
+nest (every M1 and legacy chamber) nothing changes and no hash moves:
+
+| M1 rule | In a nest of several rooms |
+| --- | --- |
+| §c.3 "Placement. She is spawned in the QUEEN zone with speed 0 and is never re-evaluated." | She lives in the preferred BROOD room (ADR-006 §10.3). At most once per `climate.queenMinStayGameDays` (0.25, *des*), or at once when her room floods, she walks there cell by cell through the tunnels at `queenWalkSpeedCmS`. The walk state is in her `taskTarget` and `taskTimer` columns. Her `speed` column stays 0; the QUEEN system moves her |
+| §c.3 "Egg position: a deterministic random point in the BROOD zone" (M2-E: the preferred BROOD room) | No egg while she walks (the accumulator holds one egg). Seated, the egg goes to a point of the room she sits in, with the same draws |
+| 2026-11-30 addendum §2, "Hungry while `broodFed × 2 < queenBufferCapNg` and not in famine" | Also not hungry while she walks, so no nurse targets her during a walk. Priority, no claim and feeding credit are unchanged |
+| §b.4 / ADR-006 §6.2, the QUEEN field seeds the QUEEN-tagged cells | The QUEEN field seeds the room she lives in (her destination while walking, her own cell if she sits in a tunnel). Nurses' GO steering by `Field.QUEEN` therefore leads to her |
+
+Trophallaxis (§d), satiety, the laying rate and brake (§c.3, 2026-11-30 addendum §4.4), famine
+(§c.5) and queen death are unchanged.

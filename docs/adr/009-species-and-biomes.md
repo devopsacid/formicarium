@@ -864,3 +864,23 @@ not changed. These points change §5.1 and the O3 decision **only once the owner
 
 The composer (§5.3) and the New Game screen (§6) stay MS work. They will read the ADR-012 biome
 files.
+
+## Addendum 2026-12-10: O3 amended by ADR-012 E5 (owner confirmed)
+
+The owner confirmed ADR-012 §13 E5 on 2026-12-10 (ADR-012 addendum "owner answers to §13").
+Decision O3 of the 2026-11-29 addendum is amended as follows; where this and the text above
+differ, this wins.
+
+| Item | Was (O3, §5.1, release table) | Now |
+| --- | --- | --- |
+| *Linepithema* biome | `garden_warm`, "Mediterranean or urban paving variant" | **`urban`** (ADR-012 §3.2): Mediterranean courtyard with a kitchen region. It keeps the sourced 26 °C (`abril2010`) as `urban.climate.temperatureC`. `garden_warm` is dropped: no file, no id |
+| *Messor* biomes | `garden` (with its `dryPatch`) | **`steppe` first, `garden` second** (the species' `biomes` list order) |
+| New biome | — | **`forest_floor`**, for a *Formica* species that is not in this roster yet (ADR-012 addendum §3, owner question E3) |
+| Placeholders | `arid_saltpan` (*Cataglyphis*), `rainforest` (*Atta*, *Eciton*) | unchanged |
+| Who builds the biome kind | D1 in MS | ADR-012 lane D-ENV, after the M2 exit gate; D1 reads those files |
+
+Release table: the MS row becomes *Linepithema humile* in `urban`, and *Messor structor* in
+`steppe` then `garden`. Until MS, all four ENV biomes are playable with *L. niger* (ADR-012 E4).
+The composer (§5.3) and the New Game screen (§6) stay MS work and read the ADR-012 biome files.
+Lane C1's file `packages/data/src/biomes/garden_warm.json` is not created; its content goes to
+`urban.json`, owned by D-ENV (structure) and ENV-C (values).
