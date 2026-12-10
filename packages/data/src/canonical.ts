@@ -48,6 +48,20 @@ export const M2_TUNING_SECTIONS = [
 /** Species keys that only M2 scenarios hash. `founding` (the mode) is older and always hashed. */
 export const M2_SPECIES_KEYS = ['foundingParams', 'ceilingSpanRatio'] as const;
 
+/** `castes.worker` keys that only M2 scenarios hash (M2-E: the soil pellet of a digger). */
+export const M2_WORKER_KEYS = ['soilLoadMassFraction'] as const;
+
+/** A species as a legacy scenario hashes it: no M2 keys at the top, none in `castes.worker`. */
+function legacySpecies(sp: SpeciesDef): Record<string, unknown> {
+  const top = without(sp, M2_SPECIES_KEYS);
+  const castes = top['castes'] as Record<string, unknown> | undefined;
+  if (castes === undefined) return top;
+  return {
+    ...top,
+    castes: { ...castes, worker: without(castes['worker'] as object, M2_WORKER_KEYS) },
+  };
+}
+
 function without(o: object, keys: readonly string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(o)) if (!keys.includes(k)) out[k] = (o as Record<string, unknown>)[k];
@@ -77,9 +91,7 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   const base = {
     foods: living ? stripNoHash(FOODS_SCHEMA, files.foods) : null,
     scenario: stripNoHash(SCENARIO_SCHEMA, scenario),
-    species: species.map((sp) =>
-      stripNoHash(SPECIES_SCHEMA, m2 ? sp : without(sp, M2_SPECIES_KEYS)),
-    ),
+    species: species.map((sp) => stripNoHash(SPECIES_SCHEMA, m2 ? sp : legacySpecies(sp))),
     tuning: stripNoHash(TUNING_SCHEMA, tuning),
   };
   // ADR-011 section 2.3: war data is hashed only by scenarios that have a war block, so every

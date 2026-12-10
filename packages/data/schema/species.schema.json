@@ -211,6 +211,14 @@
               "x-unit": "Fraction",
               "x-sourced": true
             },
+            "soilLoadMassFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Fresh mass of the soil pellet a digger carries as a fraction of the worker body mass (numbers file 16.1; 0.30, Formica pallidefulva). Sets the extra walking cost of a loaded digger.",
+              "x-unit": "Fraction",
+              "x-sourced": true
+            },
             "reserveCapacityUgSugar": {
               "type": "number",
               "minimum": 1,

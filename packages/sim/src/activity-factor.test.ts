@@ -39,7 +39,8 @@ describe('activity factor table (numbers file D2.1)', () => {
     const soil = f(true, Carried.SOIL, 0);
     expect(soil).toBeGreaterThanOrEqual(f(true, Carried.NONE, 0));
     expect(soil).toBeLessThanOrEqual(f(true, Carried.CORPSE, 0));
-    expect(soil).toBe(256 + (A.walkQ8 - 256) + (A.loadExtraQ8[Carried.SOIL] as number));
+    expect(A.loadExtraQ8[Carried.SOIL]).toBe(230); // round(768 x 1.0 x 0.30), numbers file 16.1
+    expect(soil).toBe(256 + (A.walkQ8 - 256) + 230);
   });
 
   const rows: [string, number, number][] = [

@@ -55,6 +55,8 @@ export interface WorkerCaste {
   cropCapacityUgSugar: number;
   /** Liquid mass of a full crop as a fraction of the worker body mass (D2.1; 0.4 derived from the 30-50 % of the numbers file 1.3). Unit Fraction, needs a sources entry. */
   cropFullLiquidMassFraction: number;
+  /** Fresh mass of the soil pellet a digger carries as a fraction of the worker body mass (numbers file 16.1; 0.30, Formica pallidefulva). Sets the extra walking cost of a loaded digger. Unit Fraction, needs a sources entry. */
+  soilLoadMassFraction: number;
   /** Private reserve capacity (N1.3). Unit UgSugar, class stock, needs a sources entry. */
   reserveCapacityUgSugar: number;
   /** Real sugar load per trip, a full crop (N1.4). The game load is this times tuning.colony.loadMultiplier. Unit UgSugar, class load, needs a sources entry. */

@@ -20,6 +20,7 @@ import {
   type TimeBasis,
 } from './convert.ts';
 import { FOOD_COUNT, FOOD_IDS, Nutrient, type RuntimeFoods } from './foods.ts';
+import { Carried } from '../tasks.ts';
 
 /** Activity classes of the metabolic cost, in `costQ12` order (ADR-008 a.2). */
 export const Activity = { REST: 0, WALK: 1, CARRY: 2, FIGHT: 3 } as const;
@@ -217,10 +218,17 @@ export function loadSpecies(
   const walkQ8 = Math.round(256 * sp.activityFactor.walkRatio);
   const massRatio = (freshMg: number): number =>
     Math.round((walkQ8 * sp.activityFactor.externalLoadCostRatio * freshMg) / w.freshMassMg);
-  const loadExtraQ8 = new Int32Array(6); // Carried ids 0-5: NONE, SUGAR_LOAD, PREY_LOAD, PREY_PORTION, CORPSE, BROOD (no extra cost). SOIL (6) is not listed on purpose, see ADR-006 M2-C addendum 6
+  const loadExtraQ8 = new Int32Array(7); // one entry per Carried id: NONE, SUGAR_LOAD, PREY_LOAD, PREY_PORTION, CORPSE, BROOD, SOIL (a test covers every id)
   loadExtraQ8[2] = massRatio((w.preyLoadUgPrey / 1000) * preyFreshPerDryRatio);
   loadExtraQ8[3] = massRatio((portionNg / 1e6) * preyFreshPerDryRatio);
   loadExtraQ8[4] = massRatio(w.freshMassMg);
+  // BROOD (5) carries no extra cost; SOIL (6) by the pellet's share of the worker's mass (numbers file 16.1)
+  loadExtraQ8[6] = Math.round(
+    walkQ8 * sp.activityFactor.externalLoadCostRatio * w.soilLoadMassFraction,
+  );
+  for (const id of Object.values(Carried))
+    if (!Number.isInteger(loadExtraQ8[id]))
+      throw new Error(`species(${sp.id}): loadExtraQ8 has no entry for Carried id ${id}`);
   const activity: RuntimeActivity = {
     walkQ8,
     cropExtraQ8: Math.round(

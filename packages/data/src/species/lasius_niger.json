@@ -30,6 +30,7 @@
       "metabolismRestUgSugarPerRealDay": 28,
       "cropCapacityUgSugar": 150,
       "cropFullLiquidMassFraction": 0.4,
+      "soilLoadMassFraction": 0.3,
       "reserveCapacityUgSugar": 15,
       "sugarLoadUgSugar": 150,
       "preyLoadUgPrey": 150,
@@ -170,6 +171,11 @@
     "/castes/worker/cropFullLiquidMassFraction": {
       "keys": ["design-m1-numbers", "schilman2005"],
       "conf": "des",
+      "verify": true
+    },
+    "/castes/worker/soilLoadMassFraction": {
+      "keys": ["mikheyev2004", "pielstrom2014"],
+      "conf": "rel",
       "verify": true
     },
     "/castes/worker/bodyLengthMm": {
