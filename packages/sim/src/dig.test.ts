@@ -402,6 +402,83 @@ describe('the colony marks another room when the most crowded one is boxed in (S
   });
 });
 
+describe('a widening face does not hold the colony back (S9b)', () => {
+  it('a capped crowded room, a boxed-in room and a third room with one widening face: the third gets marks', () => {
+    const rt0 = crowded();
+    const dig = { ...rt0.tuning.nest.dig, autoRoomMaxCells: 60 };
+    const rt = { ...rt0, tuning: { ...rt0.tuning, nest: { ...rt0.tuning.nest, dig } } };
+    const c = colony(11, rt);
+    c.sim.step();
+    const g = c.nests.soil;
+    g.carve(0, 90, 30, 8, 8, ZoneKind.BROOD); // D: at the cap, the most crowded, deep
+    g.carve(0, 30, 34, 4, 4, ZoneKind.STORE); // X: under the cap, deep: boxed in by the water table
+    g.commitTopology();
+    c.nests.groundwaterY[0] = 28 * 256;
+    const a = c.sim.world.ants;
+    let k = 0;
+    for (let i = 0; i < a.hwm; i++) {
+      if (a.cols.kind[i] !== Kind.WORKER || ((a.cols.flags[i] as number) & Flag.ALIVE) === 0)
+        continue;
+      a.cols.layer[i] = c.nests.layer[0] as number;
+      const inD = k % 3 !== 0;
+      a.cols.posX[i] = ((inD ? 91 : 31) + (k % 3)) * 256 + 128;
+      a.cols.posY[i] = ((inD ? 31 : 35) + ((k >> 2) % 3)) * 256 + 128;
+      k++;
+    }
+    // one widening face on chamber B (the third room): a mark next to its air
+    let wx = 52;
+    while (g.getSoil(0, wx, 5) === 0) wx++;
+    g.setMark(0, wx, 5, (ZoneKind.QUEEN << 4) | Mark.DIG | 8);
+    g.commitTopology();
+    const d = c.living!.dig!;
+    expect(d.markedFaceCells(0)).toBe(1);
+    expect(d.pendingBlockCells(0)).toBe(0);
+    for (let t = 0; t < 12; t++) c.sim.step();
+    let shallow = 0;
+    for (let y = 1; y < 28; y++)
+      for (let x = 0; x < 128; x++)
+        if (g.getSoil(0, x, y) !== 0 && (g.getMark(0, x, y) & Mark.DIG) !== 0) shallow++;
+    expect(shallow).toBeGreaterThan(1);
+  });
+});
+
+describe('the pending-block count (S9a)', () => {
+  it('counts auto-marked solid cells with no air neighbour; widening marks add nothing', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    const g = c.nests.soil;
+    const auto = (x: number, y: number): void =>
+      g.setMark(0, x, y, (ZoneKind.QUEEN << 4) | Mark.DIG | 8);
+    const dig = c.living!.dig!;
+    const base = dig.pendingBlockCells(0);
+    const faces0 = dig.markedFaceCells(0);
+    // a tunnel of three cells down from chamber B and a 2 x 2 block far from any air
+    let y0 = 4;
+    while (g.getSoil(0, 52, y0) === 0) y0++;
+    for (let k = 0; k < 3; k++) auto(52, y0 + k);
+    for (const [x, y] of [
+      [20, 40],
+      [21, 40],
+      [20, 41],
+      [21, 41],
+    ] as const)
+      auto(x, y);
+    g.commitTopology();
+    expect(dig.pendingBlockCells(0)).toBe(base + 2 + 4);
+    expect(dig.markedFaceCells(0)).toBe(faces0 + 1);
+    // the first tunnel cell is dug: the next one becomes the face
+    g.carve(0, 52, y0, 1, 1, ZoneKind.QUEEN);
+    g.commitTopology();
+    expect(dig.pendingBlockCells(0)).toBe(base + 1 + 4);
+    // a widening mark beside the air adds a face, no pending cell
+    let wx = 52;
+    while (g.getSoil(0, wx, 5) === 0) wx++;
+    auto(wx, 5);
+    g.commitTopology();
+    expect(dig.pendingBlockCells(0)).toBe(base + 1 + 4);
+  });
+});
+
 describe('the marked-face count is derived from the planes', () => {
   it('equals a brute-force count after random plane edits at random ticks', () => {
     const c = colony(5);

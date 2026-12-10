@@ -111,6 +111,8 @@ export class DigSystem implements DigHooks, System<World> {
   readonly #o: DigOptions;
   readonly #c: AntStore['cols'];
   readonly #face: Int32Array;
+  /** Per row: colony-marked diggable solid cells with no air neighbour, a block still ahead of the diggers (S9a). */
+  readonly #pending: Int32Array;
   /** Per row: solid cells marked for digging by the player (DIG without the AUTO bit). */
   readonly #player: Int32Array;
   readonly #roomCount = new Int32Array(66);
@@ -161,6 +163,7 @@ export class DigSystem implements DigHooks, System<World> {
     this.#fillTicks =
       CELL_GRAINS * Math.max(1, o.rt.materials.grainDigTicks[Material.LOOSE] as number);
     this.#face = new Int32Array(o.nests.soil.rows);
+    this.#pending = new Int32Array(o.nests.soil.rows);
     this.#player = new Int32Array(o.nests.soil.rows);
     this.#areaQ16 = Math.round(TUNING.colony.nestAreaPerEntityCm2 * 65_536);
     this.#expandQ16 = t.dig.expandAboveQ16;
@@ -193,6 +196,11 @@ export class DigSystem implements DigHooks, System<World> {
     return this.#face[nest] as number;
   }
 
+  /** Auto-marked cells not yet next to air: a block (and its tunnel) that is being dug (numbers file 19). */
+  pendingBlockCells(nest: number): number {
+    return this.#pending[nest] as number;
+  }
+
   // ---- derived: the face count ----
 
   /** DIG_MARK solid cells next to an air cell, plus FILL_MARK air cells (ADR-006 section 7.1). */
@@ -200,6 +208,7 @@ export class DigSystem implements DigHooks, System<World> {
     const soil = this.#o.nests.soil;
     if (!soil.isFilled(row)) {
       this.#face[row] = 0;
+      this.#pending[row] = 0;
       this.#player[row] = 0;
       return;
     }
@@ -211,6 +220,7 @@ export class DigSystem implements DigHooks, System<World> {
     const d = soil.depth(row);
     const diggable = this.#o.rt.materials.diggable;
     let n = 0;
+    let pending = 0;
     let player = 0;
     for (let k = 0, words = m32.length; k < words; k++) {
       if (m32[k] === 0) continue;
@@ -224,16 +234,14 @@ export class DigSystem implements DigHooks, System<World> {
         if (b !== 0 && (m & MARK_DIG) !== 0 && (m & MARK_AUTO) === 0) player++;
         if (b === 0) {
           if ((m & MARK_FILL) !== 0) n++;
-        } else if (
-          (m & MARK_DIG) !== 0 &&
-          (b & 15) !== 0 &&
-          diggable[b >> 4] === 1 &&
-          this.#airNeighbour(plane, stride, w, d, cx, cy)
-        )
-          n++;
+        } else if ((m & MARK_DIG) !== 0 && (b & 15) !== 0 && diggable[b >> 4] === 1) {
+          if (this.#airNeighbour(plane, stride, w, d, cx, cy)) n++;
+          else if ((m & MARK_AUTO) !== 0) pending++;
+        }
       }
     }
     this.#face[row] = n;
+    this.#pending[row] = pending;
     this.#player[row] = player;
   }
 
@@ -580,7 +588,7 @@ export class DigSystem implements DigHooks, System<World> {
         : nests.tagCells(row, ZoneKind.STORE) === 0
           ? ZoneKind.STORE
           : 0;
-    if (missing !== 0 && ((this.#face[row] as number) > 0 || this.#markBlockAny(row, missing)))
+    if (missing !== 0 && ((this.#pending[row] as number) > 0 || this.#markBlockAny(row, missing)))
       return;
     // the most crowded tagged room: entities per air cell, ties the lowest id
     const rooms = nav.rooms;
@@ -626,13 +634,13 @@ export class DigSystem implements DigHooks, System<World> {
     // file 17.6 S3). Where no block fits, the room under the cap is widened instead, and when
     // every room is at the cap the crowded one after all.
     if (rooms.cellCount(row, best) >= this.#roomMax) {
-      if ((this.#face[row] as number) > 0) {
+      if ((this.#pending[row] as number) > 0) {
         if (open === 0) return;
       } else if (this.#markBlock(row, rooms.dominantTag(row, best), best)) return;
       if (open !== 0) best = open;
     }
     if (this.#markBoundary(row, best, rooms.dominantTag(row, best)) > 0) return;
-    if ((this.#face[row] as number) > 0) return; // marks are being dug: the fall-through waits for the stall
+    if ((this.#pending[row] as number) > 0) return; // a block is being dug: the fall-through waits
     // S8 (numbers file 18.4): the chosen room is boxed in (the gap to a neighbour room, a ceiling
     // span, the water table): try the other rooms under the cap in crowding order, then a block
     // beside each tagged room, and stop at the first that marks a cell
