@@ -1661,3 +1661,51 @@ a carried item follows, is flagged and is released when its carrier dies; the CO
   14.3 ms (load 2.2; a second living run at load 5 read 26 ms, a third nest run 46 ms). That is about +2.2 ms
   over living (M2-C measured +1.4 ms with the larger rooms) and well inside the CI limit of 25 ms; the
   idle-machine check of "at most 10 ms and at most 1 ms over living" (section 13) still needs an idle host.
+
+### M2-DIG addendum (2026-12-10): colony blocks, room cap and room gap
+
+Lane M2-DIG, found with `fm nest m2-nest --seeds 20 --days 28` (the M2-E measurements above).
+
+**Cause A (seeds 2, 9, 11, 20 never dug).** `#markBlock` checked that the block cells were diggable but not the
+tunnel cells: a ROOT line (one cell wide, running down the section along the founding chamber's wall) lay in the
+tunnel of the first direction that fitted. The block and the tunnel cells on the far side were marked, the root
+cell was left alone (not diggable), so no marked cell touched air: `markedFaceCells` 0, no diggers, and the next
+window returned at `missing !== 0 && ...markBlock(...)` again. The span rule against the 4-wide chamber was not
+the cause. Seed 11 at gd 8 showed it: block marks at x 134-139 behind the root cell at x 133. A second variant
+(seed 11 after the first fix, seed 9): a block narrowed to 3 cells by the wet span (3 x 4 = 12 cells, below
+`roomMinCellsCount` 16) was marked and tagged but never became a room, so the kind stayed "present" by tag count
+and "missing" by rooms.
+
+**Cause B (F14, 1 room in 17 of 19 seeds).** Rooms do not stay apart. The rule of 7.3 creates BROOD and STORE
+blocks once, then only widens the most crowded room; the widened BROOD room grew over the six cell tunnel and
+over the QUEEN chamber (seed 1: three rooms at gd 12, two at gd 13, one at gd 26, 1,090 cells). The founding
+chamber was not counted as having every kind; the numbers file's 6 rooms had no rule that makes more than three.
+
+**Fixes (`dig.ts`).**
+
+1. A tunnel cell that is not air and not diggable rejects that block position; the tunnel must also meet air
+   of the room it leaves (checked on the room's own edge, found with `roomBottom` / `roomSide`, not on the
+   bounding box). A block narrowed below `roomMinWidthCount` or `roomMinCellsCount` is refused.
+2. The block slides along the room's edge by 0, -1, +1, -2, +2, -3, +3 cells before the next direction
+   (order below, right, left kept), and a missing kind whose block fits nowhere beside the QUEEN room is tried
+   beside the other tagged rooms in id order (ADR 7.3 said "the QUEEN room only").
+3. New tuning keys `dig.autoRoomMaxCellsCount` (250) and `dig.autoRoomGapCm` (2). A room at or over 250 cells is
+   not widened: the colony digs a block of the same kind beside it, the same way as for a missing kind, and
+   widens the most crowded room under the cap if no block fits (or the capped one when every room is full).
+   Widening never marks a cell within `autoRoomGapCm` of another room's air, so rooms do not merge.
+4. Both keys are in the M2 data hash: the legacy hashes did not move (trail-toy `cfcf824cd9eee1f0`, war-duel
+   `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e`). The golden save `m2-nest.fmsave` is
+   re-pinned: tick 1200 `f090e80aea99ecce` -> `568ba7af015dc3b4`, continued 600 ticks `6e584599ed3f4ca7` ->
+   `c670c0c77f61c5f2`.
+
+**Year run after the fixes** (`fm nest m2-nest --seeds 20 --days 28 --jobs 6`, deterministic, host load 3-6):
+every seed that survives founding builds a nest (seeds 2, 9, 11, 20: air 824, 572, 705, 789); F14 median 5
+(19 of 20 in the wide band), F9 41, F7 1,571, F12 0 buried, F12b 19 of 20 (seed 17 dies in founding, as
+before), F10c and SC pass. **F8 (median 705, 6 of 20 in the wide band) and F10 (0.489) still fail.** Cause:
+`expandAboveRatio` makes the colony stop digging at air = entities inside / 2, and F7/brood are lower than in the
+M2-E table, so the equilibrium is about 700 cm2, not 1,100. F7 depends strongly on the nest geometry: with
+`autoRoomGapCm` 0 (rooms merge, expansion stalls) F7 rose to a median 1,995 and F8 fell to 609 in seeds 1-10;
+with a cap of 400 F7 was 1,520, F8 885, F14 3. It looks like digging labour competes with foraging, so F7 and F8
+cannot both be met by the room rule; that is a balance decision (`expandAboveRatio` 0.10 -> about 0.07, or the F8
+band, or `cellsPerDiggerCount`), left to the designer. Open questions: (a) is 250 cells the right room cap for
+F14 6 (it gives 5); (b) may a missing-kind block hang off a non-QUEEN room (7.3 wording); (c) the F8/F10 retune.
