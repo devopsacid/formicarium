@@ -30,7 +30,10 @@ const o = { scenario: 'm2-nest', seeds: 20, days: 28, gate: true };
 
 describe('fm nest-rain gates', () => {
   it('passes a clean run and reports A3 as info', () => {
-    const { code, report } = buildNestRainReport(o, run(() => ({})));
+    const { code, report } = buildNestRainReport(
+      o,
+      run(() => ({})),
+    );
     expect(code).toBe(0);
     expect(report.gates.map((g) => [g.id, g.pass])).toEqual([
       ['F12', true],
@@ -84,6 +87,8 @@ describe('fm nest-rain measurement', () => {
     const text = out.join('');
     expect(text).toContain('nest-rain m2-nest: 1 seeds, 2 game days');
     expect(text).toContain('F12b');
-    expect(nestRainCommand({ scenario: 'm2-nest', seeds: 1, days: 1 }).report.measures).toHaveLength(1);
+    expect(
+      nestRainCommand({ scenario: 'm2-nest', seeds: 1, days: 1 }).report.measures,
+    ).toHaveLength(1);
   }, 120_000);
 });

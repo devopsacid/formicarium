@@ -10,6 +10,7 @@
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
  *   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
  *   fm founding [scenario] [--seeds N] [--days D] [--gate]   founding bands F1-F6 of the M2 numbers file
+ *   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   rain bands F12, F12b and A3 on m2-nest
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
  *   fm data-report                review list from the sources and verify flags
  *
@@ -28,6 +29,8 @@ import { budgetCommand } from './budget.ts';
 import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
 import { foundingCommand, formatFounding } from './founding.ts';
+import { formatNestRain, measureNestSeed, nestRainCommand } from './nest.ts';
+import { runNestRainParallel } from './nest-parallel.ts';
 import { formatWar, runWarSeed, warCommand } from './war.ts';
 import { runWarParallel } from './war-parallel.ts';
 import { formatDiseaseBands, runD3, runD3b } from './disease-bands.ts';
@@ -49,6 +52,7 @@ const USAGE = `usage:
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N] [--gate-ants N] [--reduced-detail [--focus cx0,cy0,cx1,cy1]]
   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   M1 exit-test measurements (ADR-008 k)
   fm founding [scenario] [--seeds N] [--days D] [--gate]   M2 founding bands F1 to F6 (ADR-006 section 8)
+  fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   M2 rain bands F12, F12b, A3 (numbers file 9, 15.3)
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d3b] [--gate]   disease band D3 (grooming pulse) and report-only D3b (numbers file 14.2)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
@@ -296,6 +300,36 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       });
       io.out(formatFounding(out.report));
       return out.code;
+    }
+    if (command === 'nest-rain') {
+      const options = {
+        scenario: positional[0] ?? 'm2-nest',
+        seeds: intFlag(flags, 'seeds', 20),
+        days: intFlag(flags, 'days', 28),
+        gate: flags.has('gate'),
+      };
+      getScenario(options.scenario); // fail early on an unknown id, before spawning
+      const jobs = intFlag(flags, 'jobs', 1);
+      if (jobs <= 1) {
+        const out = nestRainCommand(options);
+        io.out(formatNestRain(out.report));
+        return out.code;
+      }
+      return runNestRainParallel(options, jobs).then((out) => {
+        io.out(formatNestRain(out.report));
+        return out.code;
+      });
+    }
+    if (command === 'nest-seed') {
+      // internal: one seed of `nest-rain --jobs N`; prints the NestSeed as JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('nest-seed needs a scenario');
+      io.out(
+        JSON.stringify(
+          measureNestSeed(scenario, intFlag(flags, 'seed'), intFlag(flags, 'days', 28)),
+        ),
+      );
+      return 0;
     }
     if (command === 'colony-seed') {
       // internal: one seed of `colony --jobs N`; prints the SeedMeasure as JSON
