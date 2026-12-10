@@ -170,13 +170,13 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['packages/{render,ui,app}/**/*.ts'],
+    files: ['packages/{render,render3d,ui,app}/**/*.ts'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
     // Import boundary (ADR-004 section 1): the main thread never imports the engine. Only the
     // worker path (`app/src/worker.ts` and `app/src/worker/**`) may load `sim` and `data`.
-    files: ['packages/{render,ui}/**/*.{ts,tsx}', 'packages/app/src/**/*.{ts,tsx}'],
+    files: ['packages/{render,render3d,ui}/**/*.{ts,tsx}', 'packages/app/src/**/*.{ts,tsx}'],
     ignores: ['packages/app/src/worker.ts', 'packages/app/src/worker/**'],
     rules: {
       'no-restricted-imports': [

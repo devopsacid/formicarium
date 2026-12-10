@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, type Plugin } from 'vite';
 import { globalHeaders, parseHeadersFile } from './src/headers-file.ts';
@@ -41,5 +42,16 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_FM_E2E_STUB': JSON.stringify(process.env['VITE_FM_E2E_STUB'] ?? ''),
   },
-  build: { target: 'es2023' },
+  build: {
+    target: 'es2023',
+    // The R3D spike page (ADR-012 6.1) is dev and e2e only: the production build does not emit it.
+    rollupOptions: process.env['VITE_FM_E2E_STUB']
+      ? {
+          input: {
+            main: fileURLToPath(new URL('./index.html', import.meta.url)),
+            view3dSpike: fileURLToPath(new URL('./view3d-spike.html', import.meta.url)),
+          },
+        }
+      : {},
+  },
 });

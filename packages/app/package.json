@@ -17,6 +17,7 @@
     "@formicarium/data": "workspace:*",
     "@formicarium/protocol": "workspace:*",
     "@formicarium/render": "workspace:*",
+    "@formicarium/render3d": "workspace:*",
     "@formicarium/sim": "workspace:*",
     "@formicarium/ui": "workspace:*"
   },

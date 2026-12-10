@@ -39,6 +39,8 @@ Audit of 2026-12-09 against the npm registry, nodejs.org and GitHub releases. St
 | vitest | 5.1.2 | 5.1.2 | current | |
 | @playwright/test | 1.65.1 | 1.65.2 | upgraded |  |
 | pixi.js | 8.23.0 | 8.23.0 | current | |
+| three | 0.187.0 | 0.187.0 | new, exact pin | `@formicarium/render3d` only (lazy chunk, ADR-012 spike R3D-S). Published 2026-10-30, newest on the registry 2026-12-10. |
+| @types/three | 0.187.0 | 0.187.0 | new, exact pin | Types for three (dev). |
 | preact | 11.2.0 | 11.3.0 | upgraded |  |
 
 ## Notes

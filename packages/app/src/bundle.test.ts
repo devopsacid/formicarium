@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -53,6 +53,12 @@ describe('stub backend in the bundle', () => {
     expect(prod).not.toContain(STUB_BACKEND_MARKER);
     const e2e = bundleText(await emit(true));
     expect(e2e).toContain(STUB_BACKEND_MARKER);
+  });
+
+  it('leaves the R3D spike page and its three.js chunk out of the production build', async () => {
+    const out = await emit(false);
+    expect(existsSync(join(out, 'view3d-spike.html'))).toBe(false);
+    expect(bundleText(out)).not.toContain('THREE.WebGLRenderer');
   });
 
   it('copies _headers next to the build', async () => {
