@@ -214,4 +214,11 @@ function writeLiving(c: Colony, l: LivingHandles, out: Int32Array, offset: numbe
     loadMultiplierSugar: loadMultiplierOf(c, 0),
     loadMultiplierPrey: loadMultiplierOf(c, 1),
   });
+  // ADR-006 section 8 and 11.4: the founding state, the cause the run ended with and the nanitics
+  const f = l.founding;
+  if (f !== null) {
+    out[offset + Agg.FOUNDING_STATE] = f.stateWord(0);
+    out[offset + Agg.RUN_END_CAUSE] = f.ended(0) ? f.endCause(0) : 0;
+    out[offset + Agg.NANITICS_ECLOSED] = f.nanitics(0);
+  }
 }

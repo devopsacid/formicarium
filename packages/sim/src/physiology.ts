@@ -88,6 +88,16 @@ export class PhysiologySystem implements System<World> {
    */
   visitHook: ((i: number, tick: number) => boolean) | null = null;
   /**
+   * Colony to Q8 (256 = 1): the share of her rest metabolism its queen pays. The sealed founding
+   * queen of M2-F pays `foundingQueenMetabolismRatio` (numbers file 3.4); null everywhere else.
+   */
+  queenRestScaleQ8: ((colony: number) => number) | null = null;
+  /**
+   * Nanitics (M2-F): workers whose `size` column equals `size` pay `scaleQ8` of the metabolism of
+   * a worker (the mass ratio to the power 3/4, numbers file 3.3). Null everywhere else.
+   */
+  naniticRest: { size: number; scaleQ8: number } | null = null;
+  /**
    * Where an ant with an empty crop may drink straight from the nest store: `(nest, x, y)` in
    * the chamber. The drink is the fallback for ants that trophallaxis (trophallaxis.ts) did not
    * feed. Null (default) allows it anywhere in the nest; `storeReachGate` limits it to the
@@ -167,8 +177,13 @@ export class PhysiologySystem implements System<World> {
       // D2.1: a worker pays more than rest only while it moves. Stand states: a resting idle ant and
       // a forager drinking at the source (its speed column stays up), a nurse in its bout (speed 0)
       let costQ12: number;
-      if (queen) costQ12 = sp.queenRestCostQ12;
-      else {
+      if (queen) {
+        const scale = this.queenRestScaleQ8;
+        costQ12 =
+          scale === null
+            ? sp.queenRestCostQ12
+            : Math.floor((sp.queenRestCostQ12 * scale(cols.colony[i] as number)) / 256);
+      } else {
         const tk = cols.task[i] as number;
         const ts = cols.taskState[i] as number;
         const stand =
@@ -184,6 +199,9 @@ export class PhysiologySystem implements System<World> {
           sp.worker.speedUnits,
         );
         costQ12 = (sp.worker.restNgPerTickQ8 * factor * period) >> 4;
+        const nan = this.naniticRest;
+        if (nan !== null && (cols.size[i] as number) === nan.size)
+          costQ12 = Math.floor((costQ12 * nan.scaleQ8) / 256);
       }
       randInto(this.#r, 0, seed, this.#key, tick, id, 0);
       const cost = (costQ12 >> 12) + ((this.#r[0] as number) >>> 20 < (costQ12 & 4095) ? 1 : 0);

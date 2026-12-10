@@ -3,15 +3,19 @@
  * row activation, the shaft and chamber, sealing, claustral feeding, nanitics, the opening rule,
  * the founding hazard and the run end.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Agg, DeathCause, FoundingState, ZoneKind } from '@formicarium/protocol';
 import { loadDefaultRuntime, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { writeAggregates } from './aggregates.ts';
 import { NestState } from './nest.ts';
+import { Lane } from './allocation.ts';
 import { Flag, Kind } from './store.ts';
 import { EntranceFlag } from './world.ts';
 import { tagOf } from './soil.ts';
+
+// whole foundings take seconds, and the test files run in parallel workers
+vi.setConfig({ testTimeout: 120_000 });
 
 const DAY = 7200;
 const BASE = loadDefaultRuntime('m2-founding');
@@ -118,6 +122,7 @@ describe('founding states', () => {
     const sp = BASE.species[BASE.scenario.speciesIndex]!.founding;
     runUntil(c, () => f.state(0) === FoundingState.SEALED, 8000);
     expect(f.state(0)).toBe(FoundingState.SEALED);
+    c.sim.step(); // the topology commit of the last fill
     const n = c.nests;
     expect(n.state[0]).toBe(NestState.SEALED);
     const e = n.entrance[0] as number;
@@ -207,10 +212,12 @@ describe('claustral phase', () => {
           brood++;
           protein += cols.broodFed[i] as number;
           sugar += cols.crop[i] as number;
-        } else if (k === Kind.WORKER) sugar += (cols.crop[i] as number) + (cols.reserve[i] as number);
+        } else if (k === Kind.WORKER)
+          sugar += (cols.crop[i] as number) + (cols.reserve[i] as number);
       }
       return { protein, sugar, brood };
     };
+    c.sim.step(); // the queen spawns at the first commit
     const start = stock();
     expect(start.protein).toBe(sp.founding.proteinNg);
     expect(start.sugar).toBe(sp.founding.reserveNg);
@@ -226,12 +233,14 @@ describe('claustral phase', () => {
       last = s.sugar;
       // protein: buffer + brood + eggs' share + the adults made so far = the initial stock
       const eclosed = ledger.eclosed[0] as number;
-      const nanNeed = Math.floor((sp.brood.proteinPerWorkerNg * sp.founding.naniticMassQ16) / 65_536);
+      const nanNeed = Math.floor(
+        (sp.brood.proteinPerWorkerNg * sp.founding.naniticMassQ16) / 65_536,
+      );
       const eggs = (ledger.eggsLaid[0] as number) - (ledger.eclosed[0] as number);
       void eggs;
-      expect(s.protein + (ledger.eggsLaid[0] as number) * prot + eclosed * nanNeed).toBeLessThanOrEqual(
-        sp.founding.proteinNg + (ledger.eggsLaid[0] as number) * prot,
-      );
+      expect(
+        s.protein + (ledger.eggsLaid[0] as number) * prot + eclosed * nanNeed,
+      ).toBeLessThanOrEqual(sp.founding.proteinNg + (ledger.eggsLaid[0] as number) * prot);
       expect(c.living!.stores.amount(0, 0)).toBe(0);
     }
     expect(a.liveCount).toBeGreaterThan(1);
@@ -250,6 +259,69 @@ describe('claustral phase', () => {
     expect(f.openTick(0)).toBeGreaterThan(f.sealedTick(0));
     // ADR-006 8: nanitic count of the batch
     expect(c.living!.ledger.queenState[0]).toBe(1);
+  });
+});
+
+describe('founding rules in the other systems', () => {
+  it('refuses a site within the entrance spacing of an existing entrance, and one outside the world', () => {
+    const c = load(1);
+    const f = founding(c);
+    c.sim.run(3);
+    c.tables.addEntrance(200 * 256, 300 * 256, 0, 0);
+    const gap = BASE.tuning.nest.soil.entranceMinSpacingCells * 256;
+    expect(f.applyNestSite({ colony: 0, x: 200 * 256 + gap - 1, y: 300 * 256 })).toBe(false);
+    expect(f.state(0)).toBe(FoundingState.LANDED);
+    expect(f.applyNestSite({ colony: 0, x: -1, y: 5 })).toBe(false);
+    expect(f.applyNestSite({ colony: 0, x: 200 * 256 + gap, y: 300 * 256 })).toBe(true);
+    expect(f.state(0)).toBe(FoundingState.WALKING);
+    // a new pick replaces the old one while she walks
+    expect(f.applyNestSite({ colony: 0, x: 100 * 256, y: 300 * 256 })).toBe(true);
+    expect(f.ledger.siteX[0]).toBe(100 * 256);
+  });
+
+  it('a sealed colony sends nobody foraging, and nanitics pay three quarters of the mass ratio to rest', () => {
+    const c = load(2);
+    const f = founding(c);
+    runUntil(c, () => f.nanitics(0) > 0, 8 * DAY);
+    expect(f.state(0)).toBe(FoundingState.NANITICS);
+    c.sim.run(200); // a window closes
+    expect(c.nests.openEntrances(0)).toBe(0);
+    expect(c.allocation!.state.stimulus[Lane.FORAGE]).toBe(0);
+    const rest = c.living!.physiology.naniticRest;
+    expect(rest?.size).toBe(28);
+    // 0.343 ** 0.75 = 0.448 of the worker rate (numbers file 3.3: 12.5 of 28 ug per game day)
+    expect(rest?.scaleQ8).toBeGreaterThanOrEqual(113);
+    expect(rest?.scaleQ8).toBeLessThanOrEqual(116);
+  });
+
+  it('nanitics live a share of a worker life, and later brood is ordinary', () => {
+    const c = load(3);
+    const f = founding(c);
+    runUntil(c, () => f.state(0) === FoundingState.OPEN, 8 * DAY);
+    c.sim.run(3 * DAY); // the colony lays its ordinary eggs now
+    const a = c.sim.world.ants;
+    const cols = a.cols;
+    const sp = BASE.species[BASE.scenario.speciesIndex]!;
+    let nanitics = 0;
+    let ordinary = 0;
+    let marked = 0;
+    for (let i = 0; i < a.hwm; i++) {
+      if (((cols.flags[i] as number) & Flag.ALIVE) === 0) continue;
+      if (cols.kind[i] === Kind.WORKER && cols.size[i] === 28) {
+        nanitics++;
+        expect(cols.lifespanTicks[i]).toBeLessThan(sp.worker.lifespanPotentialTicks);
+      } else if (cols.kind[i] === Kind.WORKER) ordinary++;
+      else if (
+        cols.kind[i] === Kind.BROOD &&
+        cols.birthTick[i]! > f.openTick(0) &&
+        cols.size[i] !== 0
+      )
+        marked++;
+    }
+    expect(nanitics).toBeGreaterThan(5); // the outside hazard takes a few after the opening
+    expect(nanitics).toBeLessThanOrEqual(10);
+    expect(ordinary).toBeGreaterThan(0); // the rest of the batch
+    expect(marked).toBe(0); // brood laid after OPEN is not founding brood
   });
 });
 

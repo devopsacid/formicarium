@@ -26,6 +26,7 @@ import { UndertakerTask } from './undertaker.ts';
 import { RainState, type SoilMoisture, type WaterSystem } from './water.ts';
 import type { CollapseSystem } from './collapse.ts';
 import type { DigSystem } from './dig.ts';
+import type { FoundingSystem } from './founding.ts';
 import { installSoilSystems } from './soil-systems.ts';
 import { IdleTask } from './idle.ts';
 import { NurseTask, queenHooks, type NurseHooks } from './nurse.ts';
@@ -179,6 +180,8 @@ export interface LivingHandles {
   water: WaterSystem | null;
   /** Digging, the mound, fills and the blueprint intent (M2-G); null without a soil block. */
   dig: DigSystem | null;
+  /** The founding phase (M2-F, ADR-006 section 8); null unless the scenario starts with a founding queen. */
+  founding: FoundingSystem | null;
 }
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
@@ -513,6 +516,7 @@ function loadLiving(
     moisture: null,
     water: null,
     dig: null,
+    founding: null,
     trophallaxis: new TrophallaxisSystem({
       hash,
       rt,
@@ -757,13 +761,31 @@ function spawnFounders(c: Colony): void {
       cols.homeY[i] = (nests.portalY[nest] as number) - (cols.posY[i] as number);
     }
     if (role === SPAWN_ROLE_LAID_EGG) {
-      initLaidEgg(cols, i, id, sp, seed, ants.spawnArgs[q * 4 + 1] as number);
+      // founding brood (M2-F): the size column marks it, and it develops faster (brood.ts `NaniticHooks`)
+      const marker = ants.spawnArgs[q * 4 + 2] as number;
+      initLaidEgg(
+        cols,
+        i,
+        id,
+        sp,
+        seed,
+        ants.spawnArgs[q * 4 + 1] as number,
+        marker === 0 ? 256 : sp.founding.broodDurationQ8,
+      );
+      if (marker !== 0) cols.size[i] = marker;
     } else if (role === Role.QUEEN) {
       cols.size[i] = sizeTenthMm(sp.queen.size005Mm);
       cols.birthTick[i] = 0;
       cols.lifespanTicks[i] = sp.queen.lifespanTicks;
       cols.crop[i] = col.queenCropCapNg;
       cols.reserve[i] = col.queenReserveCapNg;
+      if (rt.scenario.nestM2?.mode === NestMode.FOUNDING) {
+        // a founding queen carries the reserves she raises her first brood from (ADR-006 section 8),
+        // counted as the initial stock of the energy ledger: all sugar in the reserve, no crop
+        cols.crop[i] = 0;
+        cols.reserve[i] = sp.founding.reserveNg;
+        cols.broodFed[i] = sp.founding.proteinNg;
+      }
     } else if (role === Role.WORKER) {
       const age =
         count > 1

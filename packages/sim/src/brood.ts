@@ -83,18 +83,34 @@ export function initLaidEgg(
   sp: RuntimeSpecies,
   seed: number,
   layTick: number,
+  durationQ8 = 256,
 ): void {
   cols.broodStage[i] = BroodStage.EGG;
   cols.broodProgress[i] = 0;
   cols.birthTick[i] = layTick;
   cols.lifespanTicks[i] = stageLength(
-    sp.brood.eggTicks,
+    durationQ8 === 256 ? sp.brood.eggTicks : Math.floor((sp.brood.eggTicks * durationQ8) / 256),
     sp.brood.stageJitterQ8,
     seed,
     layTick,
     id,
     0,
   );
+}
+
+/**
+ * The founding phase's hooks into brood (ADR-006 section 8, M2-F). Brood laid while the queen is
+ * sealed in carries a nonzero `size` column (the nanitic size, 0.1 mm); every other brood item has
+ * 0. Marked larvae need `massQ16` of a worker's protein and sugar and develop in `durationQ8` of
+ * the M1 stage lengths; a marked pupa that ecloses is handed to `onEclose`.
+ */
+export interface NaniticHooks {
+  /** Nanitic mass share of a worker, Q16 (size ratio cubed). */
+  massQ16: number;
+  /** Stage length share, Q8 (256 = the M1 stage). */
+  durationQ8: number;
+  /** A marked pupa became a worker in slot `i` (normal worker columns set); `marker` is its size. */
+  onEclose(i: number, marker: number): void;
 }
 
 export interface BroodOptions {
@@ -119,6 +135,8 @@ export class BroodSystem implements System<World> {
    * installer wraps it to count the death, and S2-C replaces it with `die(i, CANNIBALISED)`.
    */
   killBrood: (i: number, colony: number, tick: number) => void;
+  /** Founding brood (M2-F); null in every scenario without a founding colony. */
+  nanitic: NaniticHooks | null = null;
 
   readonly #ants: AntStore;
   readonly #rt: Runtime;
@@ -156,11 +174,37 @@ export class BroodSystem implements System<World> {
     };
   }
 
+  /** Protein a larva `i` needs to become an adult: a worker's, or the nanitic share of it. */
+  needOf(i: number): number {
+    const nan = this.nanitic;
+    const need = this.#sp.brood.proteinPerWorkerNg;
+    return nan !== null && (this.#ants.cols.size[i] as number) !== 0
+      ? Math.floor((need * nan.massQ16) / Q16)
+      : need;
+  }
+
+  /** Sugar a larva `i` carries by the time it pupates (the same share). */
+  sugarNeedOf(i: number): number {
+    const nan = this.nanitic;
+    const need = this.#sp.brood.larvaSugarPerWorkerNg;
+    return nan !== null && (this.#ants.cols.size[i] as number) !== 0
+      ? Math.floor((need * nan.massQ16) / Q16)
+      : need;
+  }
+
+  /** `nominal` scaled to the development speed of brood `i` (founding brood is faster). */
+  #stageNominal(i: number, nominal: number): number {
+    const nan = this.nanitic;
+    return nan !== null && (this.#ants.cols.size[i] as number) !== 0
+      ? Math.floor((nominal * nan.durationQ8) / 256)
+      : nominal;
+  }
+
   /** True when larva `i` is short of protein by more than half a portion (the brood-hunger rule). */
   hungry(i: number): boolean {
     const c = this.#ants.cols;
     if (c.kind[i] !== Kind.BROOD || c.broodStage[i] !== BroodStage.LARVA) return false;
-    const need = this.#sp.brood.proteinPerWorkerNg;
+    const need = this.needOf(i);
     const fed = c.broodFed[i] as number;
     if (fed >= need) return false;
     return fed - Math.floor(((c.broodProgress[i] as number) * need) / Q16) < this.#halfPortion;
@@ -173,12 +217,12 @@ export class BroodSystem implements System<World> {
   feedLarva(i: number, proteinNg: number, sugarNg = 0): number {
     const c = this.#ants.cols;
     if (c.kind[i] !== Kind.BROOD || c.broodStage[i] !== BroodStage.LARVA) return 0;
-    const need = this.#sp.brood.proteinPerWorkerNg;
+    const need = this.needOf(i);
     const fed = c.broodFed[i] as number;
     const take = Math.min(proteinNg, need - fed);
     if (take <= 0) return 0;
     c.broodFed[i] = fed + take;
-    const roomS = this.#sp.brood.larvaSugarPerWorkerNg - (c.crop[i] as number);
+    const roomS = this.sugarNeedOf(i) - (c.crop[i] as number);
     if (sugarNg > 0 && roomS > 0) c.crop[i] = (c.crop[i] as number) + Math.min(sugarNg, roomS);
     return take;
   }
@@ -225,7 +269,14 @@ export class BroodSystem implements System<World> {
       // hatch: the larva starts exactly where the egg ended
       stage = BroodStage.LARVA;
       start = (start + len) >>> 0;
-      len = stageLength(sp.brood.larvaTicks, sp.brood.stageJitterQ8, seed, tick, id, 1);
+      len = stageLength(
+        this.#stageNominal(i, sp.brood.larvaTicks),
+        sp.brood.stageJitterQ8,
+        seed,
+        tick,
+        id,
+        1,
+      );
       cols.broodStage[i] = stage;
       cols.birthTick[i] = start;
       cols.lifespanTicks[i] = len;
@@ -257,7 +308,7 @@ export class BroodSystem implements System<World> {
     const len = cols.lifespanTicks[i] as number;
     const id = this.#ants.idOf(i);
     const sp = this.#sp;
-    const need = sp.brood.proteinPerWorkerNg;
+    const need = this.needOf(i);
     const ct = this.#rt.tuning.colony;
     const progress = cols.broodProgress[i] as number;
     let fed = cols.broodFed[i] as number;
@@ -273,7 +324,7 @@ export class BroodSystem implements System<World> {
         if (got > 0) {
           fed += got;
           cols.broodFed[i] = fed;
-          const roomS = sp.brood.larvaSugarPerWorkerNg - (cols.crop[i] as number);
+          const roomS = this.sugarNeedOf(i) - (cols.crop[i] as number);
           if (roomS > 0)
             cols.crop[i] =
               (cols.crop[i] as number) +
@@ -287,7 +338,14 @@ export class BroodSystem implements System<World> {
     if (elapsed >= len) {
       if (fed >= need) {
         // pupation: the next stage starts where the larval stage ended
-        const pupaLen = stageLength(sp.brood.pupaTicks, sp.brood.stageJitterQ8, seed, tick, id, 2);
+        const pupaLen = stageLength(
+          this.#stageNominal(i, sp.brood.pupaTicks),
+          sp.brood.stageJitterQ8,
+          seed,
+          tick,
+          id,
+          2,
+        );
         cols.broodStage[i] = BroodStage.PUPA;
         cols.birthTick[i] = (start + len) >>> 0;
         cols.lifespanTicks[i] = pupaLen;
@@ -303,7 +361,11 @@ export class BroodSystem implements System<World> {
       stalled = true;
     } else {
       const p = Math.floor((elapsed * Q16) / len);
-      const allowed = Math.floor((fed * Q16) / need) + this.#leadQ16;
+      const allowed =
+        Math.floor((fed * Q16) / need) +
+        (need === sp.brood.proteinPerWorkerNg
+          ? this.#leadQ16
+          : Math.floor((ct.larvaFeedPortionNg * Q16) / need));
       stalled = p > allowed;
       if (!stalled) cols.broodProgress[i] = Math.min(Q16 - 1, p);
     }
@@ -340,6 +402,7 @@ export class BroodSystem implements System<World> {
     const cols = this.#ants.cols;
     const sp = this.#sp;
     const colony = cols.colony[i] as number;
+    const marker = cols.size[i] as number;
     cols.kind[i] = Kind.WORKER;
     cols.caste[i] = cols.destinedCaste[i] as number;
     cols.destinedCaste[i] = 0;
@@ -354,6 +417,7 @@ export class BroodSystem implements System<World> {
     initAdultWorker(cols, i, sp, this.#rt.tuning.colony, seed, id, 0);
     cols.speed[i] = sp.worker.speedUnits;
     this.#ledger.eclosed[colony]!++;
+    if (marker !== 0 && this.nanitic !== null) this.nanitic.onEclose(i, marker);
   }
 
   /**

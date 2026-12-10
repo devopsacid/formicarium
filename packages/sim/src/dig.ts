@@ -476,6 +476,38 @@ export class DigSystem implements DigHooks, System<World> {
       world.entranceMound[e] = (world.entranceMound[e] as number) - CELL_GRAINS;
   }
 
+  // ---- the founding queen's use of the mound and the dig clock (M2-F, ADR-006 section 8) ----
+
+  /** The queen drops one grain at entrance `e`: it joins the accumulator, every 8 make a mound cell. */
+  dumpGrainAt(e: number): void {
+    this.#dumpGrain(e);
+  }
+
+  /**
+   * Take `grains` out of the mound of entrance `e` (its accumulator, then mound cells taken apart)
+   * for a fill. False, and nothing taken, when the entrance has fewer.
+   */
+  drawFromMound(e: number, grains: number): boolean {
+    const world = this.#o.nests.world;
+    while ((world.entranceMound[e] as number) < grains && this.#dismantleMound(e)) {
+      /* grains move from the mound's cells to its accumulator */
+    }
+    if ((world.entranceMound[e] as number) < grains) return false;
+    world.entranceMound[e] = (world.entranceMound[e] as number) - grains;
+    return true;
+  }
+
+  /** Ticks a digger at `rateQ8` (256 = a reference worker) needs for one grain of plane index `at`. */
+  grainTicksAt(row: number, at: number, rateQ8: number): number {
+    return this.#grainTicks(row, at, rateQ8);
+  }
+
+  /** Ticks to fill one cell with LOOSE at `rateQ8`. */
+  fillTicksAt(rateQ8: number): number {
+    const t = Math.floor((this.#fillTicks * 256) / rateQ8);
+    return t < 1 ? 1 : t;
+  }
+
   /** The grain a dead or retired carrier held goes back on the mound of its nest's nearest entrance. */
   release(i: number): void {
     const c = this.#c;
@@ -995,6 +1027,14 @@ export class DigSystem implements DigHooks, System<World> {
 
   /** Ticks one worker needs for a grain of the cell at plane index `at` (ADR-006 section 7.1). */
   #digTicks(row: number, at: number, i: number): number {
+    const size = this.#c.size[i] as number;
+    let rate = size === 0 ? 256 : Math.floor((size * 256) / this.#refSize);
+    if (rate < this.#sizeMinQ8) rate = this.#sizeMinQ8;
+    else if (rate > this.#sizeMaxQ8) rate = this.#sizeMaxQ8;
+    return this.#grainTicks(row, at, rate);
+  }
+
+  #grainTicks(row: number, at: number, rate: number): number {
     const soil = this.#o.nests.soil;
     const m = this.#o.rt.materials;
     const b = soil.soil(row)[at] as number;
@@ -1003,10 +1043,6 @@ export class DigSystem implements DigHooks, System<World> {
     const cy = ((at / stride) | 0) - HEAD;
     const cx = at - (cy + HEAD) * stride;
     const cls = this.#o.moisture.at(row, cx, cy);
-    const size = this.#c.size[i] as number;
-    let rate = size === 0 ? 256 : Math.floor((size * 256) / this.#refSize);
-    if (rate < this.#sizeMinQ8) rate = this.#sizeMinQ8;
-    else if (rate > this.#sizeMaxQ8) rate = this.#sizeMaxQ8;
     const ticks = Math.floor(
       ((m.grainDigTicks[mat] as number) * (m.digFactorQ8[mat * 3 + cls] as number)) / rate,
     );

@@ -837,7 +837,9 @@ export class AllocationSystem implements System<World> {
     const callS = sugarNeed > capS ? capS : sugarNeed;
     const callP = preyNeed > capP ? capP : preyNeed;
     const total = (callS > callP ? callS : callP) + recruit;
-    out[at + Lane.FORAGE] = clamp255(Math.floor((total * room) / 256));
+    // a nest with no open entrance has nobody to send out (a founding colony sealed in, M2-F)
+    out[at + Lane.FORAGE] =
+      this.#nests.openEntrances(nest) === 0 ? 0 : clamp255(Math.floor((total * room) / 256));
 
     // NURSE
     const nurses = a[base + A_NURSES] as number;

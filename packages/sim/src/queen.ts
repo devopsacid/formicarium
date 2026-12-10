@@ -212,6 +212,21 @@ export function emaStep(cur: number, x: number, period: number, window: number):
   return cur + (step !== 0 ? step : d > 0 ? 1 : -1);
 }
 
+/**
+ * The founding phase's hooks into the queen (ADR-006 section 8, M2-F). Set by the scenario
+ * installer in a founding scenario only; null elsewhere, where nothing below changes.
+ */
+export interface QueenFoundingGate {
+  /** True while colony `colony` is sealed in: the sugar-store brake does not apply (she pays from her reserve). */
+  claustral(colony: number): boolean;
+  /** False while the colony may not lay (before the seal and its first-egg delay, after the batch). */
+  mayLay(colony: number, tick: number): boolean;
+  /** Size marker of an egg laid now (0 = an ordinary egg): the nanitic size of founding brood. */
+  eggMarker(colony: number): number;
+  /** An egg was queued. */
+  onLaid(colony: number): void;
+}
+
 export class QueenSystem implements System<World> {
   readonly id = SystemId.QUEEN;
   /**
@@ -220,6 +235,8 @@ export class QueenSystem implements System<World> {
    * buffer instead.
    */
   directFeeding = true;
+  /** Founding hooks (M2-F); null outside a founding scenario. */
+  foundingGate: QueenFoundingGate | null = null;
 
   readonly #rt: Runtime;
   readonly #nests: NestTable;
@@ -336,8 +353,9 @@ export class QueenSystem implements System<World> {
       L.sugarSatQ16[c] = emaStep(L.sugarSatQ16[c] as number, fillS, period, window);
 
       // D2.2 b: laying follows how well the larvae are fed and how much sugar is stored
+      const brake = this.foundingGate?.claustral(c) === true ? ONE_Q16 : (L.brakeQ16[c] as number);
       L.layRateQ24[c] = Math.floor(
-        (Math.floor((target * L.satietyQ16(c)) / ONE_Q16) * (L.brakeQ16[c] as number)) / ONE_Q16,
+        (Math.floor((target * L.satietyQ16(c)) / ONE_Q16) * brake) / ONE_Q16,
       );
     }
   }
@@ -357,6 +375,8 @@ export class QueenSystem implements System<World> {
       // a queen removed earlier this tick is DYING: she lays nothing from now on
       if (((cols.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
       if (cols.kind[i] !== Kind.QUEEN) continue;
+      const gate = this.foundingGate;
+      if (gate !== null && !gate.mayLay(c, ctx.tick)) continue;
       let acc = (L.acc[c] as number) + (L.layRateQ24[c] as number);
       if (acc >= EGG_Q24) {
         const buf = cols.broodFed[i] as number;
@@ -364,6 +384,7 @@ export class QueenSystem implements System<World> {
           acc -= EGG_Q24;
           cols.broodFed[i] = buf - prot;
           L.eggsLaid[c]!++;
+          gate?.onLaid(c);
         } else if (acc > EGG_Q24) {
           acc = EGG_Q24; // blocked: one egg waits, no burst later
         }
@@ -384,8 +405,11 @@ export class QueenSystem implements System<World> {
     const lo = (randCell[0] as number) & 0xffff;
     const hi = (randCell[0] as number) >>> 16;
     const pt = this.#pt;
-    if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt))
-      nests.pointInChamberHalves(nest, lo, hi, pt);
+    if (!nests.pointInZoneHalves(nest, ZoneKind.BROOD, lo, hi, pt)) {
+      // a founding queen's only room is hers (M2-F); a legacy chamber has no gate and a BROOD zone
+      if (this.foundingGate === null || !nests.pointInZoneHalves(nest, ZoneKind.QUEEN, lo, hi, pt))
+        nests.pointInChamberHalves(nest, lo, hi, pt);
+    }
     randTo(ctx.seed, this.#key, ctx.tick, id, 1);
     const heading = (randCell[0] as number) >>> 16;
     const q = ants.spawn(
@@ -400,6 +424,7 @@ export class QueenSystem implements System<World> {
     if (q < 0) return false;
     ants.spawnArgs[q * 4] = SPAWN_ROLE_LAID_EGG;
     ants.spawnArgs[q * 4 + 1] = ctx.tick;
+    ants.spawnArgs[q * 4 + 2] = this.foundingGate?.eggMarker(colony) ?? 0;
     return true;
   }
 }

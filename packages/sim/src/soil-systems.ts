@@ -8,6 +8,8 @@ import { CollapseSystem } from './collapse.ts';
 import { Moisture } from './climate.ts';
 import { Field } from './flowfield.ts';
 import { DigSystem } from './dig.ts';
+import { FoundingSystem, foundingSection } from './founding.ts';
+import { NestMode } from './runtime/scenario.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { Colony } from './scenario.ts';
 import { SoilMoisture, WaterSystem } from './water.ts';
@@ -92,6 +94,34 @@ export function installSoilSystems(c: Colony, walker: NestWalker): void {
         return die(i, cause);
       };
     }
+  }
+  if (dig !== null && death !== null && nestM2 !== null && nestM2.mode === NestMode.FOUNDING) {
+    // M2-F: the founding phase of every colony of a founding scenario (ADR-006 section 8)
+    const founding = new FoundingSystem({
+      ants: c.sim.world.ants,
+      rt,
+      nests,
+      ledger: living.ledger,
+      brood: living.brood,
+      dig,
+      seed: c.sim.world.seed,
+      die: (i, cause) => death.die(i, cause),
+      clock: () => c.sim.nextTick,
+    });
+    living.founding = founding;
+    c.sim.registerHashSection(foundingSection(founding.ledger));
+    c.sim.register('physiology', founding);
+    living.queen.foundingGate = founding;
+    living.physiology.queenRestScaleQ8 = founding.restScaleQ8;
+    living.physiology.naniticRest = founding.naniticRest();
+    c.sim.setIntentHandler('nestSite', (intent) => void founding.applyNestSite(intent));
+    // the cause of the last death is the cause the run ends with
+    const die = death.die.bind(death);
+    death.die = (i, cause) => {
+      const gone = die(i, cause);
+      if (gone) founding.noteDeath(i, cause);
+      return gone;
+    };
   }
   const events = c.events;
   if (events !== null) {
