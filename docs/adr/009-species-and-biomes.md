@@ -847,3 +847,20 @@ set once MS has a version; until then the cards say "coming later".
 - O2: update the spec doc (§7 roster, §14 release table) to this roster and order.
 - *Messor* budding on (recommended) or a non-budding score (above).
 - Version numbers of MS and the later species releases.
+
+## Addendum 2026-12-10: biomes pulled forward by ADR-012
+
+ADR-012 (terrain, environments and the 3D view, proposed 2026-12-10) builds the biome data kind
+of §5.1 in its lane D-ENV, after the M2 exit gate instead of in MS's D1. It extends the file with
+`terrain`, `soil` (read, replacing the scenario block for biome scenarios), `climate`, `rain`,
+`light` and reserved `predators` blocks, and it adds the kind `surfaces.json`. The text above is
+not changed. These points change §5.1 and the O3 decision **only once the owner confirms ADR-012
+§13 E5**:
+
+- `urban` replaces `garden_warm`, keeping its 26 °C;
+- `steppe` becomes *Messor*'s first biome, with `garden` second;
+- `forest_floor` is a new biome for a *Formica* species, which is not in this roster (ADR-012 §13
+  E3).
+
+The composer (§5.3) and the New Game screen (§6) stay MS work. They will read the ADR-012 biome
+files.

@@ -15,6 +15,7 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 | M0 Trail toy | Ants find the shortest path on a flat map, in the browser | 2–3 | 3 | 2026-12-21 |
 | M1 Living colony | Queen, brood, two nutrients, tasks, death | 4–6 | 9 | 2027-02-01 |
 | M2 Nest | Underground cross-section, digging, founding, saves | 4–6 | 15 | 2027-03-15 |
+| ENV Environments and 3D view (after the M2 exit gate; ADR-012) | Terrain height map and surface features on the 2 cm field grid, water runoff, four biomes (garden, forest floor, steppe, urban), 2D terrain layer and an opt-in three.js 3D view; the sim part lands before M3.1–M3.3, the client part runs alongside M3 | 4–6 (estimate; about 2 on the M3 critical path) | — | — |
 | M3 Ecosystem | Plants, aphids, prey, predators, seasons, weather | 5–7 | 22 | 2027-05-03 |
 | M4 Rivals | AI colonies, combat, territory, fog of war | 5–7 | 29 | 2027-06-21 |
 | M5 Humans and MVP | House, humans, nuptial flight, tutorial, field guide, audio | 6–8 | 37 | 2027-08-16 |
@@ -145,6 +146,24 @@ ADR-009 says. Combat values come from `docs/design/war-numbers.md` (lane WAR-D).
   - `war-bench-10k` ≤ 10 ms on an idle machine;
   - the trail-toy golden unchanged.
 - **Status:** done (2026-11-30): C1, WAR-S, WAR-C2 and C2 merged; war scenarios in production since `7e4842b`.
+
+### Environments and 3D view (ADR-012, owner decisions 2026-12-10)
+
+The owner asked for 3D maps where the simulation runs, and for four environments where ants
+live. The design is `docs/adr/012-terrain-environments-3d-view.md`.
+
+- **3D is a view.** The sim stays the layered 2.5D grid (surface top-down plus nest sections),
+  deterministic at 20,000 ants. Terrain adds a height map and feature kinds on the 2 cm field grid
+  and water on the 16 cm environment grid; only water is tick state.
+- **Environments** are biome files (ADR-009 §5.1, pulled forward): `garden` (*Lasius niger*),
+  `forest_floor` (*Formica*, species to be chosen), `steppe` (*Messor*), `urban`
+  (*Linepithema*). All four are playable with *L. niger* until MS pairs the species.
+- **Lanes, in this order:** ENV-C (numbers) and R3D-S (three.js spike) now; P3 (protocol 6) and
+  D-ENV (data) after the M2 exit gate; S-TER, W-TER, R2D-TER, R3D; UI-3D and ART; E-ENV.
+- **Gates:** `bench-20k-terrain` ≤ +0.5 ms over `bench-20k-living`; an `env-garden` golden in
+  Node and three browsers; legacy goldens unchanged; 3D chunk ≤ 250 KB gzip and lazy; 3D e2e
+  and screenshots in both themes.
+- **Open for the owner:** ADR-012 §13 (E1–E10).
 
 ## 2. Decisions needed before or during the build
 

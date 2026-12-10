@@ -1,0 +1,828 @@
+# ADR-012: Terrain, environments and the 3D view
+
+- Status: Proposed (2026-12-10). The owner decisions below are binding. Points still open for
+  the owner are in §13.
+- Date: 2026-12-10
+- Numbering: ADR-010 stays reserved for aggregate populations (ADR-009 §7.3).
+- Governs: the environments milestone **ENV** (new, placed after the M2 exit gate, see §11),
+  in `packages/data`, `sim`, `protocol`, `app`, `render`, a new package `render3d`, `ui`, `tools`
+  and `e2e`. Content comes from `docs/design/environments.md` (lane ENV-C).
+- Owner decisions (2026-12-10, binding):
+  - **W1.** "3D maps where we can run simulations" means a **3D view**. The sim stays the
+    layered 2.5D grid: a top-down surface layer plus side-section nest layers (ADR-006). It stays
+    deterministic at 20,000 ants. There is no voxel sim.
+  - **W2.** There are four environments where ants live:
+    - temperate garden or meadow (*Lasius niger*);
+    - forest floor (*Formica*);
+    - dry steppe or desert (*Messor*);
+    - urban or indoor (*Linepithema humile*).
+- Supersedes: the spec's v1 non-goal "3D rendering" (`docs/spec.md` §1) for the view only. The
+  spec doc is owner-edited (§13 E7).
+- Sources:
+  - `docs/spec.md`:
+    - §3: surface 2D grid in 64 × 64 chunks; the underground cross-section and why it is not
+      3D; the biomes table; environment fields; weather;
+    - §11: views, LOD by zoom, tools, touch input;
+    - §12: stack, PixiJS 8, Worker, `SharedArrayBuffer`;
+    - §13: tick order, environment slow tick every 50 ticks, budgets (20,000 ants, ≤ 25 ms tick,
+      60 fps, ≤ 600 MB, ≤ 15 MB first load), "sparse chunk tables for terrain deltas" in saves.
+  - ADR-001 (100 ms tick, the 50-tick environment cadence), ADR-002 (integer maths, allowed
+    `Math`, murmur3 RNG, hash), ADR-003 (layers, scheduler, reduced detail, `isFar`), ADR-004
+    (messages, snapshot slots, field chunks, `focus` intent, the version rule) with all addenda,
+    ADR-005 (data kinds, unit suffixes, canonical data hash §8), ADR-006 (soil planes, section
+    axis §2, entrances §5, sweep §6.1, flooding §9.2, climate §10.2, `soil` message §11.2, hash
+    sections §12), ADR-007 (`StateSection`, derived rebuilt after load, refuse on version or data
+    hash), ADR-008 (X1 budget and its addenda), ADR-009 (biome file §5.1, composition §5.3, owner
+    addendum: roster after M5, O3 biomes), ADR-011 (conditional data hashing, the style of the
+    gates).
+  - `docs/implementation-plan.md`: M2 status (M2-E next), M3.1–M3.3 and M3.10, M5.1 (indoor),
+    M5.10 (art pass), MS and §9.
+  - Code at main `20383ca`:
+    - `packages/sim/src/{sim,ants,fields,soil,events,rng,world,scenario}.ts`. The surface move
+      branch of `AntSystem.#move` reflects at the world edge. `HashTag` holds 1–7 and 11;
+      sections 9, 10, 12 and 16 are taken by DEATH, ALLOC, FOUNDING and WAR. `SystemId` is used
+      up to 29;
+    - `packages/data/src/canonical.ts`: `war` and `materials` are hashed only by scenarios that
+      use them;
+    - `packages/protocol/src/versions.ts`: protocol 5, snapshot layout 5, input log 5, entity
+      layout 3;
+    - `packages/render` (PixiJS `8.23.0`, `renderer.ts`, `gestures.ts`, `soil-store.ts`) and
+      `packages/app/src/main.ts`, which drives the concrete `Renderer` class.
+  - npm registry, read 2026-12-10:
+    - `three` 0.187.0, published 2026-10-30, about 21 MB unpacked;
+    - `@babylonjs/core` 9.39.0, about 75 MB unpacked;
+    - `pixi3d` 2.5.0, last published 2023-12-17 and built against `pixi.js` ^6.5.
+- Values: this ADR fixes structure, formats, rules, budgets and ownership. Numbers are either
+  format constants, *tuning* (design values in data) or *des* (placeholders that ENV-C replaces
+  in `docs/design/environments.md`). **It invents no biology.**
+
+---
+
+## Summary of decisions
+
+| # | Decision |
+| --- | --- |
+| 1 | **Terrain lives on the field grid.** The surface gets a terrain grid of 2 cm cells (the pheromone field cell, `x >> 9`) in 64 × 64 chunks of 128 cm (the field chunk, `x >> 15`). It has three **static** planes and one **water** plane. The static planes are height (Uint16, ¼ mm), feature kind (Uint8) and slope (two Int8 planes). The water plane (Uint16 depth) sits on a coarse **environment grid** of 16 cm cells, the coarse grid of plan §3 item 3 that M3.1 reuses. |
+| 2 | **Static planes are a pure function of seed and biome.** They are generated at load with integer maths and counter-based draws, never change in the tick, are not saved, and are hashed as one constant two-word digest. Only the water plane and its ledger are tick state. Edits to terrain (M5 humans, mounds as height) are left for a later sparse delta table (spec §13). |
+| 3 | **Sim rules stay minimal and cheap.** On the surface layer: a speed factor per feature kind, a speed factor by uphill grade along the heading (a lookup), blocking feature kinds handled by a swept cell test (the ADR-006 §6.1 rule at 2 cm), water that runs to low cells on the 50-tick environment cadence, wading and blocking by water depth, drowning in deep water (the existing cause DROWNING 5), and no pheromone deposit on water. Shade and heat are derived static planes that M3.1 will read; they have no sim effect before M3.1. No allocation in the tick; every branch is skipped when the scenario has no terrain. |
+| 4 | **Nest coupling.** Entrances and nest sites must be on a feature kind with `nestSiteFlag`. A section column whose surface point (ADR-006 §2 axis map) is STONE or PAVING gets a stone cap in its top rows (spec §3: warm stones over brood chambers). The soil profile moves into the biome file. A puddle over an open entrance counts as rain for that nest's perched-water rule (ADR-006 §9.2). The section ground line stays flat. |
+| 5 | **Environment = biome file.** This ADR pulls forward the biome data kind of ADR-009 §5.1 (`biomes/<id>.json`, `schemaVersion` 1) and extends it with `terrain`, `soil`, `climate`, `rain`, `light` and reserved `predators` blocks. A new kind `surfaces.json` lists the feature kinds; their ids are fixed forever. The four biomes are `garden`, `forest_floor`, `steppe` and `urban`. Named scenarios `env-*` reference a biome. `hashedDataFor` adds `biome` and `surfaces` only for those scenarios, so **no legacy hash moves**. |
+| 6 | **3D view with three.js** (`WebGLRenderer`, WebGL2), in a new package `packages/render3d`. It is lazy-loaded on first use, exact-pinned and CSP-clean. A spike gates it first. The 2D Pixi renderer stays the **default and the fallback** on every device. Both renderers implement one `ViewRenderer` interface that `main.ts` drives. Only one renders at a time. |
+| 7 | **3D scene.** Terrain tiles are one shared grid mesh per LOD level, displaced in the vertex shader from a world height texture. The pheromone overlay and the feature colours are world textures on the same 2 cm grid. Props (stones, logs, plants, walls) are drawn as instances from the terrain object list. Ants are one instanced draw, their z sampled from the same height texture. LOD bands: mesh ants, billboard ants, then the density heat. The nest is a cut-away vertical slice along the section axis, built from the existing `soil` stream. The orbit camera has touch gestures. Picking casts a ray onto the height field or the slice plane and then reuses the 2D hit test. Tools send the same intents as in 2D. |
+| 8 | **Protocol.** `PROTOCOL_VERSION` 5 → 6 adds a `terrain` message (static chunks plus the object list, sent once after `ready` and after `loaded`) and a `water` message (the environment-grid depths, at most 2 Hz while they change). The snapshot layout (5), the input log (5) and the entity layout (3) are **unchanged**. The worker encodes; the main thread builds meshes and textures. There is no render worker in ENV. |
+| 9 | **Budgets.** Sim: `bench-20k-terrain` at most **+0.5 ms mean** over `bench-20k-living` (paired), worst rain tick at most +1 ms, generation at most 300 ms for a 30 m world. Render: 3D at most 8 ms CPU per frame at 20,000 ants on the reference laptop. The 3D chunk is at most 250 KB gzip and is not in the main entry. Memory: sim terrain at most 12 MB at 30 m; GPU at most 150 MB on the medium preset. |
+| 10 | **Lanes.** ENV-C (numbers) and R3D-S (spike) start now; P3 and D-ENV after the M2 exit gate; then S-TER, W-TER, R2D-TER and R3D; then UI-3D and ART; then E-ENV. The sim part (P3, D-ENV, S-TER) lands **before M3.1–M3.3**, which build on it. The client 3D lanes run in parallel with M3. Species pairing (*Messor*, *Linepithema*) stays with MS after M5. *Formica* needs a roster decision (§13). |
+
+---
+
+## 1. Context and options
+
+The surface today is a flat rectangle (`WorldTables.widthPu × heightPu`). Ants reflect at its
+edge, and the only things on it are piles and entrances. The nest is a side section per nest row
+(ADR-006). The renderer is PixiJS 8, which draws 2D sprites and textures. The owner wants (W1) to
+see the colony in 3D and (W2) four distinct places for ants to live. W1 rules out a voxel sim.
+Spec §3 explains why the underground is a cross-section, and ADR-006 §1 rejected 3D voxels at
+about 100 × the memory. 20,000 ants and cross-browser determinism (ADR-002) stay binding.
+
+**What "terrain" is in the sim:**
+
+- (A) a height map plus feature kinds on the surface grid, affecting speed, blocking and water;
+- (B) a 3D voxel surface layer;
+- (C) render-only decoration with no sim effect.
+
+(B) contradicts W1. (C) gives four biomes that play the same, so "environments where ants live"
+would be paint only. **(A)**, with effects kept to cheap per-step lookups.
+
+**Resolution of the terrain grid:**
+
+- (a) 1 cm, the nest and spec §3 surface cell;
+- (b) 2 cm, the pheromone field cell;
+- (c) 16 cm, the coarse environment grid.
+
+(a) costs 4 × the memory of (b): 9 M cells at 30 m. Its lookups also do not line up with the
+field grid the overlay already draws. (c) cannot show a stone or a crack. **(b)**:
+
+- a terrain cell is a field cell, so `x >> 9` and the chunk key space are shared;
+- one texture texel serves the terrain, the overlay and the ants;
+- the 3D view gets one-to-one alignment for free.
+
+Water, shade and heat vary slowly, so they live on **(c)**.
+
+**Static or mutable terrain:**
+
+- (i) every plane is hashed and saved state;
+- (ii) static planes are generated from seed plus data, and only water is state.
+
+(i) adds about 7 MB to every save at 30 m and hashes it every 100 ticks for nothing, because
+nothing in ENV changes height or features. **(ii)**: the static planes are rebuilt at load. A
+digest in the hash proves the generator gives the same planes in every engine. A later
+milestone that edits terrain adds a sparse delta section (spec §13 "terrain deltas").
+
+**3D technology** (constraints: strict CSP without `unsafe-eval` (ADR-004 addendum §1 item 3);
+first load ≤ 15 MB; phones and tablets (`docs/design/ux-mobile.md`); software GL on CI and on
+this host; no WebGL in Firefox on this host; 20,000 ants):
+
+| Option | For | Against | Verdict |
+| --- | --- | --- | --- |
+| three.js 0.187 (`WebGLRenderer`) | Mature; `InstancedMesh` and `InstancedBufferGeometry`; custom GLSL3 `ShaderMaterial`; tree-shakable ES modules; small core; runs on WebGL2, including software GL | A second GL context next to Pixi (only one renders at a time); the CSP and bundle size must be proven | **Chosen**, subject to the spike gate (§6.1) |
+| three.js `WebGPURenderer` | WebGPU with a WebGL2 fallback | WebGPU is missing in Firefox stable and on the software-GL hosts; a second shader path (TSL) to test | Not in ENV; reconsider after the art pass |
+| Babylon.js 9.39 | Complete engine; thin instances; WebGPU | About 3.5 × three's unpacked size; more engine than we need; its own scene and input model next to ours | Rejected |
+| PixiJS 3D (`pixi3d`) | Would share the Pixi app | Last published 2023-12, built for Pixi 6.5; no maintained 3D for Pixi 8 | Rejected |
+| Raw WebGL2, or custom meshes inside Pixi 8's context | Smallest bundle; one context | We would own camera, depth, instancing, picking, LOD and context loss. Pixi's batcher and render groups are not built for a perspective depth scene | Rejected for ENV; it stays the fallback plan if the spike fails the bundle or CSP gate |
+| WebGPU only | Compute shaders | No fallback on CI hosts or in Firefox | Rejected |
+
+---
+
+## 2. Terrain in the sim
+
+### 2.1 Frames and units
+
+- **Terrain cell** = field cell, 2 cm: `tx = x >> 9`, `ty = y >> 9` (pu, ADR-002 §1). **Terrain
+  chunk** = field chunk, 64 × 64 cells: `cx = x >> 15`. Plane index `ty × Tw + tx`, where
+  `Tw = ceil(worldWidthCm / 2)`. Planes are dense: every cell of the world is real terrain, so
+  sparsity would save nothing (the ADR-006 §1 argument).
+- **Environment cell** = 16 cm = 8 × 8 terrain cells: `ex = x >> 12`. Index `ey × Ew + ex`.
+- **Height unit `hq`** = ¼ mm (Uint16, 0 … 16.38 m). The data suffix is `Mm` (ADR-005 §3); the
+  converter writes `Math.round(mm × 4)` at init.
+- **Grade unit**: `gradQ6` (Int8) = rise over run × 64, clamped to ±127 (about ±63°).
+  Central difference over two cells (40 mm = 160 hq), rounded half up with exact integer
+  division (ADR-002 §1): `d = h[+1] − h[−1]`, `g = clamp(Math.floor((4 × d + 5) / 10), −127, 127)`.
+  At the world edge the one-sided difference is doubled.
+- Positions stay 2D (`posX`, `posY` in pu). Height never enters the position columns. **z is a
+  view attribute**: the renderers sample it, the sim does not store it per ant. Distance walked
+  on a slope is not lengthened. The slope speed factor (§2.4) stands in for that.
+
+### 2.2 Planes
+
+| Plane | Grid | Type | Hashed | Saved | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `heightHq` | terrain | Uint16 | digest only | no (regenerated) | ground height at the cell centre |
+| `feature` | terrain | Uint8 | digest only | no | feature kind id (§2.3) |
+| `gradX`, `gradY` | terrain | Int8 | no (derived from height) | no | uphill grade per axis, `gradQ6` |
+| `groundHq` | environment | Uint16 | no (derived) | no | mean `heightHq` of the 64 cells |
+| `dominant` | environment | Uint8 | no (derived) | no | most common feature kind (lowest id on a tie) |
+| `coverQ8`, `heatQ8` | environment | Uint8 | no (derived) | no | shade cover and surface heat offset class from the kinds' data, for M3.1 |
+| `waterHq` | environment | Uint16 | **yes** | **yes** | water depth above `groundHq` |
+
+Memory at the 4,096 cm generic log bound (2,048² terrain cells, 256² environment cells) is about
+8 + 4 + 8 MB of terrain planes plus less than 1 MB of environment planes. At the spec's 30 m plot
+it is about 11 MB; at today's 600 cm worlds, 0.5 MB. All of it is allocated at load.
+
+### 2.3 Feature kinds (`surfaces.json`, ids fixed forever)
+
+| Id | Kind | Walk | Blocks | Nest site | Cap material | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | BARE | 1 | | yes | | bare soil |
+| 1 | SHORT_GRASS | *des* | | yes | | lawn and meadow turf |
+| 2 | TALL_GRASS | *des* (slow) | | yes | | tufts; high cover |
+| 3 | LEAF_LITTER | *des* (slow) | | yes | | forest floor; cover; humid |
+| 4 | NEEDLE_LITTER | *des* | | yes | | conifer floor (*Formica* mounds, later) |
+| 5 | MOSS | *des* | | yes | | humid |
+| 6 | STONE | *des* | | no | STONE | raises height (dome); heat store |
+| 7 | GRAVEL | *des* | | yes | | |
+| 8 | SAND | *des* | | yes | | steppe and desert; hot |
+| 9 | LOG | *des* | | no | | deadwood; raises height (cylinder); cover |
+| 10 | ROOT | *des* | | no | | surface root; raises height a little |
+| 11 | PLANT | *des* (slow) | | yes | | herb or shrub base; cover. Climbing waits for M3.4 (§13 E9) |
+| 12 | PAVING | *des* (fast) | | no | STONE | slab; hot; water runs off |
+| 13 | CRACK | *des* | | yes | | joint between slabs; soil below |
+| 14 | WALL | — | **yes** | no | | building wall, kerb face |
+| 15 | FLOOR | *des* (fast) | | no | | indoor tile or boards (urban biome) |
+| 16 | WATER | — | **yes** | no | | permanent pond or puddle bed; the ground is lowered and filled at load |
+| 17 | DRY_CRUST | *des* | | yes | | steppe crust; slow infiltration |
+| 18–63 | reserved | | | | | |
+
+Per-kind fields in `surfaces.json` (`schemaVersion` 1; values from ENV-C):
+
+- `walkSpeedFraction` (→ Q8);
+- `blocksFlag`, `nestSiteFlag`;
+- `capMaterial` (an ADR-006 §3.1 material id or none) and `capDepthCm`;
+- `coverFraction` and `heatOffsetC` (read by M3.1);
+- `infiltrationMmPerGameHour`;
+- `heightProfile` (`none`, `dome`, `cylinder`), with heights given per placement rule.
+
+Walk factors on natural substrates are `x-sourced` where a source exists; the rest are design
+values (ADR-005 §1).
+
+### 2.4 Sim rules
+
+All rules apply to **layer 0 only**, and only when the scenario has terrain. The `TerrainView`
+pointer is hoisted per system run (`null` means a legacy scenario, and every branch below is
+skipped).
+
+1. **Speed** (movement phase, `AntSystem.#move` surface branch, after the crowd factor):
+   ```ts
+   const c = (y >> 9) * Tw + (x >> 9);
+   s = (s * walkQ8[feature[c]]) >> 8;
+   const g = (gradX[c] * COS_Q14[h >>> 4] + gradY[c] * COS_Q14[((h >>> 4) - 1024) & 4095]) >> 14; // gradQ6 along heading
+   s = (s * slopeSpeedQ8[clamp(g + 128, 0, 255)]) >> 8;     // 256-entry table from data
+   ```
+   That is 4 byte reads, 2 table reads and 3 multiplies per surface mover per step.
+   `slopeSpeedQ8` is built at init from `tuning.terrain.slopeSpeed` (uphill and downhill
+   breakpoints, *des*, ENV-C).
+2. **Blocking.** If the scenario has any blocking cell (a flag computed at generation), a step
+   that crosses a terrain-cell boundary walks the crossed cells by integer DDA. It stops at the
+   first blocked cell, at the last free cell's edge, and reflects the heading on the blocked axis
+   (both axes at a corner). This is the ADR-006 §6.1 contract (`p5` scratch array, no
+   allocation), implemented as `terrain.sweep(p)`. At 3 cm/s a step is 0.3 cm, so about one step
+   in seven crosses a boundary. Water deeper than `waterBlockDepthHq` counts as blocked for
+   entry.
+3. **Water.** `waterDepthAt(c) = max(0, groundHq[e] + waterHq[e] − heightHq[c])`. Water
+   therefore fills the low cells of an environment cell first, and shorelines follow the fine
+   height map.
+   - Depth > 0 and < `waterBlockDepthHq`: speed × `wadeSpeedQ8`.
+   - An ant already in deeper water (it was caught by rising water) takes
+     `surfaceDrownHazardPerGameHour` at each physiology visit (cause DROWNING 5, *des*).
+   - All water reads are skipped while `wetCellCount === 0`. That counter is kept by the runoff
+     pass. In dry weather the cost is zero.
+4. **Pheromone.** A deposit queued by an ant on a cell with water depth > 0 is dropped and
+   counted (a new counter in the TERRAIN section, not the field section). The check is at the
+   `queueDeposit` call site in `ants.ts`, so `fields.ts` is not touched. Brushes are unchanged.
+   Rain washing of trails stays M3.2 ("rain multiplies surface evaporation by 10").
+5. **Runoff** (environment phase, once per environment period `envPeriodTicks` (50) at the
+   fixed offset `tick % 50 === 25`; all cells in one pass, from a frozen copy):
+   - **Rain in.** While the EVENTS rain state is active, every cell gains `rainHq` per cadence,
+     from `biome.rain.mmPerGameHourAtFull × intensity`, converted at init. Paving and crust shed
+     water because they infiltrate little (below), so their water flows on to the low cells.
+   - **Flow.** From a frozen copy of the levels `L = groundHq + waterHq`, in row-major order,
+     neighbours in the order W, E, N, S. For each neighbour `n` with `L[n] < L[c]`:
+     `t = min(waterFrozen[c] >> 2, ((L[c] − L[n]) * flowQ8) >> 10)`; `out[c] −= t`;
+     `out[n] += t`. Each cell sends at most its frozen depth, so no depth goes negative. Every
+     transfer is an integer, so **water is conserved exactly**.
+   - **Out.** Infiltration `min(water, infilHq[dominant])`; at the world edge, outflow only when
+     `biome.rain.edgeDrainFlag`. Evaporation by sun and heat waits for M3.1 (a single constant
+     `evapHq` until then, *des*).
+   - **Ledger** (Amount64, ADR-002 addendum item 6): rained, infiltrated, drained, evaporated.
+     Invariant test: `Σ water + out = in` exactly, at every checkpoint.
+   - Cost: about 1,400 cells at 600 cm and 35,000 at 30 m, once per 50 ticks.
+6. **Shade and heat.** `coverQ8` and `heatQ8` are derived at load and have no effect before
+   M3.1. M3.1's surface temperature is `Tair(day, season) + heatOffset(heatQ8) −
+   shade(coverQ8)`. That replaces the scenario constant `Tsurf` of ADR-006 §10.2 for the nest
+   anchored there.
+7. **Odour.** No other pheromone or odour effect in ENV. Per-cell evaporation classes would break
+   lazy per-chunk evaporation (ADR-002 §4). If ever needed, they go per chunk with a layout bump.
+
+### 2.5 Nests on terrain
+
+- **Sites.** `nestSite` validation (`validate-intent.ts`) and the founding site of ADR-006 §8
+  refuse a point whose feature kind lacks `nestSiteFlag`, or whose water depth is > 0 at the
+  intent's apply tick. The refusal reason is `site: surface`. Pile rules and the entrance
+  placement of `composeScenario` (ADR-009 §5.3) redraw such points (up to 8 draws, then the first
+  free cell in scan order).
+- **Soil profile per biome.** The scenario `soil` block of ADR-006 §3.3 moves into
+  `biome.soil` with the same shape. A scenario with a biome reads it from there. Legacy scenarios
+  keep their own block.
+- **Stone cap.** When a nest row's section is filled (ADR-006 §3.3, at row activation), each
+  column `cx` maps to its surface point by the section axis (ADR-006 §2). If the feature kind
+  there has a `capMaterial`, rows `0 … capDepthCm − 1` of that column become that material. The
+  cap is STONE for STONE and PAVING. It is not diggable, it anchors ceiling runs (ADR-006 §9.1),
+  and `stoneBonus` (ADR-006 §10.2) applies. These are the spec's "warm stones for brood
+  chambers". It is a deterministic generation step; no tick work.
+- **Ground line.** The section ground line stays flat at `cy = 0` (ADR-006 §2). The renderers
+  place it at `heightHq` of the nest anchor. Mound cells stay in the section headroom (ADR-006
+  §7.2). In 3D they are drawn as a bump at the entrance from the entrance record's `moundCells`
+  (world objects format 4). The sim height plane does not change.
+- **Puddled entrance.** An open entrance whose terrain cell has water depth >
+  `entranceFloodDepthHq` wets its nest as rain does (ADR-006 §9.2). In the M2-G code the perched
+  water is a pure function of the rain's start and end ticks (`WaterSystem.pondLevelRows`, which today is per run, not per nest). So the
+  TERRAIN section keeps, per entrance row, the tick its puddle formed and the tick it drained
+  (0 = none). S-TER makes it per nest row: for that nest it uses the later of the rain and puddle intervals.
+  This is a small hook in `water.ts` and adds 2 words per entrance row to TERRAIN.
+
+### 2.6 Generation (load time, deterministic)
+
+Runs once in the scenario installer before tick 0. It may allocate (it is not in the tick) and
+uses integer maths only. Draws are `rand(seed, WORLDGEN, 0, TERRAIN_KEY + stage × 2^24 + index,
+draw)`, with `TERRAIN_KEY = 0x40000000`. This range cannot meet soil's `row × 65,536 + k` (rows
+≤ 16) or ADR-009's pile keys. Stages in a fixed order:
+
+1. **Relief.** Up to 4 octaves of lattice value noise. Lattice spacing is
+   `octave.wavelengthCm / 2` cells; lattice values are draws scaled to `±amplitudeMm`.
+   Interpolation is bilinear with the integer smoothstep `s(t) = (t × t × (3 × 256 − 2 × t)) >>
+   16` for `t` in 0..256 (exact integers, no table). Sum the octaves plus `baseMm`.
+2. **Basins.** `count` hollows with radius and depth from draws, subtracting a dome profile
+   (integer square root, ADR-002 §1).
+3. **Placement rules**, in file order. Each rule writes its kind to cells. A later rule
+   overwrites only the kinds in its `over` list. Modes:
+   - `noise`: threshold on a separate noise octave, with a cover fraction;
+   - `scatter`: discs, logs as capsules, plants as points, with a count per m² and size ranges;
+   - `rect`: paving areas, rooms, regions of ADR-009 §5.1;
+   - `line`: walls with door gaps;
+   - `joints`: CRACK lines on a paving grid.
+   Kinds with a height profile raise `heightHq`. Each scatter and wall placement is also
+   appended to the **object list**, which the renderers draw (§4.4):
+   `kind, x, y, x2, y2, radiusPu, heightHq, variant` (variant = draw & 255). At most
+   `MAX_TERRAIN_OBJECTS` = 4,096.
+4. **Water bodies.** WATER cells are lowered by `pondDepthMm`. Their environment cells start
+   filled to the rim, so the initial water is in the ledger as "in".
+5. **Derived planes**: gradients, `groundHq`, `dominant`, cover and heat, the blocking flag, then
+   the **static digest**: murmur3 lanes A and B (ADR-002 §7 seeds) over `heightHq` and `feature`
+   in index order.
+
+Budget: at most 300 ms for a 30 m world and at most 50 ms for 600 cm in Node (§7).
+
+### 2.7 Hash and save
+
+- New section **TERRAIN, tag 13** (free; tag 8 stays unused per ADR-008). It is registered only
+  for scenarios with a biome. Section version 1. Words:
+  - format 1, `Tw`, `Th`, `Ew`, `Eh`;
+  - static digest A, B;
+  - `wetCellCount`;
+  - the ledger (4 × Amount64 = 8 words);
+  - the dropped-deposit count;
+  - the puddle start and end ticks per entrance row (§2.5), 2 × 64 words;
+  - `waterHq` packed two per word, row-major.
+
+  That is about 18,000 words at 30 m and 600 words at 600 cm, every 100 ticks.
+- **Save** (ADR-007 §2.1): `read` restores the water plane, ledger and counters, and checks that
+  the digest equals the digest of the planes regenerated at construction. A mismatch is reported
+  as `corrupt` with tag 13. The static planes are derived state in the ADR-007 §2.2 sense.
+- **No new `SystemId` for draws.** Generation uses WORLDGEN 11. Runoff draws nothing. If M3.2
+  needs runoff draws, it takes `SystemId` 30 (next free).
+- **No new entity column.** `SIM_ENTITY_LAYOUT_VERSION` stays 3.
+
+---
+
+## 3. Environments: the biome file
+
+### 3.1 Kind and files
+
+The biome kind of ADR-009 §5.1 is built now, in lane D-ENV, instead of in MS's D1. Files are
+`packages/data/src/biomes/<id>.json` with schema `packages/data/schema/biome.schema.json`,
+`schemaVersion` 1. Sources are required for numbers that describe nature (`x-sourced`: climate,
+rain, groundwater, and soil bands where measured). Generator parameters are design values.
+
+| Block | Fields | Read in ENV |
+| --- | --- | --- |
+| identity | `id`, `status` (`playable`, `placeholder`), `release` | yes |
+| `world` | `worldWidthCm`, `worldHeightCm` (≤ 4,096, the generic log bound, ADR-004 addendum), `entrance { xFraction, yFraction }` | yes |
+| `terrain` | `relief { baseMm, octaves[≤ 4] { wavelengthCm, amplitudeMm } }`, `basins { count, radiusMinCm, radiusMaxCm, depthMm }`, `rules[]` (§2.6: `kind`, `mode`, `over[]`, `coverFraction`, `perSquareMetreCount`, size and height ranges, `region`), `pondDepthMm` | yes |
+| `regions` | named rectangles in world fractions (ADR-009 §5.1) | yes |
+| `soil` | the ADR-006 §3.3 block (bands, stones, roots, `groundwaterDepthCm`, `moistureBaseFraction`) | yes (replaces the scenario block) |
+| `climate` | `temperatureC` (constant until M3.1; replaces `m1TemperatureC` for biome scenarios), `dayAmplitudeC`, `dayPeakHour`, `seasonAmplitudeC`, `humidityFraction` | only `temperatureC`; the rest are validated and stored for M3.1 |
+| `rain` | `mmPerGameHourAtFull`, `edgeDrainFlag`, `defaultEvents[]` (rain events of the scenario event shape, used by `env-*` scenarios until M3.2 weather) | yes |
+| `light` | `canopyShadeFraction`, `nightFraction` | stored for M3.1 (the 3D view reads the biome id only) |
+| `pileRules` | ADR-009 §5.1 | yes (for `env-*` scenarios) |
+| `predators` | `[{ animal, densityPerSquareMetre }]` | reserved, validated against nothing until M3.5 |
+
+`surfaces.json` (§2.3) is a separate kind: one file shared by all biomes.
+
+### 3.2 The four biomes
+
+| Id | Owner name | Species pairing | Terrain character (ENV-C sets the numbers) | Status |
+| --- | --- | --- | --- | --- |
+| `garden` | temperate garden or meadow | *Lasius niger* (MVP species) | gentle relief; turf with tall-grass tufts; stones; a paving strip with cracks; one pond edge; occasional rain | playable in ENV |
+| `forest_floor` | forest floor | *Formica* (species to be chosen, §13 E3) | stronger relief; leaf and needle litter; logs and surface roots; moss; canopy shade; humid; soil with roots | playable in ENV with *L. niger* until a *Formica* species exists |
+| `steppe` | dry steppe or desert | *Messor structor* (MS) | flat to rolling; sand and dry crust; sparse grass tufts and stones; rare intense rain with fast run-off; deep groundwater | playable in ENV with *L. niger*; *Messor*'s default biome at MS |
+| `urban` | urban or indoor | *Linepithema humile* (MS) | patio paving with crack joints; planters of soil; kerbs; a house wall with gaps; a kitchen floor region (FLOOR bounded by WALL with a door gap) on layer 0 | playable in ENV with *L. niger*; *Linepithema*'s default biome at MS |
+
+- **ADR-009 reconciliation** (the owner confirms in §13 E5):
+  - `urban` replaces `garden_warm`, which ADR-009 §5.1 described as "Mediterranean or urban
+    paving variant for *Linepithema*". Its 26 °C (ADR-009 addendum, `abril2010`) moves to
+    `urban.climate.temperatureC`;
+  - `steppe` becomes *Messor*'s first biome, with `garden` second;
+  - `arid_saltpan` (*Cataglyphis*) and `rainforest` (*Atta*, *Eciton*) stay placeholders.
+- **Indoor.** The kitchen region is surface layer 0 with FLOOR and WALL kinds. The real indoor
+  layer 1 (ADR-003 column 7, spec §3, M5.1) is not used in ENV (§13 E6).
+- **World size.** ENV biomes are at most 1,200 × 1,200 cm (*des*). M3.3 grows `garden` to the
+  spec's 30 × 30 m with the same generator.
+
+### 3.3 Scenarios, composition and hashes
+
+- **Named scenarios** `env-garden`, `env-forest`, `env-steppe` and `env-urban`, plus
+  `bench-20k-terrain` (20,000 adults in `garden` with a rain event) and `env-golden` (a small
+  `garden` run for the golden log). They live in `packages/data/src/scenarios-env.json`. Each has
+  `biome: "<id>"` and an *L. niger* living colony (the `m1-colony` founders and nest template).
+  The scenario's `world`, `soil` and temperature come from the biome. The `start` and composer
+  of ADR-009 §5.2–5.3 stay MS work. When the composer lands, it reads the same biome files, and
+  a `GameSetup` with `biome` replaces the `env-*` names.
+- **Data hash** (`canonical.ts`, the pattern of `war` and `materials`): `hashedDataFor` adds
+  `biome: <the scenario's biome file>` and `surfaces: …` **only** when `scenario.biome` is set.
+  Every legacy scenario's canonical JSON is byte-identical, so the trail-toy, war-duel,
+  m1-colony and m2-nest golden hashes **must not move**; a move is a bug.
+- **Client tables.** `scenario-table.ts` gains the `env-*` rows (capacity), checked by the
+  existing drift test. A `biome-table.ts` (ADR-009 §6.2) holds `id` and `status` for the World
+  dialog's labels.
+- **Versioning.** A biome or surfaces shape change bumps that file's `schemaVersion` (ADR-005
+  §9). Value changes move the data hash of `env-*` runs only.
+
+---
+
+## 4. The 3D view
+
+### 4.1 Package and coexistence
+
+- **New package `packages/render3d`.**
+  - Depends on `three` (exact pin, recorded in `docs/dependencies.md`), on `@formicarium/protocol`,
+    and on `@formicarium/render` for pure helpers only: interpolation, hit test, colony palette,
+    soil colours, canvas tokens, `Gestures`, `SoilStore` and `DensityGrid`.
+  - Never imports `sim` or `data`. The existing lint rule for the main thread covers it.
+- **`ViewRenderer` interface** (`packages/render/src/view-renderer.ts`, types only). It is the
+  subset of `Renderer` that `main.ts` and `tutorial-glue.ts` call today:
+  - `canvas`, `camera`, `setViewListener`;
+  - `panByPx`, `zoomAbout`, `resetView`, `fitContent`, `lookAt`, `setZoom`;
+  - `setViewLayer`, `layerAtPoint`, `screenToWorld`, `visibleRect`, `setViewInsets`;
+  - `setWorld`, `setSoil`, `setClimateMode`, `setLabels`, `addStrokePreview`;
+  - the frame and snapshot entry points;
+  - plus `setTerrain(TerrainReader)` and `setWater(WaterReader)` (new, both renderers) and
+    `dispose()`.
+
+  `Renderer` (2D) and `Renderer3D` both implement it.
+- **One renderer active.** The toggle creates `Renderer3D` on first use (dynamic
+  `import('@formicarium/render3d')`), stops the Pixi ticker and hides its canvas. Switching back
+  disposes nothing for 60 s, so flipping is instant, then frees the 3D GPU resources. The camera
+  carries over: the 2D centre and zoom map to the 3D target and distance at pitch 89°, and back.
+- **Default and fallback.** 2D is the default on every device (§13 E1). 3D is opt-in and the
+  choice is remembered in local settings. The app returns to 2D, with an i18n toast, when:
+  - no WebGL2 context can be created (probed only when the user picks 3D);
+  - the context is lost and not restored within 3 s;
+  - render CPU p95 is over 33 ms for 5 s on the low preset.
+
+  Firefox on this host has no WebGL, so the toggle shows as unavailable there. CI's Firefox runs
+  the 3D suite.
+- **Threads.** The main thread renders (ADR-004 §1). There is no OffscreenCanvas render worker
+  in ENV:
+  - gesture and tool arbitration, the DOM overlays and both bridge modes would need a second
+    message path;
+  - the per-frame CPU work is small (§7).
+
+  Reconsider only if the 3D render budget fails on real devices.
+
+### 4.2 Data on the main thread
+
+| Data | Source | Main-thread form |
+| --- | --- | --- |
+| ant positions | snapshot slots, unchanged (`SnapshotView`, both bridge modes) | interpolated with `interpolateAnts`, packed into the instance buffer |
+| height | `terrain` message | **one world texture**, `Tw × Th` ≤ 2,048² (the WebGL2 minimum `MAX_TEXTURE_SIZE`, which is exactly the 4,096 cm log bound at 2 cm): `R16F` in mm above the world minimum (filterable in every WebGL2), or `R32F` where `OES_texture_float_linear` exists; plus the `Uint16Array` for CPU ray marching |
+| feature kinds | `terrain` | world texture `R8` (nearest), mapped to biome and theme colours in the shader |
+| object list | `terrain` | prop instances (§4.4) |
+| water | `water` | environment-grid texture `R16F` (≤ 256²), updated with `texSubImage2D` |
+| pheromone overlay | `fields` message, unchanged | one world `R8` texture per streamed type; each chunk is a 64 × 64 sub-upload on the same grid |
+| nest | `soil` message, unchanged (`SoilStore`) | slice textures (§4.6) |
+
+The 2D renderer uses the same `terrain` and `water` data (lane R2D-TER): a hillshade plus a
+feature-colour base texture per chunk under the overlay, and water as a tinted layer. The four
+environments are therefore visible in 2D too.
+
+### 4.3 Terrain mesh
+
+- Terrain tiles are one chunk each (128 cm). They share one grid geometry per LOD level: 65²,
+  33², 17² and 9² vertices, with skirts against cracks. Each tile is an instance with a chunk
+  offset, and the vertex shader displaces z from the world height texture. CPU meshing is never
+  needed, and a tile's LOD is picked per frame by distance to the camera (thresholds per quality
+  preset).
+- The fragment shader composes the feature colour (with a per-cell variant from a cheap hash of
+  the cell index, for texture variety), a hillshade from the height texture's neighbours, the
+  water tint where `groundHq + waterHq > height`, the pheromone overlay (the same
+  `fieldBytesToRgba` mapping and alpha as 2D), and the density heat at far zoom.
+- Frustum culling per tile on the CPU. Only chunks inside the world are drawn. The world edge
+  gets a skirt wall in the theme's edge colour.
+
+### 4.4 Props
+
+- Props are instanced procedural geometry generated in code: no glTF loader and no asset
+  pipeline (§13 E10).
+  - STONE: an icosphere squashed to `heightHq` and `radiusPu`.
+  - LOG: a capped cylinder between `(x, y)` and `(x2, y2)`.
+  - ROOT: a thin tube.
+  - TALL_GRASS and PLANT: crossed cards or blade clusters.
+  - WALL: an extruded box with the door gaps cut.
+  - Litter: decal noise in the terrain shader, not geometry.
+- One `InstancedMesh` per prop kind. Every prop sits on the height texture (z sampled at its
+  base). Density scales with the quality preset; the sim cells do not change.
+
+### 4.5 Ants
+
+- One instanced draw for all visible ants. Instance attributes:
+  - `iPos` (vec2, cm, Float32);
+  - `iHeading` (float);
+  - `iStyle` (4 × Uint8 normalised: colony, visual code, size, carried).
+
+  The vertex shader reads z from the height texture at `iPos` and tilts the ant to the local
+  slope (two extra height taps).
+- **LOD bands** (camera distance, thresholds per preset):
+  - **near**: a low-poly ant mesh (at most about 120 triangles), carried item as a second small
+    instanced mesh;
+  - **mid**: a camera-facing billboard quad;
+  - **far**: no ant instances; the `DensityGrid` heat per colony colour in the terrain shader
+    (spec §11 LOD by zoom).
+- **Culling and packing.** On the CPU, one pass over `[0, hwm)` keeps the ants whose layer is
+  drawn and whose position is in the ground footprint (§4.7) and writes them into a preallocated
+  `Float32Array` (16 bytes per ant, 320 KB at 20,000). The instance count is set to the number
+  kept. The pass reuses its buffers and allocates nothing per frame.
+- Nest-layer ants (layers 2…17) are placed on their nest slice (§4.6) through the section axis.
+
+### 4.6 The nest in 3D
+
+- Each active nest row is a **vertical slice** under its anchor along its section axis (ADR-006
+  §2). Its top edge sits at the anchor's `heightHq`. It is textured from the `SoilStore` chunks
+  of the `soil` stream: material, tags, marks and wet, with the `soil-colors.ts` mapping. Rooms
+  are outlined from the room table.
+- **Cut-away.** When a nest is selected (click an entrance, or Tab as in 2D), a clipping plane
+  removes the terrain on the camera's side of the section plane, a soil-skin strip closes the
+  cut, and the camera eases to face the slice. Unselected nests are drawn as faint outlines.
+- Section point `(sx, sy)` maps to the world point `anchor + sx × axisDir`, with
+  `z = groundZ − sy`. The inverse is used for picking.
+- The 2D nest view stays the precise editing view. The 3D slice supports inspect, the blueprint
+  tool and the climate overlay through the same intents.
+
+### 4.7 Camera and controls
+
+- **Orbit camera** around a ground target:
+  - yaw is free;
+  - pitch is clamped to 15°–89° (89° equals the 2D top-down view);
+  - the distance runs from about 3 cm to "whole world in view";
+  - near and far planes scale with the distance.
+
+  The camera maths are pure and unit-tested (`camera3d.ts`).
+- **Mouse:** left drag pans the ground (or uses the tool); right drag orbits; wheel zooms about
+  the cursor's ground point. **Keys:** Q and E rotate, R and F tilt, Home resets.
+- **Touch** (spec §11, `docs/design/ux-mobile.md`): one finger pans or uses the tool, with the
+  existing slop and hold rules of `Gestures`. Two fingers: pinch zooms, twist rotates, and a
+  parallel vertical drag tilts. `Gestures` gains the actions `rotate` and `tilt`; the 2D
+  renderer ignores them. Every gesture has a visible fallback: on-screen rotate and tilt buttons
+  in the view controls.
+- **Focus intent** (ADR-003 §4, ADR-004 §7). The far zone is the chunk bounding box of the ground
+  footprint. The footprint is the view frustum intersected with the ground plane at the target's
+  height, clipped to a square of `FOCUS_MAX_CHUNKS` = 12 chunks around the target, so a view
+  toward the horizon does not make the whole world "near". The format is unchanged; `focus` is
+  logged as today, so replays stay exact at any camera.
+
+### 4.8 Picking and tools
+
+- **Ground ray.** The ray is marched over the CPU height copy in 2 cm steps, then refined by
+  bisection to a `(x, y)` in cm. Ants are then picked with the existing 2D `hit-test.ts` around
+  that point, with a radius from the projected pixel size. Ants stand on the ground, so this
+  matches what is drawn.
+- **Slice ray.** Ray-plane intersection with the selected nest's section plane gives a section
+  cell. That feeds `inspectCell` and the blueprint tool.
+- **Tools** send the same intents with the same quantisation as 2D: brush points in pu,
+  `blueprint` cells, `nestSite` in surface pu. A stroke in 3D therefore writes the same log
+  records as the same stroke in 2D, and the e2e test checks it. Brush previews are drawn as
+  decals on the terrain.
+
+### 4.9 Look, themes and quality
+
+- Both themes (`docs/design/ux-direction.md`, owner decision: dark and light): the scene
+  background, fog, ambient and sun light and the terrain palette come from the canvas tokens per
+  theme (`tokens.ts`). Each biome has a palette per theme, set by ART (illustrator and
+  ui-designer). Day and night lighting from sim time waits for M3.1.
+- **Quality presets** (`low`, `medium`, `high`; the default is `medium`, or `low` on a coarse
+  pointer):
+
+  | Preset | Pixel-ratio cap | Ant mesh band | Props | Shadow |
+  | --- | --- | --- | --- | --- |
+  | low | 1 | none (billboards only) | ¼ density | none |
+  | medium | 1.5 | near | ½ | none |
+  | high | 2 | near and mid | full | one directional shadow map |
+
+---
+
+## 5. Protocol (`PROTOCOL_VERSION` 6)
+
+| Item | Change |
+| --- | --- |
+| `PROTOCOL_VERSION` | 5 → **6** |
+| `FromWorker` | `{ type: 'terrain'; buffer }` and `{ type: 'water'; tick; buffer }` |
+| `ready` | optional `terrain?: boolean` (true when the run has a biome) |
+| `SNAPSHOT_LAYOUT_VERSION` | stays **5** (no entity byte or aggregate word: z is derived on the main thread) |
+| `INPUT_LOG_VERSION` | stays **5** (no new intent; `focus` is unchanged) |
+| `ENTITY_LAYOUT_VERSION`, `SAVE_FORMAT_VERSION`, `WORLD_OBJECTS_FORMAT` | unchanged (3, 1, 4) |
+
+**`terrain` message, format 1** (`packages/protocol/src/terrain.ts`, codec plus reader, fixture
+`fixtures/terrain-v1/`). It is sent after `world` when `ready.terrain` is true, and again after
+`loaded`, in messages of at most 64 chunks:
+
+```
+Int32 header (16 words): [format 1, biomeIndex, Tw, Th, Ew, Eh, cellPu 512, envCells 8,
+                          chunkCount, objectCount, partIndex, partCount, digestA, digestB, 0, 0]
+per chunk:   i32 cx, i32 cy, then Uint16[4096] heightHq, then Uint8[4096] feature (row-major)
+objects:     (in the last part only) per object 8 × i32: kind, x, y, x2, y2, radiusPu, heightHq, variant
+```
+
+`biomeIndex` indexes a protocol list of biome ids (`BIOME_IDS`: `garden` 0, `forest_floor` 1,
+`steppe` 2, `urban` 3; indices fixed forever), so the main thread picks palettes without
+importing `data`. The drift test compares it with the data's biome files.
+
+**`water` message, format 1:** `[format 1, Ew, Eh, wetCellCount]`, then `Uint16[Ew × Eh]`. It is
+sent at most at 2 Hz and only when the plane changed since the last send (a generation counter
+in the TERRAIN state). It is also sent once after `terrain`. That is 2.8 KB at 600 cm and 70 KB at
+30 m.
+
+- The encoders live in the worker (`packages/app/src/worker/terrain-stream.ts`). They read
+  through a read-only sim accessor (`sim.terrainView()`) and never write to the sim. Skipping a
+  send never changes sim state (ADR-004 §1).
+- **Consequence of the protocol bump.** FLG1 and save headers carry the protocol version, and
+  the reader requires equality (ADR-004 addendum §8 item 3; ADR-007 §6). So P3 rewrites the
+  golden log and the golden save as format-only changes, **with their hashes unchanged**. Saves
+  from protocol 5 builds are refused as `version`, as for every earlier bump.
+- Protocol changes after P3 go through the architect, as an addendum here and in ADR-004.
+
+---
+
+## 6. Gates before the build
+
+### 6.1 Spike R3D-S (go or no-go for three.js)
+
+A throwaway dev-only page, `packages/app/view3d-spike.html`, which the production build excludes
+(`bundle.test.ts` asserts it). It runs against stub terrain and the stub backend's ants. **Go**
+when all of these hold:
+
+1. The production preview with the real `_headers` CSP shows no CSP violation and no `eval` or
+   `new Function` in Chromium and WebKit here, and in Firefox on CI.
+2. The gzip size of the lazy 3D chunk (three, tree-shaken, plus the spike code) is at most
+   250 KB, and the main entry does not grow by more than 5 KB.
+3. 20,000 instanced ants, a 600 cm terrain at medium LOD and one overlay texture render in
+   Chromium and WebKit on this host's software GL. Render CPU ms per frame is reported, with the
+   load average (CLAUDE.md).
+4. Context loss and restore (via `WEBGL_lose_context`) recover, or fall back without a page
+   error.
+
+**No-go** on 1 or 2: fall back to raw WebGL2 in `render3d` with the same interface, and the
+architect writes an addendum.
+
+### 6.2 Legacy hash invariance
+
+The first sim lane (S-TER) must show, before any other work, that the trail-toy and war-duel
+goldens (hashes from their sidecars), m1-colony seed 3 at 3,000 ticks and the m2-nest golden save
+are unchanged on its branch. These four hashes stay pinned through
+the whole milestone.
+
+---
+
+## 7. Performance budgets
+
+**Sim** (Node, idle machine, load average quoted; X1 is still about 10.9 ms, so ENV gates on a
+**paired delta**, ABBA as in `docs/design/spike-two-nest.md` §1, and reports the absolute value):
+
+| Work | Target over `bench-20k-living` |
+| --- | --- |
+| speed factors (feature and slope) for about 10,000 surface movers | +0.15 ms |
+| surface sweep on boundary crossings (blocking biomes) | +0.15 ms |
+| water reads while wet; deposit water check | +0.1 ms (0 when dry) |
+| runoff pass (once per 50 ticks), amortised | +0.02 ms |
+| TERRAIN hash section every 100 ticks, amortised | +0.01 ms |
+| **Total, `bench-20k-terrain`** | **≤ +0.5 ms mean**; worst tick during rain ≤ +1.0 ms |
+
+- Generation: ≤ 50 ms at 600 cm and ≤ 300 ms at 3,000 cm (unit bench).
+- Zero allocation: the allocation probe runs `env-garden` with a rain event and `bench-20k-terrain`
+  (the probe of the ADR-008 addendum 2026-12-02 "pre-deploy fixes", §3).
+- Memory: sim terrain ≤ 12 MB at 30 m.
+
+**Render** (render CPU ms per frame; fps is meaningless on this host's software GL):
+
+| Measure | Target |
+| --- | --- |
+| 3D, 20,000 ants, medium preset, reference laptop (integrated GPU) | ≤ 8 ms CPU per frame (snapshot read, interpolation and instance packing ≤ 3 ms; scene submission ≤ 3 ms; UI ≤ 2 ms) and 60 fps |
+| draw calls; triangles (medium) | ≤ 150; ≤ 1.5 M |
+| 3D on CI and this host (software GL) | reported for 2 weeks, then gated at p50 ≤ 2.5 × the 2D value on the same runner (relative, because software GL varies) |
+| 2D with the terrain base layer | the existing perf e2e budget, unchanged |
+| GPU memory (medium, 30 m world) | ≤ 150 MB |
+| bundle | 3D chunk ≤ 250 KB gzip, lazy; main entry +≤ 5 KB; first load ≤ 15 MB (spec §13) unchanged |
+
+---
+
+## 8. Tests
+
+| Test | Where | What |
+| --- | --- | --- |
+| Generator determinism | sim unit | same seed and biome give the same digest twice; another seed gives a different digest; the digest of each `env-*` biome is pinned in a sidecar |
+| Generator bounds | sim unit | heights in range; objects ≤ cap; no nest site on a blocking or non-site kind; piles not on water |
+| Speed rules | sim unit | flat BARE gives the unchanged speed; uphill is slower and downhill per the table; feature factors; wading |
+| Sweep | sim unit | an ant never enters a WALL or WATER cell, including dt = 5 far steps; reflection on the blocked axis; corner case |
+| Water conservation | sim unit | `Σ water + out = in` exactly over a rain event on every biome; no negative depth; puddles form in basins; paving drains to its edges |
+| Drowning and puddled entrance | sim unit | an ant in deep water dies with DROWNING at the hazard; a puddle over an entrance wets the nest's clay room as rain does |
+| Stone cap | sim unit | a section under PAVING has STONE in its top `capDepthCm` rows; its chamber does not collapse at the moist span |
+| Legacy invariance | sim and tools | the four pinned hashes (§6.2); `hashedDataFor` of every legacy scenario byte-identical |
+| Save | sim unit and tools | TERRAIN round trip; save-continue (ADR-007 §7) adds `env-garden` with saves during rain; digest mismatch refused as `corrupt` |
+| Golden | Node and three browsers | new `packages/tools/fixtures/golden/env-garden.flg` and sidecar (`env-golden`, with a rain event and brush strokes over water and paving); the browser e2e reads the hash from the sidecar |
+| Zero allocation | sim | §7 |
+| Emergence (report only) | tools | `pnpm test:emergence` variant on `garden` terrain: shortest-path traffic share with obstacles is reported, not gated |
+| Protocol | protocol unit | `terrain` and `water` codecs round trip; malformed and oversized parts refused; `BIOME_IDS` drift test |
+| Camera, footprint, picking, LOD, packing | render3d unit | pure maths: orbit limits, 2D↔3D camera mapping, footprint → focus rectangle clipped to 12 chunks, ray-height-field and ray-slice hits, LOD band choice, packing writes nothing outside the buffer and allocates nothing (allocation counter in the test) |
+| 3D e2e | Playwright, Chromium and WebKit here, all three on CI | toggle 2D↔3D keeps the camera centre; the canvas fills the viewport at every breakpoint band (graphic-enhance rule) and on the phone and tablet device emulations; touch pinch, twist and tilt; clicking an ant opens inspect; a brush stroke in 3D logs the same records as the same world stroke in 2D; nest slice blueprint logs `blueprint`; no CSP violation or console error; `?webgl=0` forces the 2D fallback with the toast |
+| Visual | Playwright screenshots | each biome at a fixed seed, tick (paused, from a save) and camera, in both themes, in 2D and 3D; Chromium is gated, WebKit is reported (software GL) |
+| i18n | ui unit | all new keys in `en.ts` and `sk.ts` (the existing key-set test) |
+
+---
+
+## 9. Lane split
+
+Ownership follows CLAUDE.md:
+
+- sim lanes: `sim`, `tools`, `data`, `eslint.config.js`, `config`;
+- client lanes: `app`, `render`, `ui`, `protocol`, `e2e`, and from now on `render3d`;
+- architecture: `docs/adr`;
+- content: `docs/design` and data content.
+
+Each lane is a worktree on `lane/<name>`, is written test first, and ends with rebase, `pnpm
+check` (and e2e when client code or a golden changed), ff-merge, push, worktree removal and
+`branch -d`.
+
+| Lane | Owner | Scope | Files owned (exclusive while open) | Needs | Done when |
+| --- | --- | --- | --- | --- | --- |
+| **ENV-C** Environment numbers | game-designer | `docs/design/environments.md`: per biome the relief, rules, soil profile, climate, rain, light, piles and later predators; per feature kind the walk factor (sourced where ants' speed on substrates is published), slope speed curve, infiltration and run-off, cover and heat, cap depth; wade and block depths, drown hazard. Bibliography rows with `pnpm gen:data` in the same commit. After D-ENV: the values in the data files | `docs/design/environments.md`, `docs/design/bibliography.md`, `packages/data/src/bibliography.json`; after D-ENV: values in `biomes/*.json`, `surfaces.json` | this ADR | numbers with sources or *des*; data gates green |
+| **R3D-S** 3D spike | frontend-dev | §6.1 | `packages/render3d/**` (new), `packages/app/view3d-spike.html`, `e2e/view3d-spike.spec.ts` | this ADR | go or no-go reported with numbers; on go the package stays as the R3D base |
+| **P3** Protocol contract | frontend-dev | §5: versions, `terrain` and `water` codecs and readers, `BIOME_IDS`, `ready.terrain`, fixtures; golden log and save rewritten format-only (hashes unchanged) | `packages/protocol/**`; `packages/tools/fixtures/golden/*` (rewrite only) | M2 exit gate merged | protocol tests green; goldens replay with unchanged hashes in Node and three browsers |
+| **D-ENV** Data schemas | developer | §3: `biome.schema.json`, `biomes/{garden,forest_floor,steppe,urban}.json` (structure, *des* values), `surfaces.schema.json` and `surfaces.json`, scenario `biome` field and rules, `scenarios-env.json`, `hashedDataFor` rule, generated types, `runtime/` conversion (`TerrainRuntime`, slope and walk tables), `tuning.terrain` keys | `packages/data/**`, `packages/sim/src/runtime/**`, `packages/tools/src/{gen-data-types,data-report}.ts` | M2 exit gate merged | data gates green; every legacy canonical JSON byte-identical (test) |
+| **S-TER** Sim terrain | developer | §2: `terrain/{planes,generate,runoff,section,sweep}.ts`; the surface move branch and deposit call site in `ants.ts`; the physiology drown hook; the `nestSite` and founding site check; the stone-cap hook in section fill; the puddled-entrance hook in `water.ts`; TERRAIN section registration and installer call; `fm terrain <scenario> [--pgm out]` (digest, stats, height and feature dumps for review); `bench-20k-terrain` in the bench gate as a paired delta | `packages/sim/src/terrain/**`; branches only in `ants.ts` (surface move, deposit site), `physiology.ts` (hook), `validate-intent.ts` (`nestSite`), `founding.ts` (site), `soil.ts` (cap hook), `water.ts` (puddle hook), `scenario.ts` (installer call), `sim.ts` (registration); `packages/tools/src/terrain*.ts`, `bench.ts` scenario row | D-ENV, P3 | §6.2 first; §8 sim tests; §7 sim budget |
+| **W-TER** Worker streaming | frontend-dev | `terrain-stream.ts` (parts, objects, water at most 2 Hz with the change counter), resend after `loaded`; stub backend terrain (synthetic hills) for client lanes | `packages/app/src/worker/{terrain-stream,stub-terrain}.ts`, the `real-backend.ts` and `stub-backend.ts` wiring lines | P3 (stub); S-TER (real) | stream unit tests; message sizes as §5 |
+| **R2D-TER** 2D terrain layer | frontend-dev | `TerrainStore`, hillshade and feature-colour chunk textures under the overlay, water tint; `ViewRenderer` interface extracted and implemented by `Renderer` | `packages/render/src/{terrain-store,terrain-view,terrain-colors,view-renderer}.ts`, the terrain lines in `renderer.ts` | P3, W-TER stub | render unit tests; screenshots of the four biomes in 2D, both themes |
+| **R3D** 3D renderer | frontend-dev (+ mobile-developer for touch) | §4: `Renderer3D` implementing `ViewRenderer`; terrain tiles, props, ants, slice, camera, controls, picking, LOD, presets, context loss | `packages/render3d/**`; the `rotate` and `tilt` actions in `packages/render/src/gestures.ts` | R3D-S go, P3, R2D-TER (interface) | render3d unit tests; spike numbers repeated on the real renderer |
+| **UI-3D** Toggle, settings, i18n | frontend-dev + mobile-developer | 2D/3D toggle in the view controls, quality preset, the fallback toasts, rotate and tilt buttons, `env-*` worlds and biome names in the World dialog, en and sk keys (`view3d.*`, `biome.<id>.name`, `surface.<kind>` for inspect); `main.ts` drives `ViewRenderer` | `packages/ui/**` (the toggle, settings and World-dialog files, `i18n/**`), `packages/app/src/main.ts`, `packages/app/src/client/{scenario-table,biome-table}.ts` | R3D, R2D-TER | e2e of §8; tester-ui pass |
+| **ART** Look of the environments | illustrator + ui-designer | biome palettes per theme for 2D and 3D, prop geometry style, ant mesh, lighting presets, water look; the style guide entry in `docs/design/` | `packages/render3d/src/art/**`, `packages/render/src/terrain-colors.ts` (after R2D-TER merges), `docs/design/environments-art.md` | R2D-TER, R3D | screenshots signed off by the owner |
+| **E-ENV** Exit | developer + tester-ui | `env-garden` golden log and sidecar (one `pnpm golden:update` that adds it; legacy goldens unchanged), the 3D e2e suite and screenshots in CI, the bench gate, the zero-allocation probe rows | `packages/tools/fixtures/golden/env-garden.*`, `e2e/view3d*.spec.ts`, `e2e/env*.spec.ts` | all ENV lanes | §10 exit gate green |
+
+**Order:**
+
+1. **Now**, in parallel with M2-E (no file overlap): **ENV-C** and **R3D-S**.
+2. **Wave 1, after the M2 exit gate merges:** **P3** and **D-ENV** in parallel.
+3. **Wave 2:** **S-TER** (after D-ENV and P3); **W-TER** with the stub, then real; **R2D-TER**;
+   **R3D** after the spike's go.
+4. **Wave 3:** **UI-3D** after R3D and R2D-TER; **ART** after both renderers merge.
+5. **Wave 4:** **E-ENV**, then an owner review of the four environments in both views.
+
+**Conflict notes:**
+
+1. `ants.ts`: S-TER touches only the surface move branch and the deposit call site, and starts
+   after M2-E has merged. M3 lanes rebase on S-TER.
+2. `packages/render/src/renderer.ts` and `gestures.ts`: R2D-TER first (terrain lines and
+   interface), then R3D (gesture actions only). ART does not touch `renderer.ts`.
+3. `packages/app/src/main.ts`: UI-3D only, and last among the client lanes.
+4. `packages/ui/src/i18n/**`: UI-3D owns it in ENV; ART sends key requests.
+5. `packages/data/src/scenarios-*.json`: D-ENV creates `scenarios-env.json`; E-ENV adds only
+   `env-golden` rows there, if D-ENV has not.
+6. `water.ts` and `soil.ts` (ADR-006 owners are done): S-TER adds the puddle hook and the cap hook, with tests.
+7. Protocol changes after P3 go through the architect.
+
+---
+
+## 10. Exit gate (ENV)
+
+- The four environments run in the browser in 2D and 3D. Each has visibly distinct terrain, and
+  rain makes puddles that ants avoid or wade.
+- `bench-20k-terrain` is at most +0.5 ms mean over `bench-20k-living` (paired, idle machine).
+- The `env-garden` golden replays identically in Node and three browsers. The four legacy hashes
+  are unchanged.
+- Save, load and continue gives the same hash on `env-garden` during rain (ADR-007 §7).
+- 3D e2e and visual suites are green in Chromium and WebKit here, and in all three browsers on
+  CI. The 3D chunk is at most 250 KB gzip and lazy.
+- tester-ui pass on desktop, tablet and phone emulation, with both themes in each.
+
+---
+
+## 11. Place in the milestone plan
+
+- **ENV comes after the M2 exit gate and before M3's sim lanes.** M3 builds directly on it:
+  - **M3.1** (clock and environment): the environment grid, `coverQ8`, `heatQ8` and the biome
+    `climate` block are its inputs;
+  - **M3.2** (weather): rain feeds the runoff, adds rain washing of trails, and replaces the
+    biome `defaultEvents`;
+  - **M3.3** (garden map): becomes "grow `garden` to 30 × 30 m with lawn, beds, paving, compost,
+    tree and pond as ADR-012 rules". No second generator;
+  - **M3.10** (overlays and art): temperature and moisture overlays draw on the same world
+    textures in both views.
+- **The client 3D lanes** (R3D, UI-3D, ART) run in parallel with M3 sim lanes, because they own
+  only client packages.
+- **M4.** Five colonies at 20,000 ants (the M4 gate of ≤ 25 ms) include terrain. Fog of war
+  (M4.7) masks the terrain and overlay textures in both views.
+- **M5.** The real indoor layer (M5.1) and human edits of terrain (M5.2–5.3: paving, sealing
+  cracks, the mower on tall grass) add the sparse terrain delta section. The art pass (M5.10)
+  may replace the procedural props.
+- **MS (after M5).** *Messor* gets `steppe` and *Linepithema* gets `urban` as their first biomes.
+  The composer and New Game screen (ADR-009 §5.3, §6) read the ENV biome files. A *Formica*
+  species is a new roster entry (§13 E3); it is not in ADR-009's roster.
+- **Effort:** about 4–6 weeks. The sim part (P3, D-ENV, S-TER, about 2 weeks) is on the M3
+  critical path; the client part runs alongside.
+
+---
+
+## 12. Risks
+
+| # | Risk | Check first | Response |
+| --- | --- | --- | --- |
+| 1 | three.js fails the CSP or bundle gate | R3D-S | raw WebGL2 in `render3d` behind the same interface (§6.1) |
+| 2 | Terrain moves a legacy hash | §6.2, first thing in S-TER | find the unguarded branch; never re-pin a legacy golden for ENV |
+| 3 | Slope and sweep cost more than §7 at 20,000 | S-TER bench before the runoff work | precompute a per-cell combined speed byte (`walk × slope` for 8 heading octants, a static plane of 8 bytes per cell) |
+| 4 | Obstacles break trail emergence (ants stuck behind walls) | emergence variant report | data: fewer blocking kinds, gaps in walls; the sweep reflects instead of stopping |
+| 5 | Software GL on CI makes 3D e2e slow or flaky | R3D-S timing in CI | low preset and fixed small viewport in e2e; screenshots gated on Chromium only |
+| 6 | Generator output differs between engines | the golden digest in three browsers | integer-only generator (§2.6); bisect by stage digests in debug |
+| 7 | Phones overheat or drain in 3D | UI-3D on device emulation, owner trial | low preset on coarse pointers; 3D stays opt-in (§13 E2) |
+| 8 | Two GL contexts exhaust GPU memory on weak devices | context-loss test | free the 3D context 60 s after switching back; never both active |
+
+---
+
+## 13. Open questions for the owner
+
+| # | Question | Architect's recommendation |
+| --- | --- | --- |
+| E1 | Default view: 2D everywhere with 3D opt-in, or 3D by default on desktop? | 2D default everywhere for ENV; revisit after the art pass with real-GPU numbers |
+| E2 | 3D on phones: opt-in at the low preset, or desktop and tablet only? | Opt-in on phones at the low preset |
+| E3 | *Formica* for the forest floor: which species and when? A *F. rufa*-group mound builder (iconic needle-thatch mounds, but polygynous colonies large enough to need ADR-010), or *F. fusca* (small colonies, fits today's engine)? It is not in ADR-009's roster | *F. fusca* first, researched by game-designer after MS; the *rufa* group with ADR-010 |
+| E4 | Until the paired species exist, the four environments are playable with *L. niger* (sandbox-style `env-*` worlds). Accept, or pull species forward? | Accept; species pairing stays with MS (owner decision O1 of 2026-11-29) |
+| E5 | `urban` replaces ADR-009's `garden_warm`, and `steppe` becomes *Messor*'s first biome (amends O3) | Accept |
+| E6 | Urban "indoor" as a kitchen region on the surface layer now; the real indoor layer with M5.1 | Accept |
+| E7 | Update the spec doc (the source of truth): §1 drops "3D rendering" from the v1 non-goals (view only), and §3 lists the four environments. Agents cannot edit the Claude doc | Owner edits; then re-export `docs/spec.md` |
+| E8 | ENV world size at most 12 × 12 m; the 30 m garden comes with M3.3 | Accept |
+| E9 | Climbing plants (ants on stems, aphid hosts) wait for M3.4 and M3.6, which need a vertical plant layer; in ENV plants are slow ground cover | Accept |
+| E10 | Props are procedural low-poly geometry and generated textures (no glTF or asset pipeline) until the M5.10 art pass | Accept |
