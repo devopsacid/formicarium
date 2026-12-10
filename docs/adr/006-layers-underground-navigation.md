@@ -1531,8 +1531,8 @@ a carried item follows, is flagged and is released when its carrier dies; the CO
   ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e` (the new key is in the
   climate section, which a legacy living scenario does not hash; a first version put it in `colony` and
   moved the legacy data hashes). The golden save `m2-nest.fmsave` was re-pinned because `climate.broodMoveProb`
-  is part of an M2 scenario's data hash: tick 1200 `90804ddafb56a6dc` -> `a692f35821eff235`, continued 600
-  ticks `99877edb77709fce` -> `db37ecf3e3e0afe0`. The golden save has no ants at that tick, so it does not exercise carrying.
+  is part of an M2 scenario's data hash: tick 1200 `3f8a0f63232b3abc` (M2-BAL2) -> `dde02c54a17a02d3`, continued 600
+  ticks `d694a7206e30057a` -> `0ae71b33d2e5feff`. The golden save has no ants at that tick, so it does not exercise carrying.
 - **Gates.** `fm founding m2-founding --seeds 20 --gate`: 19 of 20 OPEN, every row as after M2-F (the
   founding nest is one room, so no carrying; its CO2 index is 255 while sealed, which slows a sealed queen
   and her nanitics to x0.75 without moving a band). `fm disease-bands --seeds 20 --gate` passes (D3 pooled
