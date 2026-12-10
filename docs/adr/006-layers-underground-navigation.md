@@ -1417,3 +1417,57 @@ probe of `zero-alloc.test.ts`, `fm founding` (`founding.test.ts` of tools).
 - **Zero allocation.** The founding probe (ticks 1,000 to 5,200: activation, dig, seal) allocates at the
   level of the idle nest. The activation tick itself, which generates 51,200 cells, allocates about 0.5 MB
   once (boxed 32-bit draws), no per-cell object.
+
+## Addendum 2026-12-10: M2-BAL2, founding batch, block tunnel span, debris re-opening (`lane/m2-bal2`)
+
+Implements section 15 of `docs/design/m2-nest-numbers.md` (commit `6a713fd`).
+
+1. **Founding data.** `lasius_niger.json` `foundingEggBatchCount` 15 -> 12 and `foundingReserveUgSugar`
+   1,100 -> 1,250 (sources unchanged, verify true). `fm founding m2-founding --seeds 20 --gate`: all rows
+   pass; F1 19 of 20 (seed 17 predation, as before); F2 0.574, F3 3.18, F4 nanitics 10, **F4a adults one
+   gd after OPEN 12** (band 10-13, wide 8-15, now a gate), F5 3.47, F6 sugar left 40.5 %, protein buffer
+   left 30.3 %, no queen starved.
+2. **R1 (`dig.ts` `#markBlock`).** For the side directions the tunnel row is
+   `minY(queen) + (bh >> 1)` and the tunnel is shortened to
+   `gapSide = min(autoTunnelCells, max(1, floor(spanMin x ceilingSpanRatio)))`, `spanMin` the smallest
+   `#plannedSpan` over the candidate tunnel cells whose cell above is a diggable solid. The block sits at
+   that gap (width from `#blockWidth` after the gap is known). The block and tunnel are then marked and
+   `#overspan` is checked for every tunnel cell the colony marked; on failure the marks are restored
+   (from a scratch array allocated in the constructor) and the next direction is tried. Dir 0 is
+   unchanged. **Deviation from the text:** the check runs `#overspan(..., aboveMarked = true)`, which
+   ends a ceiling run at a ceiling cell that is itself marked for digging. Without it the tunnel row meets
+   the block's own cells, whose "ceiling" is the block's interior, and the run reads as tunnel plus block
+   width, so every side block would fail. The flag is used only by this check; every other `#overspan`
+   call is unchanged. No new key.
+3. **R2 (`collapse.ts` `trigger`).** A landing cell keeps the tag of the air cell it was (`mark & 0xf0`)
+   and gets `MARK_DIG | MARK_AUTO`; cells at or below the groundwater line (`(ly + 1) * 256 >= gw`,
+   the `#markable` test) are left unmarked. It marks whatever the player has marked and is not counted
+   against `autoMarkCellsMax` (the face count derives from the planes, and the debris is simply a face
+   the DIG task works on). No new key.
+4. **Tools.** `fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]` (`nest.ts`,
+   `nest-parallel.ts`; internal `nest-seed`): per seed alive at the end (queen and a worker), workers,
+   cells fallen, collapse passes, adults and brood buried, debris re-dug (cells fallen minus debris still
+   marked DIG|AUTO at the end) and A3. Gates F12 (0 buried in 90 % of seeds, at most 5 in each) and F12b
+   (alive in 95 % of seeds); A3 (a tagged room whose `RoomMap.exitDistance` is 65,535, sampled every 72
+   ticks from the opening of a founding colony, report only). The measurement is per seed so M2-E can
+   build the year gate on `measureNestSeed`. `fm disease-bands` gates D2 (arm A of the corpse-room run:
+   the share of brood-room occupants that were exposed at some tick, and a disease death in 18 of 20
+   seeds) and prints the D3b expectation as 4-10x, report only.
+5. **Hashes.** No legacy hash moved: trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`,
+   m1-colony seed 3 3000 ticks `f04fd50efbf24d3e`, and every legacy data hash of `m2-load.test.ts` (the
+   species file is only hashed for M2 scenarios). The golden save `m2-nest.fmsave` was re-pinned
+   (species data is hashed): tick 1200 `90804ddafb56a6dc` -> `3f8a0f63232b3abc`, continued 600 ticks
+   `99877edb77709fce` -> `d694a7206e30057a`. The `m2-founding` save-continue tests compare live runs
+   and have no literal pin.
+
+### M2-BAL2 measurements (2026-12-10)
+
+- **`fm nest-rain m2-nest --seeds 20 --days 28 --gate`** passes: the colony is alive at gd 28 in 19 of
+  20 seeds (seeds 2 and 3 now live: 1,674 and 1,774 workers; the loss is seed 17, which dies in founding
+  as in `fm founding`), 0 cells fell, 0 adults buried and 0 rooms cut off in every seed (F12 0 in 20 of
+  20, F12b 19 of 20, A3 0/20). Workers at gd 28 run 1,388 to 3,112. The debris re-opening of R2 is
+  therefore not exercised by this run (nothing fell); it is covered by the unit tests of `collapse.test.ts`
+  and `dig.test.ts`. The check covers the first rain of the year only up to gd 28; the full six-rain
+  year is M2-E.
+- **`fm disease-bands --seeds 20 --gate`**: D3 pass (pooled B/A 6.16), D2 pass (exposed share 0.49,
+  a death in 20 of 20), D3b B/A 8.34 (report only, 4-10x expected).
