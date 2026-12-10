@@ -1287,3 +1287,22 @@ change; both are decided there, this records how the code does them.
 3. **Disease bands.** D3 is now the grooming pulse (§14.2) and D3b the old corpse-room ratio,
    report-only: `fm disease-bands [--seeds N] [--gate]` (`packages/tools/src/disease-bands.ts`, CI
    job `disease-bands`). 20 seeds, cohort 20, deaths to tick 4,200: see the measurements below.
+
+Measurements (2026-12-10, load 1.5 to 2.9, `fm disease-bands --seeds 20`, about 55 s):
+
+- **D3 passes.** Deaths of the 20 exposed per seed, arm A (default): total 25 of 400 ants, 0.06 per
+  ant (band 0.04 to 0.18); arm B (grooming 0): 169 of 400, 0.39 per ant (band 0.28 to 0.45; the
+  analytic 0.36); pooled B/A 6.2 (gate 2.0); B > A in 20 of 20 seeds (gate 16). Arm A sits below the
+  designer's 0.10 because the pulse cohort is mostly in company, but inside the band.
+- **D3b (report only), 5 seeds.** A 3 5 6 5 13 deaths, B 71 47 56 45 48, B/A 8.3: well above the
+  expected 1.5 to 3. Arm A has few deaths with 10 corpses and no undertakers; arm B shows the
+  effect of grooming on a sustained source more strongly than §14.2 predicted. Report only, no gate.
+- **Unit tests of §14.2.** 2,000 exposed ants with a healthy partner, self-grooming off, the
+  partner held healthy: 0.77 to 0.83 cleared within the carry (the analytic 0.80). With the partner
+  allowed to catch the spores the same test gives about 0.71: a spore-bearing partner makes later
+  contacts no-ops, so the 0.80 of §14.2 is the all-healthy case.
+- **Hashes.** No legacy hash moved (trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`,
+  m1-colony seed 3 3000 ticks `f04fd50efbf24d3e`). The golden save `m2-nest.fmsave` was re-pinned
+  (the `disease` section gained a key): tick 1200 `e83b571efb010229` -> `4c0a9122604d9df2`,
+  continued 600 ticks `0708aee0de72672a` -> `aefff4f169a5f60f`. A rate-0 disease run keeps the
+  hash of the trophallaxis-only model (pinned in `disease.test.ts`).
