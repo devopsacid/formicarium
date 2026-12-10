@@ -52,6 +52,8 @@ export interface QueenHooks {
   hungry(i: number): boolean;
   /** Credit protein to the queen's buffer; returns what she accepted. */
   feed(i: number, proteinNg: number): number;
+  /** What her buffer still takes before it is full (cap minus protein held), in ng. */
+  shortfall(i: number): number;
 }
 
 export interface NurseHooks {
@@ -93,6 +95,9 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
       // she is not fed while she walks to the BROOD room (ADR-006 M2-BAL3, rule S2)
       if ((c.taskTarget[i] as number) !== 0) return false;
       return (c.broodFed[i] as number) * 2 < capOf(i);
+    },
+    shortfall(i) {
+      return capOf(i) - (ants.cols.broodFed[i] as number);
     },
     feed(i, ng) {
       const c = ants.cols;
@@ -145,10 +150,15 @@ export class NurseTask {
   /** Per nest: the tick `#seekRoomOf` was computed at (-1: never) and its answer. */
   readonly #seekTick = new Int32Array(MAX_NESTS).fill(-1);
   readonly #seekRoomOf = new Int32Array(MAX_NESTS);
+  /** Per colony: the tick `#inbound` was counted at (-1: never) and the portions on their way (ng). */
+  readonly #inboundTick: Int32Array;
+  readonly #inbound: Int32Array;
   readonly #roomHungry = new Int32Array(MAX_ROOMS_PER_NEST + 1);
 
   constructor(o: NurseOptions) {
     this.#o = o;
+    this.#inboundTick = new Int32Array(o.ledger.colonyCount).fill(-1);
+    this.#inbound = new Int32Array(o.ledger.colonyCount);
     const ct = o.rt.tuning.colony;
     this.#portionNg = ct.larvaFeedPortionNg;
     this.#sugarPortionNg = ct.larvaSugarPortionNg;
@@ -405,6 +415,34 @@ export class NurseTask {
     return best;
   }
 
+  /**
+   * Protein (ng, whole portions) that nurses of colony `colony` carry to the queen in slot `q` and
+   * have not delivered yet: nurses in GO with her as target. Counted from the columns once per
+   * tick and colony, so a loaded save answers like a straight run (ADR-006 M2-NQ).
+   */
+  #inboundNg(colony: number, q: number, tick: number): number {
+    if (this.#inboundTick[colony] === tick) return this.#inbound[colony] as number;
+    const { ants } = this.#o;
+    const c = ants.cols;
+    const qid = ants.idOf(q);
+    let sum = 0;
+    for (let k = 0, hwm = ants.hwm; k < hwm; k++) {
+      if (
+        c.taskTarget[k] !== qid ||
+        c.taskState[k] !== NurseState.GO ||
+        c.task[k] !== TaskId.NURSE ||
+        c.carriedType[k] !== Carried.PREY_PORTION ||
+        ((c.flags[k] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE
+      )
+        continue;
+      const got = c.carriedAmount[k] as number;
+      sum += got < this.#portionNg ? got : this.#portionNg;
+    }
+    this.#inboundTick[colony] = tick;
+    this.#inbound[colony] = sum;
+    return sum;
+  }
+
   /** The target is gone or no longer wants food: look for another one with the portion. */
   #drop(i: number, tid: number, me: number): void {
     const { ants, walker } = this.#o;
@@ -434,6 +472,24 @@ export class NurseTask {
         );
   }
 
+  /**
+   * A nurse may pick the hungry queen. In a nest of several rooms only while the portions already
+   * on their way to her stay under her buffer shortfall (ADR-006 M2-NQ); a one-room nest has no
+   * limit. The nurse's own portion joins the count at once, so the nurses of one tick are counted too.
+   */
+  #queenWants(i: number, q: number, tick: number): boolean {
+    const { nests, nav, hooks } = this.#o;
+    const c = this.#o.ants.cols;
+    const nest = nests.nestOfLayer(c.layer[i] as number);
+    if (nest < 0 || nav.rooms.count(nest) <= 1) return true;
+    const colony = c.colony[i] as number;
+    const inbound = this.#inboundNg(colony, q, tick);
+    if (inbound >= (hooks.queen as QueenHooks).shortfall(q)) return false;
+    const mine = c.carriedAmount[i] as number;
+    this.#inbound[colony] = inbound + (mine < this.#portionNg ? mine : this.#portionNg);
+    return true;
+  }
+
   /** Claim the hungry queen, else a hungry larva within the 3 x 3 buckets. */
   #findTarget(i: number, me: number, ctx: TickContext): boolean {
     const { ants, hooks, hash, queenSlot } = this.#o;
@@ -446,9 +502,10 @@ export class NurseTask {
         c.kind[q] === Kind.QUEEN &&
         ((c.flags[q] as number) & (Flag.ALIVE | Flag.DYING)) === Flag.ALIVE &&
         c.layer[q] === c.layer[i] &&
-        hooks.queen.hungry(q)
+        hooks.queen.hungry(q) &&
+        this.#queenWants(i, q, ctx.tick)
       ) {
-        // no claim on the queen: several nurses feed her at once
+        // no claim on the queen: several nurses feed her at once, up to her shortfall
         c.taskTarget[i] = ants.idOf(q);
         return true;
       }
