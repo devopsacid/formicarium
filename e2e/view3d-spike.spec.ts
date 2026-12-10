@@ -84,8 +84,8 @@ test('the spike renders 20,000 ants under the strict CSP, then survives context 
   // Non-empty canvas: a flat clear colour compresses to a tiny PNG, a lit terrain does not.
   const shot = await page.screenshot();
   expect(shot.byteLength).toBeGreaterThan(30_000);
-  mkdirSync('/home/claude/share/formicarium-m0/r3d-spike', { recursive: true });
   if (process.env['R3D_SHOTS']) {
+    mkdirSync('/home/claude/share/formicarium-m0/r3d-spike', { recursive: true });
     writeFileSync(`/home/claude/share/formicarium-m0/r3d-spike/${browserName}.png`, shot);
   }
 
