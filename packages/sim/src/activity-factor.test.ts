@@ -26,6 +26,22 @@ describe('activity factor table (numbers file D2.1)', () => {
     expect(A.loadExtraQ8[Carried.SUGAR_LOAD]).toBe(0);
     expect(A.capQ8).toBe(1280);
   });
+  it('has a finite factor for every carried type, soil and brood included', () => {
+    const ids = Object.values(Carried) as number[];
+    expect(A.loadExtraQ8.length).toBeGreaterThan(Math.max(...ids));
+    for (const id of ids) {
+      expect(Number.isInteger(A.loadExtraQ8[id]), `loadExtraQ8[${id}]`).toBe(true);
+      expect(Number.isFinite(f(true, id, CAP / 2)), `walking with carried ${id}`).toBe(true);
+    }
+  });
+
+  it('a digger walking with a grain of soil pays the walking factor (no more than a corpse)', () => {
+    const soil = f(true, Carried.SOIL, 0);
+    expect(soil).toBeGreaterThanOrEqual(f(true, Carried.NONE, 0));
+    expect(soil).toBeLessThanOrEqual(f(true, Carried.CORPSE, 0));
+    expect(soil).toBe(256 + (A.walkQ8 - 256) + (A.loadExtraQ8[Carried.SOIL] as number));
+  });
+
   const rows: [string, number, number][] = [
     ['standing, anything held', f(false, Carried.PREY_LOAD, CAP), 1.0],
     ['walking, empty crop', f(true, Carried.NONE, 0), 3.0],
