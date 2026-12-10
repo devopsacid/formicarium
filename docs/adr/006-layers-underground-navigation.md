@@ -2181,3 +2181,43 @@ addendum above):
   `pnpm --filter @formicarium/app run build:e2e`, then
   `FM_NEST_DAYS=28 pnpm exec playwright test -c e2e/playwright.config.ts nest-real -g "10x" --project=chromium`
   (the test's timeout rises to 40 minutes only when the variable is set; normal CI keeps 8 days).
+
+## Addendum 2026-12-10: M2-NQ as built (S7 queen hunger, S8 dig fall-through, S9 pending-block waits; lane `m2-nq`)
+
+Built from `docs/design/m2-nest-numbers.md` §18 and §19. **S8 amends the §17.6 S3 dig rule**
+(`#autoMark`: when the chosen room marks nothing, other rooms under the size cap are tried in
+crowding order, then a block beside a tagged room). **§18.4 supersedes the M2-NQ census acceptance
+rows of "The queen's nurses" in the M2-BAL3 review addendum §2** (the 25 % row now reads at samples
+with at least 50 nurses, the inbound limit is the horizon limit, `protSat` is read only where the
+laying brake is at least 0.9).
+
+- **S7 (nurse.ts, scenario.ts).** In a nest with more than one room the queen is hungry while
+  `broodFed × 256 < cap × queenHungryQ8` (`climate.queenHungryCapFraction` 0.75 → 192), and a nurse
+  may pick her only while the portions on their way (nurses in GO to her with a portion, recounted
+  from the columns once per tick and colony, no saved state) stay under
+  `min(cap − broodFed, max(larvaFeedPortionNg, ceil(targetRateQ24 × queenFeedHorizonTicks / 2^24) ×
+  proteinPerEggNg))` (`climate.queenFeedHorizonGameDays` 0.15 → 1,080 ticks). One-room nests keep
+  `broodFed × 2 < cap` and no limit. `QueenHooks.shortfall` was replaced by `inboundLimit`;
+  `queenHooks` takes a `multiRoom(layer)` predicate. The loader refuses a fraction outside
+  0.5-0.95 and a horizon under `nurseFindPeriodTicks`.
+- **S8 (dig.ts).** `#markBoundary` returns the cells it marked; the fall-through uses a
+  preallocated `#tried` array.
+- **S9 (dig.ts).** A derived per-row count of pending-block cells (auto-marked, diggable solid
+  cells with no air neighbour; counted with the faces on every topology commit, rebuilt on load, no
+  hashed word) replaces `face > 0` in the three waits of `#autoMark` (missing kind, capped room,
+  the S8 guard). `face >= autoMarkCellsMax` is unchanged. Accessor `pendingBlockCells`. The
+  developer's interim `face == 0` guard on the fall-through is gone.
+- **Results.** `fm nest m2-nest --seeds 20 --days 28 --jobs 4 --gate` passes: F7 1,798 (19/20),
+  F8 1,304 (19/20), F9 46, F10 0.722 (19/19), F13 0, F14 7, F15 54, F16 0, F12 18/20 (exactly the
+  needed 18; seeds 1 and 16 bury 2 and 1 adults), F12b 19/20, F10c, SC pass. Seeds 2, 18 and 20
+  now reach F8 1,198, 1,443 and 1,320. Census, seeds 1 and 4, gd 22-28: worst share in GO to the
+  queen 23 % (seed 1 gd 23, 56 nurses) and 19 % (seed 4 gd 24, 59 nurses); seed 1 gd 26 has `protSat`
+  0.81 with brake 0.91 (the day before the brake falls to 0.19, the end-of-year sugar crash).
+- **S9c probe, reported not met literally.** The wait returns per game day in gd 20-28 stay above
+  600 in seeds 2, 18 and 20 (up to 720), but they are returns while a block is pending and the air
+  now grows 17-110 cells a game day. The stall of §19.1 (marks only in the few windows after the
+  last face is dug) is gone.
+- **Hashes.** trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1` and m1-colony seed 3
+  `f04fd50efbf24d3e` unchanged. The `m2-nest` golden save re-pinned (seed 7, tick 1,200):
+  hash `047031ff9c5a5bbf` to `2cfa28083de8ee20`, continued 600 ticks `da4b27a5e81065c8` to
+  `d9b35aa2cda20f32`.
