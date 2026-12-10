@@ -114,6 +114,8 @@ export class DigSystem implements DigHooks, System<World> {
   /** Per row: solid cells marked for digging by the player (DIG without the AUTO bit). */
   readonly #player: Int32Array;
   readonly #roomCount = new Int32Array(66);
+  /** Per room: the path distance to the QUEEN room (`#markBlockAny`). */
+  readonly #roomDist = new Int32Array(66);
   readonly #areaQ16: number;
   readonly #expandQ16: number;
   readonly #autoPerWindow: number;
@@ -775,14 +777,45 @@ export class DigSystem implements DigHooks, System<World> {
 
   /**
    * The block of a missing kind: beside the QUEEN room, or when nothing fits there (roots, stones,
-   * another block in the way) beside the other tagged rooms in id order (M2-DIG).
+   * another block in the way) beside the other tagged rooms by their path distance to the QUEEN
+   * room (the QUEEN field; ties the lowest id; numbers file 17.6 S5). Room ids are renumbered
+   * whenever the rooms are rebuilt, so the id order is not a stable choice.
    */
   #markBlockAny(row: number, tag: number): boolean {
     if (this.#markBlock(row, tag)) return true;
     const rooms = this.#o.nav.rooms;
-    for (let r = 1, n = rooms.count(row); r <= n; r++)
-      if (rooms.dominantTag(row, r) !== 0 && this.#markBlock(row, tag, r)) return true;
-    return false;
+    const n = rooms.count(row);
+    const dist = this.#roomDist;
+    const queen = this.#o.nav.fields.data(row, Field.QUEEN);
+    const list = rooms.cellList(row);
+    const stride = this.#o.nests.soil.stride;
+    for (let r = 1; r <= n; r++) {
+      let best = UNREACHABLE;
+      const from = rooms.listStart(row, r);
+      for (let k = from, e = from + rooms.cellCount(row, r); k < e; k++) {
+        const cell = list[k] as number;
+        const v = queen[((cell >> 16) + HEAD) * stride + (cell & 0xffff)] as number;
+        if (v < best) best = v;
+      }
+      dist[r] = best;
+    }
+    let lastD = -1;
+    let lastR = 0;
+    for (;;) {
+      let bd = UNREACHABLE + 1;
+      let br = 0;
+      for (let r = 1; r <= n; r++) {
+        if (rooms.dominantTag(row, r) === 0) continue;
+        const d = dist[r] as number;
+        if (d < lastD || (d === lastD && r <= lastR) || d >= bd) continue;
+        bd = d;
+        br = r;
+      }
+      if (br === 0) return false;
+      if (this.#markBlock(row, tag, br)) return true;
+      lastD = bd;
+      lastR = br;
+    }
   }
 
   /** Lowest air row of `room` in column `cx` (-1 when the room has no cell there). */
