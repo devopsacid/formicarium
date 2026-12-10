@@ -1244,3 +1244,46 @@ seal and reopen, stimulus, colony marking, face count against a brute-force coun
   the way to the entrance is 100 cm through crowded tunnels.
 - **Zero allocation:** the probe of `zero-alloc.test.ts` over a digging `bench-20k-nest` (cells were dug during the run) allocates at the level of the
   idle nest (median under 300 bytes a tick). The soil commit allocation test of M2-N still passes.
+
+## Addendum 2026-12-10: M2-BAL1, colony marking at the rain-wet span and proximity allogrooming (`lane/m2-bal1`)
+
+Implements revision §14 of docs/design/m2-nest-numbers.md (game designer, 2026-12-10). Two rules
+change; both are decided there, this records how the code does them.
+
+1. **Colony marking plans with the rain-wet span (resolves §7.3 against risk 5).** The text of §7.3
+   said the colony checks a ceiling run against the *moist* span; risk 5 said "the span check at
+   the wet value". M2-G built the moist value and flagged the conflict. The designer settled it in
+   §14.1: risk 5 is the intended rule. `dig.ts` now plans each ceiling cell at the class it would
+   have in a rain of intensity 1, whatever the weather (`#planned`): WET within `rainWetDepthCm` of
+   the ground; within the rain path length of an open entrance (the metric of `SoilMoisture`: EXIT
+   field cost of the air cell below at most 2 per wet cell; a cell that is not open yet takes its
+   cheapest open neighbour plus one step, since a solid cell has no EXIT cost); at or below
+   `groundwaterDepthCm - rainGroundwaterRiseCm` (never above row 1); else the base class of the soil
+   block. The span of a run is the smallest planned-class span of its ceiling cells times the species
+   `ceilingSpanRatio` (the old code left the ratio out; it is 1.0 for *L. niger*). A cell is skipped
+   if marking it would lengthen a planned run past that span. The missing-kind block keeps its
+   place and is narrowed to the planned span when its ceiling would be rain-wet (6 x 4 becomes
+   4 x 4 in topsoil; on the left of the queen room it keeps its edge at the tunnel). Player DIG_MARK
+   and blueprints are not checked, so a player's wide shallow room still falls in rain. No new
+   tuning key. Consequence: the colony never digs a room that its own next rain buries; F12 (BURIED
+   deaths from colony rooms) is 0 by construction. The existing test of the missing-kind block now
+   expects 16 cells (the room minimum) where a block lies under the wet layer.
+2. **Proximity allogrooming (`disease.ts`).** New key `tuning.disease.allogroomContactsPerRealDay`
+   (8; validator 0 to 20; 0 turns the rule off; `PerRealDay`, a life-history rate converted like
+   `selfGroomClearPerRealDay`, 0.1448 per 10-tick visit at the default year; runtime
+   `allogroomContactsPerTickQ32`). On the physiology visit of an EXPOSED worker or queen, after the
+   self-grooming draw fails and before the carry check: only on a nest layer and only when its own
+   4 cm `LayeredSpatialHash` bucket holds at least one other entry. Stream `ALLO` decides a contact
+   (probability rate x period, at most one per visit); stream `PARTNER` picks k = floor(u x (n - 1))
+   over the bucket's sorted range skipping the ant itself; then the existing contact rule runs
+   (`#contact`: spores to a healthy partner at `contactTransmissionFraction`, the exposed ant groomed
+   clean at `groomingClearFraction`; a partner that is not healthy makes it a no-op). The contact
+   draws of this route use their own streams (`ALLO_CONTACT`, `ALLO_GROOM`), so a trophallaxis
+   contact of the same ant in the same tick does not reuse their numbers; `#contact` now takes the
+   tick of the visit instead of the clock. `LayeredSpatialHash.bucketAt(layer, x, y)` is new (a
+   scalar bucket lookup, no allocation); `DiseaseOptions.hash` carries the hash. Diagnostic counter
+   `allogroomContacts` (not state, not saved). No new hashed state and no protocol change. The
+   `disease` section is hashed by M2 scenarios, so the m2-nest golden save moved.
+3. **Disease bands.** D3 is now the grooming pulse (§14.2) and D3b the old corpse-room ratio,
+   report-only: `fm disease-bands [--seeds N] [--gate]` (`packages/tools/src/disease-bands.ts`, CI
+   job `disease-bands`). 20 seeds, cohort 20, deaths to tick 4,200: see the measurements below.
