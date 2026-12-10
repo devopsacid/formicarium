@@ -13,9 +13,12 @@
 import { EntranceFlag, MAX_ENTRANCES_PER_NEST } from './world.ts';
 import { NO_ENTRANCE, type NestTable } from './nest.ts';
 import type { RuntimeMaterials } from './runtime/materials.ts';
-import { GRAINS_PER_CELL, Material, SOIL_HEADROOM, soilByte } from './soil.ts';
+import { GRAINS_PER_CELL, Mark, Material, SOIL_HEADROOM, soilByte } from './soil.ts';
 import { Flag, Kind, type AntStore } from './store.ts';
 import type { SoilMoisture } from './water.ts';
+
+/** Mark bit 3 (`MARK_AUTO` of dig.ts): a mark set by the colony's own rule. */
+const MARK_AUTO = 8;
 
 export interface CollapseOptions {
   nests: NestTable;
@@ -129,7 +132,12 @@ export class CollapseSystem {
       let ly = cy + 1;
       while (ly + 1 < d && plane[(ly + 1 + SOIL_HEADROOM) * stride + cx] === 0) ly++;
       soil.setSoil(row, cx, ly, soilByte(Material.LOOSE, grains));
-      soil.setMark(row, cx, ly, 0);
+      // the colony digs its debris out again (numbers file 15.3 R2): the landing cell keeps the
+      // tag of the air cell it was and is marked DIG | AUTO, unless it is at or below the water
+      // table; marked whatever the player has marked, and outside `autoMarkCellsMax`
+      const gw = nests.groundwaterY[row] as number;
+      const tag = soil.getMark(row, cx, ly) & 0xf0;
+      soil.setMark(row, cx, ly, gw > 0 && (ly + 1) * 256 >= gw ? 0 : tag | Mark.DIG | MARK_AUTO);
     }
     nests.collapses[row] = (nests.collapses[row] as number) + 1;
     nests.cellsCollapsed[row] = (nests.cellsCollapsed[row] as number) + count;
