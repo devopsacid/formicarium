@@ -23,7 +23,7 @@ const good = (n: number, o: Partial<YearSeed> = {}): YearSeed => ({
   redug: 0,
   cutoffDays: 0,
   cutoffMaxDays: 0,
-  values: { F7: 1800, F8: 1500, F9: 45, F10: 0.7, F13: 0, F14: 6, F15: 100, F16: 0 },
+  values: { F7: 1800, F8: 1500, F9: 45, F10: 0.7, F13: 0, F14: 5, F15: 100, F16: 0 },
   advisory: { A1: 0.9, A2: 0.5 },
   conserved: true,
   saveContinue: true,
