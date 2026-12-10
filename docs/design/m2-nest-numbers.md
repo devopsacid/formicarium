@@ -4,7 +4,8 @@
   game-designer.
 - Date: 2026-11-29 (revision 2026-11-29, §13; revision 2026-12-10, §14: colony span in rain,
   proximity allogrooming and the D3 test; revision 2026-12-10, §15: founding and rain; revision
-  2026-12-10, §16: soil load, brood relocation and the year band)
+  2026-12-10, §16: soil load, brood relocation and the year band; revision 2026-12-10, §17: nest
+  size and the worker drop; revision 2026-12-10, §18: the queen's nurses in multi-room nests)
 - Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
   every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
   `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
@@ -1607,8 +1608,11 @@ reading it:
    nurse oscillates between the field and its waypoint and rarely comes within the 3 × 3 buckets
    of a larva. One-room nests (M1, M2-E) never had a second BROOD room, so this did not show.
 2. **The queen draws nurses across the nest.** A hungry queen is the first target of every nurse
-   (no claim, any number at once), and with 40 µg of protein per egg and 15 µg portions (M1 data)
-   she needs 800–1,000 portions per game day at 300–400 eggs per day. In a one-room nest that walk is short.
+   (no claim, any number at once). *Corrected 2026-12-10 (§18.1):* she needs about **82 portions
+   per game day at 400 eggs per day**, not 800–1,000: `proteinPerEggUgPrey` 40 is a life-history
+   total, so one egg costs 40,000 × 28/365 = 3,068 ng in the game, and a portion is a 15,000 ng
+   stock. The waste is not her demand but how many nurses commit to it at once (§18.2). In a
+   one-room nest that walk is short.
    With the queen in the founding chamber and the brood 15–25 cm away through tunnels, a large
    share of the nurses is always on the way to her (seed 4 with fix 1 applied, gd 26: 174 of about
    400 nurses in GO in the QUEEN room, 56 more in GO in the STORE room).
@@ -1744,10 +1748,11 @@ renumbered when rooms are rebuilt, so the order is not stable by design.
   walks to the preferred BROOD room and lays where she is" is the natural rule, and it shortens the
   queen's feeding walks to in-room steps. A crude local test (the queen moved into the preferred room
   at each egg after gd 14) killed the colony within two game days, so the rule needs proper
-  movement and the QUEEN field following her, not a teleport. A cap on the nurses that may target the
-  queen at once is **not** recommended: at 300–400 eggs per game day the queen needs 800–1,000
-  portions per game day, and 10 nurses on round trips of about 30 sim s deliver about 240 (a game
-  day is 720 sim s), so the cap would throttle laying.
+  movement and the QUEEN field following her, not a teleport. ~~A cap on the nurses that may
+  target the queen at once is not recommended~~ *Withdrawn 2026-12-10 (§18):* the argument used
+  800–1,000 portions per game day; the true need is about 82 at 400 eggs per game day (§18.1), so
+  10 nurses on 30 s round trips (about 240 portions per game day) cover her three times over, and
+  a demand-matched limit does not throttle laying. §18.2 decides the limit.
 - **The preferred BROOD room has no hysteresis.** It changes to any room that is a fraction of a
   degree nearer the optimum, and then nurses carry the whole brood over. A local test with a 1 °C
   margin changed nothing in seed 4 (the new room was warmer by more than that), so it is not the
@@ -1773,3 +1778,187 @@ wide band, F8 median ≥ 1,000 with 18 of 20 in 800–3,500, F10 median in 0.5�
 living seeds in 0.4–1.5, and F9, F12, F12b, F13, F14, F15, F16, F10c and SC as before. If F8
 fails with F7 in band: `autoMarkCellsMaxCount` 64 (§17.2). If F7 fails with nurse failures still
 in the census: S1/S2 are not done; do not compensate with dig keys.
+
+## 18. Revision 2026-12-10 (the queen's nurses in a nest of several rooms; M2-NQ-D)
+
+Two questions from the architect's M2-BAL3 review (ADR-006, addendum "M2-BAL3 review, the queen's
+nurses, the S1 limit and the M2 exit review", §2) and from lane M2-NQ (`lane/m2-nq`, `5c5704f`,
+not merged): the queen's demand in portions, and the hunger rule that decides how many nurses
+commit to her. Both are decided here; §18.4 lists the work. No source was added, so
+`bibliography.md` is unchanged.
+
+**How it was measured.** Local patches to `nurse.ts` on scratch worktrees off `lane/m2-nq`
+(never committed; deleted afterwards), switched by environment variables. Census: seeds 1 and 4 of
+`m2-nest`, one sample per game day at gd 20–28 (nurses, nurses in GO with the queen as target,
+`protSatQ16`, `layRateQ24 / targetRateQ24`, `famine`, her `broodFed`). Year:
+`fm nest m2-nest --seeds 20 --days 28 --jobs 3|4 --gate`. Host load average 4–16 on 8 cores
+(other agents were running), so each 20-seed run took 30–45 minutes. The per-seed values are
+deterministic; across patches a seed can still move by ±40 % (§17).
+
+### 18.1 The queen's demand (corrects §17.1 item 2 and §17.5)
+
+`proteinPerEggUgPrey` 40 is a life-history total, converted with ×28/365 (`lifeHistoryTotalNg`,
+ADR-001): **3,068 ng per egg** in the game. A portion is a stock, `larvaFeedPortionNg` 15,000 ng.
+Her buffer cap (`queenBufferCapNg`) is two satiety windows of 0.5 gd, so **one game day of laying
+at the target rate**:
+
+| Target rate | Protein per game day | Portions per game day | One portion every |
+| --- | --- | --- | --- |
+| 400 eggs per gd | 1.23 mg | **82** | 88 ticks |
+| 680 eggs per gd (seed 1, gd 26: cap 2.08 mg) | 2.08 mg | 139 | 52 ticks |
+
+A nurse in SEEK already carries its portion, so a commit costs one GO leg: 15–25 cm at 3 cm/s
+(1.5 cm/s in a crowd) is 50–170 ticks. **In steady state 1–4 nurses in flight feed her.** The
+800–1,000 portions per game day of §17 (and the "a cap would throttle laying" argument of §17.5)
+came from reading 40 µg as a per-egg stock without the ×28/365; both are struck.
+
+### 18.2 The hunger rule in a nest of several rooms (decision)
+
+**What lane M2-NQ measured.** The rule "pick the queen only while inbound < cap − broodFed" ends
+the 389-nurse waves (seed 1, gd 26: 79 % → 0 %), but at the half-cap threshold her shortfall at
+the trigger is at least cap / 2, about 46–70 portions, so 46–70 nurses still commit for half a
+game day of eggs. Worst census samples: 30 % (seed 1) and 61 % (seed 4, gd 25: 47 of 79 nurses),
+against the 25 % acceptance.
+
+**The three options.**
+
+- **(a) as worded, rejected: a lower hunger threshold** (hungry below cap / 4). With the inbound
+  limit at the shortfall, a lower threshold makes the shortfall at the trigger *larger* (3/4 of the
+  cap, not smaller). And her protein fill is `min(1, 2 × broodFed / cap)` (`queen.ts`), so a buffer
+  that hovers at cap / 4 halves her laying (`protSat` 0.5). The short horizon is right; it belongs
+  on the inbound limit, not on the threshold.
+- **(b) rejected: inbound ≤ k × nurses.** Not tied to her demand. At 500 nurses k = 0.25 still
+  admits 125 commits for a need of 1–4 in flight; at 20 nurses it admits 5. It would also make
+  the 25 % acceptance true by construction.
+- **(c) rejected: keep the rule, relax the acceptance.** It leaves 46–70 nurses walking for a
+  demand of 1–4 in flight, which is the waste this lane exists to remove.
+
+**Decision: a demand horizon on the inbound limit, and an earlier trigger.** Only in a nest with
+more than one room (as S1, S2 and M2-NQ); one-room nests keep the 2026-11-30 rule and their hashes.
+
+1. **Hungry** while `broodFed < cap × queenHungryCapFraction` (0.75), not in famine and not
+   walking. One-room nests: `broodFed × 2 < cap`, unchanged.
+2. **Inbound limit.** A nurse may pick the queen only while `inboundNg < limit`, with
+   `limit = min(cap − broodFed, max(larvaFeedPortionNg, ceil(targetRateQ24 × queenFeedHorizonTicks
+   / 2^24) × proteinPerEggNg))`: the protein she lays over the horizon at her target rate, at
+   least one portion, never more than her shortfall. `inboundNg` is counted as M2-NQ built it.
+3. The trigger at 3/4 gives her a reserve of a quarter of a game day of eggs above the point
+   where her fill drops below 1 (cap / 2). The horizon trickle then keeps her above cap / 2
+   without waves; with the trigger at 1/2 the same trickle let her satiety fall (table below).
+
+| Key (section `climate`) | Value | Range | Unit | Loader output | Source | conf | verify |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `queenHungryCapFraction` | **0.75** | 0.5–0.9 | share of her buffer cap | `queenHungryQ8` 192 (`q8`) | derived (§18.2 item 3) | `des` | no |
+| `queenFeedHorizonGameDays` | **0.15** | 0.05–0.5 | game days | `queenFeedHorizonTicks` 1,080 (`designGameDaysTicks`) | derived: about 6–10 GO legs of 110 ticks | `des` | no |
+
+Both go into `climate`, the M2-only section where S2 put `queenMinStayGameDays`, so trail-toy,
+war-duel and m1-colony do not hash them; the `m2-nest` golden save re-pins. The validator rejects
+a fraction outside 0.5–0.95 (below 0.5 her fill falls before she asks) and a horizon under one
+`nurseFindPeriodTicks`. No published value exists for either; both are set from the census
+below and from the GO-leg time of §18.1.
+
+**Census** (seeds 1 and 4, worst sample gd 22–28; `protSat` minimum over the samples where the
+laying brake is not cutting, see the note):
+
+| Variant | Seed 1 worst share in GO to her | Seed 4 worst | `protSat` min (unbraked) |
+| --- | --- | --- | --- |
+| M2-NQ as built (½ cap, limit = shortfall) | 30 % | 59 % (gd 25, 47 of 79) | 0.98 |
+| ½ cap, horizon 0.05 gd | 10 % | 19 % | **0.58** (seed 4, gd 21) |
+| ½ cap, horizon 0.15 gd | 10 % | 38 % (gd 28, 27 of 71, in the sugar crash) | 0.90 |
+| **¾ cap, horizon 0.15 gd (decided)** | **6 %** | **13 %** | **0.95** |
+
+Committed nurses at the decided values: 0–17 at gd 22–26, 26 at gd 28 of seed 4 (694 nurses).
+
+**Note: the end-of-year sugar crash is not this rule.** In every variant here, including M2-NQ
+as built, and on main (the architect's census), seeds 1 and 4 reach gd 25–28 with laying cut to 1–25 % of
+target by the D2.2 b brake, `protSat` falling to 0.64–0.79 and, in seed 1, no nurse left at
+gd 27–28 (the colony moves them to foraging). This is the "sugar store 0 mg from gd 26 to 28"
+the architect recorded; it is the next balance question for this file, not part of M2-NQ. The
+`protSat` acceptance therefore reads only the samples where the brake is at least 0.9.
+
+### 18.3 The thin F8/F10 margin: a dig stall, not the keys
+
+**The margin is thin on main already.** Main `d7c6093` (same sim as `b43e238`): F8 median 1,180
+with 18 of 20 in the wide band, but six living seeds sit at 816–923 cm² (2, 4, 6, 7, 9, 13) and
+one under the edge (12: 688). Any change to nursing moves the founding trajectories (§17) and pushes
+two to four of them under 800. That is what failed the M2-NQ gate, and it fails the decided rule
+the same way:
+
+| Run (20 seeds, 28 gd) | F7 median (wide) | F8 median (wide) | F10 median (wide) | Seeds under the F8 edge |
+| --- | --- | --- | --- | --- |
+| main | 1,885 (19/20) | 1,180 (18/20) | 0.600 (19/19) | 12 |
+| M2-NQ as built | 1,909 (19/20) | 1,132 (15/20) | 0.62 (16/19) | 2, 13, 18, 20 |
+| decided rule (¾, 0.15 gd) | 1,856 (19/20) | 1,245 (13/20) | 0.628 (15/19) | 2, 7, 9, 12, 18, 20 |
+| decided + `autoMarkCellsMaxCount` 64 | 1,895 (19/20) | 1,245 (13/20) | 0.628 (15/19) | the same six |
+| decided + `expandAboveRatio` 0.06 | 1,764 (18/20) | 1,137 (12/20) | 0.67 (13/19) | seven, and seed 6 collapses to 28 workers |
+
+F9, F12, F12b, F13, F14, F15, F16, F10c and SC passed in every run.
+
+- **The keys are not the lever.** `autoMarkCellsMaxCount` 64, the §17.2 fallback, changes three
+  seeds by a few per cent and no band count: the marked-face cap is not what binds. A lower
+  `expandAboveRatio` makes it worse. Neither is recommended.
+- **The four F10 failures (seeds 2, 7, 18, 20) share one signature:** the nest stops growing in
+  the second half while the colony doubles (A1, the half-year scaling exponent, 0.30–0.40 against
+  0.5–0.7 in the others; F10 0.26–0.33). The colonies are healthy (1,695–2,343 workers); the nest
+  is frozen. Seeds 9 and 12 fail F8 only because the colony is small (973 and 1,492 workers;
+  F10 0.59 and 0.52 are in band).
+- **Probe, seed 7 with the decided rule** (every 2 gd: workers, inside, brood, DIG task, tagged
+  cells, marked faces, rooms as id:tag/cells):
+
+| gd | workers | DIG | tagged cells | entities per tagged cell | marked faces | rooms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 18 | 269 | 10 | 407 | 1.45 | 4 | BROOD 254, STORE 126, QUEEN 24 |
+| 20 | 431 | 0 | 424 | 1.89 | **0** | BROOD 28 (new), BROOD 254, STORE 126, QUEEN 24 |
+| 22 | 570 | 0 | 424 | 2.76 | **0** | the same |
+| 24 | 819 | 0 | 424 | 3.92 | **0** | the same |
+
+  Seed 2 is the same from gd 20 (650 → 652 tagged cells, 0 faces, 0 diggers, crowding 1.54 →
+  2.06). The colony is far above the comfort ratio, three rooms are under the cap, and
+  `#autoMark` marks **nothing**, window after window.
+
+**Cause, from reading `dig.ts` `#autoMark`.** With no marked face and `best` at the cap, the
+colony tries one block (`#markBlock` beside `best`); when that finds no place it widens `open`,
+the single most crowded room under the cap, with `#markBoundary`. If every boundary cell of
+`open` is refused (the 2 cm gap to a neighbour room, the ceiling span of `#overspan`, or the
+groundwater line after rain), nothing is marked and nothing else is tried. The other rooms under
+the cap (here the new 28-cell BROOD room and the QUEEN room) and blocks beside other rooms are
+never considered. One-room and two-room nests of M2-E rarely boxed a room in, which is why it
+shows only at gd 20+ with four rooms. This is a dig rule defect, so the fix is a rule (S8 in
+§18.4), not a key.
+
+**What to do with the gate.** The M2-NQ gate stays as the architect set it (`fm nest --gate`
+passes). Order: S8 first (a dig-rule lane, or the same lane before the nursing commit), then
+the queen rule S7 on top, then one 20-seed gate. S8 is expected (not measured) to lift the frozen
+seeds past 800: seed 7 was at 1.89 entities per tagged cell at gd 20 against a comfort of about
+1, with 10 gd left to dig. That would also give F8/F10 a real margin on main. If F8 or F10 still fails only on wide counts after S8,
+with no seed showing the stall signature in a probe, come back here before touching any band or
+key.
+
+### 18.4 What the sim lane must implement
+
+S1–S6 are §17.6. Order: S8, then S7, then one gate. S7 acts only in a nest with more than one
+room, and S8 is M2 dig code that the legacy scenarios do not run, so trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1` and m1-colony seed 3
+`f04fd50efbf24d3e` must not move; the `m2-nest` golden save re-pins (`pnpm golden:update`,
+reported).
+
+| # | Change | Where | Value or rule | Test |
+| --- | --- | --- | --- | --- |
+| S7a | Queen hunger threshold | `nurse.ts` `queenHooks.hungry` | Multi-room nest: hungry while `broodFed × 256 < cap × queenHungryQ8`; one-room: `broodFed × 2 < cap` (unchanged). Famine and walking rules unchanged. | Unit: multi-room, `broodFed` = 0.74 cap is hungry, 0.76 cap is not; one-room, 0.74 cap is not. |
+| S7b | Inbound limit | `nurse.ts` `#queenWants` (M2-NQ, `5c5704f`) | Replace the limit `shortfall` by `min(cap − broodFed, max(larvaFeedPortionNg, ceil(targetRateQ24 × queenFeedHorizonTicks / 2^24) × proteinPerEggNg))`; `inboundNg` counted as built. Integer arithmetic as in `queenBufferCapNg`. | Unit: multi-room, 60 SEEK nurses beside her, shortfall 3/4 of the cap: the most nurses in GO to her over 12 ticks equals the horizon limit in portions (rounded up), not the shortfall; one-room: no limit (as M2-NQ's test). |
+| S7c | Keys | `tuning.json` `climate`, schema, validator, `nest-tuning.ts` | `queenHungryCapFraction` 0.75 (0.5–0.95) → `queenHungryQ8` 192; `queenFeedHorizonGameDays` 0.15 (≥ one `nurseFindPeriodTicks`, ≤ 0.5) → `queenFeedHorizonTicks` 1,080. M2-only section, so legacy bytes do not change. | Loader test for both conversions and both rejections. |
+| S8 | Dig fallthrough | `dig.ts` `#autoMark`, `#markBoundary` | `#markBoundary` returns the number of cells it marked. When the chosen room marks none: try the other rooms under `autoRoomMaxCells` in crowding order (entities per air cell, ties lowest id), then a block beside each tagged room in the §17.4 S5 order (`#markBlockAny` with the crowded room's tag), and stop at the first that marks at least one cell. Only when all of them mark nothing does the window end empty. | Unit: a capped BROOD room, the most crowded room under the cap boxed in by the 2 cm gap on every side, a second room under the cap with free soil: the second room gets marks in the same window. Probe: seeds 2 and 7, no span of 1 gd or more with 0 marked faces while the crowding is above `expandAboveRatio`. |
+| — | Unchanged | — | `autoMarkCellsMaxCount` 48, `expandAboveRatio` 0.07, the queen's buffer cap, every F band | — |
+
+**Acceptance** (replaces the M2-NQ acceptance of the ADR-006 addendum §2 for the census rows):
+
+- Census, seeds 1 and 4, every game day gd 22–28: nurses in GO to the queen at most 25 % of the
+  nurses at every sample with at least 50 nurses, and never more than the horizon limit in
+  portions plus the nurses that committed in the same tick.
+- `protSat` ≥ 0.85 at every sample where `brakeQ16` ≥ 58,982 (0.9) and the colony is not in
+  famine. Samples in the end-of-year sugar crash (§18.2 note) are reported, not judged.
+- `fm nest m2-nest --seeds 20 --days 28 --gate` passes, with no seed showing the S8 stall in a
+  probe.
+
+**Open for this file (not for this lane):** the end-of-year sugar crash (seeds 1 and 4, gd
+25–28: laying braked to 1–25 % of target, nurses gone in seed 1). It is the next balance look
+after S7/S8 are in.
