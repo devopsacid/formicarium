@@ -48,6 +48,8 @@ export function isSafeReplayPath(path: string): boolean {
 const STUB_ID = 'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw)';
 const SCENARIO_RE = new RegExp(`^(?:[a-z0-9][a-z0-9-]{0,40}|${STUB_ID})$`);
 const STUB_RE = new RegExp(`^${STUB_ID}$`);
+/** Tools-only scenarios the e2e budget specs start by URL (dev and e2e builds only, like the stubs). */
+const E2E_ONLY_SCENARIOS: readonly string[] = ['bench-20k-nest'];
 
 function uint(raw: string | null): number | null {
   if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
@@ -74,7 +76,8 @@ export function parseWorldParams(search: string, stubs: boolean = STUBS_ENABLED)
   if (!SCENARIO_RE.test(scenario)) scenario = DEFAULT_SCENARIO;
   const known =
     requested !== null &&
-    (KNOWN_SCENARIOS.includes(requested) || (stubs && STUB_RE.test(requested)));
+    (KNOWN_SCENARIOS.includes(requested) ||
+      (stubs && (STUB_RE.test(requested) || E2E_ONLY_SCENARIOS.includes(requested))));
   const unknownScenario =
     requested !== null && requested !== '' && !known ? requested.slice(0, 60) : null;
   if (unknownScenario !== null) scenario = DEFAULT_SCENARIO;

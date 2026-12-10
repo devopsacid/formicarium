@@ -465,3 +465,32 @@ whose item is gone) is not checked: an eclosion or death inside the tick leaves 
 until its next step. SOIL, food and prey carries have no flag; they live only in the carrier's
 `carriedType` and `carriedAmount`, which need no cross-check. No format change, no version bump,
 no hash moves.
+
+## Addendum 2026-12-10: save and load budgets measured at 20k ants (lane `m2-x`)
+
+`e2e/save-budget.spec.ts` measures the §7 "Budget" row in the page, on the real backend with the
+tools-only scenario `bench-20k-nest` (the e2e build accepts it in `?scenario=`; the production build
+does not). The scene is 45,741 live entities (about 20k adult ants plus brood and the rest), run
+600 ticks while paused. **Save** is the F5 request to the "Saved" toast (worker serialisation, the
+transfer and the IndexedDB write). **Load** is the F9 request to the first frame that shows the
+restored tick, across the page reload that a load needs (new worker, restore, first render; the
+HUD tick that marks the frame is written at about 4 Hz, which adds up to 250 ms). Median of three
+runs per browser, one page per run. The host was shared with other lanes, so the load average is
+part of the result.
+
+| Browser | Host load avg | Save runs (ms) | Save median | Load runs (ms) | Load median |
+| ------- | ------------- | -------------- | ----------- | -------------- | ----------- |
+| Chromium (first run) | 8 to 7.5 | 574, 471, 499 | **499 ms** | 1117, 983, 977 | **983 ms** |
+| Chromium (second run) | 15.5 | 1287, 1002, 1163 | **1163 ms** | 2754, 2582, 2649 | **2649 ms** |
+| Chromium (third run, beside a parallel nest-real e2e) | 17 to 22 | 1789, 1642, 1814 | **1789 ms** | 4010, 4524, 3977 | **4010 ms** |
+| Firefox | 14.5 to 12.3 | 445, 449, 422 | 445 ms | 1649, 1757, 1633 | 1649 ms |
+| WebKit | 11.5 to 13.2 | 623, 550, 508 | 550 ms | 2000, 1803, 1789 | 1803 ms |
+
+Result: the save budget (<= 2 s) holds in every run. The load budget holds at a moderate host load
+(Chromium 0.98 s at load 8) and is over only under heavy load (2.65 s at load 15.5 and 4.0 s at load 17 to 22 with another e2e running beside it, where the load
+time is dominated by the new worker and the first frame on software GL, which the CPU contention
+slows more than the save). The Chromium load assert is therefore sensitive to host load: on a shared host run it alone (`--workers=1`, nothing else running). The assert was not loosened: Chromium asserts both medians <= 2 s;
+Firefox and WebKit report only. If CI runners show the load number flaking, re-measure on an idle
+host before changing it. The numbers print as `BUDGET {...}` and go to the JSON file named by
+`FM_BUDGET_OUT`. This closes the "not done" budget row of the M2-S addendum, with that
+load-dependence on record.

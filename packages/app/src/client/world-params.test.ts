@@ -48,6 +48,12 @@ describe('parseWorldParams', () => {
       expect(parseWorldParams(`?scenario=${id}`, false).unknownScenario).toBe(id);
     }
   });
+  it('allows the bench-20k-nest budget scenario in e2e builds only', () => {
+    expect(parseWorldParams('?scenario=bench-20k-nest', true).scenario).toBe('bench-20k-nest');
+    expect(parseWorldParams('?scenario=bench-20k-nest', false).unknownScenario).toBe(
+      'bench-20k-nest',
+    );
+  });
   it('keeps stub:N selectable, also through ?dots=N', () => {
     expect(parseWorldParams('?scenario=stub:300').scenario).toBe('stub:300');
     expect(parseWorldParams('?dots=20000').scenario).toBe('stub:20000');

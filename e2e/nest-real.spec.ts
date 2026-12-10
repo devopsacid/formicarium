@@ -26,6 +26,8 @@ const OPEN_BY_TICK = 30_000;
 /** Game days to run in the "long run" test: FM_NEST_DAYS (default 8; 28 is a whole game year). */
 const DAYS = Number(process.env['FM_NEST_DAYS'] ?? 8);
 const TICKS_PER_DAY = 7_200;
+/** Test timeout when FM_NEST_DAYS is set: 40 minutes. */
+const LONG_RUN_MS = 2_400_000;
 
 const phase = (page: Page): Promise<string | null> =>
   page.locator('#founding-state').getAttribute('data-value');
@@ -112,6 +114,10 @@ test.describe('the nest on the real sim', () => {
   test('10x: the clock runs ten times faster, and the colony lives through game days', async ({
     page,
   }) => {
+    // FM_NEST_DAYS set (e.g. 28, a whole game year): the run is long, so give it a long budget.
+    // Run it with: FM_NEST_DAYS=28 pnpm exec playwright test -c e2e/playwright.config.ts nest-real -g "10x" --project=chromium
+    // (after `pnpm --filter @formicarium/app run build:e2e`). It is not part of normal CI.
+    if (process.env['FM_NEST_DAYS'] !== undefined) test.setTimeout(LONG_RUN_MS);
     const errors = watchErrors(page);
     await landed(page);
     await pickSite(page);
@@ -131,7 +137,11 @@ test.describe('the nest on the real sim', () => {
     // game days, as far as the budget allows: stepping while paused is 10x and more
     const target = Math.max(OPEN_BY_TICK + 1000, DAYS * TICKS_PER_DAY);
     const started = Date.now();
-    await stepTo(page, target, 200_000);
+    await stepTo(
+      page,
+      target,
+      process.env['FM_NEST_DAYS'] !== undefined ? LONG_RUN_MS - 60_000 : 200_000,
+    );
     test.info().annotations.push({
       type: 'run',
       description: `${DAYS} game days in ${Date.now() - started} ms`,
@@ -152,6 +162,9 @@ test.describe('the nest on the real sim', () => {
         ).__formicarium.client.colonyPanel,
     );
     expect(panel?.living).toBe(true);
+    test.info().annotations.push({ type: 'colony', description: JSON.stringify(panel) });
+    if (process.env['FM_NEST_DAYS'] !== undefined)
+      console.log(`NESTDAYS ${DAYS} ${JSON.stringify(panel)}`);
     expect(errors).toEqual([]);
   });
 });

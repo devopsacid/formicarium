@@ -2162,3 +2162,22 @@ developer, ADR-007 §7 "Budget" row) and the idle paired bench (developer, quiet
 → one 28-day browser run (tester-ui) → re-review. M2-NQ (§2) may run in parallel. It is not a
 gate. When all four rows above pass, the plan row may read "M2 exit gate passed" with this table's
 evidence.
+
+## Addendum 2026-12-10: M2 exit evidence from the client side (lane `m2-x`)
+
+Evidence for the exit checklist rows that need a browser (the table in the "M2 exit review"
+addendum above):
+
+- **Save and load budget e2e** (`e2e/save-budget.spec.ts`): present, asserting in Chromium. At 20k
+  ants (`bench-20k-nest`, 45,741 live entities) the save median is 0.5 s idle-ish (load average 8)
+  and 1.2 s under load 15; the load median is 0.98 s at load 8 and 2.65 s at load 15.5, so the 2 s
+  load budget holds on a moderately loaded host and is exceeded only under heavy contention. Firefox
+  1.65 s and WebKit 1.8 s (report only). Full table in the ADR-007 addendum of the same date.
+- **28-day browser run** (`FM_NEST_DAYS=28`, `e2e/nest-real.spec.ts` "10x and game days", Chromium):
+  **passed** in 5.3 minutes of wall time with no console errors. Final state at tick 201,600 (game
+  day 28): 2,127 workers (490 outside), 653 brood (61 eggs, 353 larvae, 239 pupae), one queen
+  (laying 53 a game day, 27 game days old), 3,496 eggs laid and 2,320 eclosed in total, 193 adult
+  and 523 brood deaths, no worker starving, colony living. Run it with
+  `pnpm --filter @formicarium/app run build:e2e`, then
+  `FM_NEST_DAYS=28 pnpm exec playwright test -c e2e/playwright.config.ts nest-real -g "10x" --project=chromium`
+  (the test's timeout rises to 40 minutes only when the variable is set; normal CI keeps 8 days).
