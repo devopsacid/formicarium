@@ -58,3 +58,15 @@ Audit of 2026-12-09 against the npm registry, nodejs.org and GitHub releases. St
 Goldens must not move on a toolchain change: trail-toy `83a14c0e207e2761`, war-duel
 `f7beaaa297ace49c`, m1-colony seed 3, 3000 ticks `177af6b52a35b9dc`. All three were unchanged after the
 2026-12-09 update, replayed under Node 22.22.1 and 26.15.0 and (goldens) in three browsers.
+
+## CI runner image for browser jobs (2026-12-10)
+
+`ubuntu-latest` began rolling to Ubuntu 26.04 (image 20261207.x). On it
+`playwright install --with-deps webkit` fails because apt has no `libgtk-4-1`, `libsecret` or
+`fonts-freefont-ttf` under the names Playwright 1.65.2 asks for (run 48474017797, reruns the same); older
+images passed. The two browser jobs (`Playwright` and `golden-replay` matrices) are pinned to
+`runs-on: ubuntu-24.04`, a Playwright-supported distro, so chromium, firefox and webkit install the same way
+on every run. Other jobs stay on `ubuntu-latest` (they install no browser deps). Alternatives rejected:
+installing the renamed 26.04 packages by hand (a fragile list that tracks Playwright internals) and waiting
+for a Playwright release with 26.04 deps (none known). Revisit the pin when Playwright documents 26.04
+support.

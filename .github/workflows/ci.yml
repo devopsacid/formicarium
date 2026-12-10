@@ -46,7 +46,8 @@ jobs:
 
   e2e:
     name: Playwright (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.65 `--with-deps` has no package set for Ubuntu 26.04 (ubuntu-latest rolling there).
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -99,7 +100,7 @@ jobs:
 
   golden-replay:
     name: Golden replay (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
