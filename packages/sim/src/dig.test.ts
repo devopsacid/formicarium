@@ -369,6 +369,39 @@ describe('the colony marks cells by rule when crowded', () => {
   }, 120_000);
 });
 
+describe('the colony marks another room when the most crowded one is boxed in (S8)', () => {
+  it('a crowded room whose every boundary cell is refused falls through to a room under the cap', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    const g = c.nests.soil;
+    // a deep room D, far below the others, then a water table above it: every boundary cell of D is refused
+    g.carve(0, 90, 30, 6, 6, ZoneKind.BROOD);
+    g.commitTopology();
+    c.nests.groundwaterY[0] = 28 * 256;
+    const a = c.sim.world.ants;
+    let k = 0;
+    for (let i = 0; i < a.hwm; i++) {
+      if (a.cols.kind[i] !== Kind.WORKER || ((a.cols.flags[i] as number) & Flag.ALIVE) === 0)
+        continue;
+      a.cols.layer[i] = c.nests.layer[0] as number;
+      a.cols.posX[i] = (91 + (k % 4)) * 256 + 128;
+      a.cols.posY[i] = (31 + ((k >> 2) % 4)) * 256 + 128;
+      k++;
+    }
+    for (let t = 0; t < 12; t++) c.sim.step();
+    let marksD = 0;
+    let marksOther = 0;
+    for (let y = 1; y < 64; y++)
+      for (let x = 0; x < 128; x++)
+        if (g.getSoil(0, x, y) !== 0 && (g.getMark(0, x, y) & Mark.DIG) !== 0) {
+          if (y >= 28) marksD++;
+          else marksOther++;
+        }
+    expect(marksD).toBe(0);
+    expect(marksOther).toBeGreaterThan(0);
+  });
+});
+
 describe('the marked-face count is derived from the planes', () => {
   it('equals a brute-force count after random plane edits at random ticks', () => {
     const c = colony(5);

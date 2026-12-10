@@ -163,6 +163,8 @@ describe('nest tuning in runtime units', () => {
     expect(t.climate.broodMoveQ16).toBe(6554);
     expect(t.climate.queenMinStayTicks).toBe(1800);
     expect(t.climate.queenWalkTimeoutTicks).toBe(3000);
+    expect(t.climate.queenHungryQ8).toBe(192);
+    expect(t.climate.queenFeedHorizonTicks).toBe(1080);
   });
   it('founding and tunnel', () => {
     expect(t.founding.pickTimeoutTicks).toBe(1200);
@@ -289,6 +291,16 @@ describe('loader assertions name the field', () => {
     const files: DataFiles = clone(M2_DATA_FILES);
     files.materials.materials.loose.grainDigS = 0.04;
     expect(() => loadRuntime(files, 'm2-nest')).toThrow(/materials\.loose\.grainDigS/);
+  });
+  it('a queen hunger fraction under one half is refused', () => {
+    const files: DataFiles = clone(M2_DATA_FILES);
+    files.tuning.climate.queenHungryCapFraction = 0.4;
+    expect(() => loadRuntime(files, 'm2-nest')).toThrow(/queenHungryCapFraction/);
+  });
+  it('a queen feeding horizon under one nurse search period is refused', () => {
+    const files: DataFiles = clone(M2_DATA_FILES);
+    files.tuning.colony.nurseFindPeriodTicks = 2000;
+    expect(() => loadRuntime(files, 'm2-nest')).toThrow(/queenFeedHorizon/);
   });
   it('a walking speed beyond Uint16 is refused', () => {
     const files: DataFiles = clone(M2_DATA_FILES);

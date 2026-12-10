@@ -1441,6 +1441,22 @@
           "description": "A walk of the queen to the preferred BROOD room that lasts longer is aborted (ADR-006 M2-BAL3 S2; about 10 x the longest expected walk).",
           "x-unit": "S",
           "x-class": "behaviour"
+        },
+        "queenHungryCapFraction": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 0.95,
+          "description": "In a nest with several rooms the queen is hungry while her protein buffer is under this share of its cap (numbers file 18.2; des). One-room nests keep one half.",
+          "x-unit": "Fraction",
+          "x-class": "design"
+        },
+        "queenFeedHorizonGameDays": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.5,
+          "description": "Nurses commit to the hungry queen only for the protein she lays over this horizon at her target rate (numbers file 18.2; des).",
+          "x-unit": "GameDays",
+          "x-class": "design"
         }
       }
     },

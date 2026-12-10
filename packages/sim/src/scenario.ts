@@ -633,7 +633,10 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   );
   const nurseHooks: NurseHooks = {
     brood: living.brood,
-    queen: queenHooks(sim.world.ants, rt, living.ledger),
+    queen: queenHooks(sim.world.ants, rt, living.ledger, (layer) => {
+      const row = c.nests.nestOfLayer(layer);
+      return row >= 0 && nav.rooms.count(row) > 1;
+    }),
   };
   allocation.nurse = nurseHooks;
   new NurseTask({

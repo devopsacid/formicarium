@@ -18,7 +18,7 @@ import { MAX_NESTS, type NestTable } from './nest.ts';
 import { MAX_ROOMS_PER_NEST } from './rooms.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { ColonyLedger } from './queen.ts';
-import { queenBufferCapNg } from './queen.ts';
+import { EGG_Q24, queenBufferCapNg } from './queen.ts';
 import { randCell, randTo, systemKey, SystemId } from './rng.ts';
 import { Nutrient } from './runtime/foods.ts';
 import type { Runtime } from './runtime/load.ts';
@@ -52,8 +52,12 @@ export interface QueenHooks {
   hungry(i: number): boolean;
   /** Credit protein to the queen's buffer; returns what she accepted. */
   feed(i: number, proteinNg: number): number;
-  /** What her buffer still takes before it is full (cap minus protein held), in ng. */
-  shortfall(i: number): number;
+  /**
+   * Protein (ng) nurses may have on their way to her in a nest of several rooms: what she lays over
+   * the feeding horizon at her target rate, at least one portion, never more than her shortfall
+   * (numbers file 18.2).
+   */
+  inboundLimit(i: number): number;
 }
 
 export interface NurseHooks {
@@ -80,10 +84,19 @@ export const NurseState = {
  * under half of it (her satiety fill is 1 above that), and not while the colony is in famine
  * (the larvae come first).
  */
-export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): QueenHooks {
+export function queenHooks(
+  ants: AntStore,
+  rt: Runtime,
+  ledger: ColonyLedger,
+  /** True when the nest on this layer has more than one room (numbers file 18.2 applies). */
+  multiRoom: (layer: number) => boolean = () => false,
+): QueenHooks {
   const sp = rt.species[rt.scenario.speciesIndex];
   if (sp === undefined) throw new Error('queenHooks needs a living scenario with a species');
   const window = rt.tuning.colony.queenLayingSatietyWindowTicks;
+  const hungryQ8 = rt.tuning.nest.climate.queenHungryQ8;
+  const horizon = rt.tuning.nest.climate.queenFeedHorizonTicks;
+  const portionNg = rt.tuning.colony.larvaFeedPortionNg;
   const capOf = (i: number): number => {
     const target = ledger.targetRateQ24[ants.cols.colony[i] as number] as number;
     return queenBufferCapNg(target, window, sp.queen.proteinPerEggNg);
@@ -94,10 +107,16 @@ export function queenHooks(ants: AntStore, rt: Runtime, ledger: ColonyLedger): Q
       if (c.kind[i] !== Kind.QUEEN || ledger.famine[c.colony[i] as number] !== 0) return false;
       // she is not fed while she walks to the BROOD room (ADR-006 M2-BAL3, rule S2)
       if ((c.taskTarget[i] as number) !== 0) return false;
+      if (multiRoom(c.layer[i] as number))
+        return (c.broodFed[i] as number) * 256 < capOf(i) * hungryQ8;
       return (c.broodFed[i] as number) * 2 < capOf(i);
     },
-    shortfall(i) {
-      return capOf(i) - (ants.cols.broodFed[i] as number);
+    inboundLimit(i) {
+      const short = capOf(i) - (ants.cols.broodFed[i] as number);
+      const target = ledger.targetRateQ24[ants.cols.colony[i] as number] as number;
+      const lay = Math.ceil((target * horizon) / EGG_Q24) * sp.queen.proteinPerEggNg;
+      const want = lay > portionNg ? lay : portionNg;
+      return want < short ? want : short;
     },
     feed(i, ng) {
       const c = ants.cols;
@@ -474,7 +493,7 @@ export class NurseTask {
 
   /**
    * A nurse may pick the hungry queen. In a nest of several rooms only while the portions already
-   * on their way to her stay under her buffer shortfall (ADR-006 M2-NQ); a one-room nest has no
+   * on their way to her stay under `inboundLimit` (the demand horizon, ADR-006 M2-NQ, numbers file 18.2); a one-room nest has no
    * limit. The nurse's own portion joins the count at once, so the nurses of one tick are counted too.
    */
   #queenWants(i: number, q: number, tick: number): boolean {
@@ -484,7 +503,7 @@ export class NurseTask {
     if (nest < 0 || nav.rooms.count(nest) <= 1) return true;
     const colony = c.colony[i] as number;
     const inbound = this.#inboundNg(colony, q, tick);
-    if (inbound >= (hooks.queen as QueenHooks).shortfall(q)) return false;
+    if (inbound >= (hooks.queen as QueenHooks).inboundLimit(q)) return false;
     const mine = c.carriedAmount[i] as number;
     this.#inbound[colony] = inbound + (mine < this.#portionNg ? mine : this.#portionNg);
     return true;

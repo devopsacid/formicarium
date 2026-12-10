@@ -227,7 +227,9 @@
     "co2MinSpeedQ8": 192,
     "broodMoveProb": 0.1,
     "queenMinStayGameDays": 0.25,
-    "queenWalkTimeoutS": 300
+    "queenWalkTimeoutS": 300,
+    "queenHungryCapFraction": 0.75,
+    "queenFeedHorizonGameDays": 0.15
   },
   "founding": {
     "foundingPickTimeoutS": 120,

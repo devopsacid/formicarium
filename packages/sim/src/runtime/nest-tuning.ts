@@ -96,6 +96,10 @@ export interface RuntimeNestTuning {
     queenMinStayTicks: number;
     /** A walk that lasts this many ticks is aborted. */
     queenWalkTimeoutTicks: number;
+    /** In a nest with several rooms the queen is hungry under this share of her cap, Q8 (numbers file 18.2). */
+    queenHungryQ8: number;
+    /** Nurses commit to her only for the protein she lays over this many ticks (numbers file 18.2). */
+    queenFeedHorizonTicks: number;
   };
   founding: {
     pickTimeoutTicks: number;
@@ -134,6 +138,16 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
   const env = t.climate.environmentPeriodTicks;
   const p = (k: string): string => `tuning.${k}`;
   const c = t.climate;
+  const horizon = designGameDaysTicks(
+    c.queenFeedHorizonGameDays,
+    p('climate.queenFeedHorizonGameDays'),
+  );
+  if (!(c.queenHungryCapFraction >= 0.5 && c.queenHungryCapFraction <= 0.95))
+    throw new Error('tuning.climate.queenHungryCapFraction must be within 0.5 and 0.95');
+  if (horizon < t.colony.nurseFindPeriodTicks)
+    throw new Error(
+      `tuning.climate.queenFeedHorizonGameDays: ${horizon} ticks is under one nurse search period`,
+    );
   return {
     soil: {
       grainsPerCell: t.soil.grainsPerCellCount,
@@ -216,6 +230,8 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
         p('climate.queenMinStayGameDays'),
       ),
       queenWalkTimeoutTicks: behaviourTicksOf(p('climate.queenWalkTimeoutS'), c.queenWalkTimeoutS),
+      queenHungryQ8: q8(c.queenHungryCapFraction),
+      queenFeedHorizonTicks: horizon,
     },
     founding: {
       pickTimeoutTicks: behaviourTicksOf(

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { ZoneKind } from '@formicarium/protocol';
-import { NurseState, queenHooks } from './nurse.ts';
+import { NurseState } from './nurse.ts';
 import { queenBufferCapNg } from './queen.ts';
 import { colonyOf, slotsOf, variant, workersOf } from './nest-test-util.ts';
 import type { Colony } from './scenario.ts';
@@ -30,6 +30,7 @@ function setup(second: boolean): { c: Colony; queen: number; portion: number } {
   const portion = rt.tuning.colony.larvaFeedPortionNg;
   c.nests.storePrey[0] = 1_000_000_000;
   c.nests.storeSugar[0] = 1_000_000_000;
+  for (let t = 0; t < 12; t++) c.sim.step(); // the colony system sets the target rate and the cap
   // every worker a nurse in SEEK with one portion, next to the queen
   for (const w of workersOf(c)) {
     c.tasks!.setTask(w, TaskId.NURSE, NurseState.SEEK);
@@ -41,16 +42,18 @@ function setup(second: boolean): { c: Colony; queen: number; portion: number } {
   return { c, queen, portion };
 }
 
-/** Hold her shortfall at one portion: the colony system rewrites the target rate on its own. */
-function holdShortfall(c: Colony, queen: number, portion: number): void {
+function capOf(c: Colony): number {
   const rt = c.runtime!;
-  const egg = rt.species[rt.scenario.speciesIndex]!.queen.proteinPerEggNg;
-  const cap = queenBufferCapNg(
+  return queenBufferCapNg(
     c.living!.ledger.targetRateQ24[0] as number,
     rt.tuning.colony.queenLayingSatietyWindowTicks,
-    egg,
+    rt.species[rt.scenario.speciesIndex]!.queen.proteinPerEggNg,
   );
-  c.sim.world.ants.cols.broodFed[queen] = cap - portion;
+}
+
+/** Hold her buffer at a share of its cap: the colony system rewrites the target rate on its own. */
+function hold(c: Colony, queen: number, share: number): void {
+  c.sim.world.ants.cols.broodFed[queen] = Math.floor(capOf(c) * share);
 }
 
 function goToQueen(c: Colony, queen: number): number {
@@ -62,36 +65,62 @@ function goToQueen(c: Colony, queen: number): number {
   return n;
 }
 
-describe('the queen draws only the nurses her shortfall needs', () => {
-  it('a multi-room nest: one portion short, at most one nurse is committed', () => {
+const hooksOf = (c: Colony) => c.allocation!.nurse!.queen!;
+
+describe('the queen hunger threshold (S7a)', () => {
+  it('a multi-room nest: hungry under 0.75 of the cap, not above', () => {
+    const { c, queen } = setup(true);
+    expect(c.nav!.rooms.count(0)).toBeGreaterThan(1);
+    c.sim.world.ants.cols.taskTarget[queen] = 0;
+    hold(c, queen, 0.74);
+    expect(hooksOf(c).hungry(queen)).toBe(true);
+    hold(c, queen, 0.76);
+    expect(hooksOf(c).hungry(queen)).toBe(false);
+  });
+  it('a one-room nest keeps one half', () => {
+    const { c, queen } = setup(false);
+    c.sim.world.ants.cols.taskTarget[queen] = 0;
+    hold(c, queen, 0.74);
+    expect(hooksOf(c).hungry(queen)).toBe(false);
+    hold(c, queen, 0.49);
+    expect(hooksOf(c).hungry(queen)).toBe(true);
+  });
+});
+
+describe('the queen draws only the nurses the horizon needs (S7b)', () => {
+  it('a multi-room nest: the most nurses in GO equals the horizon limit in portions, not the shortfall', () => {
     const { c, queen, portion } = setup(true);
     expect(c.nav!.rooms.count(0)).toBeGreaterThan(1);
     let max = 0;
+    let allowed = 0;
     for (let t = 0; t < 12; t++) {
-      holdShortfall(c, queen, portion);
+      hold(c, queen, 0.25); // a shortfall of three quarters of the cap
+      allowed = Math.max(allowed, Math.ceil(hooksOf(c).inboundLimit(queen) / portion));
       c.sim.step();
       max = Math.max(max, goToQueen(c, queen));
     }
-    expect(max).toBeGreaterThanOrEqual(1);
-    expect(max).toBeLessThanOrEqual(1);
+    expect(allowed).toBeGreaterThanOrEqual(1);
+    expect(allowed).toBeLessThan(Math.ceil((capOf(c) * 0.75) / portion));
+    expect(max).toBe(allowed);
   });
 
   it('a one-room nest: no limit (legacy behaviour)', () => {
-    const { c, queen, portion } = setup(false);
+    const { c, queen } = setup(false);
     expect(c.nav!.rooms.count(0)).toBeLessThanOrEqual(1);
     let max = 0;
     for (let t = 0; t < 12; t++) {
-      holdShortfall(c, queen, portion);
+      hold(c, queen, 0.25);
       c.sim.step();
       max = Math.max(max, goToQueen(c, queen));
     }
-    expect(max).toBeGreaterThan(1);
+    expect(max).toBeGreaterThan(5);
   });
 
-  it('the hook reports her shortfall', () => {
+  it('the limit is one portion at least and never more than her shortfall', () => {
     const { c, queen, portion } = setup(true);
-    holdShortfall(c, queen, portion);
-    const hooks = queenHooks(c.sim.world.ants, c.runtime!, c.living!.ledger);
-    expect(hooks.shortfall(queen)).toBe(portion);
+    hold(c, queen, 0.25);
+    expect(hooksOf(c).inboundLimit(queen)).toBeGreaterThanOrEqual(portion);
+    hold(c, queen, 0.99); // her shortfall is under a portion: it bounds the limit
+    expect(hooksOf(c).inboundLimit(queen)).toBe(capOf(c) - Math.floor(capOf(c) * 0.99));
   });
 });

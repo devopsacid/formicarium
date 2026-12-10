@@ -116,6 +116,8 @@ export class DigSystem implements DigHooks, System<World> {
   readonly #roomCount = new Int32Array(66);
   /** Per room: the path distance to the QUEEN room (`#markBlockAny`). */
   readonly #roomDist = new Int32Array(66);
+  /** Rooms `#autoMark` has tried this window (S8). */
+  readonly #tried = new Uint8Array(66);
   readonly #areaQ16: number;
   readonly #expandQ16: number;
   readonly #autoPerWindow: number;
@@ -629,11 +631,39 @@ export class DigSystem implements DigHooks, System<World> {
       } else if (this.#markBlock(row, rooms.dominantTag(row, best), best)) return;
       if (open !== 0) best = open;
     }
-    this.#markBoundary(row, best, rooms.dominantTag(row, best));
+    if (this.#markBoundary(row, best, rooms.dominantTag(row, best)) > 0) return;
+    if ((this.#face[row] as number) > 0) return; // marks are being dug: the fall-through waits for the stall
+    // S8 (numbers file 18.4): the chosen room is boxed in (the gap to a neighbour room, a ceiling
+    // span, the water table): try the other rooms under the cap in crowding order, then a block
+    // beside each tagged room, and stop at the first that marks a cell
+    const tried = this.#tried;
+    tried.fill(0, 0, count + 1);
+    tried[best] = 1;
+    for (;;) {
+      let next = 0;
+      for (let r = 1; r <= count; r++) {
+        if (
+          tried[r] === 1 ||
+          rooms.dominantTag(row, r) === 0 ||
+          rooms.cellCount(row, r) >= this.#roomMax
+        )
+          continue;
+        if (
+          next === 0 ||
+          (per[r] as number) * rooms.cellCount(row, next) >
+            (per[next] as number) * rooms.cellCount(row, r)
+        )
+          next = r;
+      }
+      if (next === 0) break;
+      tried[next] = 1;
+      if (this.#markBoundary(row, next, rooms.dominantTag(row, next)) > 0) return;
+    }
+    this.#markBlockAny(row, rooms.dominantTag(row, best));
   }
 
-  /** Mark up to `autoMarkCellsPerWindow` cells around room `room`, bottom row first. */
-  #markBoundary(row: number, room: number, tag: number): void {
+  /** Mark up to `autoMarkCellsPerWindow` cells around room `room`, bottom row first; returns how many. */
+  #markBoundary(row: number, room: number, tag: number): number {
     const { nests, nav } = this.#o;
     const rooms = nav.rooms;
     const soil = nests.soil;
@@ -657,6 +687,7 @@ export class DigSystem implements DigHooks, System<World> {
         if (this.#markable(row, cx, cy, tag)) left--;
       }
     }
+    return this.#autoPerWindow - left;
   }
 
   /** An air cell of a room other than `room` lies within `autoRoomGapCm` of the cell (the rooms would merge). */
