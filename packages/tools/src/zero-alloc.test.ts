@@ -1,12 +1,39 @@
 /** The real agent's tick path allocates (almost) nothing per tick, at 1x and at 10x far steps. */
-import { getHeapStatistics } from 'node:v8';
+import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8';
 import { describe, expect, it } from 'vitest';
 import { createScenarioSim, SystemId } from '@formicarium/sim';
 
 /** Cost of one `getHeapStatistics()` call on the heap it measures (it allocates its result). */
 const SAMPLER_BYTES = 600;
 
-/** Median and 90th percentile of extra heap bytes per tick (JIT code objects cause rare spikes). */
+/**
+ * Bytes in the two spaces the tick path allocates its objects in. `used_heap_size` also counts
+ * code_space and trusted_space (bytecode, optimised code, code-pointer objects), which grow by 3 to
+ * 60 KB on the tick where V8 installs a freshly compiled function (measured on Node 26.14: 62 KB on
+ * war-bench-10k, 33 KB on bench-20k-living). That is JIT output, not a tick-path allocation, and
+ * Node 26 CI runs failed with p90 16 to 200 KB while the median stayed under 300. Left out.
+ */
+function youngOldBytes(): number {
+  let n = 0;
+  for (const s of getHeapSpaceStatistics())
+    if (s.space_name === 'new_space' || s.space_name === 'old_space') n += s.space_used_size;
+  return n;
+}
+
+/** What one `youngOldBytes()` call allocates itself (about 3.3 KB), measured on the running heap. */
+function samplerCost(): number {
+  const d: number[] = [];
+  let prev = youngOldBytes();
+  for (let i = 0; i < 301; i++) {
+    const v = youngOldBytes();
+    d.push(Math.max(0, v - prev)); // a scavenge in between reads 0 and is ignored by the median
+    prev = v;
+  }
+  d.sort((a, b) => a - b);
+  return d[d.length >> 1] as number;
+}
+
+/** Median and 90th percentile of extra new+old space bytes per tick (a GC tick reads 0). */
 function allocatedPerTick(
   reduced: boolean,
   windowTicks: number,
@@ -35,6 +62,7 @@ function allocatedPerTick(
     c.sim.applyIntent({ kind: 'speed', level: 10, tick: 50, seq: 2 });
   }
   setup?.(c);
+  const cost = samplerCost();
   let last = 0;
   let samples: number[] = [];
   let sampling = false;
@@ -51,8 +79,8 @@ function allocatedPerTick(
   c.sim.register('publish', {
     id: SystemId.SPAWN,
     run: () => {
-      const used = getHeapStatistics().used_heap_size;
-      if (sampling) samples.push(Math.max(0, used - last - SAMPLER_BYTES));
+      const used = youngOldBytes();
+      if (sampling) samples.push(Math.max(0, used - last - cost));
       last = used;
     },
   });
