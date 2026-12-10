@@ -5,7 +5,7 @@ import { Lane } from './allocation.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/index.ts';
 import { createScenarioSim, type Colony } from './scenario.ts';
 import { DigState } from './dig.ts';
-import { Mark, SOIL_HEADROOM, grainsOf } from './soil.ts';
+import { Mark, Material, SOIL_HEADROOM, grainsOf } from './soil.ts';
 import { Flag, Kind } from './store.ts';
 import { topUp } from './colony-test-util.ts';
 import { EntranceFlag } from './world.ts';
@@ -513,4 +513,32 @@ describe('colony marking uses the rain-wet span', () => {
     expect(marked).toBe(16);
     expect(maxX - minX + 1).toBe(4);
   });
+});
+
+describe('the colony digs collapse debris out again (numbers file 15.3 R2)', () => {
+  it('a collapse marks the debris, and the DIG task turns it back into air', () => {
+    const c = colony(11);
+    c.sim.step();
+    const g = c.nests.soil;
+    const loose = (): number => {
+      let n = 0;
+      for (let y = 0; y < g.depth(0); y++)
+        for (let x = 0; x < g.width(0); x++) if (g.getSoil(0, x, y) >> 4 === Material.LOOSE) n++;
+      return n;
+    };
+    expect(loose()).toBe(0);
+    const fallen = c.living!.collapse!.trigger(0, c.sim.nextTick);
+    expect(fallen).toBe(3); // the 12 wide chamber A
+    expect(loose()).toBe(3);
+    let auto = 0;
+    for (let y = 0; y < g.depth(0); y++)
+      for (let x = 0; x < g.width(0); x++)
+        if (g.getSoil(0, x, y) >> 4 === Material.LOOSE) {
+          expect(g.getMark(0, x, y) & (Mark.DIG | 8)).toBe(Mark.DIG | 8);
+          auto++;
+        }
+    expect(auto).toBe(3);
+    for (let k = 0; k < 20_000 && loose() > 0; k++) c.sim.step();
+    expect(loose()).toBe(0);
+  }, 60_000);
 });

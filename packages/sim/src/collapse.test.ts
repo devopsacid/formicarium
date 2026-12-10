@@ -184,3 +184,42 @@ describe('the rain test of ADR-006 section 9.1 (m2-rain-collapse)', () => {
     expect(c.death?.counters.adultCum[DeathCause.BURIED]).toBe(1);
   });
 });
+
+describe('the colony re-opens collapse debris (numbers file 15.3 R2)', () => {
+  // a 12 wide room (row 1) with a one-cell shaft in column 7 down to row 3
+  const SHAFT = [
+    '################',
+    '##............##',
+    '#######.########',
+    '#######.########',
+    '################',
+  ];
+  const DIG = 1;
+  const AUTO = 8;
+
+  it('marks the landing cell DIG | AUTO and keeps the tag the air cell had', () => {
+    const t = build(SHAFT);
+    const tag = 3;
+    t.soil.setMark(0, 7, 3, tag << 4); // the shaft floor carries a room tag
+    const n = t.collapse.trigger(0, 1);
+    expect(n).toBe(4); // cells 6..9 of row 0
+    // column 7 lands in the shaft (row 3), the other three on the room floor (row 1)
+    expect(t.soil.getSoil(0, 7, 3) >> 4).toBe(Material.LOOSE);
+    expect(t.soil.getMark(0, 7, 3)).toBe((tag << 4) | DIG | AUTO);
+    for (const x of [6, 8, 9]) {
+      expect(t.soil.getSoil(0, x, 1) >> 4).toBe(Material.LOOSE);
+      expect(t.soil.getMark(0, x, 1)).toBe(DIG | AUTO);
+    }
+    // the cells that fell are plain air with no mark
+    for (const x of [6, 7, 8, 9]) expect(t.soil.getMark(0, x, 0)).toBe(0);
+  });
+
+  it('marks even when the nest has player marks, and skips cells at or below the groundwater line', () => {
+    const t = build(SHAFT);
+    t.soil.setMark(0, 2, 2, DIG); // a player mark elsewhere
+    t.nests.groundwaterY[0] = 3 * 256; // water from row 2 down: (cy + 1) * 256 >= gw is row 2 and below
+    t.collapse.trigger(0, 1);
+    expect(t.soil.getMark(0, 7, 3)).toBe(0); // below the line: left alone
+    expect(t.soil.getMark(0, 6, 1)).toBe(DIG | AUTO); // row 1 is above it
+  });
+});
