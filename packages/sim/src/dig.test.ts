@@ -401,3 +401,115 @@ describe('the marked-face count is derived from the planes', () => {
     }
   });
 });
+
+/**
+ * Colony marking plans with the rain-wet span (numbers file 14.1, ADR-006 addendum 2026-12-10):
+ * a ceiling run is checked against the span its cells would have in a rain of intensity 1.
+ */
+describe('colony marking uses the rain-wet span', () => {
+  interface Run {
+    /** Air row of the run, its first x and its length. */
+    y: number;
+    x: number;
+    len: number;
+  }
+  /** Ceiling runs of nest row 0: maximal runs of air cells with a diggable solid directly above. */
+  function runs(c: Colony): Run[] {
+    const g = c.nests.soil;
+    const w = g.width(0);
+    const out: Run[] = [];
+    for (let y = 1; y < g.depth(0); y++) {
+      let x = 0;
+      const holds = (cx: number): boolean => {
+        if (g.getSoil(0, cx, y) !== 0) return false;
+        const b = g.getSoil(0, cx, y - 1);
+        return (b & 15) !== 0 && BASE.materials.anchor[b >> 4] === 0 && b >> 4 !== 0;
+      };
+      while (x < w) {
+        if (!holds(x)) {
+          x++;
+          continue;
+        }
+        const x0 = x;
+        while (x < w && holds(x)) x++;
+        out.push({ y, x: x0, len: x - x0 });
+      }
+    }
+    return out;
+  }
+  const startsInA = (r: Run): boolean => r.x >= 10 && r.x + r.len <= 22 && r.y >= 4 && r.y <= 7;
+  /** Put every worker in the 8 x 4 store room C (x 90..97, y 30..33). */
+  function gatherInC(c: Colony): void {
+    const a = c.sim.world.ants;
+    let k = 0;
+    for (let i = 0; i < a.hwm; i++) {
+      if (a.cols.kind[i] !== Kind.WORKER || ((a.cols.flags[i] as number) & Flag.ALIVE) === 0)
+        continue;
+      a.cols.layer[i] = c.nests.layer[0] as number;
+      a.cols.posX[i] = (90 + (k % 8)) * 256 + 128;
+      a.cols.posY[i] = (30 + ((k >> 3) % 4)) * 256 + 128;
+      k++;
+    }
+  }
+
+  it('builds no run above 4 cells with its ceiling inside the wet layer, and a crowded room at depth 30 grows to at most 8 wide', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    gatherInB(c);
+    for (let k = 0; k < 2_000; k++) c.sim.step();
+    const wetLayer = runs(c).filter((r) => r.y - 1 < 10 && !startsInA(r));
+    expect(c.nests.cellsDug[0]).toBeGreaterThan(0);
+    for (const r of wetLayer) expect(r.len).toBeLessThanOrEqual(4);
+
+    const d = colony(11, crowded());
+    d.sim.step();
+    gatherInC(d);
+    const before = d.nests.airCells(0);
+    for (let k = 0; k < 6_000; k++) d.sim.step();
+    expect(d.nests.airCells(0)).toBeGreaterThan(before + 4); // the room did grow
+    for (const r of runs(d).filter((x) => x.y - 1 >= 10)) expect(r.len).toBeLessThanOrEqual(8);
+  }, 120_000);
+
+  it('a dug-out section then one rain loses no cell from the rooms the colony made', () => {
+    // no 12 wide chamber A (it is the scenario's own collapse test): the colony adds its own rooms
+    const c = colony(
+      11,
+      crowded((tag) => tag !== ZoneKind.BROOD),
+    );
+    c.sim.step();
+    gatherInB(c);
+    for (let k = 0; k < 12_000; k++) c.sim.step();
+    expect(c.nests.cellsDug[0]).toBeGreaterThan(8);
+    const rain = c.living!.rain!;
+    rain.active = 1;
+    rain.startTick = c.sim.nextTick;
+    rain.endTick = c.sim.nextTick + 1_440;
+    rain.intensityQ8 = 256;
+    expect(c.living!.collapse!.triggerAll(c.sim.nextTick)).toBe(0);
+    expect(c.death?.counters.adultCum[13]).toBe(0);
+  }, 120_000);
+
+  it('a missing-kind block whose ceiling would be rain-wet narrows to the span: 4 x 4 in topsoil', () => {
+    // a one-cell tunnel puts the block at row 9, its ceiling at row 8 inside the wet layer
+    const rt0 = crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE);
+    const dig = { ...rt0.tuning.nest.dig, autoTunnelCells: 1 };
+    const rt = { ...rt0, tuning: { ...rt0.tuning, nest: { ...rt0.tuning.nest, dig } } };
+    const c = colony(11, rt);
+    c.sim.step();
+    gatherInB(c);
+    for (let k = 0; k < 40 && c.nests.tagCells(0, ZoneKind.BROOD) === 0; k++) c.sim.step();
+    const g = c.nests.soil;
+    let marked = 0;
+    let minX = 999;
+    let maxX = -1;
+    for (let y = 1; y < 64; y++)
+      for (let x = 0; x < 128; x++)
+        if ((g.getMark(0, x, y) & Mark.DIG) !== 0 && g.getMark(0, x, y) >> 4 === ZoneKind.BROOD) {
+          marked++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+    expect(marked).toBe(16);
+    expect(maxX - minX + 1).toBe(4);
+  });
+});
