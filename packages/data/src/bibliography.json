@@ -867,9 +867,9 @@
     },
     "ugelvig2007": {
       "type": "article",
-      "reference": "Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029",
-      "status": "to-verify",
-      "usedFor": "Not opened (403). No figure taken."
+      "reference": "Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029 (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only (full text 403): *L. neglectus* nestmates of fungus-exposed workers survive a later challenge better (contact immunity); exposed workers stay away from the brood chamber and naive nestmates increase brood care. Background for `m2-nest-numbers.md` §14.2; no value taken."
     },
     "franks1993": {
       "type": "article",
@@ -1056,6 +1056,36 @@
       "reference": "Mailleux, A.-C., Detrain, C. & Deneubourg, J.-L. (2006). Starvation drives a threshold triggering communication. *Journal of Experimental Biology* 209, 4224–4229.",
       "status": "to-verify",
       "usedFor": "*L. niger*: starved colonies recruit to food more readily, so foragers keep going out while the colony starves (D3.3, qualitative)."
+    },
+    "hughes2002": {
+      "type": "article",
+      "reference": "Hughes, W. O. H., Eilenberg, J. & Boomsma, J. J. (2002). Trade-offs in group living: transmission and disease resistance in leaf-cutting ants. *Proc. R. Soc. B* 269, 1811–1819. doi:10.1098/rspb.2002.2113 (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only: *Acromyrmex* workers exposed to *Metarhizium anisopliae* \"substantially improved survival\" when kept with nestmates; transmission cost of group living very low and inversely density dependent; grooming and antibiotic secretions both appear important. Qualitative support for the grooming pulse test D3 (§14.2)."
+    },
+    "walker2009": {
+      "type": "article",
+      "reference": "Walker, T. N. & Hughes, W. O. H. (2009). Adaptive social immunity in leaf-cutting ants. *Biology Letters* 5, 446–448. doi:10.1098/rsbl.2009.0107 (full text via PMC2781909, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "*Acromyrmex echinatior*: exposed ants received more allogrooming in previously exposed (\"immunized\") mini-nests, which raised the survival of freshly treated (infectious, not yet infected) ants but not of ants already infected. Grooming acts in the carry phase only (§7.1, §14.2)."
+    },
+    "okuno2012": {
+      "type": "article",
+      "reference": "Okuno, M., Tsuji, K., Sato, H. & Fujisaki, K. (2012). Plasticity of grooming behavior against entomopathogenic fungus *Metarhizium anisopliae* in the ant *Lasius japonicus*. *Journal of Ethology* 30, 23–27. doi:10.1007/s10164-011-0285-x (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only: *L. japonicus* raises allogrooming rather than self-grooming against the fungus; fungal dose and group size shape grooming; survival over 30 days rose with group size. Supports allogrooming clearing faster than self-grooming (`allogroomContactsPerRealDay`, §14.2)."
+    },
+    "reber2011": {
+      "type": "article",
+      "reference": "Reber, A., Purcell, J., Buechel, S. D., Buri, P. & Chapuisat, M. (2011). The expression and impact of antifungal grooming in ants. *Journal of Evolutionary Biology* 24, 954–964. doi:10.1111/j.1420-9101.2011.02230.x (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only: *Formica selysi*; self-grooming rises with spores, allogrooming does not; allogrooming lowers spore numbers but did not prevent infection at a high dose groomed late; transmission to groomers extremely low. Limits of the grooming effect (§14.2)."
+    },
+    "theis2015": {
+      "type": "article",
+      "reference": "Theis, F. J., Ugelvig, L. V., Marr, C. & Cremer, S. (2015). Opposing effects of allogrooming on disease transmission in ant societies. *Phil. Trans. R. Soc. B* 370, 20140108. doi:10.1098/rstb.2014.0108 (abstract via Europe PMC, accessed 2026-12-10)",
+      "status": "verified",
+      "usedFor": "Abstract only: *L. neglectus* with *Metarhizium*; exposed ants increase self-grooming and decrease allogrooming of others; allogrooming of exposed ants can raise or lower colony disease risk depending on infectiousness and defence efficiency (SIS model). Why contact transmission stays low (§14.2)."
     }
   }
 }

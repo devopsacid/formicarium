@@ -1,7 +1,7 @@
 # Bibliography (source keys for data files and the field guide)
 
 - Status: Draft, started for M1. Owner: game-designer.
-- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30; M1-D3 entries 2026-11-30)
+- Date: 2026-11-28 (statuses of `cremer2007` and `stroeymeyt2018` updated 2026-11-29; M1-D2 entries and `dussutour2008` 2026-11-30; M1-D3 entries 2026-11-30; M2 grooming entries and `ugelvig2007` status 2026-12-10)
 - Used by: `docs/design/m1-colony-numbers.md`, `species-research.md`, `species-linepithema-humile.md`,
   `species-messor-structor.md`, `species-player-content.md`, `m2-nest-numbers.md`; later every `sources` field in `packages/data`
   (spec §13) and every field-guide entry.
@@ -202,7 +202,7 @@ only, from OpenAlex or Crossref) and no figure is attributed to them.
 | `kipyatkov2004` | Kipyatkov, V. E., Lopatina, E. B., Imamgaliev, A. A. & Shirokova, L. A. (2004). Effect of temperature on rearing of the first brood by the founder females of the ant *Lasius niger* (Hymenoptera, Formicidae): latitude-dependent variability of the response norm. *Journal of Evolutionary Biochemistry and Physiology* 40, 165–175. doi:10.1023/B:JOEY.0000033808.45455.75 | to verify | Not opened. The source for *L. niger* founding brood durations vs temperature (M1 brood rows, M3.1). No figure taken. |
 | `roces1989` | Roces, F. & Núñez, J. A. (1989). Brood translocation and circadian variation of temperature preference in the ant *Camponotus mus*. *Oecologia* 81, 33–37. doi:10.1007/BF00377006 | to verify | Not opened. `roces1996` gives the day/night brood temperatures. No figure taken. |
 | `keller1989` | Keller, L. & Passera, L. (1989). Size and fat content of gynes in relation to the mode of colony founding in ants (Hymenoptera; Formicidae). *Oecologia* 80, 236–240. doi:10.1007/BF00380157 | to verify | Not opened. Lead for queen fat share by founding mode. No figure taken. |
-| `ugelvig2007` | Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029 | to verify | Not opened (403). No figure taken. |
+| `ugelvig2007` | Ugelvig, L. V. & Cremer, S. (2007). Social prophylaxis: group interaction promotes collective immunity in ant colonies. *Current Biology* 17, 1967–1971. doi:10.1016/j.cub.2007.10.029 (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only (full text 403): *L. neglectus* nestmates of fungus-exposed workers survive a later challenge better (contact immunity); exposed workers stay away from the brood chamber and naive nestmates increase brood care. Background for `m2-nest-numbers.md` §14.2; no value taken. |
 
 **Status checks of earlier entries** (2026-11-29, with web access; the game-designer updated
 `cremer2007` and `stroeymeyt2018` to `verified` accordingly in lane C2b):
@@ -287,6 +287,21 @@ figure.
 | `robinson2012` | Robinson, E. J. H., Feinerman, O. & Franks, N. R. (2012). Experience, corpulence and decision making in ant foraging. *Journal of Experimental Biology* 215, 2653–2659. | to verify | Leaner *Temnothorax albipennis* workers are the ones that go out to forage (D3.3). |
 | `porter1981` | Porter, S. D. & Jorgensen, C. D. (1981). Foragers of the harvester ant, *Pogonomyrmex owyheei*: a disposable caste? *Behavioral Ecology and Sociobiology* 9, 247–256. | to verify | Foragers are the oldest workers with the highest mortality, a "disposable caste" lost at the least cost to the colony (D3.3, qualitative). |
 | `mailleux2006` | Mailleux, A.-C., Detrain, C. & Deneubourg, J.-L. (2006). Starvation drives a threshold triggering communication. *Journal of Experimental Biology* 209, 4224–4229. | to verify | *L. niger*: starved colonies recruit to food more readily, so foragers keep going out while the colony starves (D3.3, qualitative). |
+
+## Entries added by the M2 disease revision (2026-12-10)
+
+Written **with** web access for `docs/design/m2-nest-numbers.md` §14.2. Looked up on 2026-12-10 in
+Europe PMC (abstracts) and Crossref (volume and pages). `verified` means the abstract (or the full
+text where stated) was read and the claim in "used for" is in it; no figure beyond the abstract is
+attributed. Page numbers are given as Crossref has them.
+
+| key | reference | status | used for |
+| --- | --- | --- | --- |
+| `hughes2002` | Hughes, W. O. H., Eilenberg, J. & Boomsma, J. J. (2002). Trade-offs in group living: transmission and disease resistance in leaf-cutting ants. *Proc. R. Soc. B* 269, 1811–1819. doi:10.1098/rspb.2002.2113 (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *Acromyrmex* workers exposed to *Metarhizium anisopliae* "substantially improved survival" when kept with nestmates; transmission cost of group living very low and inversely density dependent; grooming and antibiotic secretions both appear important. Qualitative support for the grooming pulse test D3 (§14.2). |
+| `walker2009` | Walker, T. N. & Hughes, W. O. H. (2009). Adaptive social immunity in leaf-cutting ants. *Biology Letters* 5, 446–448. doi:10.1098/rsbl.2009.0107 (full text via PMC2781909, accessed 2026-12-10) | verified | *Acromyrmex echinatior*: exposed ants received more allogrooming in previously exposed ("immunized") mini-nests, which raised the survival of freshly treated (infectious, not yet infected) ants but not of ants already infected. Grooming acts in the carry phase only (§7.1, §14.2). |
+| `okuno2012` | Okuno, M., Tsuji, K., Sato, H. & Fujisaki, K. (2012). Plasticity of grooming behavior against entomopathogenic fungus *Metarhizium anisopliae* in the ant *Lasius japonicus*. *Journal of Ethology* 30, 23–27. doi:10.1007/s10164-011-0285-x (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *L. japonicus* raises allogrooming rather than self-grooming against the fungus; fungal dose and group size shape grooming; survival over 30 days rose with group size. Supports allogrooming clearing faster than self-grooming (`allogroomContactsPerRealDay`, §14.2). |
+| `reber2011` | Reber, A., Purcell, J., Buechel, S. D., Buri, P. & Chapuisat, M. (2011). The expression and impact of antifungal grooming in ants. *Journal of Evolutionary Biology* 24, 954–964. doi:10.1111/j.1420-9101.2011.02230.x (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *Formica selysi*; self-grooming rises with spores, allogrooming does not; allogrooming lowers spore numbers but did not prevent infection at a high dose groomed late; transmission to groomers extremely low. Limits of the grooming effect (§14.2). |
+| `theis2015` | Theis, F. J., Ugelvig, L. V., Marr, C. & Cremer, S. (2015). Opposing effects of allogrooming on disease transmission in ant societies. *Phil. Trans. R. Soc. B* 370, 20140108. doi:10.1098/rstb.2014.0108 (abstract via Europe PMC, accessed 2026-12-10) | verified | Abstract only: *L. neglectus* with *Metarhizium*; exposed ants increase self-grooming and decrease allogrooming of others; allogrooming of exposed ants can raise or lower colony disease risk depending on infectiousness and defence efficiency (SIS model). Why contact transmission stays low (§14.2). |
 
 ## Leads (not cited for any value; for the reviewer)
 

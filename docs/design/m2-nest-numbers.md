@@ -2,7 +2,8 @@
 
 - Status: Draft for lane C2 (ADR-006 §15), revised by the research pass (lane C2b, §13). Owner:
   game-designer.
-- Date: 2026-11-29 (revision 2026-11-29, §13)
+- Date: 2026-11-29 (revision 2026-11-29, §13; revision 2026-12-10, §14: colony span in rain,
+  proximity allogrooming and the D3 test)
 - Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
   every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
   `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
@@ -102,7 +103,7 @@ collapse rule is deterministic at a trigger (no probability per run, §1.5).
 | N1 | spec §3 "Brood needs 60–90 % humidity" | upper limit 90 % | brood rooms: minimum 60 % (Q8 153), **no upper limit** except flooded (WET) rooms; pupae prefer the driest acceptable room | Air in moist soil is close to 100 % relative humidity at any depth below a few cm (the Kelvin relation: even at the wilting point, −1.5 MPa, soil air is about 99 % RH; `hillel1998`, `campbell1998`). A 90 % cap would forbid every deep room and break "brood deeper at night and in the cold". |
 | N2 | M1 file `foundingToFirstWorkerRealDays` 55 | 55 real days from founding | **42 real days from sealing** (first egg after 2 days + 40 days egg to adult: the M1 brood table × `foundingBroodDurationRatio` 5/6) | *L. niger* queens at 24.5 °C had their first workers about 42 days after the flight (`szabo2023`, `sp`). The founding brood uses the M1 stage table times one ratio, so the founding timeline and the colony timeline cannot drift apart. Revised from 50 (§13). |
 | N3 | ADR-006 §8 founding hazard as one rate | `foundingHazardPerGameHour` | one rate, 0.002 per game hour; an optional split surface/shaft (§3.6) | One rate meets the ≥ 18 of 20 seed band (§9) and keeps the schema small. |
-| N4 | ADR-006 §7.3 auto-marking "skipping cells … at the moist value" | moist span | **wet span** for rooms whose ceiling lies within `rainWetDepthCm` of the ground or of an open entrance, moist below | Risk 5 of ADR-006: with the moist value the colony digs shallow rooms that the next rain brings down. |
+| N4 | ADR-006 §7.3 auto-marking "skipping cells … at the moist value" | moist span | **wet span** for rooms whose ceiling lies within `rainWetDepthCm` of the ground or of an open entrance, moist below | Risk 5 of ADR-006: with the moist value the colony digs shallow rooms that the next rain brings down. **Confirmed 2026-12-10 (§14.1)** after M2-G built the moist value: the check uses the class each ceiling cell would have in a rain of intensity 1. |
 | N5 | ADR-006 §7.3 crowding with `nestAreaPerEntityCm2` 0.05 | `expandAboveRatio` *tuning*, no value | keep 0.05, set `expandAboveRatio` **0.10** (= expand when a room has less than 0.5 cm² of section per entity) | Changing the existing key would change the M1 sizing rule; the ratio carries the new meaning (§6.1). |
 | N6 | spec §5 "1 in 1,000 survives" and plan "threats end the run" | very lethal founding | about 3 % founding deaths per run in default difficulty | The exit band asks for ≥ 18 of 20 seeds reaching OPEN. Higher hazards belong to harder difficulty levels (§3.6). |
 | N7 | ADR-006 §9.1 collapse rule | deterministic | keep deterministic (probability 1 at a trigger) | Asked for "collapse probability on triggers": a probability would need a draw per ceiling run and an ADR addendum, and makes the rain test noisy. §1.5 gives the rule and an optional vibration factor. |
@@ -427,7 +428,7 @@ whether game nests look right.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `autoRoomBlockWidthCm` / `HeightCm` | 6 / 4 | 4–8 / 3–5 | cells | ADR-006 §7.3 | des | no | The block the colony digs for a missing room kind. 24 cells (above the 16-cell room minimum); 6 ≤ moist span 8; stands in rain only below `rainWetDepthCm` (N4). |
+| `autoRoomBlockWidthCm` / `HeightCm` | 6 / 4 | 4–8 / 3–5 | cells | ADR-006 §7.3 | des | no | The block the colony digs for a missing room kind. 24 cells (above the 16-cell room minimum); 6 ≤ moist span 8; stands in rain only below `rainWetDepthCm` (N4). If its ceiling would be rain-wet, the block is 4 wide (§14.1). |
 | `autoTunnelCm` | 6 | 3–12 | cells | ADR-006 §7.3 | des | no | Tunnel length from the QUEEN room to a new room. |
 | `autoMarkCellsPerWindow` | 4 | 1–8 | cells per colony window | ADR-006 §7.3 | des | no | Per 10-tick window: fast enough that marks are never the bottleneck (diggers are). |
 | `autoMarkCellsMax` | 24 | 8–64 | cells | ADR-006 §7.3 | des | no | One room block at a time. |
@@ -594,10 +595,11 @@ Sources in M2 are corpses only. Waste (frass, prey remains) has no entities yet;
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `corpseInfectiousAfterRealDays` | 2 | 1–3 | real days after death | pull2018 | rel | yes | Life history: 0.153 gd, 1,105 ticks (110 s at 1×). With the 60 s death cue and normal undertaking, corpses leave long before; only a backlog makes them infectious. *Metarhizium*-killed *L. neglectus* cadavers sporulate 1–3 days after death, up to 12 million conidia each (`pull2018`). Revised from 3 (§13). |
 | `roomExposurePerCorpsePerRealDay` | 0.02 | 0.005–0.1 | probability per real day per infectious corpse in the room | pull2018 | des | no | Life-history rate: 0.261 per game day; per 10-tick visit 3.62 × 10⁻⁴. See the check below. Anchor for band D2: ants kept 30 days with one sporulating pupa died of infection in 42 % of cases (`pull2018`). |
-| `contactTransmissionFraction` | 0.05 | 0.01–0.2 | probability per contact with an exposed ant | konrad2012 | des | no | Uses the existing contact pass (`contactTick`). Tuning anchor: over 2 days, 37 % of 5 nestmates sharing a 5.5 cm dish with one exposed worker carried conidia (`konrad2012`). |
+| `contactTransmissionFraction` | 0.05 | 0.01–0.2 | probability per contact with an exposed ant | konrad2012 | des | no | Contacts are trophallaxis exchanges and, since §14.2, proximity allogrooming contacts. Tuning anchor: over 2 days, 37 % of 5 nestmates sharing a 5.5 cm dish with one exposed worker carried conidia (`konrad2012`). |
 | `contactInfectionKillFraction` (*new*) | 0.05 | 0.02–0.1 | fraction of contact-route infections that die | konrad2012 | rel | no | Spores picked up from an exposed nestmate are a low dose: 64 % of nestmates got low-level infections, 2 % died (`konrad2012`). Without this key contact spread would kill at the room rate (0.6) and be far too lethal. One more key in `tuning.disease`. |
-| `groomingClearFraction` | 0.20 | 0–0.5 | probability per contact of an exposed ant with a healthy nestmate | konrad2012, cremer2007 | des | yes | Allogrooming removes spores (`cremer2007`, qualitative); allogrooming of exposed *L. neglectus* rises in the first 2 days only, and washing spores off 3 h after exposure prevents infection (`konrad2012`). No per-contact efficacy was measured. Set 0 for the no-grooming control test. |
-| `selfGroomClearPerRealDay` | 0.5 | 0.1–2 | rate per real day | — | des | no | Life-history rate: 6.52 per game day. Over the 0.077 gd carry phase about 40 % clear themselves. |
+| `groomingClearFraction` | 0.20 | 0–0.5 | probability per contact of an exposed ant with a healthy nestmate (trophallaxis or proximity allogrooming, §14.2) | konrad2012, cremer2007 | des | yes | Allogrooming removes spores (`cremer2007`, qualitative); allogrooming of exposed *L. neglectus* rises in the first 2 days only, and washing spores off 3 h after exposure prevents infection (`konrad2012`). No per-contact efficacy was measured. Set 0 for the no-grooming control test. |
+| `selfGroomClearPerRealDay` | 0.5 | 0.1–2 | rate per real day | — | des | no | Life-history rate: 6.52 per game day. Over the 0.077 gd carry phase about 40 % clear themselves. Unchanged 2026-12-10 (§14.2). |
+| `allogroomContactsPerRealDay` (*new* 2026-12-10) | 8 | 4–16 (validator 0–20; 0 turns the proximity rule off) | grooming contacts per real day of an exposed ant inside a nest with at least one other ant in its 4 cm bucket | konrad2012, hughes2002, walker2009, okuno2012 | des | yes | §14.2. Life-history rate: 104.3 per game day, 0.1448 per 10-tick visit. Each contact runs the existing contact rule (clear at `groomingClearFraction`, pass spores at `contactTransmissionFraction`). With 0.20 per contact an exposed ant in a nest is groomed clean within its carry phase with probability 1 − e^(−1.6) ≈ 0.80 if every partner is healthy. |
 | `nurseBroodGroomClearFraction` | 0.30 | 0–0.5 | per nurse visit to an exposed brood item | — | des | no | Nurses clean brood. |
 | `exposedCarryRealDays` | 1 | 1–2 | real days | pull2018, konrad2012 | rel | yes | Conidia penetrate the cuticle within 24–48 h and lose their transferability within 48 h (`pull2018`, `konrad2012`). 0.077 gd, 552 ticks (55 s at 1×). |
 | `infectionLethalRealDays` | 3 | 2–5 | real days after infection | konrad2012, pull2018 | rel | yes | Exposure → death = `exposedCarryRealDays` + this = 4 real days (range 3–7). At the LD50 dose 20 % of isolated *L. neglectus* were dead by day 3 and 60 % by day 5 after exposure, so the median death of those that die falls near day 4 (`konrad2012`); incubation 1–2 days after penetration (`pull2018`). 0.230 gd, 1,657 ticks. Revised from 5 (§13; the research pass proposed keeping 5, which put every death at day 6, after all observed deaths). |
@@ -611,7 +613,7 @@ grooms most of the rest; perhaps 20–30 % become infected and 60 % of those die
 source: an epidemic over several game days, which undertakers stop. Ants infected by contact
 with an exposed nestmate die only 5 % of the time, so spread by contact alone fizzles out. In a
 well-run nest corpses are gone in about 1–2 minutes of sim time and disease deaths are near zero.
-D3 still holds: grooming clears room-exposed ants before they become infected.
+D3 still holds: grooming clears room-exposed ants before they become infected. (Revised 2026-12-10: with grooming only at trophallaxis exchanges it did not, and a sustained corpse source saturates the test; see §14.2 for the proximity rule and the new D3.)
 
 ### 7.3 Disease bands (for M2-H tests)
 
@@ -619,7 +621,8 @@ D3 still holds: grooming clears room-exposed ants before they become infected.
 | --- | --- | --- |
 | D1 | no corpses inside, 1 gd | 0 exposures |
 | D2 | 200-worker nest, undertakers disabled, 10 corpses in the brood room, 2 gd | ≥ 10 % of room occupants exposed; ≥ 1 disease death in 18 of 20 seeds |
-| D3 | D2 with `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 | disease deaths ≥ 2× those of D2 (seed median) |
+| D3 | Grooming pulse (revised 2026-12-10, §14.2): 200-worker nest, undertakers on, no corpses; at tick 600 the 20 lowest-index workers standing in a room are set EXPOSED (room route); count DISEASE deaths of that cohort up to tick 4,200. Arm A default tuning, arm B `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0, same 20 seeds | pooled deaths B / A ≥ 2.0 (expected 3–4); B > A in ≥ 16 of 20 seeds; deaths per cohort ant A 0.04–0.18 (expected about 0.10), B 0.28–0.45 (expected 0.36) |
+| D3b | Report only (the old D3): D2 against D2 with `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 | printed, not a gate; expected about 1.5–3× (a sustained source re-exposes cleared ants, §14.2) |
 | D4 | `m2-nest` one game year | disease deaths ≤ 1 % of all deaths in 18 of 20 seeds |
 
 ---
@@ -671,6 +674,7 @@ D3 still holds: grooming clears room-exposed ants before they become infected.
 | `foundingReserveUgSugar` / `foundingProteinUgPrey` | — | stock | 1,100 / 750 µg | — |
 | `roomExposurePerCorpsePerRealDay` | 0.02 | life-history rate | 0.261 | 3.62 × 10⁻⁴ per visit |
 | `selfGroomClearPerRealDay` | 0.5 | life-history rate | 6.52 | 0.00905 per visit |
+| `allogroomContactsPerRealDay` (§14.2) | 8 | life-history rate | 104.3 | 0.01448 per tick, 0.1448 per visit |
 
 ---
 
@@ -888,7 +892,7 @@ need a schema field or a decision (§11.1).
 | `foundingPickTimeoutS`, `foundingHazardPerGameHour` | `tuning.founding` |
 | §5 climate rows | `tuning.climate` (`depthCurveQ16` table generated by a tool from `dailyDampingDepthCm`); `broodDayNightOffsetC` (*new*, M3); `broodHumidityMaxQ8` dropped (fixed 255 if the schema keeps the field) |
 | `tunnelAntsPerCmWidth` | `tuning.tunnel` |
-| §7 disease rows | `tuning.disease` (*new* section, M2-H), including `contactInfectionKillFraction` (*new*) |
+| §7 disease rows | `tuning.disease` (*new* section, M2-H), including `contactInfectionKillFraction` (*new*) and `allogroomContactsPerRealDay` (*new* 2026-12-10, §14.2) |
 | sources | every key cited here is in `bibliography.md` and so in the generated `bibliography.json`; a data row cites them in its `sources` field |
 
 ---
@@ -960,3 +964,202 @@ field-guide values.
 
 Not changed (gap unresolved): the M1 egg, larva and pupa durations (12 / 18 / 18 real days at
 25 °C) and `queenFreshMassMg` 12.
+
+---
+
+## 14. Revision 2026-12-10 (two balance questions from the M2 sim lanes)
+
+Two questions came back from the lanes: the span that colony marking plans with (ADR-006 §7.3
+against risk 5, raised in the M2-G addendum of 2026-12-10), and band D3, which M2-H missed
+(ADR-006 M2-H addendum of 2026-12-09). Both are decided here. No data JSON is changed by this
+file. The developer changes are listed at the end of each part.
+
+### 14.1 Colony marking plans with the rain-wet span
+
+**Decision.** Keep N4: colony marking (ADR-006 §7.3) checks every ceiling run against the span
+of the moisture class each ceiling cell **would have in a rain of intensity 1**. That class is
+used even when it is not raining, because colonies mostly mark in dry weather. It is not the
+class the cell has at the time of marking, and it is not always the moist class. M2-G built the
+moist value because the ADR text says so. The ADR text and risk 5 disagree, and risk 5's response
+("the span check in §7.3 at the wet value") is the intended rule. The architect should record
+this in an ADR-006 addendum.
+
+**Biology.**
+
+- Real chambers are millimetre arches. *L. niger* chambers are presumably about 1 cm high (§4.1,
+  `chamberHeightRealMm`). Real nests are top-heavy, with most of the chamber area near the surface
+  (`tschinkel2004`, `mikheyev2004`), and they come through rain. So real soil cohesion holds real
+  chambers when wet. The game's spans are an abstraction on an exaggerated grid (§0.2, §1.3), and
+  biology cannot set their value directly.
+- What biology does constrain is behaviour. *Atta* workers avoid digging in near-saturated clay,
+  and group excavation falls to almost nothing near saturation (`pielstrom2014`). *Atta* colonies
+  close their openings during heavy rain (`kleineidam2000`). Colonies therefore do not put new
+  excavation into the soil that rain soaks.
+- No study reports a nest losing part of its workforce to chamber collapse at each shower. In
+  the game a collapse kills by burial (BURIED, ADR-006 §9.1). With the moist value, a colony
+  would dig rooms that its next rain drops on its own nurses, six times a year in `m2-nest`, and
+  the player could not stop it. That matches neither biology nor the ADR's intent.
+- What real nests do show after rain is surface damage that the ants repair: flattened mounds
+  and crater rims, and re-opened entrances (§4.1 `moundHeightCm`, §11.1 Q7; `des`, no *L. niger*
+  measurement found, VERIFY in §11.2 item 7). The game keeps that damage for the player's own
+  wide, shallow blueprints. Those still fall in rain, which is the lesson of the field guide and
+  of F11.
+
+**Rule (for the developer, `dig.ts` colony marking and the missing-kind block):**
+
+1. `plannedMoisture(cell)` = WET if any of these holds, else the base class from the soil block:
+   - the cell lies within `rainWetDepthCm` of the ground (row < 10 at the default);
+   - it is within the rain path length of an open entrance, by the same metric `SoilMoisture`
+     uses in rain (M2-G addendum item 2);
+   - it lies at or below `groundwaterDepthCm − rainGroundwaterRiseCm` (110 cm in the garden).
+2. The span of a planned ceiling run is the smallest span of its cells at their planned class,
+   times `ceilingSpanRatio` (the collapse rule of M2-G addendum item 3, fed with planned classes).
+   A cell is skipped if marking it would make a planned run longer than that span.
+3. The missing-kind block (`autoRoomBlockWidthCm` 6 × `autoRoomBlockHeightCm` 4) keeps its place.
+   If its ceiling run would exceed the planned span, it is narrowed to the planned span (4 in
+   topsoil, giving 4 × 4 = 16 cells, still the room minimum). It is not moved.
+4. Player DIG_MARK and blueprints are not checked (unchanged).
+5. No new tuning key. The rule uses `rainWetDepthCm`, `groundwaterDepthCm`,
+   `rainGroundwaterRiseCm`, the material spans and `ceilingSpanRatio`.
+
+The founding chamber (4 wide, ceiling inside the wet layer) meets the wet span of 4 exactly
+(§1.3 `spanWetCm` TOPSOIL note), so founding is unaffected.
+
+**Tests.** (a) Unit test on a pure-topsoil section like `m2-rain-collapse`: a crowded 4 × 4 room
+with its ceiling at row 3 is marked for 2,000 ticks. Then no colony-marked ceiling run inside the
+wet layer is longer than 4 cells, and a crowded room at depth 30 grows to at most 8 wide. (b) The
+same section dug out, then one rain: 0 cells fall from colony-marked rooms. (c) F12 in M2-E.
+
+**Expected effect on the year bands (`m2-nest`, against M2-G as built with the moist span):**
+
+| Band | Moist span (as built) | Wet span (this decision) | Band change |
+| --- | --- | --- | --- |
+| F12 BURIED deaths from colony rooms | fails in most seeds: any colony room wider than 4 with a ceiling in the top 10 cm (or near the shaft) falls at the first check of each rain | 0 | none |
+| F7 workers | a little low; each burial event kills the nurses and brood in the top rooms | 1,200 (unchanged target) | none |
+| F8 nest air | in band, with LOOSE debris that is dug again | about 1,700 cm²; growth is pushed below the wet layer, and crowding still sets the total (§6.1) | none |
+| F9 deepest cell | about 45 cm | deeper by a few cm, median about 50 cm | none (25–70 holds) |
+| F10 mound per worker | inflated: debris from collapses is dug a second time | about 1.4 (air dug per worker); the conservation identity holds either way | none |
+| F14 rooms | — | +0 to +1 (narrow upper rooms) | none (4–10 holds) |
+| A2 top-heaviness | — | lower; report-only already for this reason (§9) | none |
+
+### 14.2 Disease: proximity allogrooming and a pulse test for D3
+
+**What failed and why.** With grooming only at trophallaxis exchanges, an exposed ant is cleared
+almost only by self-grooming: P(not cleared during the carry) = (1 − 0.00905)^55 = 0.606. A fed
+colony has 4–12 groomings per run, so setting `groomingClearFraction` to 0 removes almost
+nothing. The D2 set-up adds a second problem: 10 sporulating corpses give each occupant about 2.6
+exposures per game day, about 5 over the test. A cleared ant is exposed again, so nearly every
+ant that stays in the room is infected whatever grooming does. This saturation pulls any
+grooming effect toward 1×, even with a strong grooming rule. The model got two things wrong:
+
+- Allogrooming in ants is its own behaviour, not a side effect of feeding. In *L. neglectus*,
+  allogrooming toward treated workers was raised, while trophallaxis rates were "completely
+  independent of treatment" (`konrad2012`). Nestmates groom an exposed worker heavily in the
+  first 30 h, and that grooming removes conidia and lowers the risk of falling sick
+  (`konrad2012`).
+- The grooming effect on survival that the literature shows is the effect on a **pulse**: a
+  dose given once, then ants kept with or without nestmates. Exposed *Acromyrmex* workers
+  "substantially improved survival when they were kept with nest-mates" (`hughes2002`). More
+  allogrooming raised the survival of freshly exposed ants but not of ants already infected
+  (`walker2009`). *Lasius japonicus* raises allogrooming rather than self-grooming when exposed,
+  and survival over 30 days rose with group size (`okuno2012`). Allogrooming does not save ants
+  after a high dose groomed late (`reber2011`, *Formica selysi*). Whether allogrooming lowers
+  colony disease risk overall depends on dose and timing (`theis2015`). None of these papers
+  gives a death ratio for *Lasius* that the game can copy. A 2× effect on a pulse is supported
+  qualitatively (`hughes2002`, `okuno2012`). A 2× effect under a sustained cadaver source is not:
+  there the colony's defence is undertaking, not grooming (`pull2018`: 42 % of ants housed with
+  a sporulating pupa died).
+
+**Decision: (a) plus a revised D3 test (c), with no retune of existing values.**
+
+1. **New rule, proximity allogrooming.** On the physiology visit of an EXPOSED worker or queen
+   (either route), after the self-grooming draw fails:
+   - Condition: the ant is on a nest layer (`nestOfLayer(layer) ≥ 0`), and its own 4 cm bucket
+     of `LayeredSpatialHash` holds at least one other entry. Range: the own bucket, not 3 × 3.
+     Surface ants get self-grooming only (grooming happens in the nest).
+   - Draw (new stream `ALLO`): a contact happens with probability
+     `allogroomContactsPerTickQ32 × periodTicks`, which is 0.1448 per 10-tick visit at the default.
+     There is at most one contact per visit.
+   - Partner (new stream `PARTNER`): k = ⌊u × (n − 1)⌋ over the bucket's sorted range, skipping
+     the ant itself. Then run the existing contact rule `#contact(exposed, partner)`: if the
+     partner is healthy it is exposed by contact at `contactTransmissionFraction`, and the
+     exposed ant is groomed clean at `groomingClearFraction`. A partner that is not healthy makes
+     the contact a no-op. Use their own draw streams (or a stream offset) for these two draws, so
+     that a trophallaxis contact of the same ant in the same tick does not reuse the same
+     numbers.
+   - Add a diagnostic counter `allogroomContacts` (not state).
+   - No allocation (bucket start and count are scalar reads), no new state, and no protocol
+     change. The `disease` tuning section is hashed by M2 scenarios, so the m2-nest golden save
+     is re-pinned. Every legacy hash is unchanged (disease is off there).
+2. **New key** in `tuning.disease`: `allogroomContactsPerRealDay` = **8** (range 4–16; validator
+   0–20; 0 turns the rule off). Class: life-history rate, converted like
+   `selfGroomClearPerRealDay` (`lifeHistoryRateQ32`): 104.3 per game day, 0.01448 per tick.
+   Code `des`, VERIFY. Anchor: one grooming contact every 3 real hours while exposed. Each contact
+   clears the dose below the infective level with 0.20, so allogrooming clears at 1.6 per real
+   day, about 3× self-grooming (0.5). This is consistent with *Lasius* raising allogrooming
+   rather than self-grooming (`okuno2012`) and with heavy early grooming (`konrad2012`).
+3. **Unchanged:** `groomingClearFraction` 0.20, `selfGroomClearPerRealDay` 0.5,
+   `contactTransmissionFraction` 0.05, `contactInfectionKillFraction` 0.05,
+   `nurseBroodGroomClearFraction` 0.30 (still unused until brood carries the state).
+   Konrad's 37 % of nestmates carrying conidia, and 64 % with low-level infections, are mostly
+   below the game's "exposed" dose. Raising `contactTransmissionFraction` toward them would push
+   contact spread above one new exposure per exposed ant and start low-dose epidemics, so it
+   stays.
+
+**Expected numbers** (10-tick physiology period, 55 visits in the 552-tick carry):
+
+- Self only: P(not cleared) 0.606. With proximity allogrooming, with all partners healthy and
+  present: 0.606 × e^(−1.60) ≈ 0.12. With a 10 % exposed cohort and 80 % of visits in company:
+  about 0.19.
+- Contacts per exposed ant before it is cleared or infected: about 3.5. New contact exposures per
+  exposed ant: about 0.16. Contact-route deaths per contact exposure: about 0.19 × 0.05 ≈ 1 %.
+  Contact spread stays far below one new case per case and fizzles.
+- D2 (sustained source): exposure is unchanged (≥ 10 % band unchanged). Infection per exposure
+  falls from 0.61 to about 0.15, but ants that stay in the room keep being re-exposed, so D2
+  still has disease deaths in every seed. The old ratio, now D3b, is report-only, expected about
+  1.5–3×.
+- D4 and F16: fewer disease deaths than before. The bands are unchanged and easier to meet.
+
+**D3, revised (the band in §7.3).** Grooming pulse, 20 seeds, same seeds in both arms:
+
+| Item | Value |
+| --- | --- |
+| Set-up | the D2 nest (200 workers), undertakers **on**, no corpses placed; warm-up 600 ticks |
+| Pulse | at tick 600, the 20 lowest-index living workers on a nest layer whose cell is in a room (`roomOf ≥ 0`) are set EXPOSED, room route (`DiseaseSystem.expose(i, false)`) |
+| Window | to tick 4,200 (3,600 ticks). Cohort deaths fall at about 552 + 1,657 = 2,209 ticks after the pulse; their corpses become sources only 1,105 ticks after death, and a re-exposure then could not kill inside the window |
+| Count | DISEASE deaths among the 20 cohort ids |
+| Arm A | default tuning |
+| Arm B | `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 |
+| Band | pooled deaths B / A ≥ 2.0 (expected 3–4); B > A in ≥ 16 of 20 seeds; deaths per cohort ant: A 0.04–0.18 (expected about 0.10), B 0.28–0.45 (expected 0.6 × 0.606 = 0.36) |
+
+The self-only arm B equals the analytic 0.36 whatever the nest does, which makes it a check on
+the conversion. Arm A depends on company and on healthy partners. Pooled over 400 cohort ants,
+A ≈ 40 ± 6 and B ≈ 146 ± 10 deaths, so the 2.0 gate has a wide margin.
+
+**Unit tests for the developer:**
+
+- Pairs of one exposed and one healthy ant alone in a bucket, self-grooming 0, 2,000 pairs:
+  cleared by allogrooming within the carry in 0.77–0.83.
+- An exposed ant alone in its bucket gets no allogrooming contacts.
+- With `allogroomContactsPerRealDay` 0, the results are identical to the trophallaxis-only model
+  (same hash on a disease test scenario).
+- The partner is exposed by contact at about 0.05 per contact.
+- D1: still 0 exposures without corpses.
+
+### 14.3 Sources added
+
+`hughes2002`, `walker2009`, `okuno2012`, `reber2011` and `theis2015` are new entries in
+`bibliography.md`. Their abstracts were read on Europe PMC (Crossref metadata) on 2026-12-10, and
+only claims in the abstracts are used. For `walker2009` the full text (PMC2781909) was also read.
+`ugelvig2007` is now `verified` from its abstract: it shows contact immunity and brood avoidance,
+not grooming efficacy, and it is not cited for a value. The new claims taken from `konrad2012`
+(allogrooming raised toward treated ants, trophallaxis independent of treatment, grooming
+heaviest in the first 30 h) are from its full text, which was already opened.
+
+| Row | Old | New | Source | Conf | Data key (§12) |
+| --- | --- | --- | --- | --- | --- |
+| Colony span check (§7.3 of ADR-006, N4) | moist (as built) | planned rain class (§14.1) | pielstrom2014, kleineidam2000 (behaviour, `rel`) | des | none (rule; ADR-006 addendum) |
+| `autoRoomBlockWidthCm` when its ceiling is rain-wet | 6 | 4 (narrowed) | — | des | none (rule) |
+| `allogroomContactsPerRealDay` | — | 8 (4–16) | konrad2012, hughes2002, walker2009, okuno2012 | des | `tuning.disease` (*new*) |
+| D3 (§7.3) | corpse-room ratio ≥ 2× | grooming pulse, pooled B/A ≥ 2.0, B > A in ≥ 16/20 | hughes2002, okuno2012, reber2011 | — | M2-H test |
+| D3b (§7.3) | — | old D3, report-only | — | — | M2-H report |
