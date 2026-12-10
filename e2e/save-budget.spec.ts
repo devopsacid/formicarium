@@ -23,7 +23,9 @@ async function watchFirstFrame(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const g = globalThis as unknown as {
       __fmFirstFrame?: number;
-      __formicarium?: { client: { loaded: { tick: number } | null } };
+      __formicarium?: {
+        client: { loaded: { tick: number } | null; status: { tick: number } | null };
+      };
     };
     const poll = (): void => {
       const fm = g.__formicarium;
@@ -31,7 +33,9 @@ async function watchFirstFrame(page: Page): Promise<void> {
       const hudTick = Number(tickEl?.getAttribute('data-value') ?? 'NaN');
       const loaded = fm?.client.loaded ?? null;
       // the HUD tick is written from the frame loop after the renderer drew the loaded snapshot
-      if (loaded !== null && hudTick >= loaded.tick && g.__fmFirstFrame === undefined) {
+      const drawn = document.querySelector('#view canvas') !== null;
+      const reached = drawn ? hudTick : (fm?.client.status?.tick ?? -1);
+      if (loaded !== null && reached >= loaded.tick && g.__fmFirstFrame === undefined) {
         g.__fmFirstFrame = Date.now();
         return;
       }
@@ -122,6 +126,7 @@ test.describe('save and load budget at 20k ants', () => {
     console.log(`BUDGET ${JSON.stringify(result)}`);
     expect(errors).toEqual([]);
     if (browserName === 'chromium') {
+      expect(loadMs).toHaveLength(RUNS);
       expect(result.saveMedianMs).toBeLessThanOrEqual(BUDGET_MS);
       expect(result.loadMedianMs).toBeLessThanOrEqual(BUDGET_MS);
     }

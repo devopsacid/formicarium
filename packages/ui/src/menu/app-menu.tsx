@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { formatNumber, t } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
 import { focusableIn, type FocusHandlers } from '../release-focus.ts';
@@ -47,7 +47,10 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
     extra?.();
   };
 
-  useEffect(() => {
+  // A layout effect: the outside-click listener must be attached when the panel first shows. A
+  // passive effect runs after paint, so on a loaded machine a click right after the panel appeared
+  // (WebKit CI) came before the listener and left the menu open.
+  useLayoutEffect(() => {
     if (!open) return undefined;
     if (viaKeyboard.current) {
       const panel = root.current?.querySelector<HTMLElement>('.app-menu-panel');
