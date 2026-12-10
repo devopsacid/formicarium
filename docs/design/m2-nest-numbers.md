@@ -323,7 +323,7 @@ room C is deeper than `rainWetDepthCm` and 8 ≤ moist span 8. The result is det
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `foundingFirstEggRealDays` | 2 | 1–5 | real days after sealing | — | des | yes | Life history: 0.153 gd, 1,105 ticks. Claustral queens begin laying within days of sealing (`gen`, keeping reports; no figure cited). |
-| `foundingEggBatchCount` | 15 | 10–25 | eggs | — | des | yes | First batch; laying then pauses until the first nanitic ecloses. At `eggBaseRatePerRealDay` 1 (13.04 per game day) the batch takes 1.15 gd. Without the pause the queen would lay about 50 eggs before the first worker, which her reserves cannot raise. With M1 survival (0.9 × 0.9 × 0.98) 15 eggs give about 12 adults. |
+| `foundingEggBatchCount` | 12 | 10–25 | eggs that become workers | holldobler1990 | des | yes | First batch; laying then pauses until OPEN (as built, M2-F). At `eggBaseRatePerRealDay` 1 (13.04 per game day) the batch takes 0.92 gd. Without the pause the queen would lay about 50 eggs before the first worker, which her reserves cannot raise. The sim has no brood mortality in founding, so this counts only the eggs that are raised: the trophic and eaten eggs of a real claustral batch (`holldobler1990`, general) are inside the protein buffer, which stands for the queen's salivary secretions and trophic eggs. Revised from 15 (§15.1). |
 | `naniticCountCount` | 10 | 5–15 | workers | spec §5, M1 2.1 | gen | yes | Unchanged from the M1 file. The first `naniticCount` eclosions are nanitics (ADR-006 §8). |
 | `naniticSizeRatio` | 0.70 | 0.6–0.85 | × worker length | — | des | yes | Nanitics are noticeably smaller than later workers (`holldobler1990`, general). 0.7 × 4 mm = 2.8 mm, near the small end of the worker range (3–5 mm, `seifert2007`). `size` column 28 (0.1 mm). |
 | `naniticMassRatio` | 0.343 | 0.22–0.61 | × worker mass | derived | des | yes | Size ratio cubed. 0.53 mg fresh. |
@@ -360,21 +360,23 @@ over 4.34):
 
 | Item | Formula | µg sugar | µg prey |
 | --- | --- | --- | --- |
+| queen before the seal (revised §15.2) | 130 µg/gd × 0.57 gd | 75 | — |
 | queen upkeep while sealed | 130 µg/gd × `foundingQueenMetabolismRatio` 0.75 × 4.4 gd | 429 | — |
-| larval sugar | 13.5 larvae × 59.07 × 0.343 | 274 | — |
-| nanitic upkeep until food | 10 × 22 µg/gd (rest × 1.75) × about 0.7 gd | 150 | — |
-| larval protein | 13.5 larvae × 118.14 × 0.343 | — | 547 |
-| eggs | 15 × 3.07 | — | 46 |
-| **sum** | | 853 | 593 |
-| **with margin** | × 1.3 sugar, × 1.25 prey | **1,100** (1,109) | **750** (741) |
+| larval sugar | 12 larvae × 59.07 × 0.343 | 243 | — |
+| nanitic stocks at eclosion (revised §15.2; replaces "nanitic upkeep until food" 150) | 10 × (5 reserve + 17 crop) | 223 | — |
+| larval protein (revised §15.1) | 12 larvae × 118.14 × 0.343 | — | 486 |
+| eggs | 12 × 3.07 | — | 37 |
+| **sum** | | 970 | 523 |
+| **with margin** | × 1.3 sugar, × 1.25 prey | **1,250** (1,261) | **750** (654; kept) |
 
-Expected use by OPEN (3.3 gd after sealing): queen 97.5 × 3.3 = 322, all larval sugar 274, a
-little nanitic upkeep: about 630 of 1,100 µg sugar (about 43 % left), and all 593 of 750 µg prey
-(about 21 % left), both inside band F6.
+Expected use by OPEN (revised §15, from the M2-F measurement of 803 µg sugar and 654 µg prey
+used by 15 larvae): about 742 of 1,250 µg sugar (about 41 % left) and 523 of 750 µg prey (about
+30 % left), both inside band F6. The nanitics' upkeep until food is paid out of their own stocks,
+so it is not a second item.
 
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `foundingReserveUgSugar` | 1,100 | 900–1,500 | µg sugar (stock) | derived | des | yes | Put in `reserve`, above the normal queen cap (130) while founding (ADR-006 §8). **1,300** if the sim has no `foundingQueenMetabolismRatio` (full 130 µg/gd for 4.4 gd). Counted as initial stock in the energy ledger. Revised from 800 (§13): sealed-queen upkeep 0.3× → 0.75× and the shorter founding. |
+| `foundingReserveUgSugar` | 1,250 | 900–1,500 | µg sugar (stock) | derived | des | yes | Put in `reserve`, above the normal queen cap (130) while founding (ADR-006 §8). Counted as initial stock in the energy ledger. Revised from 800 (§13): sealed-queen upkeep 0.3× → 0.75× and the shorter founding. Revised from 1,100 (§15.2): the nanitics' stocks (223 µg) come out of this reserve, and the pre-seal upkeep is now counted. |
 | `foundingProteinUgPrey` | 750 | 600–1,000 | µg dry prey equivalent (stock) | derived | des | yes | Protein buffer (`broodFed`). **2,050** if nanitic larvae cost a full worker's protein (N8). |
 | `foundingQueenMetabolismRatio` | 0.75 | 0.5–1.0 | × queen rest metabolism | tschinkel1993, porter1993 | rel | yes | Sealed *S. invicta* queens spend 0.029 J per mg lean mass per hour at 30 °C (`tschinkel1993`); scaled to a 12 mg queen with the fire-ant lean share (29 %) and to 25 °C with respiration doubling per 10 °C (`porter1993`) that is about 100 µg sugar per day, 0.8× the game's 130 µg/gd rest rate (derived; the lean share is the weak link). A strong depression (0.3) is not supported. 97.5 µg/gd. Ends at OPEN. Revised from 0.3 (§13). |
 | `foundingQueenMassLossFraction` | 0.5 | 0.4–0.65 | fraction of fresh mass | tschinkel1993, holldobler1990 | rel | yes | Claustral *S. invicta* queens lose 54 % of live mass and 73 % of fat (`tschinkel1993`). Field-guide fact only. Revised from 0.4 (§13); the M1 row (`m1-colony-numbers.md` §2.1) should follow in the data pass. |
@@ -622,7 +624,7 @@ D3 still holds: grooming clears room-exposed ants before they become infected. (
 | D1 | no corpses inside, 1 gd | 0 exposures |
 | D2 | 200-worker nest, undertakers disabled, 10 corpses in the brood room, 2 gd | ≥ 10 % of room occupants exposed; ≥ 1 disease death in 18 of 20 seeds |
 | D3 | Grooming pulse (revised 2026-12-10, §14.2): 200-worker nest, undertakers on, no corpses; at tick 600 the 20 lowest-index workers standing in a room are set EXPOSED (room route); count DISEASE deaths of that cohort up to tick 4,200. Arm A default tuning, arm B `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0, same 20 seeds | pooled deaths B / A ≥ 2.0 (expected 3–4); B > A in ≥ 16 of 20 seeds; deaths per cohort ant A 0.04–0.18 (expected about 0.10), B 0.28–0.45 (expected 0.36) |
-| D3b | Report only (the old D3): D2 against D2 with `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 | printed, not a gate; expected about 1.5–3× (a sustained source re-exposes cleared ants, §14.2) |
+| D3b | Report only (the old D3): D2 against D2 with `groomingClearFraction` 0 and `nurseBroodGroomClearFraction` 0 | printed, not a gate; expected about 4–10× (revised §15.4: per-exposure infection 3–5× times the epidemic of uncollected corpses in arm B; the 1.5–3× of §14.2 assumed saturation, which the sim does not reach) |
 | D4 | `m2-nest` one game year | disease deaths ≤ 1 % of all deaths in 18 of 20 seeds |
 
 ---
@@ -644,7 +646,7 @@ D3 still holds: grooming clears room-exposed ants before they become infected. (
 | founding egg / larva / pupa (12 / 18 / 18 × 5/6) | 10 / 15 / 15 d | life history | 0.767 / 1.151 / 1.151 | 5,523 / 8,285 / 8,285 | 9.2 / 13.8 / 13.8 min |
 | egg → adult (founding) | 40 d | life history | 3.068 | 22,093 | 37 min |
 | sealing → first nanitic | 42 d | life history | 3.222 | 23,198 | 39 min |
-| founding batch laid (15 eggs at 13.04 per gd) | 15 d | life-history rate | 1.15 | 8,283 | 14 min |
+| founding batch laid (12 eggs at 13.04 per gd; §15.1) | 12 d | life-history rate | 0.92 | 6,626 | 11 min |
 | nanitic lifespan (434 × 0.7) | 304 d | life history | 23.3 | 167,797 | 4.7 h |
 | `corpseInfectiousAfterRealDays` | 2 d | life history | 0.153 | 1,105 | 1.8 min |
 | `exposedCarryRealDays` | 1 d | life history | 0.077 | 552 | 55 s |
@@ -671,7 +673,7 @@ D3 still holds: grooming clears room-exposed ants before they become infected. (
 | nanitic rest metabolism | 12.5 µg/d | daily rate | 12.5 µg | 17.4 ng per visit |
 | protein per nanitic | 1,540 × 0.343 = 528 µg | life-history total | 40.5 µg | — |
 | larval sugar per nanitic | 770 × 0.343 = 264 µg | life-history total | 20.3 µg | — |
-| `foundingReserveUgSugar` / `foundingProteinUgPrey` | — | stock | 1,100 / 750 µg | — |
+| `foundingReserveUgSugar` / `foundingProteinUgPrey` | — | stock | 1,250 / 750 µg (§15.2) | — |
 | `roomExposurePerCorpsePerRealDay` | 0.02 | life-history rate | 0.261 | 3.62 × 10⁻⁴ per visit |
 | `selfGroomClearPerRealDay` | 0.5 | life-history rate | 6.52 | 0.00905 per visit |
 | `allogroomContactsPerRealDay` (§14.2) | 8 | life-history rate | 104.3 | 0.01448 per tick, 0.1448 per visit |
@@ -690,15 +692,17 @@ intent: the queen digs where she lands after the pick timeout); year runs use `m
 | F1 | Founding success: queen reaches OPEN | — | — | ≥ 18 of 20 seeds (expected deaths about 0.6 per 20) |
 | F2 | Landing → SEALED (headless: 120 s pick timeout, no walk) | 0.56 gd | 0.50–0.65 | 0.45–0.75 |
 | F3 | SEALED → first nanitic ecloses | 3.1 gd | 2.9–3.3 | 2.75–3.55 |
-| F4 | Nanitics eclosed (first 10 eclosions are nanitics; adults at OPEN + 1 gd) | 10 | 8–12 adults | 5–15 |
+| F4 | Nanitics eclosed (the first 10 eclosions are nanitics) | 10 | 8–12 | 5–15 |
+| F4a | Adults at OPEN + 1 gd (revised §15.1; was part of F4) | 12 | 10–13 | 8–15 |
 | F5 | SEALED → OPEN | 3.3 gd | 3.0–3.7 | 2.8–4.2 |
-| F6 | Queen alive at OPEN; reserve left (sugar and prey) | 20–40 % of start | ≥ 10 % | ≥ 5 %, no queen starvation in any seed |
+| F6 | Queen alive at OPEN; reserve left (sugar and prey) | sugar about 40 %, prey about 30 % of start (§15) | ≥ 10 % | ≥ 5 %, no queen starvation in any seed |
 | F7 | Workers one game year after landing | 1,200 | 800–1,700 | 500–2,100 |
 | F8 | Nest air cells (cm²) after one game year | 1,700 | 1,100–2,800 | 800–3,500 |
 | F9 | Deepest cell after one game year | 45 cm | 25–70 | 15–100 |
 | F10 | Mound cells + `moundGrains` / 8, per worker, after one game year | 1.4 | 0.9–2.2 | 0.7–3.0; and exactly (grains dug − grains filled) / 8 in every seed (conservation) |
 | F11 | `m2-rain-collapse`: fallen cells after the first rain check | A ≥ 4, B 0, C 0 | — | in 20 of 20 seeds (deterministic) |
-| F12 | BURIED deaths caused by colony-marked rooms in the `m2-nest` year | 0 | 0 | 0 in 18 of 20, ≤ 5 in every seed (ADR-006 risk 5) |
+| F12 | BURIED deaths caused by colony-marked rooms and tunnels in the `m2-nest` year (tunnels added §15.3) | 0 | 0 | 0 in 18 of 20, ≤ 5 in every seed (ADR-006 risk 5) |
+| F12b | Colony alive at gd 28 of `m2-nest` (queen and ≥ 1 worker) (new §15.3) | — | — | ≥ 19 of 20 seeds |
 | F13 | Brood in flooded cells 0.25 gd after flooding starts | 0 | ≤ 5 % of brood | ≤ 15 % |
 | F14 | Rooms after one game year | 6 | 4–10 | 3–15 |
 | F15 | Max CO₂ index at one game year (colony rule or player entrances aside: one entrance) | below onset | ≤ 128 | ≤ 160 |
@@ -725,6 +729,7 @@ become bands only after the first M2-E runs show where game nests land):
 | --- | --- | --- | --- |
 | A1 | Nest scaling in `m2-nest`: b = ln(air₂₈ / air₁₄) / ln(workers₂₈ / workers₁₄), air and workers at game days 14 and 28 | 0.6–1.2 (real 0.73–1.0) | `nestSizeScalingExponentRatio` (§6.1) |
 | A2 | Top-heavy nest after one game year: share of room air above a quarter of the deepest cell's depth | report only; real nests > 50 % | `chamberShape` (§4.1) |
+| A3 | Cut-off rooms (new §15.3): game days in which a tagged room has no path to the main entrance, and the longest such span | report only; expected 0, and no span longer than 0.1 gd once §15.3 R2 is in | — |
 
 A2 is report-only because the game deliberately pushes rooms below `rainWetDepthCm` (N4, F12), so
 a game nest need not be as top-heavy as a real one.
@@ -807,7 +812,9 @@ mechanics simplified for the game rule; `chambersTunnels` "flat chambers" for *L
 Every `verify = yes` row, and in particular:
 
 1. *L. niger* founding burrow: shaft depth and chamber size; how often under stones.
-2. Time from sealing to the first egg; size of the first egg batch; whether laying pauses.
+2. Time from sealing to the first egg; size of the first egg batch; whether laying pauses; how many
+   first-batch eggs are trophic or eaten, and how many first workers a single *L. niger* queen
+   raises (game: 12 raised eggs, 10 nanitics, §15.1).
 3. Founding queen mass budget: fresh and dry mass at the flight, fat share, mass at the first
    workers; metabolic depression while sealed (0.75 from fire-ant data); does the 0.5 mass loss
    (fire ant) hold for *L. niger*?
@@ -1163,3 +1170,174 @@ heaviest in the first 30 h) are from its full text, which was already opened.
 | `allogroomContactsPerRealDay` | — | 8 (4–16) | konrad2012, hughes2002, walker2009, okuno2012 | des | `tuning.disease` (*new*) |
 | D3 (§7.3) | corpse-room ratio ≥ 2× | grooming pulse, pooled B/A ≥ 2.0, B > A in ≥ 16/20 | hughes2002, okuno2012, reber2011 | — | M2-H test |
 | D3b (§7.3) | — | old D3, report-only | — | — | M2-H report |
+
+---
+
+## 15. Revision 2026-12-10 (founding and rain questions after M2-F)
+
+Four questions came back from M2-F (ADR-006 addendum "M2-F founding as built", item "Open for the
+numbers file") and from M2-BAL1 (D3b). All four are decided here. Data changes are listed in
+§15.5. No source was added, so `bibliography.md` is unchanged.
+
+### 15.1 Founding brood loss: restate the batch, do not model a loss
+
+**Decision.** No brood-mortality rule in founding. `foundingEggBatchCount` 15 → **12**, and F4 is
+split: F4 counts nanitics (10, band unchanged), F4a counts adults at OPEN + 1 gd (12, band 10–13,
+wide 8–15).
+
+**Why.** The 15-egg batch and the 8–12 adult band assumed the M1 survival product (0.9 × 0.9 ×
+0.98), but the sim has no brood mortality, in founding or in M1 (`fm founding` prints that as
+F4a). A rule for founding brood loss would be a new random process with its own key, stream,
+tests and hash, and it would buy the same end state as a smaller batch. In a real claustral
+nest, the eggs that are not raised are mostly trophic eggs or eggs that the queen and the larvae
+eat (`holldobler1990`, general). Their protein feeds the larvae. The game already keeps that
+pathway in the protein buffer (`broodFed`), which stands for the queen's salivary secretions
+and trophic eggs. So `foundingEggBatchCount` now means "eggs that become workers", and the lost
+eggs are inside the buffer. The real batch size and the share of trophic eggs stay VERIFY
+(§11.2 item 2).
+
+**Numbers** (from the M2-F measurement of 654 µg prey and 803 µg sugar used by 15 larvae, that
+is 43.6 µg prey and 20.3 µg larval sugar per egg raised):
+
+| Item | 15 eggs (as built) | 12 eggs |
+| --- | --- | --- |
+| adults at OPEN + 1 gd (F4a) | 15 | 12 |
+| nanitics (F4) | 10 | 10 |
+| ordinary workers in the batch (M1 convention) | 5 | 2 |
+| prey used / left at OPEN, of 750 (F6) | 654 / 12.8 % | 523 / 30 % |
+| batch laid in | 1.15 gd | 0.92 gd |
+
+F2, F3 and F5 do not change: the first egg, the first nanitic and the opening at 3 nanitics are
+the same events. `naniticCountCount` stays 10. Making every egg of the batch a nanitic is closer
+to biology, but it is a separate change and would move F4.
+
+### 15.2 Nanitic stocks against the sugar budget
+
+**Decision.** M2-F's rule stays as built: a nanitic's stocks (reserve scaled by the mass ratio,
+crop a third of the scaled cap) come out of the queen's reserve, so no sugar is created. The
+budget row "nanitic upkeep until food, 150 µg" is replaced by **"nanitic stocks at eclosion, 10 ×
+(5 + 17) = 223 µg"**. The upkeep of a nanitic until food arrives is paid out of those stocks
+(22 µg covers about one game day at 22 µg/gd active and 1.8 gd at rest), so it is not counted a
+second time. The pre-seal upkeep of the queen (130 µg/gd × 0.57 gd = 75 µg), which the first
+budget left out, is added.
+
+Budget (§3.4): 75 + 429 + 243 + 223 = 970 µg; × 1.3 = 1,261. **`foundingReserveUgSugar` 1,100 →
+1,250.** Check against the as-built run: use by OPEN with 12 larvae is about 742 µg (41 % of
+1,250 left). Use by the first food (OPEN + 0.5 gd: the rest of the nanitic stocks, about 154 µg,
+plus about 65 µg of queen upkeep at the full rate) is about 960 µg (23 % left). A slow seed (F5 at
+the wide edge 4.2 gd, plus 70 µg) uses about 1,030 µg (18 % left). With 1,100 the slow seed would
+end at 6 %, which is too thin for the "no queen starvation in any seed" row of F6.
+
+### 15.3 Rain on `m2-nest`: verified on main, the colony still dies in 2 of 5 seeds
+
+**Measurement** (main at `55c860f`, `createScenarioSim({ scenario: 'm2-nest', seed })` stepped to
+gd 20 with the rain triggers wrapped to log fallen cells; one rain in that span, which starts at
+gd 12.00, tick 86,400):
+
+| Seed | Cells fallen at gd 12 | BURIED adults | Adult starvation to gd 20 | Brood cannibalised to gd 20 | Workers gd 12 → gd 20 | Store at the end (sugar / prey) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0 | 0 | 0 | 59 | 86 → 572 | 97 / 12 mg |
+| 2 | 2: (136, 11), (137, 11) | 5 | 112 | 105 | 75 → 0 (gd 16) | 12.4 / 2.1 mg |
+| 3 | 2: (134, 11), (135, 11) | 6 | 114 | 116 | 80 → 0 (gd 16) | 9.8 / 1.5 mg |
+| 4 | 0 | 0 | 0 | 169 | 89 → 534 | 84 / 13 mg |
+| 5 | 0 | 0 | 0 | 28 | 80 → 546 | 90 / 10 mg |
+
+M2-BAL1 helped: in seed 2 only 2 cells fall instead of 6, and the queen is no longer buried. But
+in seeds 2 and 3 the colony is still dead by gd 16. The queen lives on alone with no workers and
+no brood, and the store is nearly full. Burial is the smaller part of the loss. Starvation is the
+larger part: 95 adults died in gd 13–14 in seed 2.
+
+**Diagnosis (numbers side).**
+
+1. *Founding chamber and queen room: not the cause.* The chamber is 4 × 4 at rows 10–13, with its
+   ceiling in the rain-wet layer. The shaft opens its left ceiling cell, so the chamber's
+   ceiling run is 3 cells. That holds even in wet sand (span 3). The queen sat at row 12 and
+   survived.
+2. *Player marks and the entrance rain path: not the cause.* Headless runs have no player marks.
+   The fallen run is about 36 EXIT cost units from the entrance (10 shaft rows, 3 chamber rows
+   and 6 across, at 2 per cell). That is beyond the rain path (2 × `rainWetDepthCm` = 20), so the
+   cells were MOIST, not WET.
+3. *The cause: the unchecked tunnel of the missing-kind block.* The BROOD block took the "below"
+   slot, so the STORE block went to the right of the queen room (`#markBlock`, dir 1), joined by a
+   horizontal tunnel of `autoTunnelCm` = 6 cells at row 12. In both failing seeds the ceiling of
+   that tunnel (row 11) holds SAND pockets of the garden topsoil. SAND spans are dry, moist and
+   wet 2 / 5 / 3, so a 6-cell run exceeds the moist sand span and falls at the first trigger,
+   whatever the weather. `#markBlock` marks the tunnel cells with no `#overspan` check (`dig.ts`,
+   "the tunnel" loop). §14.1 covered the block and the boundary marks, so the claim "F12 is 0 by
+   construction" does not hold for that tunnel. Seeds 1, 4 and 5 had no sand in that ceiling:
+   topsoil moist 8 ≥ 6.
+4. *Why a 2-cell collapse kills the colony.* The two LOOSE cells land in the tunnel row and close
+   the only path between the STORE room and everything else (queen room, brood room, shaft). No
+   rule re-opens debris. `storeReachGate` refuses store drinking away from the store, foragers
+   cannot unload, and nurses cannot fetch. Workers starve and brood is cannibalised beside a full
+   store.
+
+**Rules for the developer.**
+
+- **R1, the block tunnel passes the planned span (`dig.ts`, `#markBlock`).** Every colony
+  (AUTO) mark obeys the §14.1 planned span, and the block's tunnel is no exception. For the side
+  directions (dir 1 right, dir 2 left), the tunnel row is `ty = minY(queen) + (bh >> 1)` and its
+  ceiling row is `ty − 1`. Before placing the block, compute
+  `gapSide = min(autoTunnelCells, max(1, floor(spanMin × ceilingSpanRatio)))`, where `spanMin` is
+  the smallest `#plannedSpan` over the candidate tunnel cells whose cell above is a diggable
+  solid. Place the block at that gap (right: `bx = maxX(queen) + 1 + gapSide`; left: `bx =
+  minX(queen) − gapSide − bw`, with `bw` from `#blockWidth` after the gap is known). Then require
+  `#overspan` to be false for each tunnel cell, counting the block's cells as marked. If any cell
+  fails, try the next direction, as for a block cell. Dir 0 (a vertical tunnel) is unchanged. No
+  new key. Expected: in seeds 2 and 3 the tunnel is 5 cells (moist sand) and nothing falls at
+  gd 12.
+- **R2, colony re-opens collapse debris (`collapse.ts`, `trigger`).** Where a fallen cell's grains
+  land as one LOOSE cell, keep the tag that air cell had and set `MARK_DIG | MARK_AUTO`, instead
+  of clearing the mark. Skip this when the cell is at or below the groundwater line, which is
+  the `#markable` test. Mark it even when the nest has player marks, and do not count it against
+  `autoMarkCellsMax`. This is safe: after a collapse the fallen middle cells are air, so
+  re-opening the floor cell leaves two ceiling stubs, each shorter than half the span, and a
+  crater no wider than the span. The geometry is stable at the next check, for player rooms too.
+  Biology: ants re-excavate blocked galleries after rain. That is `des`, with no *L. niger*
+  measurement, and it belongs under VERIFY item 7 of §11.2. No new key.
+- **Bands.** F12 now counts colony tunnels as well as rooms. New gate F12b: colony alive at gd 28
+  in ≥ 19 of 20 seeds. New advisory A3: cut-off rooms, report only. All three are in §9.
+- **Tests.** (a) Unit: a queen room with a SAND cell in the ceiling row of the right-hand tunnel.
+  The STORE block tunnel is ≤ 5 cells, and after one rain trigger 0 colony cells fall. (b) Unit:
+  a collapse whose debris lands in a one-cell tunnel marks that LOOSE cell DIG|AUTO, and the DIG
+  task re-opens it. (c) `m2-nest` seeds 2 and 3 to gd 20: 0 cells fall at gd 12, and there are
+  more than 400 workers at gd 20. (d) The full-year F12/F12b run in M2-E. This check covered
+  only the first of the six rains.
+
+### 15.4 D3b at 8.3×: the D2 set-up stays
+
+**Decision.** No change to the D2 set-up or its band before the M2 balance pass. The D3b
+expectation becomes **about 4–10×** (report only).
+
+**Why the 1.5–3× was wrong.** §14.2 assumed saturation: about 5 exposures per room occupant over
+the test, so both arms infect nearly everyone. The measured arm A says otherwise. It has 3–13
+deaths of about 200 (mean 6.4), at about 0.09 deaths per exposure (0.15 infected × 0.6 killed).
+That is about 70 exposures in total, roughly 0.35 per ant: most ants are not in the brood room
+most of the time. In that unsaturated regime the ratio is first the per-exposure ratio,
+0.606 / (0.12 to 0.19), so 3–5×. In arm B the disease corpses then become sources too
+(undertakers are off; a corpse is infectious 1,105 ticks after death, so 3 to 4 generations fit
+into 14,400 ticks). That roughly doubles arm B: about 26 primary deaths expected, 53 mean
+measured. 4 × 2 ≈ 8, as measured.
+
+**D2 itself is fine.** D2 asks for ≥ 10 % of room occupants exposed and ≥ 1 disease death in 18
+of 20 seeds. Arm A's minimum of 3 deaths in 5 seeds passes the death row easily (P(0) at a mean of
+6 is under 0.3 %). The §7.2 check ("a few ants per game day" from an untended pile) matches 3 per
+gd. One gap: no harness gates D2 yet. `corpseRoomDeaths` arm A is the D2 run. The developer can
+add the exposure share and the 18/20 count there and make D2 a gate in `fm disease-bands`.
+
+### 15.5 Data and rule changes for the developer
+
+| Row | Old | New | Where | Conf |
+| --- | --- | --- | --- | --- |
+| `foundingEggBatchCount` | 15 | 12 | `lasius_niger.json` `foundingParams` (sources unchanged, verify true) | des |
+| `foundingReserveUgSugar` | 1,100 | 1,250 | `lasius_niger.json` `foundingParams` (sources unchanged, verify true) | des |
+| F4 / F4a | F4 adults 8–12 | F4 nanitics 8–12 (wide 5–15); F4a adults at OPEN + 1 gd 10–13 (wide 8–15), now a gate | `tools/src/founding.ts` `FOUNDING_BANDS` | — |
+| F6 | target 20–40 % | target sugar about 40 %, prey about 30 %; band ≥ 10 % unchanged | `fm founding` | — |
+| R1 | block tunnel not checked | side tunnel shortened to the planned span, `#overspan` per tunnel cell | `dig.ts` `#markBlock` | des |
+| R2 | debris mark cleared | debris LOOSE cell marked DIG \| AUTO with the old tag | `collapse.ts` `trigger` | des |
+| F12 / F12b / A3 | rooms only | rooms and tunnels; F12b colony alive at gd 28 ≥ 19/20; A3 cut-off rooms report | `fm nest` (M2-E) | — |
+| D3b expectation | 1.5–3× | 4–10×, report only | `fm disease-bands` text | — |
+
+Expected `fm founding m2-founding --seeds 20 --gate` after the two data changes: F2, F3 and F5
+unchanged; F4 10; F4a 12; F6 sugar about 41 %, prey about 30 %. The m2-nest golden save and the
+`m2-founding` save-continue pins move (species data is hashed), so the developer re-pins them.
