@@ -185,6 +185,11 @@ jobs:
           set -o pipefail
           pnpm fm bench bench-20k --gate --max-ms 25 | tee bench.txt
           { echo '### Benchmark'; echo '```'; cat bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the nest benchmark (fails when the 20,000-ant mean tick of bench-20k-nest is over 25 ms)
+        run: |
+          set -o pipefail
+          pnpm fm bench bench-20k-nest --ants 20000 --gate --max-ms 25 | tee nestbench.txt
+          { echo '### Nest benchmark'; echo '```'; cat nestbench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # War slice gates (ADR-011): the 10-seed fairness gate of war-symmetric-watch (A's decisive win
   # share inside the band), the war-duel golden replay in Node, and the 2 x 5,000-ant benchmark

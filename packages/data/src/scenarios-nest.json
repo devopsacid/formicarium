@@ -514,86 +514,86 @@
       "carve": [
         {
           "xCm": 16,
-          "yCm": 8,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 24,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "entry"
         },
         {
           "xCm": 144,
-          "yCm": 8,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 24,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "brood"
         },
         {
           "xCm": 272,
-          "yCm": 8,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 24,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "brood"
         },
         {
           "xCm": 400,
-          "yCm": 8,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 24,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "pupa"
         },
         {
           "xCm": 16,
-          "yCm": 68,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 84,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "brood"
         },
         {
           "xCm": 144,
-          "yCm": 68,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 84,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "brood"
         },
         {
           "xCm": 272,
-          "yCm": 68,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 84,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "store"
         },
         {
           "xCm": 400,
-          "yCm": 68,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 84,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "store"
         },
         {
           "xCm": 16,
-          "yCm": 128,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 144,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "queen"
         },
         {
           "xCm": 144,
-          "yCm": 128,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 144,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "store"
         },
         {
           "xCm": 272,
-          "yCm": 128,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 144,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "store"
         },
         {
           "xCm": 400,
-          "yCm": 128,
-          "widthCm": 40,
-          "heightCm": 48,
+          "yCm": 144,
+          "widthCm": 24,
+          "heightCm": 32,
           "tag": "guard"
         },
         {

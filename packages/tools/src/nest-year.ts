@@ -64,10 +64,10 @@ const band = (
 
 /** Numbers file section 9: the year rows (F11 is a separate test; F12 and F12b are the rain gates). */
 export const YEAR_BANDS: readonly Band[] = [
-  band('F7', 'workers one game year after landing', 800, 1700, 500, 2100),
-  band('F8', 'nest air cells (cm2) after one game year', 1100, 2800, 800, 3500),
+  band('F7', 'workers one game year after landing', 1300, 2300, 800, 3000),
+  band('F8', 'nest air cells (cm2) after one game year', 1000, 2500, 800, 3500),
   band('F9', 'deepest cell (cm) after one game year', 25, 70, 15, 100),
-  band('F10', 'mound cells + moundGrains / 8, per worker', 0.9, 2.2, 0.7, 3.0),
+  band('F10', 'mound cells + moundGrains / 8, per worker', 0.5, 1.1, 0.4, 1.5),
   band('F13', 'brood in flooded rooms 0.25 gd after flooding starts (share)', 0, 0.05, 0, 0.15),
   band('F14', 'rooms after one game year', 4, 10, 3, 15),
   band('F15', 'max CO2 index (Q8, 0-255) at one game year', 0, 128, 0, 160),

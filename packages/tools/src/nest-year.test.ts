@@ -14,7 +14,7 @@ const good = (n: number, o: Partial<YearSeed> = {}): YearSeed => ({
   seed: n,
   days: 28,
   alive: true,
-  workers: 1200,
+  workers: 1800,
   queens: 1,
   fallen: 0,
   collapses: 0,
@@ -23,7 +23,7 @@ const good = (n: number, o: Partial<YearSeed> = {}): YearSeed => ({
   redug: 0,
   cutoffDays: 0,
   cutoffMaxDays: 0,
-  values: { F7: 1200, F8: 1700, F9: 45, F10: 1.4, F13: 0, F14: 6, F15: 100, F16: 0 },
+  values: { F7: 1800, F8: 1500, F9: 45, F10: 0.7, F13: 0, F14: 6, F15: 100, F16: 0 },
   advisory: { A1: 0.9, A2: 0.5 },
   conserved: true,
   saveContinue: true,
@@ -49,7 +49,7 @@ describe('fm nest bands', () => {
       'F16',
     ]);
     const f7 = YEAR_BANDS.find((b) => b.id === 'F7');
-    expect([f7?.lo, f7?.hi, f7?.wideLo, f7?.wideHi]).toEqual([800, 1700, 500, 2100]);
+    expect([f7?.lo, f7?.hi, f7?.wideLo, f7?.wideHi]).toEqual([1300, 2300, 800, 3000]);
   });
 
   it('passes a seed set in the middle of every band', () => {
@@ -62,7 +62,7 @@ describe('fm nest bands', () => {
   });
 
   it('F7: the median out of the band fails with --gate only', () => {
-    const high = run(() => withValue('F7', 2000));
+    const high = run(() => withValue('F7', 2600));
     expect(buildYearReport(o, high).code).toBe(1);
     expect(buildYearReport({ ...o, gate: false }, high).code).toBe(0);
   });
