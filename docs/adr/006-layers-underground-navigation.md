@@ -1306,3 +1306,113 @@ Measurements (2026-12-10, load 1.5 to 2.9, `fm disease-bands --seeds 20`, about 
   (the `disease` section gained a key): tick 1200 `e83b571efb010229` -> `4c0a9122604d9df2`,
   continued 600 ticks `0708aee0de72672a` -> `aefff4f169a5f60f`. A rate-0 disease run keeps the
   hash of the trophallaxis-only model (pinned in `disease.test.ts`).
+
+## Addendum 2026-12-10: M2-F founding as built (`lane/m2-f`)
+
+M2-F built the §15 row: `founding.ts` (queen states, `nestSite`, row activation, shaft, chamber and
+seal, claustral feeding, nanitics, the opening rule, the hazard, the run end), the founding branches
+of `queen.ts` and `brood.ts`, the `nestSite` case of `validate-intent.ts` and its FLG1 record in the
+sim's log reader and writer, and `fm founding`. Everything runs only in a scenario that starts with a
+founding queen (`m2-founding`, `m2-nest`), so no legacy hash moved. Where the code differs from, or
+fills in, the text above:
+
+1. **Section 8 as written, with this order of events.** `FoundingSystem` (`SystemId.FOUND`, physiology
+   phase, registered last) keeps one `FoundingLedger` per colony (hash section 12, 24 words per colony,
+   `StateSection` with `read`). LANDED waits `foundingPickTimeoutS` from tick 0. A `nestSite` intent
+   (valid for the player colony in LANDED or WALKING, inside the world and at least
+   `entranceMinSpacingCm` from every entrance; else ignored and still logged) sets the site and starts
+   WALKING at `queenWalkSpeedCmS` (38 pu a tick). DIGGING starts at the site, or where she landed after
+   the timeout. Nest row `c` is the row of colony `c` (declared inactive at load by M2-K): the section is
+   generated (§3.3), **the shaft column is the middle column of the section, else the nearest one whose
+   whole dig is diggable soil** (stones and roots are avoided; if none is clear, the blocking cells are
+   turned to topsoil, the only place grains are created), the anchor is set so that the entrance cell's
+   surface point is the site, the main entrance is registered (SEALED, as its cell is solid), the midden
+   is the site plus the scenario offset. SEALED is entered when the second seal cell is filled.
+2. **Digging.** The queen is not a DIG worker. She removes the grains of 26 cells (10 shaft, then the
+   4 x 4 chamber row by row, alternating direction, tagged QUEEN; the shaft is on the left edge of the
+   chamber) at `queenDigRatio` (1.5) of the reference worker rate (`DigSystem.grainTicksAt`: the data's
+   dig time, material and moisture factors, the rate in Q8, not her size), and drops every grain on the
+   mound of the entrance (`DigSystem.dumpGrainAt`: the accumulator, a mound cell for every eight). She
+   steps into each cell as it opens. Sealing: she walks up the shaft, marks the two top cells FILL, fills
+   them one after the other (`fillTicksAt`, eight grains each from `DigSystem.drawFromMound`, which
+   takes mound cells apart when the accumulator is short), steps back down and settles in the chamber.
+   Soil is conserved (test: planes + entrance accumulators constant).
+3. **Claustral feeding** is a period visit of the system (not the `directFeeding` flag, which the
+   allocation turns off): every physiology period each hungry larva takes one portion from her protein
+   buffer (`broodFed`) and one sugar portion from her reserve, through `BroodSystem.feedLarva`. At
+   spawn the founding queen has `foundingReserveUgSugar` in `reserve` (no crop) and
+   `foundingProteinUgPrey` in `broodFed`; those are the initial stock. `foundingQueenMetabolismRatio`
+   applies to her rest cost while SEALED and NANITICS (`PhysiologySystem.queenRestScaleQ8`, a function of
+   the ledger state, so a load needs no repair). The lay gate (`QueenFoundingGate`) forbids laying before
+   the seal, opens at `sealed + foundingFirstEggRealDays` with the accumulator full, allows
+   `foundingEggBatchCount` eggs and then **pauses until OPEN** (the numbers file 3.4 budget has no second
+   batch; resuming at the first eclosion cost 8 % of the prey buffer and failed band F6), and the
+   sugar-store brake does not apply while sealed. Eggs go to the QUEEN zone when there is no BROOD zone.
+4. **Nanitics.** Brood laid sealed in has its `size` column set to the nanitic size (28, 0.1 mm); every
+   other brood item has 0. A marked egg, larva and pupa develop in `foundingBroodDurationRatio` (5/6) of the
+   stage lengths, a marked larva needs `naniticMassQ16` of a worker's protein and sugar (`BroodSystem.needOf`,
+   `sugarNeedOf`; the nurses and the census use `hungry`/`feedLarva`, so they follow). The first
+   `naniticCount` marked eclosions become nanitics: size from the marker, lifespan x
+   `naniticLifespanRatio`, and **their stocks come out of the queen's reserve** (reserve scaled by the
+   mass ratio, crop a third of the scaled cap, at most a quarter of her reserve each), so sugar is never
+   created at a nanitic eclosion; later eclosions of the batch are ordinary workers (the energy of their
+   full reserve is the M1 convention). Nanitics pay the mass ratio to the power 3/4 of a worker's rest
+   metabolism (`PhysiologySystem.naniticRest`, integer `sqrt(m sqrt(m))`, 115/256), as the numbers file
+   3.3 says. They hatch in `ledger.eclosed` like any worker.
+5. **Opening.** At `naniticsToOpenCount` workers the colony marks both seal cells DIG with the AUTO bit
+   (the colony's mark, not the player's); the ordinary DIG task digs them out from below (M2-G's stash
+   of grains on the entrance accumulator makes a sealed nest workable); OPEN is entered when the main
+   entrance flag reads OPEN, nest state 3, the metabolism ratio ends. **`allocation.ts`: a nest with no open
+   entrance has FORAGE stimulus 0.** Without it the nanitics took the FORAGE task, pushed against the seal at
+   three times the rest cost and starved before the third nanitic hatched in 4 of 20 seeds. Legacy
+   nests always have an open entrance, so no stimulus changed there.
+6. **Hazard and run end.** Until the seal is complete the queen has `foundingHazardPerGameHour` per
+   physiology visit (`rand(seed, FOUND, tick, id, 0)`, death cause PREDATION). `ended` (with the tick and
+   the cause of the last death, recorded by wrapping `death.die`) is set at a physiology period for a
+   colony whose queen has been evaluated and which has no queen, no workers and no brood; the sim keeps
+   ticking. Aggregates **463** (founding state, 6 when ended), **464** (the end cause) and **465**
+   (nanitics eclosed) are written by `writeAggregates` for a founding scenario; the other words of
+   448-470 are still not written.
+7. **`nestSite` end to end.** `validateIntent` checks colony and world bounds (generic), the sim's
+   `InputLogWriter` and reader carry kind 6 (the codec was P2's; no version change), and the real backend
+   already applied `applyAndLogIntent`: a test shows the queen walking after the intent (`app`,
+   `real-backend-founding.test.ts`). The F-N client sends it unchanged.
+8. **Files outside the §15 row that this lane touched** (shared, small): `dig.ts` (three public methods
+   for the queen: `dumpGrainAt`, `drawFromMound`, `grainTicksAt`, `fillTicksAt`; `#digTicks` shares
+   `#grainTicks`), `physiology.ts` (the two hooks of items 3 and 4, null by default), `allocation.ts` (item
+   5), `scenario.ts` (queen stocks, `initLaidEgg` marker, `LivingHandles.founding`), `soil-systems.ts` (the
+   installer), `aggregates.ts` (item 6), `input-log.ts` (item 7), `tools/src/founding.ts` and `cli.ts`.
+
+Tests: `founding.test.ts` (the states and their timeline, pick timeout, `nestSite` walk, refusals,
+spacing, grain conservation, shaft and chamber, seal, batch and pause, nanitic size and lifespan,
+protein conserved and sugar non-increasing while sealed, forage stimulus 0, nanitic rest, hazard,
+run end, aggregates), `input-log-nest-site.test.ts`, the `m2-founding` variant of `save-continue`
+(saves while walking, digging, sealing, laying, as nanitics hatch and after the opening), the founding
+probe of `zero-alloc.test.ts`, `fm founding` (`founding.test.ts` of tools).
+
+### M2-F measurements (2026-12-10)
+
+- **Hashes: no legacy hash moved.** trail-toy seed 7 3000 ticks `cfcf824cd9eee1f0` (golden replay),
+  war-duel seed 7 6000 ticks `e7cb84d54d7172a1`, m1-colony seed 3 3000 ticks `f04fd50efbf24d3e`.
+  The golden save `m2-nest.fmsave` was re-pinned (the founding section and the queen states are new
+  hashed state; `m2-nest` is a founding scenario): tick 1200 `e83b571efb010229` -> `3d9310b47e8e2986`,
+  continued 600 ticks `0708aee0de72672a` -> `5c70db7a8fa9ff22` (the save is the moment the pick
+  timeout ends, so the continuation covers the activation after a load).
+- **`fm founding m2-founding --seeds 20 --gate`** (all rows pass; 40 seeds the same):
+  F1 19 of 20 reach OPEN (the loss is seed 17, PREDATION; 37 of 40 over 40 seeds); F2 landing to
+  SEALED median 0.574 gd (0.50-0.65); F3 SEALED to first nanitic 3.18 (2.9-3.3); F4 nanitics 10;
+  F5 SEALED to OPEN 3.48 (3.0-3.7); F6 queen sugar left 27 % and protein buffer left 12.8 % of the
+  start (>= 10 %), no queen starved. Timeline of one seed: pick timeout 1,200 ticks, sealed at 4,130
+  (0.574 gd), first nanitic 28,246, open 29,820 (4.14 gd).
+- **Open for the numbers file.** (a) F4 as a count of adults one gd after OPEN reads 15 (band 8-12):
+  the sim has no brood mortality, so the 15 eggs of the batch all become workers (the band assumes
+  about 12). `fm founding` judges F4 on the nanitics (10) and prints the adults as an info row. (b) F6
+  protein left is 12.8 %, not the 21 % of the budget, for the same reason (15 larvae, not 13.5).
+  (c) Nanitic stocks are the queen's (item 4); the numbers file's 150 ug "nanitic upkeep" does not
+  cover the 223 ug the nanitics carry out of the seal. (d) In `m2-nest` the first heavy rain (gd 12)
+  collapses six cells of the colony's own marked rooms and buries 11 adults, the queen among them, in
+  the seed probed (M2-G addendum risk 5: the colony's span check uses the moist value); the colony is
+  gone by gd 16. That is the F12 question for M2-E, not founding.
+- **Zero allocation.** The founding probe (ticks 1,000 to 5,200: activation, dig, seal) allocates at the
+  level of the idle nest. The activation tick itself, which generates 51,200 cells, allocates about 0.5 MB
+  once (boxed 32-bit draws), no per-cell object.
