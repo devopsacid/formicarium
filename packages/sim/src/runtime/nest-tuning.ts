@@ -45,6 +45,8 @@ export interface RuntimeNestTuning {
     autoTunnelCells: number;
     autoRoomBlockWidthCells: number;
     autoRoomBlockHeightCells: number;
+    autoRoomMaxCells: number;
+    autoRoomGapCells: number;
     expandAboveQ16: number;
   };
   collapse: {
@@ -148,6 +150,8 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
       autoTunnelCells: t.dig.autoTunnelCm,
       autoRoomBlockWidthCells: t.dig.autoRoomBlockWidthCm,
       autoRoomBlockHeightCells: t.dig.autoRoomBlockHeightCm,
+      autoRoomMaxCells: t.dig.autoRoomMaxCellsCount,
+      autoRoomGapCells: t.dig.autoRoomGapCm,
       expandAboveQ16: q16(t.dig.expandAboveRatio),
     },
     collapse: {

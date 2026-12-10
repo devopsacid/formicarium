@@ -1145,6 +1145,20 @@
           "description": "Height of the block the colony digs for a missing room kind (ADR-006 7.3).",
           "x-unit": "Cm"
         },
+        "autoRoomGapCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "The colony does not widen a room into cells within this distance of another room, so rooms stay separate (ADR-006 7.3, M2-DIG addendum).",
+          "x-unit": "Cm"
+        },
+        "autoRoomMaxCellsCount": {
+          "type": "integer",
+          "minimum": 48,
+          "maximum": 2000,
+          "description": "Air cells above which a colony room is not widened further: the colony digs a new room of the same kind beside it instead (ADR-006 7.3, M2-DIG addendum).",
+          "x-unit": "Count"
+        },
         "expandAboveRatio": {
           "type": "number",
           "minimum": 0.06,

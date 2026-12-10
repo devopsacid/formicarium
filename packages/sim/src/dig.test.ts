@@ -627,7 +627,7 @@ describe('a missing-kind block is only marked where the colony can dig to it (M2
       g.setSoil(0, 54, y, (Material.ROOT << 4) | 15);
       g.setSoil(0, 46, y, (Material.ROOT << 4) | 15);
     }
-    g.setSoil(0, 51, 14, (Material.ROOT << 4) | 15);
+    for (let x = 36; x < 66; x++) g.setSoil(0, x, 14, (Material.ROOT << 4) | 15);
     for (let k = 0; k < 400; k++) c.sim.step();
     expect(blockMarks(c, ZoneKind.BROOD, 0, 128)).toBe(0);
     expect(c.nests.cellsDug[0]).toBeGreaterThan(0); // it widens the QUEEN room instead of standing still
@@ -635,21 +635,56 @@ describe('a missing-kind block is only marked where the colony can dig to it (M2
 });
 
 describe('a room that reached its size cap starts a separate room (M2-DIG, F14)', () => {
-  it('the colony adds rooms instead of widening the first one forever', () => {
+  it('a QUEEN room over the cap gets a block of its own kind a tunnel away, not a wider wall', () => {
     const rt0 = crowded((tag) => tag !== ZoneKind.BROOD && tag !== ZoneKind.STORE);
     const dig = { ...rt0.tuning.nest.dig, autoRoomMaxCells: 48 };
     const rt = { ...rt0, tuning: { ...rt0.tuning, nest: { ...rt0.tuning.nest, dig } } };
     const c = colony(11, rt);
     c.sim.step();
     gatherInB(c);
-    const rooms = c.nav!.rooms;
-    for (let k = 0; k < 24_000; k++) c.sim.step();
-    expect(c.nests.airCells(0)).toBeGreaterThan(150);
-    // QUEEN, BROOD and STORE rooms, and more of them once the first ones are at the cap
-    expect(rooms.count(0)).toBeGreaterThanOrEqual(4);
-    const n = rooms.count(0);
-    let biggest = 0;
-    for (let r = 1; r <= n; r++) biggest = Math.max(biggest, rooms.cellCount(0, r));
-    expect(biggest).toBeLessThanOrEqual(48 + 30);
-  }, 120_000);
+    const g = c.nests.soil;
+    // an 8 x 8 QUEEN room (64 cells > the cap of 48) at x 46..53, y 1..8
+    for (let y = 1; y <= 8; y++)
+      for (let x = 46; x <= 53; x++) {
+        g.setSoil(0, x, y, 0);
+        g.setMark(0, x, y, ZoneKind.QUEEN << 4);
+      }
+    // BROOD and STORE exist, so no kind is missing: only the cap can ask for another room
+    for (let x = 60; x < 64; x++)
+      for (let y = 20; y < 24; y++) {
+        g.setSoil(0, x, y, 0);
+        g.setMark(0, x, y, ZoneKind.BROOD << 4);
+        g.setSoil(0, x + 6, y, 0);
+        g.setMark(0, x + 6, y, ZoneKind.STORE << 4);
+      }
+    for (let k = 0; k < 60; k++) c.sim.step();
+    let near = 0;
+    let far = 0;
+    for (let y = 0; y < 40; y++)
+      for (let x = 30; x < 80; x++) {
+        const m = g.getMark(0, x, y);
+        if (g.getSoil(0, x, y) === 0 || (m & Mark.DIG) === 0 || m >> 4 !== ZoneKind.QUEEN) continue;
+        const dx = x < 46 ? 46 - x : x > 53 ? x - 53 : 0;
+        const dy = y < 1 ? 1 - y : y > 8 ? y - 8 : 0;
+        if (Math.max(dx, dy) <= 1) near++;
+        else if (Math.max(dx, dy) >= 6) far++;
+      }
+    expect(near).toBe(0);
+    expect(far).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('a room under the cap is still widened', () => {
+    const c = colony(11, crowded());
+    c.sim.step();
+    gatherInB(c);
+    for (let k = 0; k < 60; k++) c.sim.step();
+    const g = c.nests.soil;
+    let near = 0;
+    for (let y = 0; y < 14; y++)
+      for (let x = 44; x < 60; x++) {
+        const m = g.getMark(0, x, y);
+        if (g.getSoil(0, x, y) !== 0 && (m & Mark.DIG) !== 0 && m >> 4 === ZoneKind.QUEEN) near++;
+      }
+    expect(near).toBeGreaterThan(0);
+  }, 60_000);
 });

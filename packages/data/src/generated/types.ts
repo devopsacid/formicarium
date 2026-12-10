@@ -178,7 +178,7 @@ export interface Tuning {
   /** Soil grid structure rules (ADR-006 sections 3, 5, 7.2, 10.1). Values from docs/design/m2-nest-numbers.md; read by scenarios of the M2 nest model only. */
   soil: { grainsPerCellCount: number; entranceMinSpacingCm: number; moundHalfWidthCm: number; roomMinWidthCount: number; roomMinCellsCount: number };
   /** Digging (ADR-006 7.1-7.3, docs/design/m2-nest-numbers.md 1.2 and 4.2). The dig time per grain is in materials.json. */
-  dig: { refSizeMm: number; digSizeExponentRatio: number; digSizeFactorMinRatio: number; digSizeFactorMaxRatio: number; cellsPerDiggerCount: number; digForagerBiasFraction: number; moundRadiusCm: number; autoMarkCellsPerWindowCount: number; autoMarkCellsMaxCount: number; autoTunnelCm: number; autoRoomBlockWidthCm: number; autoRoomBlockHeightCm: number; expandAboveRatio: number };
+  dig: { refSizeMm: number; digSizeExponentRatio: number; digSizeFactorMinRatio: number; digSizeFactorMaxRatio: number; cellsPerDiggerCount: number; digForagerBiasFraction: number; moundRadiusCm: number; autoMarkCellsPerWindowCount: number; autoMarkCellsMaxCount: number; autoTunnelCm: number; autoRoomBlockWidthCm: number; autoRoomBlockHeightCm: number; autoRoomGapCm: number; autoRoomMaxCellsCount: number; expandAboveRatio: number };
   /** Collapse triggers and moisture classes (ADR-006 9.1, numbers file 1.5). */
   collapse: { moistThresholdFraction: number; rainWetDepthCm: number; rainCollapseCheckTicks: number; vibrationSpanRatio: number };
   /** Groundwater, perched water and drowning (ADR-006 9.2, numbers file 2.2). Diel class: a real hour of weather is a game hour. */

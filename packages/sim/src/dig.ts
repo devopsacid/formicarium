@@ -97,6 +97,9 @@ export interface DigOptions {
   book: ColonyBook;
 }
 
+/** Sideways (or, for a side block, vertical) steps tried for a room block along the room's edge. */
+const BLOCK_SHIFTS = [0, -1, 1, -2, 2, -3, 3] as const;
+
 export class DigSystem implements DigHooks, System<World> {
   readonly id = SystemId.DIG;
   readonly cellsPerDigger: number;
@@ -116,6 +119,10 @@ export class DigSystem implements DigHooks, System<World> {
   readonly #autoPerWindow: number;
   readonly #autoMax: number;
   readonly #autoTunnel: number;
+  readonly #roomMax: number;
+  readonly #roomGap: number;
+  readonly #roomMinW: number;
+  readonly #roomMinCells: number;
   readonly #blockW: number;
   readonly #blockH: number;
   /** The marks a block and its tunnel overwrote, to undo a block that fails the span check. */
@@ -156,6 +163,10 @@ export class DigSystem implements DigHooks, System<World> {
     this.#autoPerWindow = t.dig.autoMarkCellsPerWindow;
     this.#autoMax = t.dig.autoMarkCellsMax;
     this.#autoTunnel = t.dig.autoTunnelCells;
+    this.#roomMax = t.dig.autoRoomMaxCells;
+    this.#roomGap = t.dig.autoRoomGapCells;
+    this.#roomMinW = t.soil.roomMinWidthCells;
+    this.#roomMinCells = t.soil.roomMinCells;
     this.#blockW = t.dig.autoRoomBlockWidthCells;
     this.#blockH = t.dig.autoRoomBlockHeightCells;
     this.#undo = new Uint8Array(this.#blockW * this.#blockH + this.#autoTunnel);
@@ -565,7 +576,8 @@ export class DigSystem implements DigHooks, System<World> {
         : nests.tagCells(row, ZoneKind.STORE) === 0
           ? ZoneKind.STORE
           : 0;
-    if (missing !== 0 && ((this.#face[row] as number) > 0 || this.#markBlock(row, missing))) return;
+    if (missing !== 0 && ((this.#face[row] as number) > 0 || this.#markBlockAny(row, missing)))
+      return;
     // the most crowded tagged room: entities per air cell, ties the lowest id
     const rooms = nav.rooms;
     const count = rooms.count(row);
@@ -584,7 +596,9 @@ export class DigSystem implements DigHooks, System<World> {
       const r = rooms.roomAt(row, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
       if (r > 0) per[r] = (per[r] as number) + 1;
     }
+    // the most crowded room, and the most crowded one still under its size cap
     let best = 0;
+    let open = 0;
     for (let r = 1; r <= count; r++) {
       if (rooms.dominantTag(row, r) === 0) continue;
       if (
@@ -593,8 +607,23 @@ export class DigSystem implements DigHooks, System<World> {
           (per[best] as number) * rooms.cellCount(row, r)
       )
         best = r;
+      if (
+        rooms.cellCount(row, r) < this.#roomMax &&
+        (open === 0 ||
+          (per[r] as number) * rooms.cellCount(row, open) >
+            (per[open] as number) * rooms.cellCount(row, r))
+      )
+        open = r;
     }
     if (best === 0) return;
+    // a room at its size cap is not widened further: a separate room of its kind is dug beside it
+    // (M2-DIG). Where no block fits, the most crowded room under the cap is widened instead, and
+    // when every room is at the cap the crowded one after all.
+    if (rooms.cellCount(row, best) >= this.#roomMax) {
+      if ((this.#face[row] as number) > 0) return;
+      if (this.#markBlock(row, rooms.dominantTag(row, best), best)) return;
+      if (open !== 0) best = open;
+    }
     this.#markBoundary(row, best, rooms.dominantTag(row, best));
   }
 
@@ -619,9 +648,22 @@ export class DigSystem implements DigHooks, System<World> {
           rooms.roomAt(row, cx + 1, cy) !== room
         )
           continue;
+        if (this.#nearOtherRoom(row, room, cx, cy)) continue;
         if (this.#markable(row, cx, cy, tag)) left--;
       }
     }
+  }
+
+  /** An air cell of a room other than `room` lies within `autoRoomGapCm` of the cell (the rooms would merge). */
+  #nearOtherRoom(row: number, room: number, cx: number, cy: number): boolean {
+    const rooms = this.#o.nav.rooms;
+    const g = this.#roomGap;
+    for (let y = cy - g; y <= cy + g; y++)
+      for (let x = cx - g; x <= cx + g; x++) {
+        const r = rooms.roomAt(row, x, y);
+        if (r !== 0 && r !== room) return true;
+      }
+    return false;
   }
 
   /** Mark one solid cell for the colony if it is diggable, dry, and keeps its ceiling inside the span. */
@@ -728,12 +770,50 @@ export class DigSystem implements DigHooks, System<World> {
     return cap >= width ? width : cap < 1 ? 1 : cap;
   }
 
-  /** The block of a missing room kind: `w x h` cells below the QUEEN room, joined by a one-cell tunnel. */
-  #markBlock(row: number, tag: number): boolean {
+  /**
+   * The block of a missing kind: beside the QUEEN room, or when nothing fits there (roots, stones,
+   * another block in the way) beside the other tagged rooms in id order (M2-DIG).
+   */
+  #markBlockAny(row: number, tag: number): boolean {
+    if (this.#markBlock(row, tag)) return true;
+    const rooms = this.#o.nav.rooms;
+    for (let r = 1, n = rooms.count(row); r <= n; r++)
+      if (rooms.dominantTag(row, r) !== 0 && this.#markBlock(row, tag, r)) return true;
+    return false;
+  }
+
+  /** Lowest air row of `room` in column `cx` (-1 when the room has no cell there). */
+  #roomBottom(row: number, room: number, cx: number): number {
+    const rooms = this.#o.nav.rooms;
+    for (let y = rooms.maxY(row, room); y >= rooms.minY(row, room); y--)
+      if (rooms.roomAt(row, cx, y) === room) return y;
+    return -1;
+  }
+
+  /** Outermost cell of `room` on row `cy`: the rightmost x when `right`, else the leftmost (-1: none). */
+  #roomSide(row: number, room: number, cy: number, right: boolean): number {
+    const rooms = this.#o.nav.rooms;
+    if (right) {
+      for (let x = rooms.maxX(row, room); x >= rooms.minX(row, room); x--)
+        if (rooms.roomAt(row, x, cy) === room) return x;
+    } else {
+      for (let x = rooms.minX(row, room); x <= rooms.maxX(row, room); x++)
+        if (rooms.roomAt(row, x, cy) === room) return x;
+    }
+    return -1;
+  }
+
+  /**
+   * A block of `w x h` cells beside room `anchor` (0: the QUEEN room), joined by a tunnel of general
+   * tag starting at the edge of that room: the block of a missing room kind, or the new room of a
+   * kind whose room reached `autoRoomMaxCells`. The tunnel and the block must be diggable and
+   * reach air of the anchor room, or nothing is marked (M2-DIG).
+   */
+  #markBlock(row: number, tag: number, anchor = 0): boolean {
     const { nests, nav } = this.#o;
     const rooms = nav.rooms;
     const soil = nests.soil;
-    let queen = 0;
+    let queen = anchor;
     for (let r = 1; r <= rooms.count(row) && queen === 0; r++)
       if (rooms.dominantTag(row, r) === ZoneKind.QUEEN) queen = r;
     if (queen === 0) return false;
@@ -743,85 +823,117 @@ export class DigSystem implements DigHooks, System<World> {
     const bh = this.#blockH;
     const gap = this.#autoTunnel;
     const diggable = this.#o.rt.materials.diggable;
-    // directions in a fixed order: below, right, left
+    // directions in a fixed order: below, right, left; along the room's edge the block slides a
+    // few cells when the first spot is blocked (a root, a stone, a wall too thin to build on)
     for (let dir = 0; dir < 3; dir++) {
-      // a side tunnel is shortened to the planned span of its ceiling (numbers file 15.3 R1)
-      let gapSide = gap;
-      const ty = rooms.minY(row, queen) + (bh >> 1);
-      if (dir !== 0) {
-        const tx0 = dir === 1 ? rooms.maxX(row, queen) + 1 : rooms.minX(row, queen) - gap;
-        let spanMin = 255;
-        if (ty >= 2 && tx0 >= 0 && tx0 + gap <= w)
-          for (let x = tx0; x < tx0 + gap; x++) {
-            const above = soil.getSoil(row, x, ty - 1);
-            if (above === 0 || (above & 15) === 0 || diggable[above >> 4] !== 1) continue;
-            const sp = this.#plannedSpan(row, x, ty - 1, above);
-            if (sp < spanMin) spanMin = sp;
+      for (let si = 0; si < BLOCK_SHIFTS.length; si++) {
+        const shift = BLOCK_SHIFTS[si] as number;
+        // a side tunnel is shortened to the planned span of its ceiling (numbers file 15.3 R1)
+        let gapSide = gap;
+        const ty = rooms.minY(row, queen) + (bh >> 1) + (dir === 0 ? 0 : shift);
+        if (ty > rooms.maxY(row, queen)) continue;
+        // where the tunnel leaves the room: the room's own edge, not its bounding box
+        const probe = rooms.minX(row, queen) + (bwFull >> 1) + shift;
+        const edge =
+          dir === 0
+            ? probe > rooms.maxX(row, queen)
+              ? -1
+              : this.#roomBottom(row, queen, probe)
+            : this.#roomSide(row, queen, ty, dir === 1);
+        if (edge < 0) continue;
+        if (dir !== 0) {
+          const tx0 = dir === 1 ? edge + 1 : edge - gap;
+          let spanMin = 255;
+          if (ty >= 2 && tx0 >= 0 && tx0 + gap <= w)
+            for (let x = tx0; x < tx0 + gap; x++) {
+              const above = soil.getSoil(row, x, ty - 1);
+              if (above === 0 || (above & 15) === 0 || diggable[above >> 4] !== 1) continue;
+              const sp = this.#plannedSpan(row, x, ty - 1, above);
+              if (sp < spanMin) spanMin = sp;
+            }
+          const cap = (spanMin * this.#ratioQ8) >> 8;
+          gapSide = Math.min(gap, Math.max(1, cap));
+        }
+        let bx = probe - (bwFull >> 1);
+        let by = edge + 1 + gap;
+        if (dir === 1) {
+          bx = edge + 1 + gapSide;
+          by = ty - (bh >> 1);
+        } else if (dir === 2) {
+          bx = edge - gapSide - bwFull;
+          by = ty - (bh >> 1);
+        }
+        if (bx < 1 || by < 2 || bx + bwFull >= w || by + bh >= d - 1) continue;
+        // narrowed at its right end; a block on the left keeps its edge at the tunnel
+        const bw = this.#blockWidth(row, bx, by, bwFull);
+        if (dir === 2) bx += bwFull - bw;
+        if (bx < 1 || by < 2 || bx + bw >= w || by + bh >= d - 1) continue;
+        // a block narrowed below the smallest room (3 wide, 16 cells) would never become one
+        if (bw < this.#roomMinW || bw * bh < this.#roomMinCells) continue;
+        const gw = nests.groundwaterY[row] as number;
+        if (gw > 0 && (by + bh) * 256 >= gw) continue;
+        let ok = true;
+        for (let y = by; y < by + bh && ok; y++)
+          for (let x = bx; x < bx + bw && ok; x++) {
+            const b = soil.getSoil(row, x, y);
+            if (b === 0 || diggable[b >> 4] !== 1) ok = false;
           }
-        const cap = (spanMin * this.#ratioQ8) >> 8;
-        gapSide = Math.min(gap, Math.max(1, cap));
-      }
-      let bx = rooms.minX(row, queen);
-      let by = rooms.maxY(row, queen) + 1 + gap;
-      if (dir === 1) {
-        bx = rooms.maxX(row, queen) + 1 + gapSide;
-        by = rooms.minY(row, queen);
-      } else if (dir === 2) {
-        bx = rooms.minX(row, queen) - gapSide - bwFull;
-        by = rooms.minY(row, queen);
-      }
-      if (bx < 1 || by < 2 || bx + bwFull >= w || by + bh >= d - 1) continue;
-      // narrowed at its right end; a block on the left keeps its edge at the tunnel
-      const bw = this.#blockWidth(row, bx, by, bwFull);
-      if (dir === 2) bx += bwFull - bw;
-      if (bx < 1 || by < 2 || bx + bw >= w || by + bh >= d - 1) continue;
-      const gw = nests.groundwaterY[row] as number;
-      if (gw > 0 && (by + bh) * 256 >= gw) continue;
-      let ok = true;
-      for (let y = by; y < by + bh && ok; y++)
-        for (let x = bx; x < bx + bw && ok; x++) {
+        for (let x = bx; x < bx + bw && ok; x++) if (this.#overspan(row, x, by)) ok = false;
+        if (!ok) continue;
+        // the tunnel: from the edge of the queen room to the block, general tag
+        const g2 = dir === 0 ? gap : gapSide;
+        const tx = dir === 0 ? bx + (bw >> 1) : dir === 1 ? bx - g2 : bx + bw;
+        const tyy = dir === 0 ? by - gap : ty;
+        // a ROOT, stone or other undiggable cell in the tunnel makes the block unreachable: the
+        // colony would mark it and wait for a digger that can never get there (M2-DIG)
+        for (let k = 0; k < g2 && ok; k++) {
+          const b = soil.getSoil(row, dir === 0 ? tx : tx + k, dir === 0 ? tyy + k : tyy);
+          if (b !== 0 && (b & 15) !== 0 && diggable[b >> 4] !== 1) ok = false;
+        }
+        // the tunnel meets air of the room it leaves (a block is never marked beside a wall it cannot reach)
+        if (
+          soil.getSoil(
+            row,
+            dir === 0 ? tx : dir === 1 ? tx - 1 : tx + g2,
+            dir === 0 ? tyy - 1 : tyy,
+          ) !== 0
+        )
+          ok = false;
+        if (!ok) continue;
+        const undo = this.#undo;
+        let u = 0;
+        for (let y = by; y < by + bh; y++)
+          for (let x = bx; x < bx + bw; x++) {
+            undo[u++] = soil.getMark(row, x, y);
+            soil.setMark(row, x, y, (tag << 4) | MARK_DIG | MARK_AUTO);
+          }
+        const u0 = u;
+        for (let k = 0; k < g2; k++) {
+          const x = dir === 0 ? tx : tx + k;
+          const y = dir === 0 ? tyy + k : tyy;
           const b = soil.getSoil(row, x, y);
-          if (b === 0 || diggable[b >> 4] !== 1) ok = false;
-        }
-      for (let x = bx; x < bx + bw && ok; x++) if (this.#overspan(row, x, by)) ok = false;
-      if (!ok) continue;
-      const undo = this.#undo;
-      let u = 0;
-      for (let y = by; y < by + bh; y++)
-        for (let x = bx; x < bx + bw; x++) {
           undo[u++] = soil.getMark(row, x, y);
-          soil.setMark(row, x, y, (tag << 4) | MARK_DIG | MARK_AUTO);
+          if (b !== 0 && (b & 15) !== 0 && diggable[b >> 4] === 1)
+            soil.setMark(row, x, y, MARK_DIG | MARK_AUTO);
         }
-      // the tunnel: from the edge of the queen room to the block, general tag
-      const g2 = dir === 0 ? gap : gapSide;
-      const tx = dir === 0 ? bx + (bw >> 1) : dir === 1 ? bx - g2 : bx + bw;
-      const tyy = dir === 0 ? by - gap : ty;
-      const u0 = u;
-      for (let k = 0; k < g2; k++) {
-        const x = dir === 0 ? tx : tx + k;
-        const y = dir === 0 ? tyy + k : tyy;
-        const b = soil.getSoil(row, x, y);
-        undo[u++] = soil.getMark(row, x, y);
-        if (b !== 0 && (b & 15) !== 0 && diggable[b >> 4] === 1)
-          soil.setMark(row, x, y, MARK_DIG | MARK_AUTO);
+        if (dir !== 0) {
+          // every tunnel cell the colony marks keeps its ceiling inside the span, the block counted
+          let fits = true;
+          for (let k = 0; k < g2 && fits; k++) {
+            const x = tx + k;
+            if ((soil.getMark(row, x, tyy) & MARK_AUTO) !== 0 && soil.getSoil(row, x, tyy) !== 0)
+              if (this.#overspan(row, x, tyy, true)) fits = false;
+          }
+          if (!fits) {
+            let r = 0;
+            for (let y = by; y < by + bh; y++)
+              for (let x = bx; x < bx + bw; x++) soil.setMark(row, x, y, undo[r++] as number);
+            for (let k = 0; k < g2; k++) soil.setMark(row, tx + k, tyy, undo[u0 + k] as number);
+            continue;
+          }
+        }
+        return true;
       }
-      if (dir !== 0) {
-        // every tunnel cell the colony marks keeps its ceiling inside the span, the block counted
-        let fits = true;
-        for (let k = 0; k < g2 && fits; k++) {
-          const x = tx + k;
-          if ((soil.getMark(row, x, tyy) & MARK_AUTO) !== 0 && soil.getSoil(row, x, tyy) !== 0)
-            if (this.#overspan(row, x, tyy, true)) fits = false;
-        }
-        if (!fits) {
-          let r = 0;
-          for (let y = by; y < by + bh; y++)
-            for (let x = bx; x < bx + bw; x++) soil.setMark(row, x, y, undo[r++] as number);
-          for (let k = 0; k < g2; k++) soil.setMark(row, tx + k, tyy, undo[u0 + k] as number);
-          continue;
-        }
-      }
-      return true;
     }
     return false;
   }

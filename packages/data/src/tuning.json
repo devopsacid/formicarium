@@ -185,6 +185,8 @@
     "autoTunnelCm": 6,
     "autoRoomBlockWidthCm": 6,
     "autoRoomBlockHeightCm": 4,
+    "autoRoomMaxCellsCount": 250,
+    "autoRoomGapCm": 2,
     "expandAboveRatio": 0.1
   },
   "collapse": {

@@ -179,6 +179,8 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
     ['dig', 'autoTunnelCm', 6],
     ['dig', 'autoRoomBlockWidthCm', 6],
     ['dig', 'autoRoomBlockHeightCm', 4],
+    ['dig', 'autoRoomMaxCellsCount', 250],
+    ['dig', 'autoRoomGapCm', 2],
     ['dig', 'expandAboveRatio', 0.1],
     ['collapse', 'moistThresholdFraction', 0.4],
     ['collapse', 'rainWetDepthCm', 10],
