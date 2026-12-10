@@ -5,7 +5,8 @@
 - Date: 2026-11-29 (revision 2026-11-29, §13; revision 2026-12-10, §14: colony span in rain,
   proximity allogrooming and the D3 test; revision 2026-12-10, §15: founding and rain; revision
   2026-12-10, §16: soil load, brood relocation and the year band; revision 2026-12-10, §17: nest
-  size and the worker drop; revision 2026-12-10, §18: the queen's nurses in multi-room nests)
+  size and the worker drop; revision 2026-12-10, §18: the queen's nurses in multi-room nests;
+  revision 2026-12-10, §19: the pending-block wait)
 - Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
   every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
   `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
@@ -1962,3 +1963,131 @@ reported).
 **Open for this file (not for this lane):** the end-of-year sugar crash (seeds 1 and 4, gd
 25–28: laying braked to 1–25 % of target, nurses gone in seed 1). It is the next balance look
 after S7/S8 are in.
+
+## 19. Revision 2026-12-10 (after S7/S8: the face test that stands for "a block is being dug"; M2-NQ-D2)
+
+Lane M2-NQ built S7 and S8 (`lane/m2-nq`, `c219251`, not merged). The seed-7 stall is gone and
+the census passes (seed 1 worst 12 %, seed 4 worst 9 %, `protSat` ≥ 0.88 where the brake is
+≥ 0.9). The gate still fails F8 (17/20) and F10 (17/19): seeds 2 and 18 (F8 752 and 731, F10
+0.317 and 0.305, F7 above 2,300) and seed 20 near the edge (823). The developer also guarded the
+S8 fall-through with `face == 0`, because without it the test "creates a missing BROOD and STORE
+room" stopped at 8 of 16 STORE cells. Both are answered here. No source was added, so
+`bibliography.md` is unchanged.
+
+**How it was measured.** Throwaway detached worktrees at `c219251` (deleted afterwards). One had
+counters in `#autoMark`: windows past the comfort test, windows with `best` at the cap, blocks
+marked, `#markBoundary` hits and misses, guard returns, fall-throughs. A probe printed these
+once per game day for gd 18–24 in seeds 2 and 18, with every marked cell, its age and whether it
+is a face. The other had the rule of §19.2 and ran the dig tests and the 20-seed gate. Host load
+average 2–8.
+
+### 19.1 What freezes seeds 2 and 18 (the mechanism, confirmed)
+
+**It is not the map edge.** The `m2-nest` section is 256 × 200 cells. The lane's probe
+(`diag.ts`) scanned only x < 128, so it saw the marks of the rooms that reach x 119–127 and
+nothing else. The marks it found are the left end of a new BROOD room (seed 2, room 4,
+x 119–129, y 35–53), not cells against a wall.
+
+**It is the `face > 0` test, read as "a block is being dug".** Seed 2 on `c219251`, gd 19–24:
+
+| gd | windows with the colony crowded | `best` at the cap | block marked | boundary of the chosen room: hit / miss | guard returns | fall-throughs | air |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 19 | 63 | 63 | 0 | 27 / 36 | 36 | 0 | 637 |
+| 20 | 693 | 693 | 0 | 0 / 693 | 689 | 4 | 658 |
+| 21–24 (each) | 720 | 720 | 0 | 0 / 720 | 715–717 | 3–5 | 675 → 725 |
+
+(720 windows of 10 ticks make one game day.) The rooms: QUEEN 78 cells at the surface
+(x 127–134, y 1–13), STORE 269 and BROOD 252 both at the cap, and the new BROOD room 4 (24 → 101
+cells). Each window goes the same way:
+
+1. `best` is a capped room. Because a face exists, the code does not mark a block beside it.
+   It widens `open` instead: the most crowded room under the cap, which is the QUEEN room.
+2. The QUEEN room is boxed in: the ground skin above it, and the 2 cm gap to STORE and BROOD on
+   every other side. `#markBoundary` marks nothing.
+3. A face exists (1–4 cells, the frontier of room 4), so the S8 guard returns.
+4. Only in the 3–5 windows per game day when the last face has just been dug does `face == 0`
+   hold. The fall-through then marks up to 4 cells on room 4, and the cycle starts again.
+
+That is 3–5 windows × 4 cells, about 18 cells per game day, while 100–180 workers are on DIG.
+The DIG stimulus counts faces, not progress, so the diggers stay. Seed 18 is the same (gd
+19–24: 449–720 guard returns per game day; a block is marked only on the day when the faces
+reach 0).
+
+A face does not mean a block is in progress. A cell `#markBoundary` marks is always next to the
+room's air, so it is a face from the start, and one widening mark is enough to hold both waits.
+S3 (§17.6) and the M2-DIG missing-kind rule both used `face > 0` to mean "a block is being dug",
+and with one room it never mattered.
+
+### 19.2 Decision
+
+**1. Drop the `face == 0` guard, and protect the block by a pending-block count.** Neither
+"keep the guard" nor "drop it" alone works: the guard causes the seed 2/18 freeze, and dropping
+it starves a block in progress (the developer's regression). Both cases need the colony to know
+whether a block is being dug, and the marks already say so:
+
+- **Pending-block cells** = auto-marked (`MARK_AUTO`), diggable solid cells with grains left and
+  **no air neighbour**. A widening mark is always next to air, so it never counts. A block and
+  its tunnel are marked whole, ahead of the diggers, so they count until their last row is
+  reached. The count comes from the planes, in the same scan as `#countFace` on every topology
+  commit. It is derived state: no new hashed word, rebuilt on load, no save, layout or protocol
+  change.
+- **Every `face > 0` that means "wait for the block"** reads `pending > 0` instead, in three
+  places in `#autoMark`:
+  1. the missing-kind wait: `missing !== 0 && (pending > 0 || #markBlockAny(...))`;
+  2. the capped branch: with `best` at the cap, widen `open` while a block is pending, otherwise
+     mark a block beside `best`;
+  3. the S8 guard: fall through when the chosen room marks nothing and no block is pending.
+- The top test `face >= autoMarkCellsMax` stays on faces: it caps the work on offer, not the wait.
+
+**2. No low-yield rule and no new key.** The sliver faces were a symptom of the wait, not a second
+cause. With §19.2.1 the window that finds the QUEEN room boxed in falls through to room 4 (or
+marks a new block beside the capped room) in the same window, at up to 4 cells per window. A
+yield threshold (marked cells per window under N, or faces near an edge) would add a key and
+derived per-window state to fix a case that does not occur once the wait is right. If a probe
+after §19.3 still shows 100+ diggers on fewer than 5 faces for a game day or more, with air
+growing under 50 cells per game day while the colony is above the comfort ratio, this question
+comes back here.
+
+**Confidence:** `des` (a rule, no biology value). Measured as follows:
+
+- **Dig tests** on the patched copy: `dig.test.ts` 25 of 25 pass, including "creates a missing
+  BROOD and STORE room" (unchanged, so the block is protected) and the S8 test. The nest, save,
+  collapse and aggregate tests (71) pass too.
+- **Gate**, `c219251` plus §19.2.1 (`fm nest m2-nest --seeds 20 --days 28 --jobs 4 --gate`, load
+  5–12): **passes.**
+
+| Run | F7 median (wide) | F8 median (wide) | F10 median (wide) | F14 | F12 | Seeds 2 / 18 / 20 F8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `c219251` (lane) | 1,824 (19/20) | 1,266 (17/20) | 0.676 (17/19) | 5 | pass | 752 / 731 / 823 |
+| `c219251` + pending rule | 1,798 (19/20) | **1,304 (19/20)** | **0.722 (19/19)** | 7 | pass, **18/20 (the minimum)** | **1,198 / 1,443 / 1,320** |
+
+  F9, F12b, F13, F15, F16, F10c and SC pass. The only F8 seed under 800 is 17, which dies in
+  founding.
+- **Margins to watch** (they pass, but thinly):
+  - **F12:** buried adults in 2 seeds (seed 1: 2, seed 16: 1), against 0 in all seeds before. More
+    digging opens more ceilings. The gate needs 18 of 20, and it has exactly 18.
+  - **F14:** median 7 against the target of 5 (band 4–10). The colony now adds blocks it used to
+    wait for.
+  - **F7:** median 1,798 with four seeds at 1,139–1,418.
+
+  None of the three is a reason to change this rule. If F12 drops to 17 of 20 in the lane's own
+  gate, the next look is the ceiling-span test for widening marks (`#overspan` with the rain-wet
+  class, §14.1), not the dig pace.
+- The census of §18.4 was not rerun on the patched copy. S9 does not touch nursing, but the lane
+  reruns it with the gate.
+
+### 19.3 What the sim lane must implement
+
+On `lane/m2-nq` after `c219251`. M2 dig code only, so trail-toy `cfcf824cd9eee1f0`, war-duel
+`e7cb84d54d7172a1` and m1-colony seed 3 `f04fd50efbf24d3e` must not move. The `m2-nest` golden
+save re-pins (`pnpm golden:update`, reported).
+
+| # | Change | Where | Value or rule | Test |
+| --- | --- | --- | --- | --- |
+| S9a | Pending-block count | `dig.ts` `#countFace` and a per-row `Int32Array` sized like `#face` | Count `MARK_DIG \| MARK_AUTO` cells that are solid, diggable, have grains and have no 4-neighbour air (the negation of `#airNeighbour`). Reset to 0 for an unfilled row. Derived: no hash, save or protocol change. | Unit: mark a 4 × 4 block with its tunnel beside a room: pending equals the cells not next to air. Dig the tunnel's first cell: pending drops by the cell that became a face. `#markBoundary` marks add nothing. |
+| S9b | Waits read pending, not faces | `dig.ts` `#autoMark` | The missing-kind wait, the capped-room branch (`face > 0` → `pending > 0`) and the S8 guard (`face > 0` → `pending > 0`). The `face >= autoMarkCellsMax` early return is unchanged. | The existing test "creates a missing BROOD and STORE room" passes unchanged (this protects the block). The S8 test passes. New unit: a capped BROOD room, a QUEEN room under the cap boxed in by the gap and the ground skin, one widening face on a third room under the cap: the third room gets marks in the same window (with the guard it waits). |
+| S9c | Probe | `fm nest` or a tools probe | Seeds 2, 18 and 20: no game day in gd 14–28 with more than 600 guard or wait returns while the colony is above the comfort ratio. | Report it with the gate. |
+| — | Unchanged | — | No new key; `autoMarkCellsMaxCount` 48, `autoMarkCellsPerWindowCount` 4, `expandAboveRatio` 0.07, every band | — |
+
+**Acceptance** as §18.4: the census rows, `protSat`, and `fm nest m2-nest --seeds 20 --days 28
+--gate` passing.
