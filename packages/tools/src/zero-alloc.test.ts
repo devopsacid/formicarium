@@ -83,11 +83,17 @@ function allocatedPerTick(
 describe('zero allocation in the agent tick path', () => {
   it('allocates (almost) nothing per tick for 5,000 ants, at 1x and at 10x', () => {
     for (const reduced of [false, true]) {
-      const r = allocatedPerTick(reduced, 150, 5);
-      expect(r.median).toBeLessThan(300);
-      expect(r.p90).toBeLessThan(3000); // the odd JIT or GC tick may spike; steady ticks do not
+      // 3,500 ticks of warm-up, not 1,200: this scenario still meets first-time branches until about
+      // tick 3,100 (V8 deopts "insufficient type feedback" in #interact, #decide, #move, #goHome at
+      // ticks ~1,200, 1,700, 2,200, 2,900-3,100), and a deoptimised per-ant function boxes every
+      // double until its concurrent recompile lands. On a loaded 4-core CI runner (Node 22.23.5)
+      // that lasted into the sampled windows: p90 3,200-4,400 in every window. Settled, median is 0.
+      const r = allocatedPerTick(reduced, 150, 5, 0, 'bench-20k', 5000, 3500);
+      expect(r.median, `reduced=${reduced}`).toBeLessThan(300);
+      // the odd JIT or GC tick may spike; steady ticks do not
+      expect(r.p90, `reduced=${reduced}`).toBeLessThan(3000);
     }
-  }, 120_000);
+  }, 240_000);
 
   it('the probe catches a per-entity allocation (mutant)', () => {
     const r = allocatedPerTick(false, 150, 3, 5000);
