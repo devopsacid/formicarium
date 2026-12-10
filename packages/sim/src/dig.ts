@@ -617,11 +617,14 @@ export class DigSystem implements DigHooks, System<World> {
     }
     if (best === 0) return;
     // a room at its size cap is not widened further: a separate room of its kind is dug beside it
-    // (M2-DIG). Where no block fits, the most crowded room under the cap is widened instead, and
-    // when every room is at the cap the crowded one after all.
+    // (M2-DIG). While that block is being dug (marked faces left) the most crowded room under the
+    // cap is widened meanwhile, and the colony waits only when every room is at the cap (numbers
+    // file 17.6 S3). Where no block fits, the room under the cap is widened instead, and when
+    // every room is at the cap the crowded one after all.
     if (rooms.cellCount(row, best) >= this.#roomMax) {
-      if ((this.#face[row] as number) > 0) return;
-      if (this.#markBlock(row, rooms.dominantTag(row, best), best)) return;
+      if ((this.#face[row] as number) > 0) {
+        if (open === 0) return;
+      } else if (this.#markBlock(row, rooms.dominantTag(row, best), best)) return;
       if (open !== 0) best = open;
     }
     this.#markBoundary(row, best, rooms.dominantTag(row, best));
