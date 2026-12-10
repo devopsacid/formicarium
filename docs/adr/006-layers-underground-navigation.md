@@ -1291,7 +1291,7 @@ change; both are decided there, this records how the code does them.
 Measurements (2026-12-10, load 1.5 to 2.9, `fm disease-bands --seeds 20`, about 55 s):
 
 - **D3 passes.** Deaths of the 20 exposed per seed, arm A (default): total 25 of 400 ants, 0.06 per
-  ant (band 0.04 to 0.18); arm B (grooming 0): 169 of 400, 0.39 per ant (band 0.28 to 0.45; the
+  ant (band 0.04 to 0.18); arm B (grooming 0): 154 of 400, 0.39 per ant (band 0.28 to 0.45; the
   analytic 0.36); pooled B/A 6.2 (gate 2.0); B > A in 20 of 20 seeds (gate 16). Arm A sits below the
   designer's 0.10 because the pulse cohort is mostly in company, but inside the band.
 - **D3b (report only), 5 seeds.** A 3 5 6 5 13 deaths, B 71 47 56 45 48, B/A 8.3: well above the
