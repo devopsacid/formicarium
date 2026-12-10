@@ -205,6 +205,20 @@ describe('the queen field and the queen room edge cases', () => {
     for (let t = 0; t < 2500 && roomOf(c, q) !== roomA; t++) c.sim.step();
     expect(roomOf(c, q)).toBe(roomA);
   });
+  it('a full relocation (start, walk, seat, egg) and 100 reseeds allocate no buffers', () => {
+    const { c, roomB, q } = twoRooms(3);
+    const k = c.sim.world.ants.cols;
+    for (let t = 0; t < 200; t++) c.sim.step();
+    for (let r = 0; r < 20; r++) c.nav!.reseed(0); // warm up
+    const before = process.memoryUsage();
+    for (let t = 1; t <= 4500; t++) c.sim.step();
+    for (let r = 0; r < 100; r++) c.nav!.reseed(0);
+    const after = process.memoryUsage();
+    expect(roomOf(c, q)).toBe(roomB);
+    expect(k.taskTarget[q]).toBe(0);
+    // living ants, eggs and the spawn queue grow the heap a little; the typed-array total must not move
+    expect(after.arrayBuffers - before.arrayBuffers).toBeLessThan(65_536);
+  });
 });
 
 describe('save and load around the queen walk (ADR-007)', () => {
