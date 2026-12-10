@@ -14,7 +14,7 @@ Scope of this plan: empty repo to public MVP (spec milestones M0 to M5). Release
 | --- | --- | --- | --- | --- |
 | M0 Trail toy | Ants find the shortest path on a flat map, in the browser | 2–3 | 3 | 2026-12-21 |
 | M1 Living colony | Queen, brood, two nutrients, tasks, death | 4–6 | 9 | 2027-02-01 |
-| M2 Nest | Underground cross-section, digging, founding, saves | 4–6 | 15 | 2027-03-15 |
+| M2 Nest | Underground cross-section, digging, founding, saves | 4–6 | 15 | 2027-03-15 M2-BAL3 sim side (2026-12-10, ADR-006 addendum "M2-BAL3 as built"): nurses search the room with the hungry larvae, widening while a block is dug, dig keys 0.07/1/48, block order by distance to the queen, the queen lives in the preferred BROOD room and the QUEEN field follows her (flooded-room refuge added), F14 target 5; `fm nest m2-nest` 20 seeds: F7 1,885, F8 1,180, F10 0.60, F12b 19/20, the M2 exit year gate passes; legacy hashes unchanged, `m2-nest` golden save re-pinned. |
 | ENV Environments and 3D view (after the M2 exit gate; ADR-012) | Terrain height map and surface features on the 2 cm field grid, water runoff, four biomes (garden, forest floor, steppe, urban), 2D terrain layer and an opt-in three.js 3D view; the sim part lands before M3.1–M3.3, the client part runs alongside M3 | 4–6 (estimate; about 2 on the M3 critical path) | — | — |
 | M3 Ecosystem | Plants, aphids, prey, predators, seasons, weather | 5–7 | 22 | 2027-05-03 |
 | M4 Rivals | AI colonies, combat, territory, fog of war | 5–7 | 29 | 2027-06-21 |

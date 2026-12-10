@@ -1934,3 +1934,59 @@ S1, then S2, then S3–S6. S5 reads the QUEEN field, so it comes after S2.
 
 If the census still shows more than 25 % of nurses walking to her after S2, report it to the
 architect and the designer, with where those nurses are. Do not cap the nurses (option a).
+
+## Addendum 2026-12-10: M2-BAL3 as built (lane `m2-bal3`, sim side)
+
+Rules S1 to S6 of `docs/design/m2-nest-numbers.md` §17.6 and the queen rule S2 of the addendum
+above are in. How the code deviates from the text, and the measurements:
+
+1. **S1 (nurse search).** `nurse.ts` `#seekRoom`: in a nest with more than one room a nurse with a
+   portion wanders in the room that holds the most hungry larvae (ties: the preferred BROOD room,
+   then the lowest id; no hungry larva: the preferred room). It is counted once per tick and nest
+   from the columns (not on the dig window), so a loaded save answers like a straight run. Only
+   rooms a flow field leads into qualify: the preferred BROOD room (`Field.BROOD`), a room with
+   QUEEN-tagged cells (`Field.QUEEN`) or STORE-tagged cells (`Field.STORE`); the steering uses that
+   field. The BROOD field is seeded in the preferred room only, so larvae in another BROOD room are
+   not searched (the brood movers carry them to the preferred room). One-room nests are unchanged.
+   **The "FETCH nurses stall in the QUEEN room" finding was not a bug.** Followed over 600 ticks in
+   seed 4 at gd 26, no FETCH nurse stays in the QUEEN room more than 28 ticks; they are in waves
+   that have just fed the queen and walk to the store (10 ticks). The crowd was the queen's feeding
+   walks (S2).
+2. **S3** `dig.ts` `#autoMark`: with a block being dug and a room under the cap, the most crowded
+   room under the cap is widened in the same window; with every room at the cap it waits.
+3. **S4** `tuning.dig`: `expandAboveRatio` 0.07, `cellsPerDiggerCount` 1, `autoMarkCellsMaxCount` 48.
+4. **S5** `dig.ts` `#markBlockAny`: after the QUEEN room the tagged rooms are tried by QUEEN-field
+   distance (the minimum over the room's cells; ties the lowest id), computed per call into a
+   preallocated array. With S2 the QUEEN field is the queen's room, as the S2 addendum says.
+5. **S6** has no code: `fm nest` prints bands, not targets, so only the test fixture changed (F14 5).
+6. **S2 as built.** As specified (walk state in `taskTarget`/`taskTimer`, `QueenFoundingGate.settled`,
+   `nav.queenSeat` hook, `nav.reseed(row)`, `DeathOptions.onQueenDeath`, `queenHooks.hungry` false
+   while walking, `climate.queenMinStayGameDays` 0.25 and `queenWalkTimeoutS` 300, the walk step in
+   the shared `stepQueenTo` of `queen-walk.ts`). Differences: (a) a seated queen calls `reseed` at
+   her first evaluation after she sat down (timer 0), so the seeds take her seat within one period
+   after OPEN; (b) the start does not test reachability with the QUEEN field but with `Field.BROOD`
+   at her cell, and a first step that cannot improve aborts at once; (c) **flooded refuge**: with
+   every BROOD room flooded (`P = 0`) she walks to the lowest-id dry room with QUEEN-tagged cells
+   (`nav.queenTarget(row)`) and the QUEEN field seeds that room while she walks. The S2 addendum
+   left her in the flooded room ("known limit"); seed 12 of `m2-nest` then drowned at gd 12.7
+   (queen and 4 workers) and F12b failed at 18 of 20.
+7. **Measurements** (`fm nest m2-nest --seeds 20 --days 28 --jobs 4 --gate`, host load 2-5):
+
+   | Run | F7 median (wide) | F8 median (wide) | F10 median (wide) | F14 | F12b | Gate |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | S1, S3-S6 | 1,408 (16/20) | 1,008 (14/20) | 0.881 (15/19) | 5 | 19/20 | fails F7, F8, F10 |
+   | + S2 as specified | 1,885 (18/20) | 1,180 (18/20) | 0.600 (18/19) | 5 | 18/20 FAIL | fails F12b only |
+   | + flooded refuge | 1,885 (19/20) | 1,180 (18/20) | 0.600 (19/19) | 5 | 19/20 | **passes** |
+
+   Seed 17 dies in every run to the founding hazard before the colony opens (PREDATION at gd 0.3,
+   founding code, not changed here). The `autoMarkCellsMaxCount` 64 lever was not needed.
+   Census, seed 4 at gd 26: 0 of 243 nurses in GO towards the queen (was about 40 %). **Seed 1 at gd
+   26 still has 389 of 494 nurses (79 %) in GO towards her**, spread over every room and the
+   tunnels (the store holds 1.7 mg of prey, so her portions are scarce); reported to the architect
+   and the designer as the S2 text asks, with no cap on the nurses.
+8. **Hashes.** trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1` and m1-colony seed 3 at
+   3,000 ticks `f04fd50efbf24d3e` are unchanged (their tests pass). The `m2-nest` golden save was
+   re-pinned (new data bundle).
+9. **Found, not fixed:** `validateState` refuses a save taken while a nurse carries a brood item
+   ("carried but not a corpse", `save/validate-state.ts`): the M2-C carry sets `Flag.CARRIED` on
+   brood. Loading such a save fails with `corrupt`.
