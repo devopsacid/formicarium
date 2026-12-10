@@ -451,3 +451,17 @@ run by hand with `fm save` and `fm load --continue`. The load budget (§5.5) is 
 20,000 ants; the save and load code paths copy each section three times (writer, payload, body),
 which is the first place to look if a gate fails. Sections added by M2-N and M2-H (rooms and
 climate are derived, so nothing; disease state is theirs) must bring their own `read`.
+
+## Addendum 2026-12-10: carried brood in `validateState` (lane SAVE-BROOD)
+
+`validateState` (§4 step 5) refused any save taken while a nurse carried an egg, larva or pupa
+(`carried but not a corpse`), because M2-C brood carrying sets `Flag.CARRIED` on the brood item.
+Loading such a save failed as `corrupt`. The check now accepts a carried CORPSE or BROOD item
+whose `taskTarget` is the id of a living carrier of the same generation, and for BROOD also
+requires the carrier to be a worker that holds it both ways (`carriedType` BROOD, `carriedAmount`
+and `taskTarget` equal the item id). A dead or missing carrier, or one that does not hold the item,
+is still `corrupt`. A carried type above SOIL is rejected too. The reverse direction (a carrier
+whose item is gone) is not checked: an eclosion or death inside the tick leaves the nurse stale
+until its next step. SOIL, food and prey carries have no flag; they live only in the carrier's
+`carriedType` and `carriedAmount`, which need no cross-check. No format change, no version bump,
+no hash moves.

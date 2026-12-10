@@ -10,6 +10,7 @@ import { MAX_ENTRANCES_PER_NEST } from '../world.ts';
 import { MAX_ENTITY_GEN, Flag, Kind, idIndex, NO_NEST, idGen } from '../store.ts';
 import { NO_ENTRANCE, ZONE_CELL_SHIFT } from '../nest.ts';
 import { SOIL_HEADROOM } from '../soil.ts';
+import { Carried } from '../tasks.ts';
 
 const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
 
@@ -58,15 +59,27 @@ export function validateState(colony: Colony): string | null {
     if (nestCol !== NO_NEST && nestCol >= nests.count) return `entity ${i}: bad nest ${nestCol}`;
     if ((flags & Flag.DYING) !== 0) return `entity ${i}: dying at a tick boundary`;
     if ((flags & Flag.CARRIED) !== 0) {
-      if (kind !== Kind.CORPSE) return `entity ${i}: carried but not a corpse`;
-      const carrier = idIndex(c.taskTarget[i] as number);
-      if (
-        carrier >= ants.hwm ||
-        !ants.isAlive(c.taskTarget[i] as number) ||
-        idGen(c.taskTarget[i] as number) !== c.gen[carrier]
-      )
+      if (kind !== Kind.CORPSE && kind !== Kind.BROOD)
+        return `entity ${i}: carried but neither a corpse nor brood`;
+      // a carried item holds its carrier's id in `taskTarget` (undertaker and nurse claims)
+      const itemId = ants.idOf(i);
+      const carrierId = c.taskTarget[i] as number;
+      const carrier = idIndex(carrierId);
+      if (carrier >= ants.hwm || !ants.isAlive(carrierId) || idGen(carrierId) !== c.gen[carrier])
         return `entity ${i}: carried by an entity that is not alive`;
+      if (kind === Kind.BROOD) {
+        // the nurse holds the item both ways: `carriedAmount` is the item's id (ADR-006 10.3)
+        if (
+          c.kind[carrier] !== Kind.WORKER ||
+          c.carriedType[carrier] !== Carried.BROOD ||
+          c.carriedAmount[carrier] !== itemId ||
+          c.taskTarget[carrier] !== itemId
+        )
+          return `entity ${i}: carried brood that its carrier does not hold`;
+      }
     }
+    const carriedType = c.carriedType[i] as number;
+    if (carriedType > Carried.SOIL) return `entity ${i}: bad carried type ${carriedType}`;
   }
   if (live !== ants.liveCount)
     return `live count ${ants.liveCount} disagrees with the flags (${live})`;

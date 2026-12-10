@@ -279,7 +279,8 @@ describe('save and load while a nurse carries brood (ADR-007)', () => {
     const a = c.sim.world.ants;
     for (let i = 0; i < a.hwm; i++)
       if (
-        ((a.cols.flags[i] as number) & (Flag.ALIVE | Flag.CARRIED)) === (Flag.ALIVE | Flag.CARRIED) &&
+        ((a.cols.flags[i] as number) & (Flag.ALIVE | Flag.CARRIED)) ===
+          (Flag.ALIVE | Flag.CARRIED) &&
         a.cols.kind[i] === Kind.BROOD
       )
         return i;
@@ -312,15 +313,11 @@ describe('save and load while a nurse carries brood (ADR-007)', () => {
     const c = midCarry();
     const cols = c.sim.world.ants.cols;
     const j = carriedBrood(c);
-    const carrier = cols.taskTarget[j] as number;
-    const ci = Number(carrier) & 0xfffff;
-    void ci;
     const saved = cols.taskTarget[j] as number;
     cols.taskTarget[j] = 0;
     expect(validateState(c)).toMatch(/carried/);
     cols.taskTarget[j] = saved;
     expect(validateState(c)).toBeNull();
-    const a = c.sim.world.ants;
     const k = idIndexOf(saved);
     const keepFlags = cols.flags[k] as number;
     cols.flags[k] = keepFlags & ~Flag.ALIVE;
@@ -332,6 +329,5 @@ describe('save and load while a nurse carries brood (ADR-007)', () => {
     expect(validateState(c)).toMatch(/carried/);
     cols.carriedType[k] = keepType;
     expect(validateState(c)).toBeNull();
-    void a;
   });
 });

@@ -235,20 +235,12 @@ describe('save and load around the queen walk (ADR-007)', () => {
       expect(hashOf(b)).toBe(hashOf(c));
       void keep;
     };
-    // a brood item in a nurse's arms makes `validateState` refuse the save (an M2-C gap, reported): wait for a clean tick
-    const anyCarried = (): boolean => {
-      const w = a.sim.world.ants;
-      for (let i = 0; i < w.hwm; i++)
-        if (((cols.flags[i] as number) & Flag.CARRIED) !== 0) return true;
-      return false;
-    };
     let walking = false;
     let seatedChecked = false;
     for (let t = 0; t < 60_000 && !(walking && seatedChecked); t++) {
       a.sim.step();
       const q = queen();
       if (q < 0) continue;
-      if (anyCarried()) continue;
       if (!walking && (cols.taskTarget[q] as number) !== 0) {
         walking = true;
         check(a);
