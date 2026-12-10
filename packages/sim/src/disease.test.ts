@@ -440,7 +440,7 @@ describe('proximity allogrooming (numbers file section 14.2)', () => {
       for (const o of others) if (cols.infection[o]) seen.add(o);
       expect(state(c, a)).toBe(InfectionState.EXPOSED);
     }
-    expect([...seen].sort()).toEqual([...others].sort());
+    expect([...seen].sort((p, q) => p - q)).toEqual([...others].sort((p, q) => p - q));
   });
 
   it('rate 0 reproduces the trophallaxis-only model (pinned hash of a disease run)', () => {
