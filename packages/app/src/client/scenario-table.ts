@@ -31,6 +31,22 @@ export const LIVING_SCENARIO_TABLE = [
 ] as const;
 
 /**
+ * M2 nest scenarios (`scenarios-nest.json`, ADR-006 section 15): the founding runs, where the queen
+ * lands, the player picks the nest site and the colony digs in, plus the tools-only rain-collapse
+ * and bench ones. `app` ones are accepted in `?scenario=` and offered in the menu. The
+ * scenario-table test keeps ids and capacities equal to the data package's `NEST_SCENARIOS`.
+ */
+export const NEST_SCENARIO_TABLE = [
+  { id: 'm2-founding', capacity: 8192, app: true },
+  { id: 'm2-nest', capacity: 8192, app: true },
+  { id: 'm2-rain-collapse', capacity: 256, app: false },
+  { id: 'bench-20k-nest', capacity: 65_536, app: false },
+] as const;
+
+/** The nest scenarios are served by the real sim (soil, rooms, blueprints, saves): accepted and offered. */
+export const NEST_SCENARIOS_ENABLED = true;
+
+/**
  * War scenarios (`scenarios-war.json`, ADR-011 section 2.2). `app` ones are offered in the menu;
  * the arena and bench ones are for the tools. `observer` scenarios (the `-watch` ids and the
  * duel) have no player colony, so the UI hides the brush. The scenario-table test keeps ids,
@@ -73,6 +89,7 @@ export const KNOWN_SCENARIOS: readonly string[] = [
   ...SCENARIO_TABLE.map((s) => s.id),
   ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIO_TABLE.map((s) => s.id) : []),
   ...(WAR_SCENARIOS_ENABLED ? WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
+  ...(NEST_SCENARIOS_ENABLED ? NEST_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
   ...TUTORIAL_SCENARIOS,
 ];
 
@@ -89,7 +106,8 @@ export function capacityFor(scenario: string, antCount: number | undefined): num
   const row =
     SCENARIO_TABLE.find((s) => s.id === scenario) ??
     LIVING_SCENARIO_TABLE.find((s) => s.id === scenario) ??
-    WAR_SCENARIO_TABLE.find((s) => s.id === scenario);
+    WAR_SCENARIO_TABLE.find((s) => s.id === scenario) ??
+    NEST_SCENARIO_TABLE.find((s) => s.id === scenario);
   const own = row?.capacity ?? FALLBACK_CAPACITY;
   const wanted = antCount === undefined ? 0 : Math.ceil(antCount * 1.25);
   return Math.min(MAX_CAPACITY, Math.max(own, wanted));

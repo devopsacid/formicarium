@@ -21,6 +21,7 @@ import {
   dataHashFor,
   Flag,
   InputLogWriter,
+  NEST_LAYER_BASE,
   STARVING_FLAG,
   readInspect,
   applyAndLogIntent,
@@ -32,6 +33,7 @@ import {
   brushColonyAllowed,
   type Colony,
 } from '@formicarium/sim';
+import { NestStream } from './nest-stream.ts';
 import type {
   LoadResult,
   LoadedSave,
@@ -70,6 +72,7 @@ export class SimBackendReal implements SimBackend {
   freedChunkCount = 0;
 
   private colony: Colony | null = null;
+  private nest: NestStream | null = null;
   private log: InputLogWriter | null = null;
   /** Initial ant count of the run (the log and save headers carry it). */
   private antCount = 0;
@@ -105,6 +108,7 @@ export class SimBackendReal implements SimBackend {
       ...(antCount === undefined ? {} : { antCount }),
     });
     this.colony = colony;
+    this.nest = new NestStream(colony);
     this.capacity = options.capacity;
     const types = colony.tuning.fields;
     this.displayMax[types.foodTrail.typeId] = DISPLAY_MAX_UNITS.foodTrail;
@@ -203,8 +207,8 @@ export class SimBackendReal implements SimBackend {
     const out = slot.flags;
     const visual = slot.visual;
     // Toy scenarios have workers only: the visual code says whether the worker carries food
-    // (protocol visual codes, ADR-008 i.3; the sim's own `visualCode` replaces this with the
-    // living model).
+    // (protocol visual codes, ADR-008 i.3). A living colony takes the sim's own `visualCode`.
+    const tasks = this.c.tasks;
     const carrying = packVisual(KindCode.WORKER, WorkerVisual.CARRYING_SUGAR);
     const outbound = packVisual(KindCode.WORKER, WorkerVisual.FORAGE_OUTBOUND);
     for (let i = 0; i < n; i++) {
@@ -217,7 +221,13 @@ export class SimBackendReal implements SimBackend {
             (carries ? EntityFlag.CARRYING : 0) |
             ((f & Flag.FAR) !== 0 ? EntityFlag.FAR : 0) |
             ((f & SIM_STARVING_FLAG) !== 0 ? EntityFlag.STARVING : 0);
-      visual[i] = carries ? carrying : outbound;
+      // a living colony names every kind (queen, brood, corpse) and task; the toy scenarios have workers only
+      visual[i] =
+        tasks !== null && (f & Flag.ALIVE) !== 0
+          ? tasks.visualCode(i)
+          : carries
+            ? carrying
+            : outbound;
     }
     // war scenarios: fighting and injured bits, guard and carry visuals, carried corpses
     writeWarEntityBits(this.c, out, visual, slot.carried, n);
@@ -238,7 +248,24 @@ export class SimBackendReal implements SimBackend {
   }
 
   readWorldObjects(): WorldObjects {
-    return buildWorldObjects(this.c.tables, this.c.nests);
+    const w = buildWorldObjects(this.c.tables, this.c.nests);
+    // A founding run keeps a row for the queen's nest (and a spare) before she has dug one: the
+    // world lists only the nests that exist, so the client has no nest view until she digs in.
+    // The `layer` of an entry names its row (layer = 2 + row), so dropping rows moves nothing.
+    const { nests } = this.c;
+    const exists = (row: number): boolean => nests.active[row] === 1 || nests.soil.isFilled(row);
+    return w.nests === undefined
+      ? w
+      : { ...w, nests: w.nests.filter((n) => exists(n.layer - NEST_LAYER_BASE)) };
+  }
+
+  /** Soil chunks and rooms of a nest row (protocol 5); null for a toy scenario or a row without a section. */
+  readSoil(nest: number, full: boolean): ArrayBuffer | null {
+    return this.nest?.read(nest, full) ?? null;
+  }
+
+  readCellInfo(nest: number, x: number, y: number, out: Int32Array): boolean {
+    return this.nest?.cell(nest, x, y, out) ?? false;
   }
 
   forEachFieldChunk(

@@ -713,6 +713,12 @@ export const sk: Record<MessageKey, string> = {
   'world.scenario.m1-colony': 'Živá kolónia',
   'world.desc.m1-colony':
     'Kráľovná a hŕstka robotníc založia kolóniu. Sleduj, ako rastie, kŕmi plod a rozdeľuje si práce.', // TODO(sk-review)
+  'world.scenario.m2-founding': 'Založ kolóniu', // TODO(sk-review)
+  'world.desc.m2-founding':
+    'Na zem pristane osamelá kráľovná. Vyber, kde sa zakope, a sleduj, ako prvé robotnice otvoria mravenisko a vykopú ho.', // TODO(sk-review)
+  'world.scenario.m2-nest': 'Založ kolóniu, s dažďom', // TODO(sk-review)
+  'world.desc.m2-nest':
+    'Rovnaký začiatok, ale v priebehu týždňov prší. Mokrá pôda sa zosúva, tak premysli, ako tvaruješ chodby.', // TODO(sk-review)
   'world.desc.trail-toy':
     'Pár stoviek mravcov a jedna kopa potravy. Namaľuj stopu a sleduj, ako ju mravce nasledujú.',
   'world.desc.two-sources':

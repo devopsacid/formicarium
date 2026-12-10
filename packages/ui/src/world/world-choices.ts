@@ -40,6 +40,22 @@ const LIVING: readonly WorldChoiceDef[] = [
   },
 ];
 
+/** The founding runs of the menu (ADR-006 section 8): the queen lands and the player picks the nest site. */
+const NESTS: readonly WorldChoiceDef[] = [
+  {
+    id: 'm2-founding',
+    title: 'world.scenario.m2-founding',
+    desc: 'world.desc.m2-founding',
+    tag: 'colony',
+  },
+  {
+    id: 'm2-nest',
+    title: 'world.scenario.m2-nest',
+    desc: 'world.desc.m2-nest',
+    tag: 'colony',
+  },
+];
+
 /** The war scenarios of the menu (ADR-011 section 2.2); the `-watch` ones and the duel are watched. */
 const WARS: readonly WorldChoiceDef[] = [
   {
@@ -86,12 +102,18 @@ const WARS: readonly WorldChoiceDef[] = [
   },
 ];
 
-/** The worlds the dialog offers, in order: the toys, the living colony, then the wars, each when the sim has them. */
+/** The worlds the dialog offers, in order: the toys, the living colony, the founding runs, then the wars, each when the sim has them. */
 export function worldChoices(
   warScenarios: boolean,
   livingScenarios = false,
+  nestScenarios = false,
 ): readonly WorldChoiceDef[] {
-  return [...TOYS, ...(livingScenarios ? LIVING : []), ...(warScenarios ? WARS : [])];
+  return [
+    ...TOYS,
+    ...(livingScenarios ? LIVING : []),
+    ...(nestScenarios ? NESTS : []),
+    ...(warScenarios ? WARS : []),
+  ];
 }
 
 export const TAG_KEY: Record<WorldTag, MessageKey> = {

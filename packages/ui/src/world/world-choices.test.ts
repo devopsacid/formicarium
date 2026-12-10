@@ -18,6 +18,15 @@ describe('worldChoices', () => {
     expect(on).not.toContain('bench-20k-living');
     expect(on.indexOf('m1-colony')).toBeLessThan(on.indexOf('war-symmetric'));
   });
+  it('adds the founding runs after the living colony only when the nest sim is enabled', () => {
+    expect(worldChoices(true, true, false).map((c) => c.id)).not.toContain('m2-founding');
+    const on = worldChoices(true, true, true).map((c) => c.id);
+    expect(on).toContain('m2-founding');
+    expect(on).toContain('m2-nest');
+    expect(on).not.toContain('bench-20k-nest');
+    expect(on.indexOf('m1-colony')).toBeLessThan(on.indexOf('m2-founding'));
+    expect(on.indexOf('m2-nest')).toBeLessThan(on.indexOf('war-symmetric'));
+  });
   it('tags the watched wars and the benchmark', () => {
     const by = Object.fromEntries(worldChoices(true, true).map((c) => [c.id, c.tag]));
     expect(by['war-symmetric']).toBe('war');
@@ -27,7 +36,7 @@ describe('worldChoices', () => {
     expect(by['m1-colony']).toBe('colony');
   });
   it('only names messages that exist', () => {
-    for (const c of worldChoices(true, true)) {
+    for (const c of worldChoices(true, true, true)) {
       expect(en).toHaveProperty(c.title);
       expect(en).toHaveProperty(c.desc);
       expect(en).toHaveProperty(TAG_KEY[c.tag]);

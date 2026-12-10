@@ -685,6 +685,12 @@ export const en = {
   'world.scenario.m1-colony': 'Living colony',
   'world.desc.m1-colony':
     'One queen and a handful of workers start a colony. Watch it grow, feed its brood and settle into jobs.',
+  'world.scenario.m2-founding': 'Found a colony',
+  'world.desc.m2-founding':
+    'A lone queen lands on the ground. Choose where she digs in, then watch the first workers open the nest and dig it out.',
+  'world.scenario.m2-nest': 'Found a colony, with rain',
+  'world.desc.m2-nest':
+    'The same start, but rain falls over the weeks. Wet soil slumps, so mind how you shape the tunnels.',
   'world.desc.trail-toy':
     'A few hundred ants, one food pile. Paint a trail and watch them follow it.',
   'world.desc.two-sources':

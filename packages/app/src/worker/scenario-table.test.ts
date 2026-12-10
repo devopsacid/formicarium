@@ -1,4 +1,10 @@
-import { ALL_SCENARIOS, LIVING_SCENARIOS, SCENARIOS, WAR_SCENARIOS } from '@formicarium/data';
+import {
+  ALL_SCENARIOS,
+  LIVING_SCENARIOS,
+  NEST_SCENARIOS,
+  SCENARIOS,
+  WAR_SCENARIOS,
+} from '@formicarium/data';
 import { describe, expect, it } from 'vitest';
 import {
   FALLBACK_CAPACITY,
@@ -6,6 +12,8 @@ import {
   LIVING_SCENARIOS_ENABLED,
   LIVING_SCENARIO_TABLE,
   MAX_CAPACITY,
+  NEST_SCENARIOS_ENABLED,
+  NEST_SCENARIO_TABLE,
   SCENARIO_TABLE,
   WAR_SCENARIOS_ENABLED,
   TUTORIAL_SCENARIOS,
@@ -23,6 +31,7 @@ describe('scenario table (main thread copy of data facts)', () => {
       ...SCENARIOS.map((s) => s.id),
       ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIOS.map((s) => s.id) : []),
       ...WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
+      ...NEST_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
       ...TUTORIAL_SCENARIOS,
     ]);
   });
@@ -69,6 +78,16 @@ describe('scenario table (main thread copy of data facts)', () => {
       'war-bench-10k',
     ]);
     expect(WAR_SCENARIO_TABLE.find((s) => s.id === 'tutorial-duel')?.observer).toBe(false);
+  });
+
+  it('matches the nest scenarios of the data package and offers the app ones', () => {
+    expect(NEST_SCENARIO_TABLE.map((s) => s.id)).toEqual(NEST_SCENARIOS.map((s) => s.id));
+    for (const s of NEST_SCENARIOS) {
+      expect(NEST_SCENARIO_TABLE.find((t) => t.id === s.id)?.capacity, s.id).toBe(s.capacityAnts);
+      expect(capacityFor(s.id, undefined)).toBe(s.capacityAnts);
+    }
+    for (const t of NEST_SCENARIO_TABLE)
+      expect(KNOWN_SCENARIOS.includes(t.id)).toBe(NEST_SCENARIOS_ENABLED && t.app);
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {

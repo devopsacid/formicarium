@@ -104,6 +104,7 @@ import { createTutorialGlue, type TutorialGlue } from './tutorial-glue.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import {
   LIVING_SCENARIOS_ENABLED,
+  NEST_SCENARIOS_ENABLED,
   WAR_SCENARIOS_ENABLED,
   capacityFor,
 } from './client/scenario-table.ts';
@@ -336,6 +337,7 @@ async function boot(): Promise<void> {
     introOpen: !introDismissed(storage) && params.tutorial === null,
     warScenarios: WAR_SCENARIOS_ENABLED,
     livingScenarios: LIVING_SCENARIOS_ENABLED,
+    nestScenarios: NEST_SCENARIOS_ENABLED,
     // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
     developerPanel: debugOpen,
     debugOpen,
