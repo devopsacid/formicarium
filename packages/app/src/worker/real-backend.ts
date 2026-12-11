@@ -34,6 +34,7 @@ import {
   type Colony,
 } from '@formicarium/sim';
 import { NestStream } from './nest-stream.ts';
+import type { TerrainSource } from './terrain-stream.ts';
 import type {
   LoadResult,
   LoadedSave,
@@ -245,6 +246,11 @@ export class SimBackendReal implements SimBackend {
 
   readInspect(id: number, out: Int32Array): boolean {
     return readInspect(this.c, id, out);
+  }
+
+  /** The biome's terrain view (read-only, the same object each call); null for a toy scenario. */
+  readTerrain(): TerrainSource | null {
+    return this.c.terrain?.view() ?? null;
   }
 
   readWorldObjects(): WorldObjects {

@@ -31,6 +31,7 @@ import type { SimBackend, SimBackendFactory } from './backend.ts';
 import { FieldStreamer } from './field-stream.ts';
 import { validateIntentPayload, type WorldBounds } from './intent-validate.ts';
 import { Pacer } from './pacer.ts';
+import { TerrainStreamer } from './terrain-stream.ts';
 import { runReplay } from './replay-run.ts';
 import { currentSaveBuild, packSave, unpackSave } from './save-host.ts';
 
@@ -75,6 +76,7 @@ export class SimHost {
   private nextStatusAt = 0;
   private capacity = 0;
   private readonly fields = new FieldStreamer();
+  private readonly terrain = new TerrainStreamer();
   private lastWorld: Uint8Array | null = null;
   /** Entity id under inspection (0 = none); answered at the status rate. */
   private inspectId = 0;
@@ -168,6 +170,7 @@ export class SimHost {
       if (ran > 0) this.publish();
       else if (this.publishPending && (this.copyWriter?.available ?? 1) > 0) this.publish();
       this.pumpFields(backend);
+      this.pumpWater(backend);
     } catch (error) {
       this.halt(error);
       return;
@@ -244,6 +247,7 @@ export class SimHost {
         hashB: result.hashB,
         rebased: result.rebased,
       });
+      this.postTerrain(backend); // the page resets on `loaded`: send the terrain again after it
     } catch (error) {
       const refused = error instanceof SaveFormatError && isLoadRefusal(error.reason);
       this.io.post({
@@ -313,8 +317,10 @@ export class SimHost {
       capacity: message.capacity,
       bridge: message.bridge,
       canSave: backend.saveState !== undefined,
+      ...(backend.readTerrain?.() ? { terrain: true } : {}),
     });
     this.pumpWorld(true);
+    if (!paused) this.postTerrain(backend); // a load sends it after `loaded` instead
     this.publish(); // tick 0, so the renderer has something before the first tick
     this.nextStatusAt = this.io.now();
   }
@@ -515,6 +521,23 @@ export class SimHost {
   private pumpFields(backend: SimBackend): void {
     const buffer = this.fields.poll(this.io.now(), backend.nextTick, backend);
     if (buffer !== null) this.io.post({ type: 'fields', tick: backend.nextTick, buffer }, [buffer]);
+  }
+
+  /** Terrain parts (protocol 6) and the first water plane; nothing for a run without a biome. */
+  private postTerrain(backend: SimBackend): void {
+    const src = backend.readTerrain?.() ?? null;
+    if (src === null) return;
+    for (const buffer of this.terrain.terrainParts(src))
+      this.io.post({ type: 'terrain', buffer }, [buffer]);
+    this.pumpWater(backend);
+  }
+
+  /** Water plane at most at 2 Hz and only when it changed. */
+  private pumpWater(backend: SimBackend): void {
+    const src = backend.readTerrain?.() ?? null;
+    if (src === null) return;
+    const buffer = this.terrain.pollWater(this.io.now(), src);
+    if (buffer !== null) this.io.post({ type: 'water', tick: backend.nextTick, buffer }, [buffer]);
   }
 
   /** Post the world objects if they differ from the last post (always when `force`). */

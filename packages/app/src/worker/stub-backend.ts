@@ -24,6 +24,8 @@ import {
   murmur3Bytes,
   parseSaveBody,
 } from '@formicarium/protocol';
+import { StubTerrain } from './stub-terrain.ts';
+import type { TerrainSource } from './terrain-stream.ts';
 import type {
   LoadResult,
   LoadedSave,
@@ -109,6 +111,8 @@ export class StubBackend implements SimBackend {
   private flags = new Uint8Array(0);
   private queue: Intent[] = [];
   private chunks = new Map<number, StubChunk>();
+  /** Synthetic hills, a pond and a few features (ADR-012 W-TER); built at `init`. */
+  private terrain: StubTerrain | null = null;
   /** Intents applied so far (stub bookkeeping only). */
   intentsApplied = 0;
 
@@ -118,6 +122,7 @@ export class StubBackend implements SimBackend {
     this.scenarioId = options.scenario;
     this.nextTick = 0;
     this.chunks = new Map();
+    this.terrain = new StubTerrain(STUB_WORLD_PU);
     this.count = parseStubScenario(options.scenario, options.capacity);
     this.posX = new Int32Array(this.count);
     this.posY = new Int32Array(this.count);
@@ -170,7 +175,12 @@ export class StubBackend implements SimBackend {
       if (r >>> 20 === 0) flags[i] = flags[i]! ^ EntityFlag.CARRYING;
     }
     this.nextTick = tick + 1;
+    this.terrain?.advanceTo(tick + 1);
     if (tick % 10 === 9) this.freeEmptyChunks(tick + 1);
+  }
+
+  readTerrain(): TerrainSource | null {
+    return this.terrain;
   }
 
   readWorldObjects(): WorldObjects {

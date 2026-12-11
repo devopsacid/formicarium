@@ -5,6 +5,7 @@ import type {
   SlotViews,
   WorldObjects,
 } from '@formicarium/protocol';
+import type { TerrainSource } from './terrain-stream.ts';
 
 export interface SimInitOptions {
   seed: number;
@@ -133,6 +134,12 @@ export interface SimBackend {
    * never stream soil. Called on `soilSubscribe` and at the status rate; may allocate.
    */
   readSoil?(nest: number, full: boolean): ArrayBuffer | null;
+  /**
+   * Read-only terrain of the run (ADR-012 section 5), the same object every call, or null when
+   * the run has no biome. Optional (protocol 6): backends without it send no `terrain`/`water`.
+   * The host streams it (`terrain-stream.ts`) and never writes to it.
+   */
+  readTerrain?(): TerrainSource | null;
   /**
    * Cell words for `inspectCell` (`CELL_INFO_WORDS`): write them into `out` and return true, or
    * false when the nest does not exist. Optional (protocol 5).
