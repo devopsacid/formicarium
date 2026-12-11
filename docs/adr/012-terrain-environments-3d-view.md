@@ -1738,3 +1738,81 @@ through the architect (a list beside `BIOME_IDS`), not part of ENV unless UI-3D 
   it reports both.
 - M4's 25 ms for five colonies now has a known terrain share: about +1.3 ms per colony today, and
   +1.0 ms or less after `ster-perf`.
+
+---
+
+## Addendum 2026-12-11: P3 correction, terrain and water messages (architect, lane `arch-p3-msgs`)
+
+**Omission.** §5 and the P3 addendum above say `FromWorker` gains `{ type: 'terrain'; buffer }`
+and `{ type: 'water'; tick; buffer }`. The P3 commit `d44531b` added the codecs
+(`packages/protocol/src/terrain.ts`) and `ready.terrain?: boolean`, but not the two union
+variants in `packages/protocol/src/messages.ts`. W-TER (lane `w-ter`) could not post them.
+
+**Fix.** `FromWorker` now has, right after `world`:
+
+```ts
+| { type: 'terrain'; buffer: ArrayBuffer }              // terrain.ts: encodeTerrain / readTerrain
+| { type: 'water'; tick: number; buffer: ArrayBuffer }  // terrain.ts: encodeWater / readWater
+```
+
+- **`PROTOCOL_VERSION` stays 6.** Protocol 6 already promised both messages (§5), the wire formats
+  and codecs shipped in P3, and no build has ever posted or received a message of either type.
+  Adding the TypeScript variants changes no byte of any FLG1 log, save or message, so the goldens
+  and their hashes are unchanged. A bump would only refuse protocol 6 saves and logs for nothing.
+- **Main thread.** `SimClient.onMessage` (`packages/app/src/client/sim-client.ts`) switches on
+  `msg.type` without an exhaustiveness check, so the typecheck passes with no new case; no no-op
+  case was added. The 2D and 3D renderer lanes add the `terrain` and `water` cases when they
+  consume them. Until then both messages are dropped by the client, which is harmless.
+- ADR-004 gets a matching short addendum (§5: protocol changes after P3 are recorded in both).
+
+**Ruling: the water message carries `waterHq` as the sim holds it.** The `Uint16[Ew × Eh]` plane
+is the sim's `waterHq` environment plane, row-major, unchanged: water depth above the
+environment cell's `groundHq` (§2.2 plane table), in hq. It is not an absolute level and not a
+per-terrain-cell depth. This is the intended wire content, because it is the one plane the sim
+owns (hashed and saved, §2.7) and every other water quantity is derived from it plus the static
+planes the client already has from `terrain`.
+
+How a renderer computes the visible water (2D and 3D the same way, so they agree with the sim's
+`waterDepthAt`, §2.6 item 3):
+
+1. `groundHq[e]` is not on the wire. Derive it once per `terrain` send from the height plane, as
+   the sim does (`packages/sim/src/terrain/generate.ts`): over the in-world terrain cells of
+   environment cell `e` (fewer than 64 at the right and bottom edges), `n` cells with sum `s`,
+   `groundHq[e] = floor((s + (n >> 1)) / n)`.
+2. Water level `L[e] = groundHq[e] + waterHq[e]` (hq, same unit as `heightHq`).
+3. Per terrain cell `c` in `e`: `depth = max(0, L[e] − heightHq[c])`. The cell is wet where
+   `depth > 0`; tint it there, with the tint strength from `depth` (deeper is darker, and
+   `depth ≥ waterBlockDepthHq` can use the "blocking" shade if the renderer has the value; it is a
+   tunable in `data`, so the main thread does not import it: use a fixed visual threshold or leave
+   it out).
+4. The visible surface height of a wet cell is `L[e]`, not `heightHq[c] + waterHq[e]`: water is a
+   flat sheet at the level of its environment cell and fills its low cells first, so shorelines
+   follow the fine height map. In 3D draw the sheet at `L[e]` over wet cells (this is §4's
+   "`groundHq + waterHq > height`"); in 2D only the tint matters.
+5. `wetCellCount === 0` in the header means no water anywhere: skip the pass.
+6. Keep only the latest `water` message. If one arrives before the `terrain` of the current run
+   (possible on a load, see below), hold it and apply it when `terrain` arrives.
+
+**Ruling on W-TER deviations** (branch `lane/w-ter`, commit `653bb86`, read only).
+
+1. **Edits to `packages/app/src/worker/backend.ts` (optional `readTerrain?(): TerrainSource |
+   null`) and `packages/app/src/worker/sim-host.ts` (about 23 lines: `postTerrain`, `pumpWater`,
+   `ready.terrain`) outside its listed files: accepted.** §5 gives the worker the encoders' call
+   sites, and the only way to reach them is through the backend interface and the host's posting
+   loop; both files are in the client lanes' `app` package, which W-TER belongs to, and no other
+   open lane owns them now. The method is optional, so the stub and older backends stay valid.
+   Record it in W-TER's as-built addendum.
+2. **On a load, `terrain` only after `loaded`, not before as well: accepted, as a refinement of
+   §5.** §5's "after `world` … and again after `loaded`" assumed two sends; the page resets on
+   `loaded`, so a send before it is discarded work (up to several MB at 30 m). The contract is
+   now: on a fresh run, `ready` → `world` → `terrain` parts → first `water`; on a load, `ready` →
+   `world` → `loaded` → `terrain` parts → first `water`. A client must not wait for `terrain`
+   between `ready` and `loaded` when `ready.terrain` is true. Condition: `start(…, paused)` uses
+   `paused === true` to mean "this is a load". That is true today (`init` passes `false`,
+   `initFromLoad` passes `true`), but it is implicit; W-TER should name the parameter or add a
+   comment so a later "start paused" option does not suppress terrain on a fresh run.
+3. **Note, not a blocker.** `pollWater` drops the forced first water when called within
+   `WATER_MIN_INTERVAL_MS` (500 ms) of a previous send, so the first `water` after a re-send of
+   `terrain` can arrive up to 500 ms late, and on a load a `water` from the pre-`loaded` loop can
+   precede `terrain`. Rule 6 above makes clients robust to both; W-TER may also reset
+   `nextWaterAt` in `terrainParts` so the first water always follows at once.

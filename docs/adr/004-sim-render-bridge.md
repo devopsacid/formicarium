@@ -509,3 +509,13 @@ carries `canSave: true` for every real scenario and `false` only for a backend w
 `initFromLoad` passes `header.antCount` to `backend.init`, so the run a load restores into has the
 ant count of the saved run. A save before the first tick fails with `save_failed` (the founders are
 not committed yet). No protocol field changed, so `PROTOCOL_VERSION` stays 5.
+
+## Addendum 2026-12-11: `terrain` and `water` messages (ADR-012, lane `arch-p3-msgs`)
+
+`FromWorker` gains `{ type: 'terrain'; buffer: ArrayBuffer }` and
+`{ type: 'water'; tick: number; buffer: ArrayBuffer }`, the two messages ADR-012 §5 defined for
+protocol 6 (codecs in `packages/protocol/src/terrain.ts`). P3 shipped the codecs and
+`ready.terrain` but left the union variants out. `PROTOCOL_VERSION` stays 6: no build ever sent
+either message, and no log, save or message byte changes. Both are transferred (the buffer is in
+the transfer list). Order and the `waterHq` content rules are in the ADR-012 addendum of this
+date.

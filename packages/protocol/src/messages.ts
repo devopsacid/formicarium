@@ -102,6 +102,10 @@ export type FromWorker =
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }
   | { type: 'world'; tick: number; buffer: ArrayBuffer } // world-objects.ts
+  /** Static terrain, format 1, one part of a send (`terrain.ts`: `encodeTerrain`/`readTerrain`, protocol 6). */
+  | { type: 'terrain'; buffer: ArrayBuffer }
+  /** Water plane `waterHq`, format 1 (`terrain.ts`: `encodeWater`/`readWater`, protocol 6). */
+  | { type: 'water'; tick: number; buffer: ArrayBuffer }
   /** Inspect words (`inspect.ts`), 4 Hz while an inspect id is set. */
   | { type: 'inspect'; tick: number; id: number; alive: boolean; words: Int32Array }
   /** Soil chunks and rooms of one nest (`soil.ts`, protocol 5). */
