@@ -1466,6 +1466,14 @@
           "x-unit": "Fraction",
           "x-class": "design",
           "x-verify": true
+        },
+        "nestFieldSteerCadenceTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Foragers walking along a nest flow field (LEAVE along EXIT, UNLOAD along STORE) in a nest with several rooms re-steer every this many ticks, staggered by slot, with the turn limit and noise scaled by the interval; the heading is kept between (1 = every tick; legacy scenarios load 1). M3-SPEED-B.",
+          "x-unit": "Ticks",
+          "x-class": "design"
         }
       }
     },

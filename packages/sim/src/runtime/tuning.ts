@@ -57,6 +57,8 @@ export interface RuntimeAnt {
    * M2 value of `nest.climate`; `loadRuntime` sets 0 (off) for a scenario outside the M2 bundle.
    */
   forageTrailMinLoadQ8: number;
+  /** LEAVE/UNLOAD field-steer cadence in a nest with several rooms; `loadRuntime` sets 1 outside the M2 bundle. */
+  nestFieldSteerCadenceTicks: number;
   noEntryTurnBam: number;
   noEntryMin: number;
   emptyPileNoEntry: number;
@@ -149,6 +151,7 @@ export function loadTuning(t: Tuning = TUNING, basis?: TimeBasis): RuntimeTuning
       nestReenterAfterTicks: behaviourTicks(a.nestReenterAfterS),
       loadUnits: a.loadUnits,
       forageTrailMinLoadQ8: Math.round(t.climate.forageTrailMinLoadFraction * 256),
+      nestFieldSteerCadenceTicks: t.climate.nestFieldSteerCadenceTicks,
       noEntryTurnBam: a.noEntryTurnBam,
       noEntryMin: a.noEntryMinUnits,
       emptyPileNoEntry: a.emptyPileNoEntryUnits,

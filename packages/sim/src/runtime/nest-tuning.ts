@@ -105,6 +105,8 @@ export interface RuntimeNestTuning {
      * 20.2). 0 = rule off: `loadRuntime` sets it for scenarios outside the M2 bundle.
      */
     forageTrailMinLoadQ8: number;
+    /** LEAVE/UNLOAD field-steer cadence in a nest with several rooms (M3-SPEED-B); `ant` holds the legacy-adjusted copy. */
+    nestFieldSteerCadenceTicks: number;
   };
   founding: {
     pickTimeoutTicks: number;
@@ -240,6 +242,7 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
       queenHungryQ8: q8(c.queenHungryCapFraction),
       queenFeedHorizonTicks: horizon,
       forageTrailMinLoadQ8: q8(c.forageTrailMinLoadFraction),
+      nestFieldSteerCadenceTicks: c.nestFieldSteerCadenceTicks,
     },
     founding: {
       pickTimeoutTicks: behaviourTicksOf(

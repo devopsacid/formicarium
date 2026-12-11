@@ -137,6 +137,8 @@ export class AntSystem {
   readonly #keyDecision = systemKey(SystemId.DECISION, 0);
   readonly #sqrtDt: Int32Array;
   readonly #cadence: number;
+  /** LEAVE/UNLOAD field-steer cadence in a nest with several rooms (1 in a war scenario). */
+  readonly #fieldCadence: number;
   // scratch results of #sense (avoids returning two values)
   readonly #sense2 = new Float64Array(2);
   /** Draws of the current ant: `#u[0]`, `#u[1]` = `rand(seed, key, tick, id, 0 and 1)`. */
@@ -194,6 +196,7 @@ export class AntSystem {
     this.#sqrtDt = tuning.ant.sqrtDtQ8;
     // a war scenario (two or more colonies) keeps per-tick steering: its battle length is banded
     this.#cadence = stats.colonyCount > 1 ? 1 : tuning.ant.walkerSteerCadenceTicks;
+    this.#fieldCadence = stats.colonyCount > 1 ? 1 : tuning.ant.nestFieldSteerCadenceTicks;
     this.#tables = tables;
     this.#stats = stats;
     this.#fields = fields;
@@ -807,13 +810,13 @@ export class AntSystem {
 
   /**
    * The step of a nest walker steering through rooms: `dt` itself in a one-room nest (M1's
-   * per-tick steering, unchanged), and in a nest with several rooms every `walkerSteerCadenceTicks`-th
+   * per-tick steering, unchanged), and in a nest with several rooms every `nestFieldSteerCadenceTicks`-th
    * tick (staggered by slot, the turn limit and noise scaled by the interval, as `#goHome` does), or
    * 0 for a tick to skip. Field lookups are the cost of a crowded nest (ADR-006 section 13).
    */
   #nestStep(i: number, dt: number, ctx: TickContext, nest: number, nav: NestNavigation): number {
-    if (dt === 1 && this.#cadence > 1 && nav.rooms.count(nest) > 1)
-      return due(i, ctx.tick, 1, this.#cadence) ? this.#cadence : 0;
+    if (dt === 1 && this.#fieldCadence > 1 && nav.rooms.count(nest) > 1)
+      return due(i, ctx.tick, 1, this.#fieldCadence) ? this.#fieldCadence : 0;
     return dt;
   }
 

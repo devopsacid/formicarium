@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadDefaultRuntime } from './runtime/index.ts';
 import { createScenarioSim } from './scenario.ts';
-import { ForageState, Task } from './tasks.ts';
+import { ForageState, TaskId } from './tasks.ts';
 import { due } from './scheduler.ts';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -26,14 +26,14 @@ describe('nest field steer cadence (M3-SPEED-B)', () => {
       const slots: number[] = [];
       const before: number[] = [];
       for (let i = 0; i < c.sim.world.ants.hwm; i++) {
-        if (cols.task[i] === Task.FORAGE && cols.taskState[i] === ForageState.LEAVE) {
+        if (cols.task[i] === TaskId.FORAGE && cols.taskState[i] === ForageState.LEAVE) {
           slots.push(i);
           before.push(cols.heading[i] as number);
         }
       }
       c.sim.step();
       slots.forEach((i, j) => {
-        const same = cols.task[i] === Task.FORAGE && cols.taskState[i] === ForageState.LEAVE;
+        const same = cols.task[i] === TaskId.FORAGE && cols.taskState[i] === ForageState.LEAVE;
         if (!same || cols.heading[i] === before[j]) return;
         if (due(i, tick, 1, n)) onTick++;
         else offTick++;

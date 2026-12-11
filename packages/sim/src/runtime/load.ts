@@ -72,7 +72,10 @@ export function loadRuntime(
   // the food-trail minimum load is an M2 rule (numbers file 20.2): a scenario without a soil block
   // or a biome keeps today's rule, so its behaviour and hashes stay
   if (scenario.soil === undefined && scenario.biome === undefined) {
-    tuning = { ...tuning, ant: { ...tuning.ant, forageTrailMinLoadQ8: 0 } };
+    tuning = {
+      ...tuning,
+      ant: { ...tuning.ant, forageTrailMinLoadQ8: 0, nestFieldSteerCadenceTicks: 1 },
+    };
   }
   const foods = loadFoods(bundle.foods);
   const materials = loadMaterials(

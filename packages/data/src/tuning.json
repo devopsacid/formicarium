@@ -230,7 +230,8 @@
     "queenWalkTimeoutS": 300,
     "queenHungryCapFraction": 0.75,
     "queenFeedHorizonGameDays": 0.15,
-    "forageTrailMinLoadFraction": 1
+    "forageTrailMinLoadFraction": 1,
+    "nestFieldSteerCadenceTicks": 4
   },
   "founding": {
     "foundingPickTimeoutS": 120,
