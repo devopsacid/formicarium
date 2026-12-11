@@ -13,6 +13,8 @@
  *   fm nest [scenario] [--seeds N] [--days D] [--jobs N] [--save-seeds K] [--gate]   year bands F7-F16, F10 conservation, save-continue over a year
  *   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   rain bands F12, F12b and A3 on m2-nest
  *   fm budget [living-scenario]   exits 1 when the forager share needed exceeds the share available
+ *   fm bench-pair <baseline> <variant> [--ants N] [--rounds N] [--warmup N] [--ticks N] [--rain]   paired ABBA delta of two bench scenarios, median of rounds, with the load average
+  fm terrain <env-scenario> [--seed N] [--pgm out]   terrain digest, statistics and the heavy-storm numbers of a biome (ADR-012)
  *   fm data-report                review list from the sources and verify flags
  *
  * `replay` prints the final hash; it exits 0 when every checkpoint and the end hash match, 1 on the first mismatch, 2 on bad input.
@@ -24,7 +26,14 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { BENCH_THRESHOLD_ANTS, BENCH_THRESHOLD_MS, formatBench, runBench } from './bench.ts';
+import {
+  BENCH_THRESHOLD_ANTS,
+  BENCH_THRESHOLD_MS,
+  formatBench,
+  runBench,
+  runPair,
+} from './bench.ts';
+import { loadavg } from 'node:os';
 import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
 import { colonyCommand, formatColony, measureSeed } from './colony.ts';
@@ -44,6 +53,7 @@ import { parseScript, replayCommand, runCommand } from './run.ts';
 import { continueCommand } from './load.ts';
 import { replayWithBase } from './replay.ts';
 import { saveCommand } from './save.ts';
+import { terrainCommand } from './terrain.ts';
 
 const USAGE = `usage:
   fm run [--scenario ID] --seed N --ticks N [--ants N] [--capacity N] [--script intents.json] [--log out.flg]
@@ -59,6 +69,7 @@ const USAGE = `usage:
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
+  fm terrain <env-scenario> [--seed N] [--pgm out]   ENV terrain digest, statistics and heavy-storm puddle numbers (ADR-012)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
 
@@ -413,6 +424,43 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
     }
     if (command === 'budget') {
       const outcome = budgetCommand(positional);
+      for (const line of outcome.lines) io.out(`${line}\n`);
+      return outcome.code;
+    }
+    if (command === 'bench-pair') {
+      const [baseline, variant] = positional;
+      if (baseline === undefined || variant === undefined)
+        throw new UsageError(
+          'bench-pair needs two scenarios, e.g. bench-20k-nest bench-20k-terrain',
+        );
+      const load = (): string =>
+        loadavg()
+          .map((v) => v.toFixed(2))
+          .join(' ');
+      io.out(`load average before: ${load()}\n`);
+      const r = runPair(
+        {
+          baseline,
+          variant,
+          ants: intFlag(flags, 'ants', 20_000),
+          rounds: intFlag(flags, 'rounds', 3),
+          warmupTicks: intFlag(flags, 'warmup', 1500),
+          measureTicks: intFlag(flags, 'ticks', 1000),
+          rain: flags.has('rain'),
+        },
+        (line) => io.out(`${line}\n`),
+      );
+      io.out(
+        `median over ${r.rounds.length} ABBA rounds: ${baseline} ${r.medianBaselineMs.toFixed(3)} ms, ${variant} ${r.medianVariantMs.toFixed(3)} ms, delta ${r.medianDeltaMs.toFixed(3)} ms; worst tick ${r.worstVariantMs.toFixed(2)} ms (baseline ${r.worstBaselineMs.toFixed(2)} ms)${flags.has('rain') ? ' with the rain forced on' : ''}\n`,
+      );
+      io.out(`load average after: ${load()}\n`);
+      return 0;
+    }
+    if (command === 'terrain') {
+      const [scenario] = positional;
+      if (scenario === undefined)
+        throw new UsageError('terrain needs an env scenario, e.g. env-garden');
+      const outcome = terrainCommand(scenario, intFlag(flags, 'seed', 1), flags.get('pgm'));
       for (const line of outcome.lines) io.out(`${line}\n`);
       return outcome.code;
     }

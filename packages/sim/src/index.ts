@@ -33,3 +33,4 @@ export * from './inspect.ts';
 export { STARVING_FLAG } from './physiology.ts';
 export * from './war/index.ts';
 export * from './save/index.ts';
+export * from './terrain/index.ts';
