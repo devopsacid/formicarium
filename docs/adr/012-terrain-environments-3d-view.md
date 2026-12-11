@@ -1392,3 +1392,176 @@ Validation as EN§11.3: allowed only when `soil` has `variants`, and the name mu
 | 5 | WALL cap BEDROCK 100, `capDepthCm` maximum 200, cap clamped to `D` | data, sim |
 | 6 | `soilVariant`, biome `schemaVersion` 2 in all four files, steppe SAND rule split | data, schema |
 | 7 | Legacy and M2 hashes unchanged (`legacy-canonical.json` test and the four goldens) | gate |
+
+---
+
+## Addendum 2026-12-11: S-TER as built (developer, lane `s-ter`)
+
+Lane S-TER built the sim side of this ADR on main `1b3d757`. Checklist of the "S-TER pre-build
+rulings" (items 1 to 7) and the lane scope, then where the code reads the ADR in one of several
+ways, then the numbers. Worker streaming (W-TER), the renderers and the client tables are not part
+of it; `Colony.terrain.view()` is the accessor W-TER reads (below).
+
+### 1. What exists
+
+| Item | Where | Notes |
+| --- | --- | --- |
+| §6.2 first: the legacy hashes as literals | `packages/tools/src/legacy-hashes.test.ts` (first commit, before any behaviour change) | trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony seed 3 `f04fd50efbf24d3e`, m2-nest save `f5f58ad588508c68` and continued `eb1d6661ad7a9fc3`; `legacy-canonical.json` stays green. None moved. |
+| Data rulings (checklist 1, 5, 6; EN§11.7 rows 1, 4, 5, 6) | `packages/data` | `roofedFlag` (FLOOR only), surfaces and the four biome files `schemaVersion` 2 (min and max 2: the loader reads only the current version), WALL cap BEDROCK 100 cm, `capDepthCm` maximum 200, storm infiltration (SHORT_GRASS and the three litters 10, PAVING 5), `tuning.terrain.runoffFlowFraction` 0.5, `soilVariant` on terrain rules, steppe SAND split in two (loess 0.06, sand 0.6). The dry-spell days were already 7 and 7. |
+| Runtime tables | `sim/src/runtime/terrain.ts` | per-kind byte tables (walk Q8, blocks, nest site, roofed, cap, cover, heat, height profile, split infiltration), the 256-entry slope table, `hq` depths, the split evaporation and rain rates, `flowQ8`, the drowning hazard per visit. `loadRuntime(bundle, id, { seed })` needs the seed for a biome scenario. |
+| Soil variant and overrides (G9, G6) | same file | `pickSoilVariant` (draw `TERRAIN_KEY + 7 x 2^24`, cumulative integer weights), `biomeTuning` (biome overrides, then the variant's, which win; the biome's `temperatureC` replaces `m1TemperatureC`), `biomeScenario` (the biome's soil block in place of `soil`). |
+| Material merge (G8) | `runtime/materials.ts`, `soil.ts` | `loadMaterials(m, period, materialsEnv)` for biome scenarios only; a soil band carries its material ids, so LOESS 10, THATCH 9 and GRAVEL 11 can be drawn. Legacy bands draw ids 1 to 4 as before. |
+| Generator (§2.6, G1 to G4) | `terrain/generate.ts` | stage 1 octaves and the G3 steps (draw stage 6), stage 2 basins, stage 3 rules in file order (`noise`, `scatter`, `rect`, `line`, `joints`, `soilVariant` gate), stage 4 water bodies, stage 5 derived planes, `canopyQ8` (G2), object list, static digest. |
+| Piles (G1) | `terrain/piles.ts` | distance rules and piles at trunks (`nearKind`), on free cells. |
+| Runtime (§2.4) | `terrain/sim.ts` | `scaleSpeed`, `sweep`, `runoff`, `allowDeposit`, `drownVisit`, `siteOk`, `nearestSite`, the puddle record, `view()`. |
+| Amounts | `terrain/amount.ts` | the architect's split int32 form; the test sums 6,000 cadences for A in {0, 1, 1,599, 5,999, 6,000, 6,001, 123,457, 359,999, 400,000, 800,000} and checks every product stays below 2^31. |
+| Cap hook (§2.5, ruling 4) | `terrain/cap.ts` | called at section fill: prebuilt rows (`addM2Nest`) and the founding dig (`FoundingSystem.#startDigging`). |
+| TERRAIN section, tag 13 | `terrain/section.ts`, `HashTag.TERRAIN` | words as §2.7: format, Tw, Th, Ew, Eh, digests A and B, `wetCellCount`, ledger (4 x Amount64), dropped deposits, 2 x 64 puddle words, `waterHq` packed two per word. Section version 1. A digest that differs from the regenerated planes is refused by `read`, which the save reader reports as `corrupt` with tag 13. |
+| Hooks | `ants.ts` (`#move`: speed, sweep, deposit drop), `physiology.ts` (`surfaceHook`), `founding.ts` (`applyNestSite`, landing fallback, cap), `water.ts` (`pondLevelRows(tick, row)`), `scenario.ts` (installer, `Colony.terrain`, hash section, runoff in the ENV system), `soil-systems.ts` | Every terrain branch is skipped when `Colony.terrain` is null. |
+| Tools | `tools/src/terrain.ts`, `bench.ts`, `cli.ts` | `fm terrain <env-scenario> [--seed N] [--pgm out]`, `fm bench-pair <baseline> <variant> [--rain]` (ABBA, median of the rounds, load average printed), `fm bench ... --rain`, and `fm run` / `fm save` / `fm load` / `fm replay` run `env-*` as they are. |
+| Biome id drift test | `sim/src/terrain/biome-ids.test.ts` | `BIOME_IDS`, `biomeIndexOf` and `FeatureKind` against the data biome files, `ENV_SCENARIOS` and the surface kinds, which P3 deferred. |
+
+### 2. Where the ADR or the rulings left room (decisions)
+
+1. **The pond.** WATER cells are lowered by `pondDepthMm`; an environment cell with WATER cells
+   starts filled to the highest pre-lowering height of its WATER cells (`waterHq = rim - groundHq`),
+   booked as "rained" in the ledger. Water-dominant environment cells do not evaporate, so a pond is
+   permanent; its edge cells do. `wetCellCount` counts every environment cell with water, ponds
+   included, as §2.4 item 3 words it; the per-ant read is one byte (`waterHq[e]`) and skips at once
+   on a dry cell, so the garden and urban worlds, which hold a pond or a puddle at all times, pay
+   almost nothing for it.
+2. **Rain intensity.** The runoff reads the EVENTS rain state: rate `A = (rainFullA x intensityQ8
+   + 128) >> 8` milli-hq per game hour (`intensityQ8 = round(fraction x 256)`), then the split
+   form of that `A`. For one event this is the value "converted when the event is loaded" up to the
+   Q8 rounding; overlapping events use the larger intensity, as `RainState` already does.
+3. **Noise rules** (`mode: noise`, which the ADR leaves open): a lattice of 24 cells (48 cm, *des*)
+   with 8-bit draws, bilinear with the integer smoothstep. The threshold comes from a histogram so
+   that exactly `coverFraction` of the **eligible** cells (in the region, in `over`) are covered;
+   EN§11.3 words the sand rule that way ("60 % of the ground left"). Draw index `ruleIndex x 65,536 +
+   lattice index`.
+4. **Placement geometry.** Scatter positions are uniform in the region (an ellipse redraws up to 4
+   times), sizes and heights uniform in their ranges, capsules run from the point along a 12-bit
+   angle. Cells are covered when the distance from the cell centre to the capsule axis is at most
+   the radius, in half-cm integers. A dome or cylinder kind raises the height by `h x sqrt(1 - d^2 /
+   r^2)` (integer square root, Q8). `line` rules are rects with gaps spread one per equal part of
+   the length (so gaps never overlap); each wall segment between gaps is one object. `joints` are
+   1-cell lines on both axes every `jointSpacingCm` from the region's corner. Object `variant` is
+   the low byte of a dedicated draw.
+5. **Derived planes.** `coverQ8` = the mean of `round(coverFraction x 256)` (capped at 255), `heatQ8`
+   = the mean of `heatOffsetC x 8` (so 1/8 degree, which fits Uint8 up to 31 C; the ADR calls it a
+   class), `canopyQ8` = `round(canopyShadeFraction x 256)` at the environment cell centre, later
+   regions win. None has an effect before M3.1.
+6. **Piles.** Draws are `rand(seed, WORLDGEN, 0, ruleIndex x 256 + k, j)` with `j` from 4, because
+   the founders use draws 0 and 1 of the same entity range. A distance rule tries 8 draws (distance,
+   angle) from the biome entrance and keeps the first that lies in its region on a free cell clear of
+   the other piles; then the first free cell in scan order inside the region, then anywhere. A
+   `nearKind` rule walks the object list and puts the pile on the first free cell of rings of 8 cm
+   steps and 16 points, east first, counter-clockwise, starting at the disc edge. Biome piles are
+   used only when the scenario lists none (`bench-20k-terrain` keeps its fixed piles), and the biome's
+   default rain events only when the scenario lists no rain event.
+7. **`nestSite` refusal** is in `FoundingSystem.applyNestSite`, at the intent's apply tick, and not in
+   `validate-intent.ts`: that file is pure and has no terrain, and the check must see the water of
+   that tick. A refused intent is logged and ignored, as the spacing refusal is. A queen that is
+   given no site digs at the nearest valid site (rings of 4 cm steps) instead of where she stands.
+8. **Cap hook order.** The founding cap runs after the shaft column and the anchor are chosen. The
+   columns of the dig (`col - 1` to `col + chamberWidth`) are exempt, so a stone beside the site cannot
+   cap the dig. `ruleSurfaces` now allows a cap on a blocking kind for WALL only.
+9. **Puddled entrance.** The runoff pass records, per nest row, the tick the main entrance's cell
+   first held more than `entranceFloodDepthHq` while the entrance was OPEN, and the tick it drained
+   (the section keeps 64 rows as §2.7 counts). `WaterSystem.pondLevelRows(tick, row)` is the larger
+   of the rain's level and that row's puddle level. This is the reading of "the later of the rain and
+   puddle intervals" that never lets one source cancel the other: when the rain has drained, a puddle
+   that still stands keeps the clay rows wet.
+10. **Surface drowning** is drawn at the physiology visit of a surface worker standing in water deeper
+    than `waterBlockDepthHq` (key `systemKey(PHYSIO, 2)`); queens are not drawn. The cause is
+    DROWNING.
+11. **Sweep.** The world edge stays the caller's clamp; a cell outside the grid is not "blocked" for the
+    sweep. The surface sweep runs only when a blocking kind exists or water stands, and only on steps
+    that cross a terrain-cell boundary.
+12. **`sim.terrainView()`** is `colony.terrain.view()`: `Sim` knows no colony. The view is one object
+    with getters (`tw`, `th`, `ew`, `eh`, `heightHq`, `feature`, `waterHq`, `objects`, `objectCount`,
+    `digestA`, `digestB`, `wetCellCount`, `generation`, `biomeId`, `variantName`). `generation` is the
+    counter for the 2 Hz water stream; it is bumped when the plane changes and on a save read, and it
+    is neither hashed nor saved.
+13. **Runtime and seed.** A biome runtime belongs to one seed (the variant picks the soil block and
+    the overrides), so `loadRuntime` needs `options.seed` and `createScenarioSim` refuses a runtime
+    loaded for another seed.
+
+### 3. Hashes
+
+The four legacy hashes above are unchanged, the 28 `legacy-canonical.json` digests are unchanged and
+no sidecar was regenerated: `pnpm golden:update` was **not** run. Only `env-*` data hashes moved
+(surfaces and biome `schemaVersion` 2, the values above). The digest of each biome at seed 7 is
+pinned in `sim/src/terrain/terrain-digests.json`: garden `9f15664868ad5822`, forest floor
+`2db873fcb7becf2a`, steppe `611411d359e3565c`, urban `7372d55027c29839`. The `env-garden` golden
+log is E-ENV's.
+
+### 4. Numbers (`fm terrain <scenario> --seed 7`, heavy default event, ledger exact in all four)
+
+`fm terrain` runs the biome's heaviest default event on the water grid (rain at that event's
+intensity for its length, then dry weather, ledger checked at every cadence). "Puddle" is an
+environment cell (16 cm) with at least 2 mm of water that was dry at tick 0, so the garden pond is
+not counted. One cadence is 10 game minutes.
+
+| Biome, seed | Event | Peak puddle cells | Deepest | No 2 mm puddle left after | Left at the edge | Ledger |
+| --- | --- | --- | --- | --- | --- | --- |
+| garden, 7 | day 13, 0.3 days, intensity 1 | 256 of 1,444 (152 on the PAVING path, 86 on lawn, 10 bare) | 19.5 mm | 18 cadences = 3.0 game hours | 0.6 % | exact |
+| forest floor, 7 | day 13, intensity 0.75 | 79 of 3,969 | 27.5 mm | 32 cadences = 5.3 h | 0 % | exact |
+| steppe, 7 (sand variant) | day 16.6, intensity 1 | 985 of 3,969 | 34.5 mm | 32 cadences = 5.3 h | 0.4 % | exact |
+| steppe, 1 (sand variant) | same | 928 of 3,969 | 28 mm | 28 cadences = 4.7 h | 0.5 % | exact |
+| steppe, 2 and 3 (loess variant) | same | 3,105 and 3,047 of 3,969 | 88.8 and 66.5 mm | 70 and 65 cadences = 11.7 and 10.8 h | 2.3 and 1.9 % | exact |
+| urban, 7 | day 16.5, intensity 1 | 1,330 of 1,444 | 97.3 mm | 232 cadences = 38.7 h | 0 % | exact |
+
+Reading against EN§11.7 row 9: the forest ponds in pits and hollows only (2 %, EN probe 1 %); the
+garden ponds on the path (as intended) and on lawn hollows (86 cells; the EN probe found 16 to 28 on
+its own relief, so this generator's hollows are a little wetter); the steppe's mixed result (loess
+78 %, sand 25 % of the cells) brackets the EN probe's 89 %. **The urban courtyard dries in 1.6 game
+days, not "within 1 game day" (EN row 9, probe 12 to 24 h).** The cause is the tail: PAVING takes
+5 mm per game hour, the rain was 86 mm, and a level step under 2 mm between cells does not move
+(`runoffFlowFraction` 0.5, EN§11.1), so the last hollows go by infiltration alone. That is a value
+question for the balance pass (PAVING 5 is inside its 3 to 8 range), not a code error; the numbers
+were not changed here. The `ledger exact` column is the `Σ water + out = in` test at every cadence.
+Generation, warm: garden and urban about 19 ms, forest floor (1,000 cm) about 72 ms; first call in a
+fresh process (cold JIT) 60 to 140 ms.
+
+### 5. Performance
+
+**The host was not idle, so the paired numbers below are not a result and the +0.5 ms gate is not
+claimed as met or missed.** Every run had a load average of 1.8 to 2.4 on 8 cores, with the
+`m3-speed-a` and main-repo lanes running node benchmarks beside it (checked with `ps`); the
+baseline alone moved by 17 to 22 ms between rounds. `fm bench-pair` (new) measures each side in a
+fresh process, ABBA, median of 3 rounds, and prints the load; a rerun on an idle host is still due.
+
+| Measurement (20,000 adults, 1,500 warm-up and 1,000 measured ticks) | Rounds (delta, ms) | Median delta | Per-phase median delta (ms) |
+| --- | --- | --- | --- |
+| `bench-20k-terrain` against `bench-20k-nest`, dry | +1.16, +5.44, +2.05 (baseline 18.0, variant 20.0 ms) | +2.05 ms | decision +1.64, movement +0.59, physiology +0.19 |
+| same, rain forced on | +0.50, +3.87, +4.40 (17.7 and 21.6 ms; worst tick 90.6 against 89.7 ms) | +3.87 ms | decision +1.98, movement +0.90, interactions +0.72 |
+| control: `bench-20k-terrain` against itself with the terrain systems off (`noTerrain`), dry | +4.54, +0.27, -2.72 (20.5 and 21.5 ms) | +0.27 ms | decision -0.47, movement +0.79 |
+| control, rain forced on both sides | +0.99, +5.34, +5.50 (19.0 and 23.2 ms; worst tick 104.9 against 73.2 ms) | +5.34 ms | decision +2.30, movement +1.45, interactions +0.79, physiology +0.33 |
+
+What the phases say. The decision phase moves with the terrain although no terrain code runs in it:
+ants walk slower on turf and plants (0.85 and less), avoid water and lose trail marks that fall on wet
+cells, so more of them are searching. That is a change of behaviour that the ADR's per-component
+budget (§7) does not count and that grows in rain. The movement phase is the code: +0.6 to +0.9 ms
+dry under load. The per-component cost in isolation (a tight loop under `tsx`, 10,000 surface movers,
+best of 40, same loaded host; not committed): speed factors 0.26 ms, sweep at one step in seven
+0.09 ms, deposit check 0.07 ms, runoff pass 0.07 ms per 50 ticks (0.0014 ms amortised), which is
+**0.42 ms dry** against the §7 budget of 0.43 ms for those lines (0.15 + 0.15 + 0.1 + 0.02 + 0.01); with every environment cell under
+10 mm of water (the worst case) speed 0.43, deposit check 0.22, runoff 0.25 per 50 ticks: 0.74 ms.
+The TERRAIN section is 867 words at 600 cm (38 x 38 environment cells), hashed every 100 ticks. If an idle-host rerun shows
+more than +0.5 ms, the first thing to try is one packed per-cell word for feature and grade (two
+loads instead of three in `scaleSpeed`), which costs 2 bytes per terrain cell.
+
+Allocation: `zero-alloc.test.ts` gained `env-garden` and `bench-20k-terrain` with the rain clock
+forced on (water stands, the wading, sweep, deposit drop and runoff all run), with the existing
+bounds (median under 300 bytes per tick, p90 under 3,000), and a mutant (5,000 small objects per
+tick on `bench-20k-terrain`) that still fails the median bound. Both pass.
+
+### 6. Left for later lanes
+
+- W-TER reads `colony.terrain.view()`; the `terrain` message is the P3 codec, the sim does not send.
+- `packages/app/src/client/scenario-table.ts` has no `env-*` rows yet (UI-3D, ADR-012 3.3).
+- The report-only emergence variant on garden terrain (§8) is not built.
+- CI does not run `fm bench-pair` yet; the command exists and prints the load average.
+- Seasonal piles, calendar effects, the area-weighted infiltration plane and the M3.1 temperature
+  model stay where EN§11.4 and §11.6 put them.
