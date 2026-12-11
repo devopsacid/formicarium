@@ -1834,3 +1834,87 @@ How a renderer computes the visible water (2D and 3D the same way, so they agree
   the loop. `start()` takes `isLoad` for this.
 - Sizes, `env-garden` (300 x 300 cells): terrain one part of 308,456 bytes (31 objects), water
   2,904 bytes. Tests: `terrain-stream`, `stub-terrain`, `terrain-host`.
+
+## Addendum 2026-12-11: ster-perf as built (developer, lane `ster-perf`)
+
+Ideas 1 to 4 of the "terrain sim budget ruling" are built, hash-neutral, and **fall short of the
+gate**. **Decision 2026-12-12 (owner): the miss is accepted** (Code +0.67 ms, Total +1.11 ms, inside
+M4's whole-tick budget) and the branch is merged as a hash-neutral cleanup. The remaining terrain
+movement cost (walk-factor read, slope, wading, sweep and deposit checks) is a candidate for the
+M3-SPEED WASM step.
+
+### 1. What was built
+
+| Idea | Built as | Files |
+| --- | --- | --- |
+| 1 Packed static word | `TerrainPlanes.packed: Uint32Array`, one word per 2 cm cell: bits 0 to 8 `walkQ8`, 9 to 16 `gradX`, 17 to 24 `gradY` (signed bytes), bit 25 `blocks`. The `gradX`/`gradY` Int8 planes are gone (`setGrade`, `gradX(i)`, `gradY(i)` accessors). The generator writes the grade bits; `TerrainSim.refreshStatic()` (constructor, and tests that repaint) writes the kind bits from `feature`. `scaleSpeed` and `#blocked` read one word. | `planes.ts`, `generate.ts`, `sim.ts` |
+| 2 Clear byte | `#clear[e]`: 1 when the cell and its 8 neighbours hold no blocking kind and no cell where water may stand deeper than `waterBlockDepthHq`. `sweep` returns at once (writing `p[2..4]` as the DDA would) when the start cell is clear **and** the step is shorter than one environment cell on both axes. That test replaces the init assertion the ruling asked for, because the guard holds for any speed and dt. Rebuilt after every runoff pass, after a save read (`section.read`) and at load. Not hashed, not saved. | `sim.ts`, `section.ts` |
+| 3 Per-cell wet test | `scaleSpeed`, `allowDeposit` and `#blocked` read `waterHq[e]` first and no longer look at `wetCellCount`. `wetCellCount` stays the hashed census. | `sim.ts` |
+| 4 Deep gate | `#deep[e]` = `waterHq > 0 and groundHq + waterHq - minHeight(e) > waterBlockDepthHq` (`minHeight` is the lowest terrain cell of the environment cell, so the byte is a superset of "some cell is deep"). `PhysiologySystem.surfaceGate` / `surfaceGateWidth` carry it; the surface hook is called only for a worker whose cell is set. `scenario.ts` wires `terrain.deepGate` and `terrain.envWidth`. | `sim.ts`, `physiology.ts`, `scenario.ts` |
+
+Also done as briefed:
+
+- `tuning.terrain.noiseLatticeCm` = 48 (schema, generated types, `tuning.json`; an even integer 8 to 192, the evenness checked in `loadTerrainRuntime`), read as `RuntimeTerrain.noiseLatticeCells` by the noise rules. The generated terrain is identical (all four `terrain-digests.json` values pass).
+- Named constants `PILE_RING_STEP_PU` (the `nearKind` pile search) and `NEAREST_SITE_RING_STEP_PU` (`nearestSite`), both 2,048 pu = **8 cm**. **Correction of "S-TER as built" §2 item 7: the nearest-site rings step 8 cm, not 4 cm** (the code always did; only the text was wrong).
+- Memory: the packed word replaces two Int8 planes by one 4-byte plane, +2 bytes per terrain cell as the ruling said (+4.5 MB at 30 m); the derived environment bytes (`minHeight` 2, `blockEnv`, `deep`, `clear` 1 each) add 5 bytes per 16 cm cell. Under the raised 16 MB bound.
+
+### 2. Hashes
+
+Nothing moved except what the new tuning key forces. The state hash holds the data hash, and
+`tuning.terrain` is part of every `env-*` scenario's canonical data (`ENV_TUNING_SECTIONS`), so adding
+`noiseLatticeCm` changes the **`env-*` data hash word** (and so their state hashes and any env save)
+while the behaviour is the same. Legacy scenarios do not hash `terrain`: trail-toy
+`cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony seed 3 `f04fd50efbf24d3e`, the m2-nest
+save `f5f58ad588508c68` / `eb1d6661ad7a9fc3` and the 28 `legacy-canonical.json` digests are
+unchanged, and so are the `terrain-digests.json` values. `pnpm golden:update` was not run. The
+`env-garden` golden is E-ENV's and is not pinned yet.
+
+To prove the behaviour is bit for bit, `terrain/rain-pin.test.ts` was committed **first**, on main
+`2df52ed`: env-garden, env-urban, env-forest and env-steppe for 3,000 ticks and `bench-20k-terrain` for
+1,800, rain clock forced on, state hash with the data hash zeroed. It passes unchanged on the new
+code (`668831830d8041c2`, `f45ec5b86f70e244`, `798ea1f0194c62d7`, `f411e3010200d37b`,
+`41d36bed6dd55420`). The first version of the pin, with the data hash in, moved only because of the
+new key; that is why the pin zeroes it.
+
+### 3. Measurement (idle host, `fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain`, 5 ABBA rounds, dry)
+
+The host was shared with other lanes' tests and browser runs for most of the session (load 9 to 29;
+a run at load 9 gave a +0.9 ms delta with a worst round of +45 ms and was thrown away). The numbers
+below were taken under the host lock with 1-minute load 1.2 to 1.5.
+
+| Code | Phases | Main `2df52ed` | ster-perf 1 to 4 | Target |
+| --- | --- | --- | --- | --- |
+| Code (movement + physiology + env) | 0.700 + 0.068 + 0.001 | **+0.77 ms** | **+0.67 ms** (0.647 + 0.020 + 0.002) | ≤ +0.5 |
+| Behaviour (decision + interactions) | 0.254 + 0.078 | +0.33 ms | +0.39 ms (0.274 + 0.114) | ≤ +0.5 |
+| Total | | **+1.13 ms** (16.63 and 17.79 ms) | **+1.11 ms** (16.59 and 17.67 ms) | ≤ +1.0 |
+| Rain (`--rain`), Code | | not measured | +0.77 ms (0.718 + 0.044 + 0.006); total +1.51 ms | Code ≤ +1.0 met |
+
+Rounds, ster-perf dry: +1.11, +1.60, +1.15, +0.79, +0.58 ms (median +1.11); main: +1.36, +1.07, +1.26,
++1.13, +1.03 (median +1.13). The saving is about 0.1 ms of Code (movement −0.05, physiology −0.05, the
+drown hook), which is inside the ±0.1 ms noise of the pair. **The Code line is missed by 0.17 ms and the
+Total by 0.11 ms.** The Behaviour line is met and unchanged by design.
+
+A second method, written because the pair is so load-sensitive: two sims (terrain on and off) in one
+process, stepped tick by tick alternately, per-tick medians (not committed). At load 1.1 to 1.9 it
+gave Code +0.60 and +0.69 on main and +0.55 and +0.50 with the four ideas, Total +0.53, +0.71 against
++0.51, +0.30. It reads lower than the pair for both versions (one process shares the caches and the JIT),
+so it is not the gate; it agrees that the gain is 0.1 ms.
+
+Where the remaining cost sits, by turning single pieces off on the idle host (the interleaved method,
+Code delta, 600 ticks, two rounds): everything on +0.47 to +0.58; `scaleSpeed` returns `s` +0.17;
+walk factor only +0.38; walk and slope +0.48; sweep never called +0.38 to +0.42; deposit check never
+called +0.32 to +0.37. So the walk-factor read is about 0.2 ms (one random read of a 360 KB plane per
+mover, memory-bound), the slope about 0.1, the wading test about 0.1, and the sweep and the deposit check about
+0.1 each. Everything left is one load per mover per piece; what remains of the ruling's list (walk × slope per
+heading octant, a speed factor on a cadence) is rejected there.
+
+### 4. State
+
+Ideas 1 to 4 are measured as one (the intermediate states were not benchmarked in isolation: the host
+lock queue made each pair take 10 to 40 minutes). Micro timings of `TerrainSim` calls over 20,000 random
+points, best of 300, at load 5 to 20: `scaleSpeed` 0.65 to 0.58 ms, a crossing `sweep` 1.03 to 0.64 ms
+(1 step in 7 crosses a cell: 0.15 to 0.09 ms per tick), `allowDeposit` unchanged 0.29 ms.
+
+The owner accepted the miss on 2026-12-12 and the remaining cost goes to the M3-SPEED WASM step. The
+branch merged as a no-hash-change cleanup (it saves the drown-hook calls and the sweep DDA, and lets the
+lattice be tuned).
