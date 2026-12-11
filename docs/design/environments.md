@@ -3,7 +3,7 @@
 - Status: Draft for lane ENV-C of ADR-012 (terrain, environments and the 3D view, merged as
   `1779281` while this file was written; the brief called the lane ENV-D) and for the biome files
   of ADR-012 §3. Owner: game-designer.
-- Date: 2026-12-10
+- Date: 2026-12-10; §11 (S-TER decisions) added 2026-12-11
 - Read with: `docs/adr/012-terrain-environments-3d-view.md` (cited as A12§x; binding for the
   structure: biome ids, feature kinds, planes, rules); `docs/spec.md` §3, §6, §7, §9;
   `docs/adr/001-time-scales.md` with its addenda; `docs/adr/005-data-schema-and-units.md` §3
@@ -198,7 +198,7 @@ Troom       = Tsurface + (Tdeep − Tsurface) × depthCurveQ16[depth] / 65536 + 
 | `edgeDrainFlag` (A12) | true | true | true | false | — | — | des | no | Water leaves at the map edge, except in the walled urban courtyard (puddles stay until they infiltrate or evaporate). |
 | `heavyRainPerYearCount` (intensity 1) | 1 | 1 | 1 | 1 | events per game year | — | des | yes | One storm per year keeps rain a threat the player plans for (N2§15.3); the town's heavy event falls in game days 14–19 (September–October, the wettest months in Barcelona). |
 | `rainInterceptionFraction` | 0 | 0.25 | 0 | 0 | fraction of rain held by the canopy | — | des | yes | A closed conifer canopy holds a share of a light rain (forestry literature reports tens of per cent; no source opened). Reduces intensity and delays wetting under trees. |
-| `drySpellPerYearCount` / `drySpellGameDays` | 0 / — | 0 / — | 1 / 7 | 1 / 7 | events, game days | M§8.1 O7 | des | yes | A summer week without rain and with food renewal × 0.3 on seed and nectar piles (ADR-009 addendum: `cutFood` event). Steppe in game days 9–13, town in game days 9–12 (July has 2 rain days in Barcelona). |
+| `drySpellPerYearCount` / `drySpellGameDays` | 0 / — | 0 / — | 1 / 7 | 1 / 7 | events, game days | M§8.1 O7 | des | yes | Seven game days without rain and with food renewal × 0.3 on seed and nectar piles (ADR-009 addendum: `cutFood` event). Steppe in game days 9–16, town in game days 7–14 (July has 2 rain days in Barcelona). Corrected 2026-12-11 (§11.4 A3). |
 | `frostDaysPerYearCount` (air below 0 °C) | 4 | 5 | 4 | 0 | game days | enwiki2026f, enwiki2026e | des | yes | Bratislava's mean daily low is below 0 °C from December to February (6.9 game days); a frost day is one whose low is below 0. The town: Barcelona city has frost "very rarely" (`enwiki2026e`). Hibernation (M3.8) runs over the winter anyway. |
 
 ### 1.5 Feature kinds: per-kind values for `surfaces.json` (A12§2.3)
@@ -210,7 +210,8 @@ tall grass slowest). Heat offsets are the midday excess of the surface over air 
 sun (§1.3; M3.1 multiplies them by the sun height, so they are maxima). Cover is the fraction
 of sun the kind itself blocks at ground level (canopy shade is `light.canopyShadeFraction`).
 Infiltration orders follow soil physics (`gen`, hillel1998: sand ≫ loam ≫ clay, crusts and
-paving near zero).
+paving near zero). **Revised 2026-12-11 (§11.6):** storm-time infiltration for SHORT_GRASS 10,
+LEAF_LITTER, NEEDLE_LITTER and MOSS 10, PAVING 5; the table below keeps the first-pass values.
 
 | Id | Kind | `walkSpeedFraction` | `blocksFlag` | `nestSiteFlag` | `capMaterial` / `capDepthCm` | `coverFraction` | `heatOffsetC` | `infiltrationMmPerGameHour` | `heightProfile` | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -548,7 +549,7 @@ range figure found).
 | 1 Crust | DRY_CRUST | `noise` | BARE | cover 0.5 | — | `any` | des | Loess crust between plants; sheds water into hollows. |
 | 2 Tussocks | TALL_GRASS | `scatter` | BARE, DRY_CRUST | 4 per m² | 10–30 cm, 20–60 cm high | `any` | des | Feather grass and fescue; the seed sources in season (§4.4). |
 | 3 Herbs | PLANT | `scatter` | BARE, DRY_CRUST | 0.8 per m² | 10–40 cm | `any` | des | Thistles and herbs: nectar, a few aphids. |
-| 4 Sand patches | SAND | `noise` | BARE, DRY_CRUST | 2 patches of 100–200 cm (cover 0.06) | — | `any` | des | Antlion pits (§4.5); on the `sand` soil variant, cover 0.6. |
+| 4 Sand patches | SAND | `noise` | BARE, DRY_CRUST | 2 patches of 100–200 cm (cover 0.06) | — | `any` | des | Antlion pits (§4.5); on the `sand` soil variant, cover 0.6 (a second rule with `soilVariant`, §11.3). |
 | 5 Gravel | GRAVEL | `scatter` | BARE, DRY_CRUST | 0.1 per m² | 20–60 cm | the bank | des | On the bank edge. |
 | 6 Stones | STONE | `scatter` | BARE, DRY_CRUST, GRAVEL | 0.3 per m² | 3–20 cm | `any` | des | |
 
@@ -590,7 +591,7 @@ the whole play of the nest. *Messor* nests are deep; no Central European depth f
 | Surface in July at dawn | about 16 °C | — | °C | enwiki2026f | gen | no | Daily low of the air. |
 | `monthlyHumidityFraction` | Bratislava RH − 0.05 | — | fraction | — | des | yes | Drier air near bare ground by day. |
 | `temperatureC` (constant until M3) | 25 | — | °C | M§3 | des | no | The *Messor* numbers are at 25 °C; a warmer constant would need their re-balance. |
-| Dry spell | 1 per year, 7 game days, game days 9–13 | — | — | M§8.1 O7 | des | yes | §1.4; seed piles renew at × 0.3. |
+| Dry spell | 1 per year, 7 game days, game days 9–16 (corrected, §11.4 A3) | — | — | M§8.1 O7 | des | yes | §1.4; seed piles renew at × 0.3. |
 
 ### 4.4 Food
 
@@ -685,7 +686,7 @@ M5.1.
 | band 4 | 35–100 LOOSE 0.5, CLAY 0.3, SAND 0.2 | — | cm | — | des | no | Old fill with rubble. |
 | band 5 | 100–200 CLAY 0.7, SAND 0.3 | — | cm | — | des | no | |
 | `stones.perSquareMetreCount` / radius | 15 / 1–8 (rubble in band 4) | — | per m², cm | — | des | no | |
-| wall foundation | BEDROCK-like column under the wall, 40 cm wide, to 100 cm | — | cm | — | des | no | Impassable; its foot is a crack line. |
+| wall foundation | BEDROCK column under the wall to 100 cm, as wide as the wall (the WALL cap, §11.2) | 50–150 | cm | — | des | yes | Impassable; its foot is a crack line. |
 | `groundwaterDepthCm` | 300 | 200–400 | cm | — | des | no | Below the section. |
 | `moistureBaseFraction` | 0.5 | 0.4–0.6 | fraction | — | des | yes | Slabs block evaporation, so the sand under them stays moist in a dry climate (`des`). |
 | runoff to joints | from the A12 runoff: PAVING infiltrates 1 mm per game hour, CRACK 40 (§1.5), so the slabs' water collects in the joints | — | — | A12§2.4 | des | yes | This is why `urban` floods despite little rain, and why the Argentine ant moves into houses in heavy rain (`enwiki2026b`). With no edge drain the courtyard's water stays until it infiltrates. |
@@ -950,6 +951,8 @@ mraveniská" (TODO(sk-review)).
 - [ ] Wood-ant mound: heat-core threshold (2,000 workers) and 22 °C; typical mound size in
       Central Europe.
 - [ ] SK names and blurbs (§8), especially "Lesná hrabanka" and "kopec".
+- [ ] Storm-time infiltration per kind (§11.6) and the 2 mm flow threshold of `runoffFlowFraction` (§11.1).
+- [ ] Wall footing depth 100 cm (§11.2).
 
 ### 10.3 Research leads (not cited for any value)
 
@@ -960,3 +963,203 @@ mraveniská" (TODO(sk-review)).
   `kadochova2014`; not opened).
 - Seifert & Pannier (2007) on the calibration of TMAX (cited in `seifert2017`; not opened).
 - Geotechnical sources on loess collapsibility (wetting-induced collapse) for the LOESS wet span.
+- Rawls, W. J., Brakensiek, D. L. & Saxton, K. E. (1982). Estimation of soil water properties.
+  *Transactions of the ASAE* 25: 1316–1320: saturated conductivity by texture class for the
+  storm-time infiltration of §11.6 (not opened).
+
+---
+
+## 11. S-TER decisions (2026-12-11)
+
+Answers for the sim lane S-TER to the questions the D-ENV addendum of ADR-012 left open (A12,
+addendum "D-ENV as built" §5 and §6), checked against the data on main `bc81f2a`. Where this
+section and §1–§10 differ, this section wins. **No data file is changed by this section**: every
+value change is listed in §11.7 for S-TER to make, with the data gates.
+
+Time base used throughout (ADR-001): one runoff cadence is `environmentPeriodTicks` 50 ticks =
+5 real s at 1× = **10 game minutes**; 6 cadences per game hour, 144 per game day. A 0.2 game-day
+rain event is 29 cadences; the 0.3 game-day heavy event is 43. Water depth is in hq (¼ mm).
+
+The numbers in §11.1 and §11.6 come from a throwaway probe of the A12§2.4 item 5 rule (integer
+hq, the order of §11.1, smooth value-noise relief with each biome's octaves and basins, one
+uniform infiltration per run; 3 seeds for the garden, 2 for the forest). It is a check of orders
+of magnitude, not of S-TER's generator. S-TER repeats the checks with `fm terrain` on the real
+biomes (§11.7, last row).
+
+### 11.1 Runoff flow constant (`flowQ8`, A12§2.4 item 5)
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tuning.terrain.runoffFlowFraction` (runtime `flowQ8` = `Math.round(f × 256)`) | 0.5 (`flowQ8` 128) | 0.25–0.5 (schema hard maximum 0.5) | fraction of a quarter of the level difference, sent to each lower neighbour per cadence | — | des | yes | With the A12 formula `t = min(F[c] >> 2, (ΔL × flowQ8) >> 10)` each pair exchanges `k × ΔL` with `k = flowQ8 / 1024`. On a 4-neighbour grid this explicit diffusion step keeps every eigenvalue in 0..1 for `k ≤ 1/8`, so no pattern changes sign. For `1/8 < k < 1/4` the checkerboard pattern flips sign each cadence while it decays, and at `k = 1/4` (`flowQ8` 256) it never decays: the 2 Hz water stream would show it as flicker. In the probe a 15 mm checkerboard was still 13.75 mm after 6 cadences at 256 and had fallen to 8.75 mm at 128. So 128 is the fastest value that never oscillates, and the schema caps it there. Below 64 a 4 mm level step does not move at all (next row). |
+
+**What the value means in game time.**
+
+- **Threshold.** The integer shift makes a level difference below `1024 / flowQ8` = 8 hq = 2 mm
+  between neighbouring 16 cm cells (a grade of 1.25 %) move nothing. That equals
+  `waterBlockDepthMm` 2: a film too thin to stop an ant also stays where it fell, and only deeper
+  water runs. Gentle relief (the urban ±5 mm over 200 cm, about 0.5 %) holds its rain in place.
+- **Local settling.** A 10 mm column on flat ground drops to 5 mm in its first cadence and to 3 mm
+  by the third (30 game minutes). It reaches 2 mm after about 20 cadences (3.3 game hours) and
+  only creeps after that. Water reaches
+  a basin from its rim (1–3 cells away) within the first game hour of a storm.
+- **Routing over metres is not modelled, by design.** Real sheet flow on paving or crust runs at
+  about 0.1 m/s (`gen`, Manning's formula for a 2 mm film; textbook hydraulics, not opened;
+  `verify`): it would cross a 16 cm cell in under 2 s, far inside one 10-minute cadence. No stable
+  explicit scheme at this cadence can follow that, and the game does not need it. Puddles come
+  from rain that the dominant kind cannot take in (§11.6), collected in local hollows. The edge
+  drain removed 0–2 % of a heavy storm in the garden, forest and steppe probes; infiltration and
+  evaporation remove the rest.
+- **Drying.** After a heavy storm the last puddle went within about 1 game hour of the rain's end on
+  lawn and litter (§11.6 values), about 6 game hours on the steppe crust mix, and 12–24 game hours
+  on urban paving (§11.6 PAVING 5). These are set by the out terms, not by `flowQ8`.
+
+**Order inside one cadence** (A12 does not fix it; it decides whether a pit ponds):
+
+1. Rain in: every environment cell that is not roofed (§11.6, FLOOR) gains this cadence's rain.
+2. Freeze: `F = waterHq` (this cadence's rain included), `L = groundHq + F`.
+3. Flow: row-major, neighbours W, E, N, S, the A12 formula against `F` and `L`, into `out`.
+   **At the world edge** with `edgeDrainFlag`, the missing neighbour counts as a cell of level
+   `groundHq[c]` with no water, so `t = min(F[c] >> 2, (F[c] × flowQ8) >> 10)`; the ledger books
+   `t` as drained. Without the flag the missing neighbour is skipped.
+4. `waterHq = F + out`.
+5. Infiltration: `min(waterHq, infiltration of the dominant kind this cadence)`.
+6. Evaporation: `min(waterHq, evaporation this cadence)`.
+
+**Per-cadence amounts without state.** Light rain is below one hq per cadence (garden light event
+8 × 0.05 = 0.4 mm per game hour = 0.27 hq per cadence), so a plain floor would rain nothing. S-TER
+should not keep a saved accumulator: for a rate of `A` milli-hq per game hour (A =
+`Math.round(mm per game hour × 4,000)`) and cadence index `n = floor(tick / 50)`, the amount is
+`floor(((m + 1) × A) / 6000) − floor((m × A) / 6000)` with `m = n % 6000`. It sums exactly over
+time, needs no hash or save word, and stays inside int32 (`6000 × 240,000` milli-hq at 60 mm per
+game hour is below 2^31). Use it for rain (rate = full intensity × the event's intensity, fixed per
+event), each kind's infiltration and evaporation. The D-ENV addendum §6 "`evapMmPerGameHour`
+accumulator" is this formula.
+
+### 11.2 Urban wall foundation
+
+**Decision: the existing stone-cap hook writes it.** No new plane, flag or feature kind.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `surfaces.WALL.capMaterialId` | 8 (BEDROCK) | — | ADR-006 §3.1 material id | ADR-006 §3.1 | — | no | BEDROCK is already "not passable, not diggable, anchors". It does not trigger `stoneBonusC` (the climate check looks for STONE only), so a foundation is not a warm stone. STONE would wrongly warm rooms next to it. |
+| `surfaces.WALL.capDepthCm` | 100 | 50–150 | cm below the ground line | — | gen (that houses have footings), des (value) | yes | A strip footing of a small house reaches below the frost line and the topsoil; 0.5–1.5 m is ordinary construction practice (`gen`, not opened). 100 cm keeps the 100–200 cm fill and clay band open below it, so a colony can pass under the wall deep down, and the crack at the wall foot stays the easy way through the slab layer. |
+| `surfaces.schema` `capDepthCm` maximum | 32 → 200 | — | cm | ADR-006 §2 (section depth ≤ 200) | — | no | Schema range only; the schema is not hashed. The current maximum of 32 cannot hold a foundation. |
+
+How it works, with no new S-TER code beyond the A12§2.5 hook already in its scope: when a nest
+row's section is filled, each column maps to its surface point; where the feature kind is WALL,
+rows 0–99 of that column become BEDROCK. The foundation is as wide as the wall's footprint (the
+12 cm `line` region, 6 terrain cells), not the 40 cm of §5.2; the extra width would need a plane
+and changes nothing a player can see. The door gap has no WALL cells, so it has no foundation.
+
+Accepted side effect: the two WALL scatter discs (bin and bench, 40–60 cm) get the same 100 cm
+column. A section crosses them only if a nest is placed right beside them; they become real
+objects in M5. This is not an architecture call: `capMaterial` is "an ADR-006 §3.1 material id or
+none" (A12§2.3) and the hook is A12§2.5. S-TER records it in its "as built" addendum.
+
+### 11.3 Steppe sand cover by soil variant
+
+**Rule:** a terrain rule may carry an optional `soilVariant` (string). The rule runs only when the
+soil variant picked at load (A12 addendum G9, draw `TERRAIN_KEY + 7 × 2^24`) has that `name`; a
+rule without it always runs.
+
+- **Order.** S-TER picks the variant before stage 3 (placement). The pick is a pure function of
+  the seed, so the stage order does not change any draw.
+- **Draw keys.** A rule's noise and scatter keys stay those of its index in the file. A skipped
+  rule draws nothing, and no later index moves.
+- **Validation.** `soilVariant` is allowed only when `soil` has `variants`, and it must name one
+  of them. Any mode may use it.
+- **Steppe data.** The single SAND `noise` rule becomes two rules in the same place: `coverFraction`
+  0.06 with `soilVariant: "loess"`, and 0.6 with `soilVariant: "sand"`. On the sand variant SAND
+  takes 60 % of the ground left after crust, tussocks and herbs; the crust keeps the rest.
+- **Schema.** This is a new optional field, so per A12§3.3 the biome `schemaVersion` goes 1 → 2.
+  The four biome files move together, because the loader reads only the current version. Only
+  `env-*` data hashes move. No legacy hash moves, and no env golden exists yet.
+- **Rejected.** `coverFractionByVariant` maps on one rule: they only work for `noise`. Variant
+  overrides that point at rule indices: they are fragile.
+
+| id | value | range | unit | source | conf | verify | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| steppe SAND `coverFraction`, `loess` variant | 0.06 | 0.03–0.1 | fraction | — | des | no | Two patches of 100–200 cm in loess grassland (§4.1). |
+| steppe SAND `coverFraction`, `sand` variant | 0.6 | 0.4–0.7 | fraction | — | des | yes | Sand grassland: open sand between tussocks. The SAND kind (walk 0.8, heat +20, infiltration 50) makes the variant read on the surface as well as in the section. |
+
+### 11.4 Approximations made by D-ENV
+
+| # | D-ENV approximation | Verdict | Fix or reason | Season window |
+| --- | --- | --- | --- | --- |
+| A1 | Forest "roots near trunks" as a plain `scatter` at 0.3 per m² | **Accept for S-TER** | The count matches: 4 trunks × π × 1.5² m² ≈ 28 m² near trunks × 1 ridge per m² ≈ 28 ridges ≈ 0.28 per m² on the 100 m² map. The rule has the 30–150 cm capsule length and the 30–80 mm height, so the ridges keep their shape; only their position is random. Placing them around trunks needs a `nearKind` on terrain rules (G1 gave it to piles only). That is generator work for M3.3 and needs an architect addendum then, not now. | none |
+| A2 | Seasonal piles left out (nectar, elaiosome seeds, resin, caterpillar pulse); seed, prey and honeydew piles always on | **Accept for S-TER** | S-TER has no calendar. Consequences, for the record: steppe seeds renew all year, about 42 g per game year instead of the designed 15.75 g (2.7 ×), and forest honeydew runs in winter. Both are acceptable while every biome plays *L. niger* (E4). Resin is not food; it waits for the MOUND lane (A12 addendum §7). | Waits for **M3.4** (plants: flowering, seed fall, elaiosomes; a pile `season` window) on the **M3.1** calendar; honeydew seasons come with **M3.6** aphids. Not M3.2. |
+| A3 | Steppe dry spell: no rain event in game days 9–16 | **Accept; correct ENV-C** | The length is right: `docs/design/species-messor-structor.md` §7 tests a **7-game-day** dry spell (gates D1–D5), so ENV-C's "game days 9–13" was the slip, not the 7 days. **Steppe window: game days 9–16** (about 26 June to 25 September), as D-ENV built it. The urban row had the same slip: **7 game days, game days 7–14** (June to August; Barcelona's July has 2 rain days). The urban events (2, 5, 16.5, 22) already leave 5.2–16.5 free. §1.4 and §4.3 are corrected below. For M3.4: with seeds at × 0.3 over 9–16 inside the 7–16 seed fall, the steppe's yearly seed supply drops to about 8.4 g, below the 9.7 g a 1,000-worker *Messor* colony eats in a year (346 mg per game day, M§), so the colony would level off near 870 workers. M3.4 must check this, by shortening the overlap or cutting to 0.5. | The **rain** part is already in `rain.defaultEvents`, until **M3.2** weather replaces them. The **food cut** waits for **M3.2** (the `cutFood` weather event) together with **M3.4** (seed fall). |
+| A4a | TRUNK heights 2,000–4,000 mm (garden), 3,000–4,000 (forest, urban) | **Accept** | They are view-only (G1, no sim height): a trunk stub up to the canopy's lower edge, which is all a 6–10 m map at ant scale can frame. Real trees are 15–30 m (`gen`). R3D may scale them. | none |
+| A4b | Steppe soil variants loess : sand = 3 : 1 | **Accept** | Loess is the default (§4.2), so one map in four plays the fast but fragile sand nest. *des*, `verify: no`. | none |
+| A4c | Rain event days | **Accept** | Garden: 10 events, intensities sum to 1.5 (mean 0.15), heavy on game day 13 (mid-August, the convective season). Forest: the same × 0.75 (interception 0.25). Steppe: heavy on game day 16.6 (early October), after the dry window. That is later than the Pannonian summer storms, but it threatens a full granary after the harvest, which is good play. Urban: 4 events, sum 1.2, heavy on 16.5, inside the Sep–Oct window of §1.4. Light events never pond (§11.6), and that is intended: only the storm is a threat (N2§15.3). | M3.2 replaces them |
+| A4d | Entrance fractions | **Accept** | Garden (0.5, 0.5): lawn centre, 72 cm from the path. Forest (0.58, 0.5): inside the clearing ellipse ((0.18 / 0.2)² = 0.81 < 1), near its east edge, as §3.1 says. Steppe (0.5, 0.55): 150 cm south of the bank line, on the low side of the south-facing face (high side `before`, y < 0.4), on flat ground. An entrance on the 16 cm ramp with its ±20 cm wobble would land on top or bottom by seed. M3.1 may move it to the bank foot once `aspectSunGainC` makes the face warm. Urban (0.72, 0.62): inside the tree pit (soil), right for *L. niger*. The trunk disc may land on it, and the A12§2.5 redraw handles that. *Linepithema* (MS) should start under a slab at a joint, set by the composer. | none |
+| A4e | Region rectangles | **Accept** | Checked against §2.1–§5.1: garden beds 168 × 168 cm each (15.7 % of the map together, §2.1 asks 15–25 %), path 60 cm, pond 80 × 120 cm, edge strip 72 cm; forest clearing radius 200 cm (§3.1: 150–250); steppe bank 0.36–0.44, which holds the step at 0.4 with its ±20 cm wobble and the 16 cm ramp; urban kitchen 300 × 200 cm, walls 12 cm with one 80 cm door, street 60 cm below the 12 cm kerb step. Paving covers about 79 % of the urban map against §5.1's 70 %; accepted. | none |
+
+### 11.5 Corrections to §1–§5
+
+- §1.4 `drySpellPerYearCount` / `drySpellGameDays`: steppe 7 game days in game days 9–16; urban
+  7 game days in game days 7–14 (§11.4 A3).
+- §1.5 infiltration: SHORT_GRASS, LEAF_LITTER, NEEDLE_LITTER, MOSS and PAVING as §11.6.
+- §4.1 rule 4: the sand-variant cover is a second rule with `soilVariant` (§11.3).
+- §5.2 wall foundation: BEDROCK through the WALL cap, 100 cm, as wide as the wall (§11.2).
+
+### 11.6 Found while checking `flowQ8`: puddles need storm-time infiltration
+
+The exit gate (A12§10: "rain makes puddles that ants avoid or wade" in every environment) and the
+A12§8 test "puddles form in basins" fail with today's `surfaces.json`. With the order of §11.1, a
+pit cell gets at most its own rain plus a quarter of each of its four neighbours' rain, so about
+2 × the rain rate. It ponds only if that beats the infiltration of its dominant kind:
+
+| Biome, heavy event | Rain at the ground | Dominant kinds and infiltration today | Ponds? (probe) |
+| --- | --- | --- | --- |
+| garden | 8 mm/h | SHORT_GRASS 15, BARE 10 | no (0 cells ≥ 2 mm in 3 seeds; the path's PAVING ponds) |
+| forest floor | 6 mm/h (× 0.75) | NEEDLE_LITTER 25, LEAF_LITTER 20, MOSS 30 | **never** |
+| steppe | 10 mm/h | DRY_CRUST 3, BARE 10, TALL_GRASS 15, SAND 50 | yes, widely (89 % of cells ≥ 2 mm at the storm's end in the mixed probe; dry 6 game hours later) |
+| urban | 12 mm/h | PAVING 1 everywhere (one joint line is 8 of a cell's 64 terrain cells, so CRACK is never dominant) | the whole courtyard, and it is still wet 2 game days later (probe: 873 of 1,444 cells ≥ 2 mm at +2 game days) |
+
+The §1.5 infiltration values were initial uptake rates of dry ground. A storm meets the
+**saturated** rate, which the slowest band near the surface limits, and the runoff model has no
+soil storage that could fall from the first to the second. The per-kind value therefore has to be
+the storm-time rate. Saturated hydraulic conductivity by texture class is about 26 mm/h for sandy
+loam, 13 for loam, 7 for silt loam, 4 for sandy clay loam and 2 for clay loam (Rawls, Brakensiek &
+Saxton 1982; values from memory, not opened; `verify`; research lead §10.3).
+
+| Kind | `infiltrationMmPerGameHour` today → proposed | conf | verify | Reason and probe result |
+| --- | --- | --- | --- | --- |
+| SHORT_GRASS (garden only) | 15 → **10** | des (order `gen`) | yes | The topsoil sits on a clay-rich band at 25–60 cm (§2.2), between loam and clay loam. The heavy storm ponds in the basins: 16–28 cells ≥ 2 mm, deepest 10–14 mm, gone 1–1.2 game hours after the rain (3 seeds). 12 gave only 1–3 cells. Light events never pond. Same as BARE. |
+| LEAF_LITTER, NEEDLE_LITTER, MOSS (forest only) | 20, 25, 30 → **10, 10, 10** | des | yes | Under wet litter the rate is limited by the sandy topsoil and the clay-bearing subsoil at 25 cm (§3.2). The heavy storm ponds in pits and hollows: about 1 % of cells ≥ 2 mm, deepest 8–10 mm, gone within 1 game hour (2 seeds). 8 gave 7 % of cells, too much for a forest floor. The "sponge" of moss is its storage, which the model does not have. |
+| PAVING | 1 → **5** | des | yes | An environment cell of jointed paving holds its joints: about 0.1 CRACK × 40 + 0.9 slab × 1 ≈ 5 mm/h on the 40 cm grid. With 1 the urban storm floods the map for more than 2 game days; with 5 it floods during the storm (a sheet of water on a sealed yard in a downpour is real, and it is the urban signature threat, §5.5) and clears 12–24 game hours later. The garden path keeps ponding in the storm. |
+
+The steppe needs no change. The crust is meant to shed water (§4.1), and one storm a year is its
+threat (§4.5). S-TER reports its `fm terrain` wet-cell numbers so the balance pass can judge the
+drowning hazard on foragers caught outside.
+
+**Indoor rain (rule fix).** A12§2.4 item 5 adds rain to "every cell". The urban kitchen is FLOOR
+with infiltration 0, so the heavy event would leave about 86 mm of water indoors for 12 game days
+(evaporation only). **Rain in skips environment cells whose dominant kind is FLOOR** (the kind
+means "indoor", A12§2.3). Water may still flow in under the door gap; WALL cells are thinner than
+an environment cell and do not stop flow, which is accepted for ENV. This changes the A12 rule
+text, so it **needs one line of confirmation from the architect** in S-TER's "as built" addendum.
+The fallback, if the architect refuses, is data only: FLOOR infiltration 60, so that rain on the
+roof disappears at once. That would also swallow water that flows in under the door.
+
+A better rule for the joints is an area-weighted infiltration plane (the mean of the 64 terrain
+cells instead of the dominant kind), which would let CRACK cells take water as §5.2 describes.
+That is an ADR change. It is listed for M3.2 (weather) and is not needed for ENV, because PAVING 5
+stands in for it.
+
+### 11.7 S-TER table
+
+| # | What | Key or place | Value | Range | Unit | Kind of change | conf / verify |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Runoff flow constant | `tuning.terrain.runoffFlowFraction` → runtime `flowQ8` | 0.5 → 128 | 0.25–0.5 | fraction | new tuning key and schema row (hashed by biome scenarios only, `ENV_TUNING_SECTIONS`) | des / yes |
+| 2 | Cadence order and the edge-drain rule | `terrain/runoff.ts` | §11.1 steps 1–6 | — | — | S-TER code | — |
+| 3 | Stateless per-cadence amounts | rain, infiltration, evaporation | §11.1 formula | — | milli-hq per game hour | S-TER code | — |
+| 4 | Wall foundation | `surfaces.WALL.capMaterialId`, `capDepthCm`; `surfaces.schema` `capDepthCm` maximum | 8 (BEDROCK), 100; maximum 200 | 50–150 | id, cm | data value and schema range; the A12§2.5 cap hook | des / yes |
+| 5 | Sand cover by variant | terrain rule field `soilVariant`; steppe SAND rule split in two | loess 0.06, sand 0.6 | 0.03–0.1, 0.4–0.7 | fraction | biome schema field, `schemaVersion` 1 → 2 (all four files), validator rule, steppe data | des / yes (sand) |
+| 6 | Storm-time infiltration | `surfaces.json` `infiltrationMmPerGameHour` | SHORT_GRASS 10; LEAF_LITTER, NEEDLE_LITTER, MOSS 10; PAVING 5 | 8–12; 8–12; 3–8 | mm per game hour | data values | des / yes |
+| 7 | No rain indoors | runoff rain-in | skip FLOOR-dominant cells | — | — | rule; architect confirms in the S-TER addendum (fallback FLOOR infiltration 60) | des / no |
+| 8 | D-ENV approximations | biome files | unchanged | — | — | none (§11.4) | — |
+| 9 | Review numbers | `fm terrain <env-*>` | per biome after a heavy event: peak count of cells ≥ 2 mm, deepest water, cadences until dry, drained share | garden and forest: puddles in basins only; urban: dry within 1 game day; ledger exact | — | report in the S-TER lane notes | — |
+
+The Rawls et al. (1982) research lead is in §10.3.
