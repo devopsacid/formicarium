@@ -25,8 +25,6 @@ import {
 import { TerrainPlanes } from './planes.ts';
 
 const WORLDGEN = systemKey(SystemId.WORLDGEN, 0);
-/** Lattice spacing of the noise rules, cells (48 cm, design value). */
-const NOISE_SPACING_CELLS = 24;
 const U32 = 4_294_967_296;
 
 const scale32 = (u: number, n: number): number => Math.floor((u * n) / U32);
@@ -297,7 +295,7 @@ function ruleNoise(
 ): void {
   const { tw, th, planes, seed } = g;
   const region = regionOf(g, rule.region);
-  const sp = NOISE_SPACING_CELLS;
+  const sp = g.rt.noiseLatticeCells;
   const lw = Math.floor((tw - 1) / sp) + 2;
   const lh = Math.floor((th - 1) / sp) + 2;
   const lat = new Uint8Array(lw * lh);
@@ -580,8 +578,7 @@ function derive(g: GenState): void {
           : y === th - 1
             ? 2 * ((h[i] as number) - (h[i - tw] as number))
             : (h[i + tw] as number) - (h[i - tw] as number);
-      p.gradX[i] = tw === 1 ? 0 : grad(dx);
-      p.gradY[i] = th === 1 ? 0 : grad(dy);
+      p.setGrade(i, tw === 1 ? 0 : grad(dx), th === 1 ? 0 : grad(dy));
     }
   // environment planes
   const count = new Int32Array(FEATURE_SLOTS);

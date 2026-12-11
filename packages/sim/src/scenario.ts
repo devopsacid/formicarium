@@ -762,6 +762,8 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   if (terrain !== null) {
     const seed = sim.world.seed;
     const cols = sim.world.ants.cols;
+    physiology.surfaceGate = terrain.deepGate;
+    physiology.surfaceGateWidth = terrain.envWidth;
     physiology.surfaceHook = (i, tick) =>
       terrain.drownVisit(
         cols.posX[i] as number,

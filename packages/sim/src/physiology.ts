@@ -94,6 +94,13 @@ export class PhysiologySystem implements System<World> {
    */
   surfaceHook: ((i: number, tick: number) => boolean) | null = null;
   /**
+   * Gate of `surfaceHook` (ADR-012 ruling idea 4): per environment cell 1 where drowning may
+   * happen. The hook runs only for a worker whose cell is set; null means no gate.
+   */
+  surfaceGate: Uint8Array | null = null;
+  /** Width of the gate's environment grid, cells. */
+  surfaceGateWidth = 0;
+  /**
    * Colony to Q8 (256 = 1): the share of her rest metabolism its queen pays. The sealed founding
    * queen of M2-F pays `foundingQueenMetabolismRatio` (numbers file 3.4); null everywhere else.
    */
@@ -147,6 +154,10 @@ export class PhysiologySystem implements System<World> {
     const access = this.storeAccess;
     const visitHook = this.visitHook;
     const surfaceHook = this.surfaceHook;
+    const gate = this.surfaceGate;
+    const gateW = this.surfaceGateWidth;
+    const posX = cols.posX;
+    const posY = cols.posY;
 
     const reduced = ctx.reducedDetail;
     const step = reduced ? 1 : period;
@@ -176,7 +187,14 @@ export class PhysiologySystem implements System<World> {
           continue;
         }
       }
-      if (surfaceHook !== null && onSurface && !queen && surfaceHook(i, tick)) {
+      if (
+        surfaceHook !== null &&
+        onSurface &&
+        !queen &&
+        (gate === null ||
+          gate[((posY[i] as number) >> 12) * gateW + ((posX[i] as number) >> 12)] !== 0) &&
+        surfaceHook(i, tick)
+      ) {
         this.#die(cols, i, DeathCause.DROWNING, tick);
         continue;
       }

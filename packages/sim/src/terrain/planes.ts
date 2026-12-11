@@ -5,6 +5,11 @@
  */
 import { MAX_TERRAIN_OBJECTS, OBJECT_WORDS } from './constants.ts';
 
+/** Layout of the packed static word (`TerrainPlanes.packed`). */
+export const PACK_WALK_MASK = 0x1ff;
+export const PACK_GRADE_MASK = 0xffff << 9;
+export const PACK_BLOCKS = 1 << 25;
+
 export class TerrainPlanes {
   /** Terrain grid size in cells. */
   readonly tw: number;
@@ -16,9 +21,13 @@ export class TerrainPlanes {
   readonly heightHq: Uint16Array;
   /** Feature kind id (surfaces.json). Static. */
   readonly feature: Uint8Array;
-  /** Uphill grade per axis, `gradQ6` (rise over run x 64, clamped to +-127). Derived. */
-  readonly gradX: Int8Array;
-  readonly gradY: Int8Array;
+  /**
+   * One packed static word per terrain cell (ster-perf, ADR-012 ruling idea 1): bits 0 to 8 the
+   * kind's `walkQ8`, bits 9 to 16 `gradX` and 17 to 24 `gradY` (uphill grade `gradQ6`, rise over
+   * run x 64, clamped to +-127, as signed bytes), bit 25 the kind's `blocks` flag. Derived: not
+   * hashed, not saved, not in the view; `TerrainSim` rebuilds the kind bits from `feature`.
+   */
+  readonly packed: Uint32Array;
   /** Mean `heightHq` of the environment cell. Derived. */
   readonly groundHq: Uint16Array;
   /** Most common feature kind of the environment cell (lowest id on a tie). Derived. */
@@ -51,8 +60,7 @@ export class TerrainPlanes {
     const buf = new ArrayBuffer(heightBytes + ((n + 3) & ~3));
     this.heightHq = new Uint16Array(buf, 0, n);
     this.feature = new Uint8Array(buf, heightBytes, n);
-    this.gradX = new Int8Array(n);
-    this.gradY = new Int8Array(n);
+    this.packed = new Uint32Array(n);
     const e = this.ew * this.eh;
     this.groundHq = new Uint16Array(e);
     this.dominant = new Uint8Array(e);
@@ -63,6 +71,35 @@ export class TerrainPlanes {
     this.objects = new Int32Array(MAX_TERRAIN_OBJECTS * OBJECT_WORDS);
     this.#buf = buf;
     this.#heightBytes = heightBytes;
+  }
+
+  /** Set the grade bits of terrain cell `i` (`gx`, `gy` in -127..127). */
+  setGrade(i: number, gx: number, gy: number): void {
+    this.packed[i] =
+      ((this.packed[i] as number) & ~PACK_GRADE_MASK) | ((gx & 255) << 9) | ((gy & 255) << 17);
+  }
+
+  /** The uphill grade along x of terrain cell `i` (a signed byte). */
+  gradX(i: number): number {
+    return ((this.packed[i] as number) << 15) >> 24;
+  }
+
+  /** The uphill grade along y of terrain cell `i` (a signed byte). */
+  gradY(i: number): number {
+    return ((this.packed[i] as number) << 7) >> 24;
+  }
+
+  /** Rewrite the kind bits (walk factor and blocks flag) of every cell from `feature`. */
+  packKinds(walkQ8: ArrayLike<number>, blocks: ArrayLike<number>): void {
+    const p = this.packed;
+    const f = this.feature;
+    for (let i = 0, n = p.length; i < n; i++) {
+      const k = f[i] as number;
+      p[i] =
+        ((p[i] as number) & PACK_GRADE_MASK) |
+        ((walkQ8[k] as number) & PACK_WALK_MASK) |
+        (blocks[k] === 1 ? PACK_BLOCKS : 0);
+    }
   }
 
   readonly #buf: ArrayBuffer;

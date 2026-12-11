@@ -459,6 +459,8 @@ export interface TerrainTuning {
   annualDampingDepthCm: number;
   /** Surface gain at noon on a 30 degree south slope (M3.1). Unit C. */
   aspectSunGainC: number;
+  /** Spacing of the value-noise lattice of the terrain noise rules, in cm (an even number: a whole number of 2 cm terrain cells, checked at load; runtime noiseLatticeCells = cm / 2). Unit Cm. */
+  noiseLatticeCm: number;
 }
 
 export interface FieldTypeTuning {

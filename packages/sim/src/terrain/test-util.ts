@@ -64,4 +64,5 @@ export function paint(
   p.hasBlocking = false;
   for (let i = 0; i < p.feature.length; i++)
     if (sim.rt.blocks[p.feature[i] as number] === 1) p.hasBlocking = true;
+  sim.refreshStatic();
 }

@@ -17,8 +17,10 @@ import {
   Feature,
   TERRAIN_CELL_SHIFT,
   ENV_CELL_SHIFT,
+  ENV_CELL_PU,
+  NEAREST_SITE_RING_STEP_PU,
 } from './constants.ts';
-import type { TerrainPlanes } from './planes.ts';
+import { PACK_BLOCKS, PACK_WALK_MASK, type TerrainPlanes } from './planes.ts';
 import { rateQ, rateR } from './amount.ts';
 
 /** Ledger slots (Amount64, ADR-012 2.4 item 5). */
@@ -122,15 +124,27 @@ export class TerrainSim {
   readonly puddleStart = new Int32Array(64);
   readonly puddleEnd = new Int32Array(64);
 
-  readonly #walk: Uint16Array;
   readonly #slope: Uint16Array;
-  readonly #blocks: Uint8Array;
+  readonly #packed: Uint32Array;
   readonly #feature: Uint8Array;
   readonly #height: Uint16Array;
   readonly #ground: Uint16Array;
   readonly #water: Uint16Array;
-  readonly #gradX: Int8Array;
-  readonly #gradY: Int8Array;
+  readonly #ew: number;
+  readonly #eh: number;
+  /** Per environment cell: lowest terrain height in it, hq (static). */
+  readonly #minHeight: Uint16Array;
+  /** Per environment cell: 1 when a terrain cell in it has a blocking kind (static). */
+  readonly #blockEnv: Uint8Array;
+  /**
+   * Per environment cell: 1 when water in it may stand deeper than `waterBlockDepthHq` on some
+   * terrain cell (`groundHq + waterHq - minHeight > threshold`). Derived from the water plane after
+   * every runoff pass and at load: not hashed, not saved. The drown gate of the physiology phase
+   * reads it (`deepGate`); the same object for the life of the sim.
+   */
+  readonly #deep: Uint8Array;
+  /** Per environment cell: 1 when neither it nor its 8 neighbours blocks or may hold deep water. */
+  readonly #clear: Uint8Array;
   readonly #dominant: Uint8Array;
   readonly #frozen: Int32Array;
   readonly #out: Int32Array;
@@ -146,17 +160,20 @@ export class TerrainSim {
     this.tw = planes.tw;
     this.th = planes.th;
     this.ew = planes.ew;
-    this.#walk = rt.walkQ8;
     this.#slope = rt.slopeSpeedQ8;
-    this.#blocks = rt.blocks;
+    this.#packed = planes.packed;
     this.#feature = planes.feature;
     this.#height = planes.heightHq;
     this.#ground = planes.groundHq;
     this.#water = planes.waterHq;
-    this.#gradX = planes.gradX;
-    this.#gradY = planes.gradY;
     this.#dominant = planes.dominant;
+    this.#ew = planes.ew;
+    this.#eh = planes.eh;
     const e = planes.ew * planes.eh;
+    this.#minHeight = new Uint16Array(e);
+    this.#blockEnv = new Uint8Array(e);
+    this.#deep = new Uint8Array(e);
+    this.#clear = new Uint8Array(e);
     this.#frozen = new Int32Array(e);
     this.#out = new Int32Array(e);
     // the ponds start filled to the rim: their water is booked as "in"
@@ -170,6 +187,70 @@ export class TerrainSim {
     this.ledger[Ledger.RAINED] = initial;
     this.wetCellCount = wet;
     this.#view = new View(this);
+    this.refreshStatic();
+  }
+
+  /**
+   * Rebuild the derived static data from `feature` and `heightHq`: the packed kind bits, the lowest
+   * height and the blocking flag of each environment cell. Called at load; tests that repaint the
+   * planes call it again. Then the water-derived bytes.
+   */
+  refreshStatic(): void {
+    const p = this.planes;
+    p.packKinds(this.rt.walkQ8, this.rt.blocks);
+    const { tw, th } = p;
+    const ew = this.#ew;
+    this.#minHeight.fill(65_535);
+    this.#blockEnv.fill(0);
+    for (let y = 0; y < th; y++)
+      for (let x = 0; x < tw; x++) {
+        const c = y * tw + x;
+        const e = (y >> 3) * ew + (x >> 3);
+        const h = p.heightHq[c] as number;
+        if (h < (this.#minHeight[e] as number)) this.#minHeight[e] = h;
+        if (((this.#packed[c] as number) & PACK_BLOCKS) !== 0) this.#blockEnv[e] = 1;
+      }
+    this.refreshWater();
+  }
+
+  /**
+   * Rebuild the deep-water and clear bytes from the water plane (after a runoff pass, a save read
+   * and at load). Derived, so never hashed or saved.
+   */
+  refreshWater(): void {
+    const ew = this.#ew;
+    const eh = this.#eh;
+    const thr = this.rt.waterBlockDepthHq;
+    const water = this.#water;
+    const ground = this.#ground;
+    const deep = this.#deep;
+    const blockEnv = this.#blockEnv;
+    const minH = this.#minHeight;
+    for (let e = 0, n = ew * eh; e < n; e++) {
+      const w = water[e] as number;
+      deep[e] = w !== 0 && (ground[e] as number) + w - (minH[e] as number) > thr ? 1 : 0;
+    }
+    const clear = this.#clear;
+    for (let ey = 0; ey < eh; ey++)
+      for (let ex = 0; ex < ew; ex++) {
+        let bad = 0;
+        for (let y = ey > 0 ? ey - 1 : 0, y1 = ey < eh - 1 ? ey + 1 : ey; y <= y1; y++)
+          for (let x = ex > 0 ? ex - 1 : 0, x1 = ex < ew - 1 ? ex + 1 : ex; x <= x1; x++) {
+            const k = y * ew + x;
+            bad |= (deep[k] as number) | (blockEnv[k] as number);
+          }
+        clear[ey * ew + ex] = bad === 0 ? 1 : 0;
+      }
+  }
+
+  /** Per environment cell: 1 when drowning may happen there (the physiology gate); see `#deep`. */
+  get deepGate(): Uint8Array {
+    return this.#deep;
+  }
+
+  /** Width of the environment grid, for the gate's cell index. */
+  get envWidth(): number {
+    return this.#ew;
   }
 
   /** The nest table, for the puddled-entrance record (set by the installer). */
@@ -222,14 +303,14 @@ export class TerrainSim {
 
   /**
    * The nearest valid site to a point: the point itself, else the first valid cell on rings of
-   * growing radius (8 cm steps, 16 points, east first, counter-clockwise). Written to `out`.
+   * growing radius (`NEAREST_SITE_RING_STEP_PU` = 8 cm steps, 16 points, east first, counter-clockwise). Written to `out`.
    */
   nearestSite(xPu: number, yPu: number, out: Int32Array): void {
     out[0] = xPu;
     out[1] = yPu;
     if (this.siteOk(xPu, yPu)) return;
     const max = Math.max(this.tw, this.th) * 512;
-    for (let ring = 2048; ring <= max; ring += 2048) {
+    for (let ring = NEAREST_SITE_RING_STEP_PU; ring <= max; ring += NEAREST_SITE_RING_STEP_PU) {
       for (let k = 0; k < 16; k++) {
         const a = k * 256;
         const x = xPu + Math.floor((ring * cosQ14At(a) + 8192) / 16_384);
@@ -252,14 +333,18 @@ export class TerrainSim {
    */
   scaleSpeed(s: number, x: number, y: number, h: number): number {
     const c = (y >> TERRAIN_CELL_SHIFT) * this.tw + (x >> TERRAIN_CELL_SHIFT);
-    s = (s * (this.#walk[this.#feature[c] as number] as number)) >> 8;
+    const word = this.#packed[c] as number;
+    s = (s * (word & PACK_WALK_MASK)) >> 8;
     const g =
-      ((this.#gradX[c] as number) * cosQ14At(h >>> 4) +
-        (this.#gradY[c] as number) * cosQ14At(((h >>> 4) - 1024) & 4095)) >>
+      (((word << 15) >> 24) * cosQ14At(h >>> 4) +
+        ((word << 7) >> 24) * cosQ14At(((h >>> 4) - 1024) & 4095)) >>
       14;
     const k = g + 128;
     s = (s * (this.#slope[k < 0 ? 0 : k > 255 ? 255 : k] as number)) >> 8;
-    if (this.wetCellCount !== 0 && this.waterDepthAt(x, y) > 0) s = (s * this.rt.wadeQ8) >> 8;
+    const e = (y >> ENV_CELL_SHIFT) * this.#ew + (x >> ENV_CELL_SHIFT);
+    const w = this.#water[e] as number;
+    if (w !== 0 && (this.#ground[e] as number) + w > (this.#height[c] as number))
+      s = (s * this.rt.wadeQ8) >> 8;
     return s;
   }
 
@@ -271,13 +356,12 @@ export class TerrainSim {
   #blocked(cx: number, cy: number): boolean {
     if (cx < 0 || cy < 0 || cx >= this.tw || cy >= this.th) return false; // the world edge is the caller's
     const c = cy * this.tw + cx;
-    if (this.#blocks[this.#feature[c] as number] === 1) return true;
-    if (this.wetCellCount === 0) return false;
-    const e = (cy >> 3) * this.ew + (cx >> 3);
-    const w = this.#water[e] as number;
-    if (w === 0) return false;
+    if (((this.#packed[c] as number) & PACK_BLOCKS) !== 0) return true;
+    const e = (cy >> 3) * this.#ew + (cx >> 3);
+    if (this.#deep[e] === 0) return false;
     return (
-      (this.#ground[e] as number) + w - (this.#height[c] as number) > this.rt.waterBlockDepthHq
+      (this.#ground[e] as number) + (this.#water[e] as number) - (this.#height[c] as number) >
+      this.rt.waterBlockDepthHq
     );
   }
 
@@ -298,6 +382,20 @@ export class TerrainSim {
     const CELL = 1 << SH;
     if (x0 >> SH === x1 >> SH && y0 >> SH === y1 >> SH) return;
     let h = p[4] as number;
+    // a step shorter than one environment cell that starts in a clear one stays inside its 3 x 3
+    // block of clear cells: no blocking kind and no deep water to meet (ster-perf idea 2)
+    if (
+      this.#clear[(y0 >> ENV_CELL_SHIFT) * this.#ew + (x0 >> ENV_CELL_SHIFT)] === 1 &&
+      x1 - x0 < ENV_CELL_PU &&
+      x0 - x1 < ENV_CELL_PU &&
+      y1 - y0 < ENV_CELL_PU &&
+      y0 - y1 < ENV_CELL_PU
+    ) {
+      p[2] = x1;
+      p[3] = y1;
+      p[4] = h;
+      return;
+    }
     for (let pass = 0; pass < 3; pass++) {
       let cx = x0 >> SH;
       let cy = y0 >> SH;
@@ -382,7 +480,16 @@ export class TerrainSim {
    * item 4). True when the deposit may go ahead.
    */
   allowDeposit(xPu: number, yPu: number): boolean {
-    if (this.wetCellCount === 0 || this.waterDepthAt(xPu, yPu) === 0) return true;
+    const e = (yPu >> ENV_CELL_SHIFT) * this.#ew + (xPu >> ENV_CELL_SHIFT);
+    const w = this.#water[e] as number;
+    if (
+      w === 0 ||
+      (this.#ground[e] as number) + w <=
+        (this.#height[
+          (yPu >> TERRAIN_CELL_SHIFT) * this.tw + (xPu >> TERRAIN_CELL_SHIFT)
+        ] as number)
+    )
+      return true;
     this.droppedDeposits = (this.droppedDeposits + 1) >>> 0;
     return false;
   }
@@ -540,6 +647,7 @@ export class TerrainSim {
       this.wetCellCount = 0;
     }
     if (changed) this.generation = (this.generation + 1) >>> 0;
+    this.refreshWater();
     this.#puddles(tick);
   }
 

@@ -78,6 +78,7 @@ export function terrainSection(t: TerrainSim): StateSection {
         if (i + 1 < e) w[i + 1] = v >>> 16;
       }
       t.generation = (t.generation + 1) >>> 0;
+      t.refreshWater();
     },
   };
 }

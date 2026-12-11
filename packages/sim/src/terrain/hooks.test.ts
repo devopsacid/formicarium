@@ -194,7 +194,7 @@ describe('drowning, deposits and ants on terrain', () => {
     planes.waterHq[0] = 30;
     sim.wetCellCount = 1;
     expect(sim.allowDeposit(100, 100)).toBe(false);
-    expect(sim.allowDeposit(60_000, 60_000)).toBe(true);
+    expect(sim.allowDeposit(30_000, 30_000)).toBe(true);
     expect(sim.droppedDeposits).toBe(1);
   });
   it('in a run, workers never stand in a blocking cell or deep water, and the run is deterministic', () => {

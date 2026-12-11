@@ -8,7 +8,7 @@ import { cosQ14At, sinQ14At } from '../detmath/angle.ts';
 import { rand, systemKey, SystemId } from '../rng.ts';
 import type { RuntimeTerrain } from '../runtime/terrain.ts';
 import { SURFACE_NAMES } from '../runtime/terrain.ts';
-import { Feature, OBJECT_WORDS } from './constants.ts';
+import { Feature, OBJECT_WORDS, PILE_RING_STEP_PU } from './constants.ts';
 import { inRegion, regionCells, type CellRegion } from './generate.ts';
 import type { TerrainPlanes } from './planes.ts';
 
@@ -158,7 +158,7 @@ function ringSearch(
 ): [number, number] | null {
   void region;
   const maxRing = Math.max(p.tw, p.th) * 512;
-  for (let ring = startPu; ring <= maxRing; ring += 8 * PU_PER_CM) {
+  for (let ring = startPu; ring <= maxRing; ring += PILE_RING_STEP_PU) {
     for (let k = 0; k < 16; k++) {
       const a = k * 256; // 16 steps of 22.5 degrees in the 4096-step angle domain
       const x = ox + Math.floor((ring * cosQ14At(a) + 8192) / 16_384);

@@ -73,10 +73,12 @@ describe('the surface sweep (ADR-012 2.4 item 2)', () => {
     const { sim, planes } = flatWorld(rt, 64, 64, Feature.BARE);
     planes.waterHq[1] = 20; // the environment cell right of the first one: 5 mm
     sim.wetCellCount = 1;
+    sim.refreshWater();
     const entry = 8 * CELL; // first terrain cell of environment cell 1
     const r = run(sim, entry - 100, 600, entry + 100, 600, 0);
     expect(r.x).toBe(entry - 1);
     planes.waterHq[1] = 6; // 1.5 mm, under the 2 mm block depth
+    sim.refreshWater();
     const ok = run(sim, entry - 100, 600, entry + 100, 600, 0);
     expect(ok.x).toBe(entry + 100);
   });

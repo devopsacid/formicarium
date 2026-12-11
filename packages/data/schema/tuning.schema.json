@@ -1703,6 +1703,13 @@
           "description": "Surface gain at noon on a 30 degree south slope (M3.1).",
           "x-unit": "C",
           "x-verify": true
+        },
+        "noiseLatticeCm": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 192,
+          "description": "Spacing of the value-noise lattice of the terrain noise rules, in cm (an even number: a whole number of 2 cm terrain cells, checked at load; runtime noiseLatticeCells = cm / 2).",
+          "x-unit": "Cm"
         }
       }
     }

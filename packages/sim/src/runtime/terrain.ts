@@ -176,6 +176,8 @@ export interface RuntimeTerrain {
   readonly rainFullA: number;
   readonly flowQ8: number;
   readonly edgeDrainFlag: boolean;
+  /** Spacing of the noise-rule lattice in terrain cells (`tuning.terrain.noiseLatticeCm / 2`). */
+  readonly noiseLatticeCells: number;
 }
 
 function curve(
@@ -222,6 +224,10 @@ export function loadTerrainRuntime(
   physiologyPeriodTicks: number,
 ): RuntimeTerrain {
   const t = tuning.terrain;
+  if (t.noiseLatticeCm % 2 !== 0)
+    throw new Error(
+      `tuning.terrain.noiseLatticeCm: ${t.noiseLatticeCm} is not a whole number of 2 cm cells`,
+    );
   const walkQ8 = new Uint16Array(FEATURE_SLOTS);
   const blocks = new Uint8Array(FEATURE_SLOTS);
   const nestSite = new Uint8Array(FEATURE_SLOTS);
@@ -283,5 +289,6 @@ export function loadTerrainRuntime(
     rainFullA: Math.round(biome.rain.fullIntensityMmPerGameHour * MILLI_HQ_PER_MM),
     flowQ8: Math.round(t.runoffFlowFraction * 256),
     edgeDrainFlag: biome.rain.edgeDrainFlag,
+    noiseLatticeCells: t.noiseLatticeCm / 2,
   };
 }

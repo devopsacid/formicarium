@@ -24,7 +24,7 @@ describe('speed rules (ADR-012 2.4 item 1)', () => {
   it('uphill is slower and downhill follows the table, by the grade along the heading', () => {
     const { sim, planes } = flatWorld(rt, 64, 64, Feature.BARE);
     // a slope that rises to the east: gradX = +64 (1:1), gradY = 0
-    planes.gradX.fill(64);
+    for (let i = 0; i < planes.packed.length; i++) planes.setGrade(i, 64, 0);
     const up = sim.scaleSpeed(S, 10_000, 10_000, EAST);
     const down = sim.scaleSpeed(S, 10_000, 10_000, 32_768);
     const across = sim.scaleSpeed(S, 10_000, 10_000, SOUTH);
@@ -36,8 +36,7 @@ describe('speed rules (ADR-012 2.4 item 1)', () => {
   });
   it('the grade of a diagonal heading is the projection of the gradient', () => {
     const { sim, planes } = flatWorld(rt, 64, 64, Feature.BARE);
-    planes.gradX.fill(64);
-    planes.gradY.fill(64);
+    for (let i = 0; i < planes.packed.length; i++) planes.setGrade(i, 64, 64);
     const diag = sim.scaleSpeed(S, 10_000, 10_000, 8192); // south-east: 64 * 0.707 * 2 = 90
     expect(diag).toBe((S * rt.slopeSpeedQ8[128 + 90]!) >> 8);
   });

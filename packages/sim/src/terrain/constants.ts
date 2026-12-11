@@ -6,6 +6,8 @@ export const TERRAIN_CELL_PU = 512;
 /** Environment cell = 16 cm = 8 x 8 terrain cells: `ex = x >> 12`. */
 export const ENV_CELL_SHIFT = 12;
 export const ENV_CELLS = 8;
+/** Environment cell edge in pu (`1 << ENV_CELL_SHIFT`). */
+export const ENV_CELL_PU = 4096;
 /** Terrain cells per environment cell edge, as a shift. */
 export const ENV_CELL_TERRAIN_SHIFT = 3;
 
@@ -60,3 +62,8 @@ export const CADENCES_PER_GAME_HOUR = 6;
 export const AMOUNT_PERIOD = 6000;
 /** Milli-hq per mm (a hq is a quarter of a mm). */
 export const MILLI_HQ_PER_MM = 4000;
+
+/** Step of the rings of the nest-site search (`nearestSite`): 8 cm, in pu (256 pu per cm). */
+export const NEAREST_SITE_RING_STEP_PU = 2048;
+/** Step of the rings of the `nearKind` pile search (`piles.ts`): 8 cm, in pu. */
+export const PILE_RING_STEP_PU = 2048;

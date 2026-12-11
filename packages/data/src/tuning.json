@@ -299,6 +299,7 @@
     "evapMmPerGameHour": 0.3,
     "surfacePeakHour": 13,
     "annualDampingDepthCm": 220,
-    "aspectSunGainC": 4
+    "aspectSunGainC": 4,
+    "noiseLatticeCm": 48
   }
 }
