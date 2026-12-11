@@ -2221,3 +2221,90 @@ laying brake is at least 0.9).
   `f04fd50efbf24d3e` unchanged. The `m2-nest` golden save re-pinned (seed 7, tick 1,200):
   hash `047031ff9c5a5bbf` to `2cfa28083de8ee20`, continued 600 ticks `da4b27a5e81065c8` to
   `d9b35aa2cda20f32`.
+
+## Addendum 2026-12-11: M2 exit re-review (architect, lane `m2-exit`)
+
+**Verdict: passed with recorded deviations** (main `1453e0b`, CI green on `2beedd6`, `aa22f69`,
+`88133d7` and `1453e0b`). Every item (a)–(d) of the "M2 exit review" in the addendum "M2-BAL3
+review" §4 now has evidence on main. One plan criterion, the tick budget, is not met and is moved
+to M3 by the owner. The other deviations are below the gate level and are recorded here so that
+later lanes do not re-open them.
+
+| Criterion (plan "M2 Nest" exit gate, §13, §15) | Evidence | State |
+| --- | --- | --- |
+| Founds, digs and runs a nest for 28 game days in the browser | Addendum "M2 exit evidence from the client side": `e2e/nest-real.spec.ts` with `FM_NEST_DAYS=28`, Chromium, 5.3 min wall, tick 201,600, 2,127 workers, 653 brood, queen alive, 0 starving, no console error. Node year: addendum "M2-NQ as built", `fm nest m2-nest --seeds 20 --days 28 --gate` passes | **Pass** (CI keeps 8 days in three browsers; the 28-day run is a recorded manual run) |
+| Save, load, continue gives the uninterrupted hash | SAVE-BROOD `d7c6093` (ADR-007 addendum "carried brood in `validateState`"), SC in `fm nest`, `save-continue.test.ts`, the golden save cross-load in three browsers | **Pass** |
+| Save ≤ 2 s and load ≤ 2 s | `e2e/save-budget.spec.ts`, `bench-20k-nest` (45.7k entities), median of 3 (ADR-007 addendum "save and load budgets measured at 20k ants"): CI Chromium save 500 ms, load 979 ms; local at load 1–7 save 660 ms, load 1,160 ms | **Pass** with deviation D2 |
+| A chamber wider than the span collapses in the rain test | `collapse.test.ts` (`m2-rain-collapse`) | **Pass** |
+| `bench-20k-nest` ≤ 10 ms mean, idle, and ≤ +1 ms over `bench-20k-living` | ADR-003 addendum item 12 (M2-PERF, load about 1, median of 3): living 11.65 ms, nest 14.89 ms, +3.2 ms. CI gate `--max-ms 25` passes | **Not met; moved to M3 by the owner** (D1) |
+| M2-E "done when" (§15) | `fm nest`, the bench in the CI job, the browser e2e, the golden save | **Pass** |
+
+**Recorded deviations**
+
+- **D1. Tick budget (owner decision 2026-12-11: "Exit M2, fix speed in M3").** The §13 targets
+  (nest ≤ 10 ms mean on an idle host, ≤ +1 ms over living) become an M3 item, `M3-SPEED`, and are
+  not waived. The miss is 4.9 ms absolute and 2.2 ms relative. The profile in ADR-003 item 12
+  puts the relative miss in the scenario's long entry path: 4,882 foragers in LEAVE and 1,429 in
+  UNLOAD steering along EXIT and STORE fields every second tick. The absolute miss also carries
+  the M1 X1 miss (living 11.65 ms against 10 ms). Order inside M3-SPEED: (1) the cheap JS ideas
+  already named in ADR-003 item 12, a per-cell next-step table per field rebuilt in the topology
+  commit (about −0.5 ms) and a separate LEAVE/UNLOAD steer cadence (about −0.3 ms); (2) only if
+  these fall short, a WASM prototype of decision and movement, judged against ADR-008 §h and its
+  addenda (WASM reconsidered at M3 entry). The CI gate `--max-ms 25` stays unchanged. A changed
+  bench scene (shorter entry path) would need the owner's decision and does not count toward the
+  target. Any idea that moves M2 hashes re-runs the year gate (see F12 below).
+- **D2. Load ≤ 2 s depends on host load.** It holds on CI and on a local host at load ≤ 7, and is
+  exceeded at load ≥ 15 (2.6–4.0 s), where the new worker and the first software-GL frame
+  dominate. Accepted as a host artefact: the Chromium assert stays at 2 s and is not loosened;
+  Firefox and WebKit are report-only. If CI flakes on it, re-measure on an idle host first
+  (ADR-007 addendum, same rule).
+- **D3. One `protSat` sample at 0.81** (seed 1, gd 26, brake 0.91; the brake falls to 0.19 the
+  next day). The numbers file §18.4 asks `protSat` ≥ 0.85 wherever the brake is ≥ 0.9, outside
+  famine, and reports but does not judge samples in the end-of-year sugar crash. This sample is
+  the crash's first day (the brake is already falling), so it is ruled **in the crash: reported,
+  not judged**. Condition: when the designer's sugar-crash fix lands, the §18.4 census re-runs
+  and this sample must pass then. If the crash is gone and gd 26 still reads below 0.85, the
+  queen's nurse selection (S7) is re-opened.
+- **D4. S9c probe over 600 waits per game day** (seeds 2, 18 and 20, on 3–8 days in gd 20–28, up
+  to 720). S9c is a "report it with the gate" row in the numbers file §19, not a gate. Its intent,
+  no S8/S9 stall, is met: the air grows 17–110 cells a game day while a block is pending. Ruled
+  **accepted**. The designer should restate the probe as what it is meant to catch (air growth
+  per game day while above the comfort ratio), so that later lanes do not read a pass or a fail
+  from the raw count.
+- **D5. End-of-year sugar crash** (known, open). Not an M2 criterion: the year gate passes with
+  it. It must be fixed before M3.8 (hibernation) and M3.2 (weather) build on the late-year
+  colony, and its fix is the trigger for the D3 re-check.
+
+**Risk: F12 stands at exactly the minimum (18/20; seeds 1 and 16 bury 2 and 1 adults).** If the
+true per-seed pass rate is 0.9, a fresh 20-seed draw passes 18/20 only with probability about
+0.68 (binomial: P(20) 0.12 + P(19) 0.27 + P(18) 0.29). Any lane that moves an M2 hash can
+therefore fail F12 by chance alone, without a real regression. ADR-003 item 12 already rejected
+`walkerSteerCadenceTicks` 3 for this reason. Rules until F12 has a margin:
+
+1. Every lane that moves an M2 scenario hash (the sugar-crash fix, M3-SPEED's cadence idea,
+   S-TER if it touches movement in M2 scenarios, any M3 lane on `ants.ts`) runs
+   `fm nest m2-nest --seeds 20 --days 28 --gate` and reports F12 per seed.
+2. A one-seed F12 drop to 17/20 is not judged on 20 seeds alone: the lane runs 40 seeds (1–40)
+   and F12 must hold at ≥ 90 % there. If it does not, the lane stops and the designer decides.
+3. Recommended designer item, before or with the sugar-crash fix: find why seeds 1 and 16 bury
+   adults (which rain, which room, whether the BAL1 rain-wet span check missed them) to buy a
+   margin, instead of widening the band.
+
+**Lane order after the exit** (ADR-012 §9 order, wave 1 "after the M2 exit gate merges"):
+
+1. **Wave 1, now:** P3 (protocol 6, frontend-dev) and D-ENV (data schemas, developer) in
+   parallel; the designer's sugar-crash fix and the F12 margin item in parallel (content lane,
+   `docs/design` and M2 tuning; it moves the `m2-nest` save hash only).
+2. **Wave 2:** S-TER after P3 and D-ENV (its first task is to show the legacy hashes unchanged,
+   ADR-012 §6.2); W-TER, R2D-TER, R3D on the client side.
+3. **M3-SPEED** runs after S-TER merges, because S-TER touches the surface move branch of
+   `ants.ts` and the speed lane touches its steering (ADR-012 §9 conflict note 1). Its cheap JS
+   step may start earlier only if it stays out of `ants.ts` (a per-cell table in `flowfield.ts`
+   is in scope; the LEAVE/UNLOAD cadence is not).
+4. **M3 sim lanes** (M3.1–M3.3) rebase on S-TER (ADR-012 §11); the ENV client lanes (UI-3D, ART)
+   run alongside M3. `bench-20k-terrain` keeps its own +0.5 ms gate over living (ADR-012 §10);
+   the nest and terrain budgets add up for M4's five colonies (≤ 25 ms), so M3-SPEED must land
+   before M4.
+
+`docs/implementation-plan.md` now records the M2 exit as passed with these deviations, and adds
+M3-SPEED to the M3 section.
