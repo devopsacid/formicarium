@@ -665,9 +665,32 @@ describe('the block tunnel passes the planned span (numbers file 15.3 R1)', () =
     }
     expect(tunnel).toBeGreaterThan(0);
     expect(tunnel).toBeLessThanOrEqual(5);
-    // sand is the planned span 3 in the wet layer: the tunnel and the block both pass `overspan`
-    expect(tunnel).toBe(3);
+    // sand is the planned span 3 in the wet layer: the tunnel is one cell short of it (S10d), so
+    // that the first block cell, which opens the tunnel's run by one, passes `overspan` (S10c)
+    expect(tunnel).toBe(2);
   }, 60_000);
+});
+
+describe('the first block cell counts in the side tunnel run (numbers file 20.3, S10c)', () => {
+  // row 6 right of room B: cells 54 (to open) and 55.. open; sand ceiling (planned span 3) on row 5;
+  // the first block cell `blockX` and the cell above it are marked for digging as well
+  function row(blockX: number): boolean {
+    const c = colony(11, crowded());
+    c.sim.step();
+    const g = c.nests.soil;
+    for (let x = 54; x < 62; x++) g.setSoil(0, x, 5, (Material.SAND << 4) | 15);
+    for (let x = 54; x < 62; x++) g.setSoil(0, x, 6, (Material.LOOSE << 4) | 15);
+    for (let x = 55; x < blockX; x++) g.setSoil(0, x, 6, 0);
+    g.setMark(0, blockX, 6, Mark.DIG);
+    g.setMark(0, blockX, 5, Mark.DIG);
+    return c.living!.dig!.overspanAt(0, 54, 6, true);
+  }
+  it('a tunnel of 3 cells (54..56) plus the first block cell is a run of 4 over the span 3', () => {
+    expect(row(57)).toBe(true);
+  });
+  it('a tunnel of 2 cells (54, 55) plus the first block cell is a run of 3 and passes', () => {
+    expect(row(56)).toBe(false);
+  });
 });
 
 describe('the colony digs collapse debris out again (numbers file 15.3 R2)', () => {
