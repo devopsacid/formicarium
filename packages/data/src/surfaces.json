@@ -206,7 +206,7 @@
       "capDepthCm": 0,
       "coverFraction": 1,
       "heatOffsetC": 0,
-      "infiltrationMmPerGameHour": 0,
+      "infiltrationMmPerGameHour": 1,
       "heightProfile": "none"
     },
     "WATER": {
@@ -568,7 +568,7 @@
     "/kinds/FLOOR/infiltrationMmPerGameHour": {
       "keys": ["design-env-numbers"],
       "conf": "des",
-      "verify": false
+      "verify": true
     },
     "/kinds/WATER/walkSpeedFraction": {
       "keys": ["design-env-numbers"],

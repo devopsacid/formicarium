@@ -211,7 +211,8 @@ sun (§1.3; M3.1 multiplies them by the sun height, so they are maxima). Cover i
 of sun the kind itself blocks at ground level (canopy shade is `light.canopyShadeFraction`).
 Infiltration orders follow soil physics (`gen`, hillel1998: sand ≫ loam ≫ clay, crusts and
 paving near zero). **Revised 2026-12-11 (§11.6):** storm-time infiltration for SHORT_GRASS 10,
-LEAF_LITTER, NEEDLE_LITTER and MOSS 10, PAVING 5; the table below keeps the first-pass values.
+LEAF_LITTER, NEEDLE_LITTER and MOSS 10, PAVING 5; **revised again 2026-12-11 (§11.8):** FLOOR 1.
+The table below keeps the first-pass values.
 
 | Id | Kind | `walkSpeedFraction` | `blocksFlag` | `nestSiteFlag` | `capMaterial` / `capDepthCm` | `coverFraction` | `heatOffsetC` | `infiltrationMmPerGameHour` | `heightProfile` | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1160,6 +1161,45 @@ stands in for it.
 | 6 | Storm-time infiltration | `surfaces.json` `infiltrationMmPerGameHour` | SHORT_GRASS 10; LEAF_LITTER, NEEDLE_LITTER, MOSS 10; PAVING 5 | 8–12; 8–12; 3–8 | mm per game hour | data values | des / yes |
 | 7 | No rain indoors | runoff rain-in | skip FLOOR-dominant cells | — | — | rule; architect confirms in the S-TER addendum (fallback FLOOR infiltration 60) | des / no |
 | 8 | D-ENV approximations | biome files | unchanged | — | — | none (§11.4) | — |
-| 9 | Review numbers | `fm terrain <env-*>` | per biome after a heavy event: peak count of cells ≥ 2 mm, deepest water, cadences until dry, drained share | garden and forest: puddles in basins only; urban: dry within 1 game day; ledger exact | — | report in the S-TER lane notes | — |
+| 9 | Review numbers | `fm terrain <env-*>` | per biome after a heavy event: peak count of cells ≥ 2 mm, deepest water, cadences until dry, drained share | garden and forest: puddles in basins only; urban: dry within 1 game day (kitchen included, met with §11.8); ledger exact | — | report in the S-TER lane notes | — |
+| 10 | Indoor water drains | `surfaces.json` FLOOR `infiltrationMmPerGameHour` | 0 → 1 | 0.5–3 | mm per game hour | data value (§11.8) | des / yes |
 
 The Rawls et al. (1982) research lead is in §10.3.
+
+### 11.8 Urban drying: the kitchen held the last puddle (2026-12-11)
+
+S-TER's `fm terrain env-urban --seed 7` dried 232 cadences (38.7 game hours) after the heavy storm,
+against row 9's "dry within 1 game day". A map of the water grid per cadence (throwaway probe) showed
+that the outdoor paving and the street were dry by about 18 game hours, inside §11.6's 12–24 hours.
+The tail was **indoors**: water flows into the kitchen through the WALL cells (thinner than an
+environment cell, accepted for ENV in §11.6) and under the door gap, and FLOOR had infiltration 0,
+so only evaporation removed it. A film of 2–10 mm lay along the kitchen's east and south walls for
+more than a game day after the yard had dried. That is wrong twice: water should not cross a wall
+with no gap, and the kitchen, where *Linepithema humile* moves in heavy rain (§5.5), would be the
+wettest place on the map.
+
+**Decision: keep the target, change data.** FLOOR `infiltrationMmPerGameHour` 0 → **1** (`des`,
+`verify`). It is a stand-in, not soil physics: it removes the thin film that the wall leak leaves
+(the house's threshold, the water going back out through the door, people mopping), and stays
+small so that water coming in under the door during the storm still makes a wet strip indoors.
+Indoor rain stays off (rule 7). The other levers were rejected: PAVING (5, from the joint share
+§11.6) and the heavy storm (12 mm per hour × 0.3 game day ≈ 86 mm, an autumn Barcelona downpour)
+are not what made the tail; urban `edgeDrainFlag` would empty only the outer ring, because a level
+difference below 2 mm does not flow (§11.1); a relief step to raise the kitchen would raise the
+whole north band too.
+
+Heavy event, `fm terrain`, before → after (peak cells ≥ 2 mm of 1,444; deepest; dry after the rain):
+
+| Seed | Before (FLOOR 0) | After (FLOOR 1) |
+| --- | --- | --- |
+| 7 | 1,330; 97.3 mm; 232 cadences = 38.7 h | 1,292; 97.3 mm; 112 cadences = 18.7 h |
+| 1 | 1,328; 95.8 mm; 227 cadences = 37.8 h | 1,295; 95.8 mm; 102 cadences = 17.0 h |
+| 2 | 1,338; 106.3 mm; 272 cadences = 45.3 h | 1,304; 106.3 mm; 108 cadences = 18.0 h |
+| 3 | 1,327; 97.0 mm; 307 cadences = 51.2 h | 1,301; 97.0 mm; 112 cadences = 18.7 h |
+
+Values 2, 3, 5 and 10 gave 16–19.5 hours as well: the last outdoor puddle (the street strip below
+the 12 cm kerb step) then sets the time, so a larger FLOOR value buys nothing and dries the door
+strip faster. FLOOR exists only in `urban`, so the garden, forest and steppe numbers do not move.
+A wall that stops water is the real fix; it belongs with the area-weighted infiltration plane in
+M3.2 (§11.6).
+

@@ -69,6 +69,9 @@ describe('storm-time infiltration (environments.md 11.6)', () => {
     expect(k.MOSS.infiltrationMmPerGameHour).toBe(10);
     expect(k.PAVING.infiltrationMmPerGameHour).toBe(5);
   });
+  it('drains the indoor film that leaks in through walls (environments.md 11.8)', () => {
+    expect(SURFACES.kinds.FLOOR.infiltrationMmPerGameHour).toBe(1);
+  });
 });
 
 describe('tuning.terrain.runoffFlowFraction (environments.md 11.1)', () => {
