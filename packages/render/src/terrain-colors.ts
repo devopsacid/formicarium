@@ -13,7 +13,7 @@ import type { CanvasTheme } from './tokens.ts';
 /** Height unit: 1/4 mm. One terrain cell is 2 cm = 80 hq. */
 export const CELL_HQ = 80;
 /** Slope exaggeration: real relief is a few mm per cell, far too flat to read as light. */
-export const HILLSHADE_GAIN = 6;
+export const HILLSHADE_GAIN = 3;
 /** Light from the upper left (screen y grows down) and above. */
 const LIGHT = { x: -0.55, y: -0.55, z: 0.63 } as const;
 const SHADE_MIN = 0.55;
@@ -118,10 +118,11 @@ export interface TerrainPlanes {
   th: number;
   heightHq: Uint16Array;
   feature: Uint8Array;
-  /** Environment grid (16 cm cells) of water depths, or null. */
+  /** Environment grid (16 cm cells): water above the cell's mean ground, and that mean (`groundHq`). */
   ew: number;
   eh: number;
   waterHq: Uint16Array | null;
+  groundHq: Uint16Array | null;
 }
 
 const clamp8 = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : (v + 0.5) | 0);
@@ -144,7 +145,7 @@ export function buildTerrainChunkRgba(
   const wr = (wt >> 16) & 255;
   const wg = (wt >> 8) & 255;
   const wb = wt & 255;
-  const { tw, th, heightHq: h, feature: f, waterHq: water } = p;
+  const { tw, th, heightHq: h, feature: f, waterHq: water, groundHq: ground } = p;
   const x0 = cx * TERRAIN_CHUNK_CELLS;
   const y0 = cy * TERRAIN_CHUNK_CELLS;
   const inv = 1 / (2 * CELL_HQ);
@@ -169,8 +170,12 @@ export function buildTerrainChunkRgba(
       let r = ((c >> 16) & 255) * s;
       let g = ((c >> 8) & 255) * s;
       let b = (c & 255) * s;
-      if (water !== null) {
-        const a = waterAlpha(water[(y >> 3) * p.ew + (x >> 3)] as number);
+      if (water !== null && ground !== null) {
+        // the water surface of the environment cell is flat: ground mean + water; a texel is wet
+        // where the terrain lies below it, so a pond keeps its shape inside a 16 cm cell
+        const e = (y >> 3) * p.ew + (x >> 3);
+        const w = water[e] as number;
+        const a = w === 0 ? 0 : waterAlpha((ground[e] as number) + w - (h[i] as number));
         if (a > 0) {
           r += (wr - r) * a;
           g += (wg - g) * a;

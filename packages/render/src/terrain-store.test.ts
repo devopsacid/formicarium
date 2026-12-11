@@ -111,6 +111,10 @@ describe('terrain store: decode', () => {
     s.applyWater(readWater(buildWaterFixture('hills')));
     expect(s.waterAt(60, 50)).toBe(400);
     expect(s.waterAt(5, 5)).toBe(0);
+    // the pond bed (60, 50) lies below the water surface of its cell, a dry cell has no depth
+    expect(s.depthAt(60, 50)).toBeGreaterThan(0);
+    expect(s.depthAt(5, 5)).toBe(0);
+    expect(s.depthAt(-1, 5)).toBe(0);
     expect(s.info?.wetCells).toBeGreaterThan(0);
   });
 

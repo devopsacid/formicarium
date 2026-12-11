@@ -26,6 +26,7 @@ const planes = (tw: number, th: number, fill: (i: number) => number, kind = 0): 
   ew: Math.ceil(tw / 8),
   eh: Math.ceil(th / 8),
   waterHq: null,
+  groundHq: null,
 });
 const px = (a: Uint8Array, x: number, y: number): number[] => {
   const o = (y * TERRAIN_CHUNK_CELLS + x) * 4;
@@ -131,6 +132,7 @@ describe('terrain chunk texels', () => {
   it('tints wet environment cells and leaves dry ones alone', () => {
     const p = planes(64, 64, () => 1000, FeatureKind.SHORT_GRASS);
     p.waterHq = new Uint16Array(p.ew * p.eh);
+    p.groundHq = new Uint16Array(p.ew * p.eh).fill(1000);
     p.waterHq[0] = 400; // environment cell (0,0): terrain cells 0..7
     const out = new Uint8Array(TERRAIN_CHUNK_AREA * 4);
     buildTerrainChunkRgba(p, 0, 0, 'dark', out);
@@ -139,6 +141,17 @@ describe('terrain chunk texels', () => {
     expect(wet[2]).toBeGreaterThan(dry[2] as number);
     expect(wet[0]).toBeLessThan(dry[0] as number);
     expect(px(out, 8, 3)).toEqual(dry);
+  });
+
+  it('keeps the shape of a pond inside one environment cell: only texels below the water surface are tinted', () => {
+    const p = planes(64, 64, (i) => (i % 64 < 4 ? 400 : 1000), FeatureKind.SHORT_GRASS);
+    p.groundHq = new Uint16Array(p.ew * p.eh).fill(700);
+    p.waterHq = new Uint16Array(p.ew * p.eh);
+    p.waterHq[0] = 200; // surface 900: cells of height 400 are under it, cells of 1000 are not
+    const out = new Uint8Array(TERRAIN_CHUNK_AREA * 4);
+    buildTerrainChunkRgba(p, 0, 0, 'dark', out);
+    expect(px(out, 1, 3)[2]).toBeGreaterThan(px(out, 6, 3)[2] as number);
+    expect(px(out, 6, 3)).toEqual(px(out, 20, 20));
   });
 
   it('rejects a wrong buffer size', () => {

@@ -44,6 +44,8 @@ export class TerrainStore {
   private scan = 0;
   private buffers: (Uint8Array | undefined)[] = [];
   private water: Uint16Array | null = null;
+  /** Mean height of the 64 cells of each environment cell (the sim's `groundHq`). */
+  private ground: Uint16Array | null = null;
   private wet = 0;
   private theme: CanvasTheme;
   /** Bumped by every message that changed something. */
@@ -89,11 +91,23 @@ export class TerrainStore {
     return { heightHq: m.heightHq[i] as number, feature: m.feature[i] as number };
   }
 
-  /** Water depth (hq) of the environment cell holding a terrain cell, 0 when dry or unknown. */
+  /** Water above the mean ground of the environment cell holding a terrain cell (hq), 0 when dry or unknown. */
   waterAt(tx: number, ty: number): number {
     const m = this.mirror;
     if (m === null || this.water === null || tx < 0 || ty < 0 || tx >= m.tw || ty >= m.th) return 0;
     return this.water[(ty >> 3) * m.ew + (tx >> 3)] as number;
+  }
+
+  /** Water depth over one terrain cell (hq): the cell's water surface above its own ground. */
+  depthAt(tx: number, ty: number): number {
+    const m = this.mirror;
+    const w = this.waterAt(tx, ty);
+    if (m === null || w === 0 || this.ground === null) return 0;
+    const d =
+      (this.ground[(ty >> 3) * m.ew + (tx >> 3)] as number) +
+      w -
+      (m.heightHq[ty * m.tw + tx] as number);
+    return d > 0 ? d : 0;
   }
 
   /** Merge one part of a `terrain` send; chunks whose planes changed become dirty. */
@@ -114,6 +128,7 @@ export class TerrainStore {
       this.dirtyCount = 0;
       this.buffers = new Array<Uint8Array | undefined>(g.chunksX * g.chunksY).fill(undefined);
       this.water = null;
+      this.ground = null;
       this.wet = 0;
     }
     const chunks: { cx: number; cy: number; height: Uint16Array; feature: Uint8Array }[] = [];
@@ -132,6 +147,7 @@ export class TerrainStore {
       chunks,
       objects: this.readObjects(reader),
     });
+    if (m.complete) this.computeGround(m);
     for (const c of changed) {
       this.mark(c.cx, c.cy);
       this.mark(c.cx - 1, c.cy);
@@ -205,6 +221,7 @@ export class TerrainStore {
           ew: m.ew,
           eh: m.eh,
           waterHq: this.water,
+          groundHq: this.ground,
         },
         cx,
         cy,
@@ -245,6 +262,26 @@ export class TerrainStore {
       }
     }
     return false;
+  }
+
+  /** `groundHq` of the sim: the rounded mean height of each environment cell's cells. */
+  private computeGround(m: TerrainMirror): void {
+    if (this.ground === null || this.ground.length !== m.ew * m.eh)
+      this.ground = new Uint16Array(m.ew * m.eh);
+    const g = this.ground;
+    for (let ey = 0; ey < m.eh; ey++)
+      for (let ex = 0; ex < m.ew; ex++) {
+        let sum = 0;
+        let n = 0;
+        const yEnd = Math.min(m.th, ey * 8 + 8);
+        const xEnd = Math.min(m.tw, ex * 8 + 8);
+        for (let y = ey * 8; y < yEnd; y++)
+          for (let x = ex * 8; x < xEnd; x++) {
+            sum += m.heightHq[y * m.tw + x] as number;
+            n++;
+          }
+        g[ey * m.ew + ex] = Math.floor((sum + (n >> 1)) / n);
+      }
   }
 
   private markWetChunks(depth: Uint16Array): void {
