@@ -167,7 +167,7 @@ live. The design is `docs/adr/012-terrain-environments-3d-view.md`.
   (*Linepithema*). All four are playable with *L. niger* until MS pairs the species.
 - **Lanes, in this order:** ENV-C (numbers) and R3D-S (three.js spike) now; P3 (protocol 6) and
   D-ENV (data) after the M2 exit gate; S-TER, W-TER, R2D-TER, R3D; UI-3D and ART; E-ENV.
-- **Gates:** `bench-20k-terrain` ≤ +0.5 ms over `bench-20k-living`; an `env-garden` golden in
+- **Gates:** terrain cost on the same world off/on (`fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain`, dry, idle): code ≤ +0.5 ms, behaviour ≤ +0.5 ms, total ≤ +1.0 ms; rain code ≤ +1.0 ms (ADR-012 addendum "terrain sim budget ruling", 2026-12-11; S-TER measured code +0.81, total +1.29, so lane `ster-perf` fixes it before E-ENV); an `env-garden` golden in
   Node and three browsers; legacy goldens unchanged; 3D chunk ≤ 250 KB gzip and lazy; 3D e2e
   and screenshots in both themes.
 - **Open for the owner:** ADR-012 §13 (E1–E10).
@@ -329,7 +329,7 @@ and moves to M3 as M3-SPEED by owner decision.
 | M3.8 Hibernation | Retreat, laying stops, fat reserves, winter fast-forward with a loss summary | developer + frontend-dev |
 | M3.9 Energy ledger | Invariant test from section 3, point 6 | developer |
 | M3.10 Overlays and art | Temperature, moisture and food overlays; biome tiles; weather effects | frontend-dev + illustrator |
-| M3-SPEED Nest tick budget (carried from M2, owner 2026-12-11) | `bench-20k-nest` at most 10 ms mean on an idle machine and at most 1 ms over `bench-20k-living` (ADR-006 §13; measured 14.89 ms and +3.2 ms). Order: first the cheap JS ideas (a per-cell next-step table per field rebuilt in the topology commit; a separate LEAVE/UNLOAD steer cadence), then a WASM prototype of decision and movement only if they fall short (ADR-008 §h). The CI 25 ms gate stays. Runs after S-TER (both touch `ants.ts`) and before M4. Any hash move re-runs the M2 year gate, with the F12 rule of the ADR-006 "M2 exit re-review" addendum | developer |
+| M3-SPEED Nest tick budget (carried from M2, owner 2026-12-11) | `bench-20k-nest` at most 10 ms mean on an idle machine and at most 1 ms over `bench-20k-living` (ADR-006 §13; measured 14.89 ms and +3.2 ms). Order: first the cheap JS ideas (a per-cell next-step table per field rebuilt in the topology commit; a separate LEAVE/UNLOAD steer cadence), then a WASM prototype of decision and movement only if they fall short (ADR-008 §h). The CI 25 ms gate stays. Runs after S-TER (both touch `ants.ts`) and before M4. Step A (lazy next-step cache) saved only ~0.18 ms and is parked unmerged on `lane/m3-speed-a`; step B is the LEAVE/UNLOAD steer cadence. Also report the `bench-20k-nest` vs `bench-20k-terrain` pair (garden soil costs ~+1.6 ms in a nest). Any hash move re-runs the M2 year gate, with the F12 rule of the ADR-006 "M2 exit re-review" addendum | developer |
 
 Exit gate:
 - **M3-SPEED:** `bench-20k-nest` at most 10 ms mean (idle) and at most +1 ms over `bench-20k-living`.
