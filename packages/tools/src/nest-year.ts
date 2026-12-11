@@ -13,8 +13,9 @@
  *   14, usually inside the rain season), loaded through the file path and continued; the end hash
  *   and every checkpoint hash after the save must equal the straight run's. Reported `n/a` for
  *   seeds that did not run it; a gate when any did.
- * - A1 (nest scaling exponent between half and end) and A2 (share of air above a quarter of the
- *   deepest cell) are advisory; per seed collapses, re-dug debris and A3 come from `nest.ts`.
+ * - A1 (nest scaling exponent between half and end), A2 (share of air above a quarter of the
+ *   deepest cell) and A4 (the smallest air growth over 4 consecutive fully crowded game days in gd
+ *   14-28, expected at least 100; numbers file 20.5) are advisory; per seed collapses, re-dug debris and A3 come from `nest.ts`.
  */
 import {
   Carried,
@@ -27,6 +28,7 @@ import {
   hex16,
   type Colony,
 } from '@formicarium/sim';
+import { TUNING } from '@formicarium/data';
 import { DeathCause } from '@formicarium/protocol';
 import { judge, type Band, type Judgement } from './colony.ts';
 import { loadSaveFile } from './load.ts';
@@ -225,6 +227,9 @@ export function measureYearSeed(
   let halfSnap: Snapshot | null = null;
   let floodStart = -1;
   let floodShare = 0;
+  const areaQ16 = Math.round(TUNING.colony.nestAreaPerEntityCm2 * 65_536);
+  const airEnd: number[] = [airStats(c).air];
+  const crowdedDay: boolean[] = [false];
   while (c.sim.nextTick < end) {
     if (baseline < 0 && c.nests.soil.isFilled(0)) baseline = grainTotal(c);
     if (c.sim.nextTick === half && half > 0) {
@@ -236,6 +241,9 @@ export function measureYearSeed(
     cut.sample(c);
     const t = c.sim.nextTick;
     if (t % SAMPLE === 0) {
+      const day = Math.ceil(t / DAY);
+      const now = isCrowded(c, areaQ16);
+      crowdedDay[day] = crowdedDay[day] === undefined ? now : crowdedDay[day] && now;
       if (anyFlooded(c)) {
         if (floodStart < 0) floodStart = t;
         if (t - floodStart >= FLOOD_WAIT) {
@@ -244,6 +252,7 @@ export function measureYearSeed(
         }
       } else floodStart = -1;
     }
+    if (t % DAY === 0) airEnd[t / DAY] = airStats(c).air;
   }
   c.sim.onCheckpoint = null;
   const rain = nestSeedOf(c, seed, days, cut.ticks, cut.longest);
@@ -265,7 +274,8 @@ export function measureYearSeed(
     F15: snap.co2,
     F16: deaths > 0 ? round3(disease / deaths) : 0,
   };
-  const advisory: Record<string, number | null> = { A1: null, A2: null };
+  const advisory: Record<string, number | null> = { A1: null, A2: null, A4: null };
+  advisory['A4'] = crowdedGrowth(airEnd, crowdedDay);
   if (halfSnap !== null && halfSnap.air > 0 && halfSnap.workers > 0 && snap.workers > 0)
     advisory['A1'] = round3(
       Math.log(snap.air / halfSnap.air) / Math.log(snap.workers / halfSnap.workers),
@@ -290,6 +300,49 @@ export function measureYearSeed(
     out.saveContinue = same && got.size > 0;
   }
   return out;
+}
+
+/** First game day of the A4 window range (numbers file 20.5). */
+const A4_FIRST_DAY = 14;
+/** Consecutive crowded game days of an A4 window. */
+const A4_WINDOW = 4;
+
+/**
+ * A4: the smallest growth of the air over {@link A4_WINDOW} consecutive game days in gd 14 to the
+ * last, every one fully crowded. `airEnd[d]` is the air at the end of game day d (`airEnd[0]` at
+ * the start); `crowded[d]` is true when the colony was above the comfort ratio at every sample of
+ * game day d. A window of days k to k+3 grows `airEnd[k + 3] - airEnd[k - 1]`; null without such a window.
+ */
+export function crowdedGrowth(
+  airEnd: readonly number[],
+  crowded: readonly boolean[],
+): number | null {
+  let best: number | null = null;
+  for (let k = A4_FIRST_DAY; k + A4_WINDOW - 1 < airEnd.length; k++) {
+    let all = true;
+    for (let d = k; d < k + A4_WINDOW && all; d++) all = crowded[d] === true;
+    if (!all) continue;
+    const g = (airEnd[k + A4_WINDOW - 1] as number) - (airEnd[k - 1] as number);
+    if (best === null || g < best) best = g;
+  }
+  return best;
+}
+
+/** Entities inside the nest times `nestAreaPerEntityCm2` over the tagged air is above `expandAboveRatio` (as `DigSystem#autoMark`). */
+function isCrowded(c: Colony, areaQ16: number): boolean {
+  const a = c.sim.world.ants;
+  const layer = c.nests.layer[0] as number;
+  let inside = 0;
+  for (let i = 0; i < a.hwm; i++) {
+    if (a.cols.layer[i] !== layer) continue;
+    if (((a.cols.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE) continue;
+    const k = a.cols.kind[i];
+    if (k === Kind.WORKER || k === Kind.QUEEN || k === Kind.BROOD) inside++;
+  }
+  let tagged = 0;
+  for (let t = 1; t < 16; t++) tagged += c.nests.tagCells(0, t);
+  if (tagged === 0) return false;
+  return Math.floor((inside * areaQ16) / tagged) > c.tuning.nest.dig.expandAboveQ16;
 }
 
 function workersOf(c: Colony): number {
@@ -380,6 +433,12 @@ export function buildYearReport(
           label: 'share of air above a quarter of the deepest cell (report only)',
           median: medianOf(m.map((s) => s.advisory['A2'] ?? null)),
         },
+        {
+          id: 'A4',
+          label:
+            'smallest air growth over 4 fully crowded game days in gd 14-28, expected at least 100 (report only)',
+          median: medianOf(m.map((s) => s.advisory['A4'] ?? null)),
+        },
       ],
     },
   };
@@ -391,11 +450,11 @@ export function formatYear(r: YearReport): string {
   const ids = YEAR_BANDS.map((b) => b.id);
   const lines = [
     `nest ${r.scenario}: ${r.seeds} seeds, ${r.days} game days`,
-    `  ${'seed'.padStart(4)} ${'alive'.padEnd(5)} ${ids.map((i) => i.padStart(7)).join(' ')} ${'fallen'.padStart(6)} ${'passes'.padStart(6)} ${'buried'.padStart(6)} ${'re-dug'.padStart(6)} ${'grains'.padEnd(6)} ${'save'.padEnd(5)} ${'A1'.padStart(6)} ${'A2'.padStart(5)}`,
+    `  ${'seed'.padStart(4)} ${'alive'.padEnd(5)} ${ids.map((i) => i.padStart(7)).join(' ')} ${'fallen'.padStart(6)} ${'passes'.padStart(6)} ${'buried'.padStart(6)} ${'re-dug'.padStart(6)} ${'grains'.padEnd(6)} ${'save'.padEnd(5)} ${'A1'.padStart(6)} ${'A2'.padStart(5)} ${'A4'.padStart(5)}`,
   ];
   for (const s of r.measures)
     lines.push(
-      `  ${String(s.seed).padStart(4)} ${(s.alive ? 'yes' : 'NO').padEnd(5)} ${ids.map((i) => String(s.values[i] ?? 'n/a').padStart(7)).join(' ')} ${String(s.fallen).padStart(6)} ${String(s.collapses).padStart(6)} ${String(s.buriedAdults).padStart(6)} ${String(s.redug).padStart(6)} ${(s.conserved ? 'ok' : 'BROKEN').padEnd(6)} ${(s.saveContinue === null ? '-' : s.saveContinue ? 'same' : 'DIFF').padEnd(5)} ${String(s.advisory['A1'] ?? 'n/a').padStart(6)} ${String(s.advisory['A2'] ?? 'n/a').padStart(5)}`,
+      `  ${String(s.seed).padStart(4)} ${(s.alive ? 'yes' : 'NO').padEnd(5)} ${ids.map((i) => String(s.values[i] ?? 'n/a').padStart(7)).join(' ')} ${String(s.fallen).padStart(6)} ${String(s.collapses).padStart(6)} ${String(s.buriedAdults).padStart(6)} ${String(s.redug).padStart(6)} ${(s.conserved ? 'ok' : 'BROKEN').padEnd(6)} ${(s.saveContinue === null ? '-' : s.saveContinue ? 'same' : 'DIFF').padEnd(5)} ${String(s.advisory['A1'] ?? 'n/a').padStart(6)} ${String(s.advisory['A2'] ?? 'n/a').padStart(5)} ${String(s.advisory['A4'] ?? 'n/a').padStart(5)}`,
     );
   lines.push(
     `  ${'id'.padEnd(4)} ${'measure'.padEnd(62)} ${'median'.padStart(8)} ${'band'.padEnd(12)} ${'wide'.padEnd(12)} in wide  result`,
