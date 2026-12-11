@@ -202,6 +202,7 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
     ['climate', 'queenWalkTimeoutS', 300],
     ['climate', 'queenHungryCapFraction', 0.75],
     ['climate', 'queenFeedHorizonGameDays', 0.15],
+    ['climate', 'forageTrailMinLoadFraction', 1],
     ['founding', 'foundingPickTimeoutS', 120],
     ['founding', 'foundingHazardPerGameHour', 0.002],
     ['founding', 'foundingSealCellsCount', 2],
@@ -230,6 +231,11 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
     expect(() => validateTuning(d)).toThrow(
       /tuning\.founding\.foundingHazardPerGameHour: is missing/,
     );
+    for (const bad of [0.49, 1.01]) {
+      const f = clone(TUNING);
+      f.climate.forageTrailMinLoadFraction = bad;
+      expect(() => validateTuning(f)).toThrow(/tuning\.climate\.forageTrailMinLoadFraction/);
+    }
     const e = clone(TUNING) as unknown as { tunnel: Record<string, unknown> };
     e.tunnel['antsPerCm'] = 5;
     expect(() => validateTuning(e)).toThrow(/tuning\.tunnel\.antsPerCm: is unknown/);

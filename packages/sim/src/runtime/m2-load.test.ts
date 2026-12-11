@@ -165,6 +165,7 @@ describe('nest tuning in runtime units', () => {
     expect(t.climate.queenWalkTimeoutTicks).toBe(3000);
     expect(t.climate.queenHungryQ8).toBe(192);
     expect(t.climate.queenFeedHorizonTicks).toBe(1080);
+    expect(t.climate.forageTrailMinLoadQ8).toBe(256);
   });
   it('founding and tunnel', () => {
     expect(t.founding.pickTimeoutTicks).toBe(1200);
@@ -301,6 +302,18 @@ describe('loader assertions name the field', () => {
     const files: DataFiles = clone(M2_DATA_FILES);
     files.tuning.colony.nurseFindPeriodTicks = 2000;
     expect(() => loadRuntime(files, 'm2-nest')).toThrow(/queenFeedHorizon/);
+  });
+  it('the trail minimum load is on in the M2 bundle and off in a legacy scenario', () => {
+    expect(loadDefaultRuntime('m2-nest').tuning.nest.climate.forageTrailMinLoadQ8).toBe(256);
+    expect(loadDefaultRuntime('m1-colony').tuning.nest.climate.forageTrailMinLoadQ8).toBe(0);
+    expect(loadDefaultRuntime('trail-toy').tuning.nest.climate.forageTrailMinLoadQ8).toBe(0);
+  });
+  it('a trail minimum load outside 0.5 to 1 is refused', () => {
+    for (const bad of [0.49, 1.01]) {
+      const files: DataFiles = clone(M2_DATA_FILES);
+      files.tuning.climate.forageTrailMinLoadFraction = bad;
+      expect(() => loadRuntime(files, 'm2-nest')).toThrow(/forageTrailMinLoadFraction/);
+    }
   });
   it('a walking speed beyond Uint16 is refused', () => {
     const files: DataFiles = clone(M2_DATA_FILES);
