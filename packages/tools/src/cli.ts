@@ -69,7 +69,7 @@ const USAGE = `usage:
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
-  fm bench-pair <baseline> <variant> [--ants N] [--rounds N] [--warmup N] [--ticks N] [--rain]   paired ABBA delta of two bench scenarios (median of the rounds, load average printed)
+  fm bench-pair <baseline> <variant> [--ants N] [--rounds N] [--warmup N] [--ticks N] [--rain] [--baseline-no-terrain]   paired ABBA delta of two bench scenarios (median of the rounds, load average printed)
   fm terrain <env-scenario> [--seed N] [--pgm out]   ENV terrain digest, statistics and heavy-storm puddle numbers (ADR-012)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -87,6 +87,8 @@ const BOOLEAN_FLAGS = new Set([
   'mirror',
   'reduced-detail',
   'rain',
+  'no-terrain',
+  'baseline-no-terrain',
 ]);
 
 interface Parsed {
@@ -449,6 +451,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
           warmupTicks: intFlag(flags, 'warmup', 1500),
           measureTicks: intFlag(flags, 'ticks', 1000),
           rain: flags.has('rain'),
+          baselineNoTerrain: flags.has('baseline-no-terrain'),
         },
         (line) => io.out(`${line}\n`),
       );
@@ -490,6 +493,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         measureTicks: intFlag(flags, 'ticks', 1000),
         reducedDetail: flags.has('reduced-detail'),
         ...(flags.has('rain') ? { rain: true } : {}),
+        ...(flags.has('no-terrain') ? { noTerrain: true } : {}),
         ...(flags.has('focus') ? { focus: focusFlag(flags.get('focus') as string) } : {}),
       });
       io.out(formatBench(r));

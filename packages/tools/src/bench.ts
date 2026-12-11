@@ -23,6 +23,8 @@ export interface BenchOptions {
   focus?: [number, number, number, number];
   /** Force the rain clock on after the warm-up (ENV: measures the runoff, wading and sweep cost). */
   rain?: boolean;
+  /** Run a biome scenario without its terrain systems: the control of the paired terrain bench. */
+  noTerrain?: boolean;
 }
 
 export interface PhaseStat {
@@ -65,6 +67,7 @@ export function runBench(options: BenchOptions): BenchResult {
       seed: options.seed ?? 1,
       scenario: options.scenario,
       antCount: ants,
+      ...(options.noTerrain === true ? { noTerrain: true } : {}),
     });
     c.sim.run(options.warmupTicks);
     const reduced = options.reducedDetail === true;
@@ -165,6 +168,8 @@ export interface PairOptions {
   warmupTicks: number;
   measureTicks: number;
   rain: boolean;
+  /** The baseline is the variant scenario with its terrain systems off (diagnostic control). */
+  baselineNoTerrain?: boolean;
 }
 
 export interface PairRound {
@@ -204,19 +209,30 @@ export function runPair(
   o: PairOptions,
   progress: (line: string) => void = () => undefined,
   /** Measure one scenario; the default is a fresh child process, so neither run sees the other's JIT feedback. */
-  measureOne: (scenario: string, rain: boolean) => BenchRun = (scenario, rain) =>
-    measureInChild(o, scenario, rain),
+  measureOne: (scenario: string, rain: boolean, noTerrain: boolean) => BenchRun = (
+    scenario,
+    rain,
+    noTerrain,
+  ) => measureInChild(o, scenario, rain, noTerrain),
 ): PairResult {
   const rounds: PairRound[] = [];
   for (let k = 0; k < o.rounds; k++) {
     let a: BenchRun;
     let b: BenchRun;
     if (k % 2 === 0) {
-      a = measureOne(o.baseline, false);
-      b = measureOne(o.variant, o.rain);
+      a = measureOne(
+        o.baseline,
+        o.baselineNoTerrain === true ? o.rain : false,
+        o.baselineNoTerrain === true,
+      );
+      b = measureOne(o.variant, o.rain, false);
     } else {
-      b = measureOne(o.variant, o.rain);
-      a = measureOne(o.baseline, false);
+      b = measureOne(o.variant, o.rain, false);
+      a = measureOne(
+        o.baseline,
+        o.baselineNoTerrain === true ? o.rain : false,
+        o.baselineNoTerrain === true,
+      );
     }
     const round = {
       baselineMeanMs: a.meanMs,
@@ -255,7 +271,12 @@ export function runPair(
  * flags, its report parsed back. A shared process would let the first scenario's type feedback
  * (a null terrain, say) shape the code the second one runs.
  */
-function measureInChild(o: PairOptions, scenario: string, rain: boolean): BenchRun {
+function measureInChild(
+  o: PairOptions,
+  scenario: string,
+  rain: boolean,
+  noTerrain: boolean,
+): BenchRun {
   const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
   const args = [
     ...process.execArgv,
@@ -269,6 +290,7 @@ function measureInChild(o: PairOptions, scenario: string, rain: boolean): BenchR
     '--ticks',
     String(o.measureTicks),
     ...(rain ? ['--rain'] : []),
+    ...(noTerrain ? ['--no-terrain'] : []),
   ];
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 });
   if (r.status !== 0) throw new Error(`bench ${scenario} failed: ${r.stderr}${r.stdout}`);

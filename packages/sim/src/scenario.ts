@@ -121,6 +121,12 @@ export interface ScenarioSimOptions {
    * other scenario, whose data and hashes stay as they were.
    */
   disease?: boolean;
+  /**
+   * Diagnostics only (the paired bench control): run a biome scenario with its soil, tuning and
+   * piles but without the terrain systems, so the cost of the terrain alone can be measured. The
+   * run differs from the real one and has no TERRAIN section.
+   */
+  noTerrain?: boolean;
 }
 
 /** A sim with a scenario loaded. */
@@ -258,7 +264,7 @@ export function loadScenario(
   scenario: ScenarioDef,
   options: Pick<
     ScenarioSimOptions,
-    'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war'
+    'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war' | 'noTerrain'
   > = {},
 ): Colony {
   if (isLiving(scenario))
@@ -393,7 +399,7 @@ function loadLiving(
   sim: Sim,
   scenario: ScenarioDef,
   rt: Runtime,
-  options: Pick<ScenarioSimOptions, 'maxFieldChunks' | 'disease'>,
+  options: Pick<ScenarioSimOptions, 'maxFieldChunks' | 'disease' | 'noTerrain'>,
 ): Colony {
   const rs = rt.scenario;
   const nestDef = rs.nest;
@@ -410,7 +416,7 @@ function loadLiving(
     tables.addEntrance(Math.round(e.xCm * PU_PER_CM), Math.round(e.yCm * PU_PER_CM), 0, e.colony);
   // ADR-012: a biome run generates its terrain first; the biome's pile rules supply the piles
   // unless the scenario lists its own
-  const terrain = rt.terrain === null ? null : installTerrain(rt);
+  const terrain = rt.terrain === null || options.noTerrain === true ? null : installTerrain(rt);
   const piles =
     terrain !== null && rs.piles.length === 0
       ? terrain.piles.map((p, i) =>
