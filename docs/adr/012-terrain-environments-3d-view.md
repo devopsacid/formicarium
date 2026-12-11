@@ -1816,3 +1816,21 @@ How a renderer computes the visible water (2D and 3D the same way, so they agree
    `terrain` can arrive up to 500 ms late, and on a load a `water` from the pre-`loaded` loop can
    precede `terrain`. Rule 6 above makes clients robust to both; W-TER may also reset
    `nextWaterAt` in `terrainParts` so the first water always follows at once.
+
+---
+
+## Addendum 2026-12-11: W-TER as built (frontend-dev, lane `w-ter`)
+
+- `packages/app/src/worker/terrain-stream.ts`: `TerrainStreamer.terrainParts(src)` (parts of at most
+  64 chunks, objects in the last part, scratch chunk planes reused) and `pollWater(nowMs, src)`
+  (water only when `generation` moved and 500 ms passed; a terrain send resets both gates, so the
+  first water follows it at once). `TerrainSource` is structural (the sim's `TerrainView` fits).
+  The water message carries `waterHq` as it is.
+- `stub-terrain.ts`: hills, a pond whose level steps every 100 ticks, a stone, a log, two trunks,
+  covering the stub world; every `StubBackend` (and so stub-v2 and stub-war) streams it.
+- Edits outside the listed files, accepted by the architect: `backend.ts` gains the optional
+  `readTerrain?(): TerrainSource | null`; `sim-host.ts` sets `ready.terrain`, posts terrain after
+  `world` on a fresh init, and after `loaded` on a load (not before it as well), and polls water in
+  the loop. `start()` takes `isLoad` for this.
+- Sizes, `env-garden` (300 x 300 cells): terrain one part of 308,456 bytes (31 objects), water
+  2,904 bytes. Tests: `terrain-stream`, `stub-terrain`, `terrain-host`.

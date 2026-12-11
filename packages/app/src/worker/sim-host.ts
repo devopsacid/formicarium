@@ -289,7 +289,7 @@ export class SimHost {
   private start(
     message: Extract<ToWorker, { type: 'init' }>,
     backend: SimBackend,
-    paused: boolean,
+    isLoad: boolean,
   ): void {
     if (backend.capacity !== message.capacity) {
       throw new Error(`backend capacity ${backend.capacity} != ${message.capacity}`);
@@ -307,8 +307,9 @@ export class SimHost {
       this.copyWriter = copy;
       this.writer = copy;
     }
-    this.pacer.setPaused(paused, this.io.now());
-    this.writer?.setPaused(paused);
+    // a loaded run starts paused
+    this.pacer.setPaused(isLoad, this.io.now());
+    this.writer?.setPaused(isLoad);
     this.io.post({
       type: 'ready',
       protocolVersion: PROTOCOL_VERSION,
@@ -320,7 +321,7 @@ export class SimHost {
       ...(backend.readTerrain?.() ? { terrain: true } : {}),
     });
     this.pumpWorld(true);
-    if (!paused) this.postTerrain(backend); // a load sends it after `loaded` instead
+    if (!isLoad) this.postTerrain(backend); // a load sends it after `loaded` instead
     this.publish(); // tick 0, so the renderer has something before the first tick
     this.nextStatusAt = this.io.now();
   }
