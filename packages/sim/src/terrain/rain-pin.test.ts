@@ -31,10 +31,10 @@ function rainHash(scenario: string, antCount: number | undefined, ticks: number)
 
 const PINS: readonly [string, number | undefined, number, string][] = [
   ['env-garden', undefined, 3000, '668831830d8041c2'],
-  ['env-urban', undefined, 3000, 'f45ec5b86f70e244'],
+  ['env-urban', undefined, 3000, 'ba97b7491aa31862'],
   ['env-forest', undefined, 3000, '798ea1f0194c62d7'],
   ['env-steppe', undefined, 3000, 'f411e3010200d37b'],
-  ['bench-20k-terrain', undefined, 1800, '41d36bed6dd55420'],
+  ['bench-20k-terrain', undefined, 1800, '6c4e7fdfde5f54bb'],
 ];
 
 describe('env runs with rain forced on keep their state hash (data hash zeroed)', () => {

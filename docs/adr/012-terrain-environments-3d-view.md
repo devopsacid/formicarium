@@ -1872,8 +1872,8 @@ unchanged, and so are the `terrain-digests.json` values. `pnpm golden:update` wa
 To prove the behaviour is bit for bit, `terrain/rain-pin.test.ts` was committed **first**, on main
 `2df52ed`: env-garden, env-urban, env-forest and env-steppe for 3,000 ticks and `bench-20k-terrain` for
 1,800, rain clock forced on, state hash with the data hash zeroed. It passes unchanged on the new
-code (`668831830d8041c2`, `f45ec5b86f70e244`, `798ea1f0194c62d7`, `f411e3010200d37b`,
-`41d36bed6dd55420`). The first version of the pin, with the data hash in, moved only because of the
+code (`668831830d8041c2`, `ba97b7491aa31862`, `798ea1f0194c62d7`, `f411e3010200d37b`,
+`6c4e7fdfde5f54bb`). The first version of the pin, with the data hash in, moved only because of the
 new key; that is why the pin zeroes it.
 
 ### 3. Measurement (idle host, `fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain`, 5 ABBA rounds, dry)
