@@ -225,4 +225,35 @@ describe('zero allocation in the agent tick path', () => {
     // transient on that one tick (measured 0.48 MB), but never a per-cell object or array (several MB)
     expect(Math.max(...spent)).toBeLessThan(2_000_000);
   }, 120_000);
+
+  /** ENV (ADR-012 7): the rain clock is forced on, so the runoff, wading, sweep and deposit drop all run. */
+  const RAINING = (c: ReturnType<typeof createScenarioSim>): void => {
+    const rain = c.living?.rain;
+    expect(rain).toBeTruthy();
+    if (rain === null || rain === undefined) return;
+    rain.active = 1;
+    rain.startTick = 0;
+    rain.endTick = 10_000_000;
+    rain.intensityQ8 = 256;
+  };
+
+  it('terrain allocates (almost) nothing in the rain: env-garden and bench-20k-terrain', () => {
+    for (const [scenario, warmup] of [
+      ['env-garden', 1500],
+      ['bench-20k-terrain', 2500],
+    ] as const) {
+      let wet = 0;
+      const r = allocatedPerTick(false, 150, 4, 0, scenario, 0, warmup, RAINING, (c) => {
+        wet = c.terrain?.wetCellCount ?? 0;
+      });
+      expect(wet, `${scenario}: water stands on the terrain`).toBeGreaterThan(0);
+      expect(r.median, scenario).toBeLessThan(300);
+      expect(r.p90, scenario).toBeLessThan(3000);
+    }
+  }, 600_000);
+
+  it('the probe catches a per-entity allocation on a terrain run (mutant)', () => {
+    const r = allocatedPerTick(false, 150, 3, 5000, 'bench-20k-terrain', 0, 1500, RAINING);
+    expect(r.median).toBeGreaterThan(300);
+  }, 240_000);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBench, runBench } from './bench.ts';
+import { formatBench, runBench, runPair } from './bench.ts';
 
 describe('bench', () => {
   it('reports mean, p95 and a per-phase breakdown per ant count', () => {
@@ -72,5 +72,47 @@ describe('bench', () => {
       }).runs[0]!;
     expect(run([0, 0, 0, 0]).focus).toEqual([0, 0, 0, 0]);
     expect(run().focus).toBeNull();
+  });
+});
+
+describe('paired bench (ABBA)', () => {
+  it('runs the two scenarios alternately and reports the median per-round delta', () => {
+    const lines: string[] = [];
+    const r = runPair(
+      {
+        baseline: 'trail-toy',
+        variant: 'trail-toy',
+        ants: 100,
+        rounds: 3,
+        warmupTicks: 20,
+        measureTicks: 30,
+        rain: false,
+      },
+      (l) => lines.push(l),
+    );
+    expect(r.rounds).toHaveLength(3);
+    expect(lines).toHaveLength(3);
+    const deltas = r.rounds.map((x) => x.deltaMs).sort((a, b) => a - b);
+    expect(r.medianDeltaMs).toBe(deltas[1]);
+    expect(r.worstVariantMs).toBeGreaterThan(0);
+  });
+  it('--rain forces the rain clock on for a scenario with a soil block and refuses one without', () => {
+    expect(() =>
+      runBench({
+        scenario: 'trail-toy',
+        antCounts: [50],
+        warmupTicks: 1,
+        measureTicks: 2,
+        rain: true,
+      }),
+    ).toThrow(/soil block/);
+    const r = runBench({
+      scenario: 'env-garden',
+      antCounts: [0],
+      warmupTicks: 30,
+      measureTicks: 60,
+      rain: true,
+    });
+    expect(r.runs[0]?.ticks).toBe(60);
   });
 });

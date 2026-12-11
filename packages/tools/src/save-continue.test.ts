@@ -83,6 +83,15 @@ const FOUNDING: Intent[] = [
   { kind: 'nestSite', colony: 0, x: 150 * 256, y: 310 * 256, tick: 30, seq: 1 },
 ];
 
+/**
+ * ENV (ADR-012 section 8): `env-golden` is a small garden run with a rain event on game day 1 (ticks
+ * 7,200 to 8,640). The saves land before it rains, while the water plane fills and the puddles form,
+ * and after it ends, so the TERRAIN section (water, ledger, counters) is exercised mid-storm.
+ */
+const ENV_GARDEN: Intent[] = [
+  { kind: 'nestSite', colony: 0, x: 150 * 256, y: 310 * 256, tick: 30, seq: 1 },
+];
+
 const VARIANTS: Variant[] = [
   { name: 'trail-toy', scenario: 'trail-toy', seed: 7 },
   { name: 'war-duel', scenario: 'war-duel', seed: 7 },
@@ -103,6 +112,14 @@ const VARIANTS: Variant[] = [
     script: FOUNDING,
     total: 30_000,
     saves: [100, 700, 2900, 3250, 7000, 15_000, 25_500, 26_300, 27_400, 28_300],
+  },
+  {
+    name: 'env-golden with saves before, during and after the rain',
+    scenario: 'env-golden',
+    seed: 3,
+    script: ENV_GARDEN,
+    total: 9400,
+    saves: [7000, 7425, 7900, 8700],
   },
   { name: 'm1-colony at 10x reduced detail', scenario: 'm1-colony', seed: 3, script: REDUCED },
   { name: 'm2-nest at 10x reduced detail', scenario: 'm2-nest', seed: 3, script: REDUCED },
