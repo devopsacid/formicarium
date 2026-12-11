@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBench, runBench, runPair } from './bench.ts';
+import { formatBench, runBench, runPair, type BenchRun } from './bench.ts';
 
 describe('bench', () => {
   it('reports mean, p95 and a per-phase breakdown per ant count', () => {
@@ -89,6 +89,10 @@ describe('paired bench (ABBA)', () => {
         rain: false,
       },
       (l) => lines.push(l),
+      // in process: the child-process default is what `fm bench-pair` uses
+      (scenario, rain) =>
+        runBench({ scenario, antCounts: [100], warmupTicks: 20, measureTicks: 30, rain })
+          .runs[0] as BenchRun,
     );
     expect(r.rounds).toHaveLength(3);
     expect(lines).toHaveLength(3);

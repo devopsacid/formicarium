@@ -3,6 +3,8 @@
  * with a per-phase breakdown taken through the sim's `phaseHook`. The host (this file) reads the
  * clock; the sim never does.
  */
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { TICK_PHASES, createScenarioSim } from '@formicarium/sim';
 
 /** Plan decision threshold: mean tick over this at 20,000 ants means prototyping Rust/WASM. */
@@ -171,6 +173,8 @@ export interface PairRound {
   deltaMs: number;
   baselineMaxMs: number;
   variantMaxMs: number;
+  /** Variant minus baseline mean per phase, ms (phases are steadier than the whole tick under load). */
+  phaseDeltaMs: Record<string, number>;
 }
 
 export interface PairResult {
@@ -179,6 +183,8 @@ export interface PairResult {
   medianDeltaMs: number;
   medianBaselineMs: number;
   medianVariantMs: number;
+  /** Median over the rounds of the per-phase delta, ms. */
+  medianPhaseDeltaMs: Record<string, number>;
   /** Largest single tick of the variant over the rounds, and of the baseline. */
   worstVariantMs: number;
   worstBaselineMs: number;
@@ -197,27 +203,20 @@ const median = (v: number[]): number => {
 export function runPair(
   o: PairOptions,
   progress: (line: string) => void = () => undefined,
+  /** Measure one scenario; the default is a fresh child process, so neither run sees the other's JIT feedback. */
+  measureOne: (scenario: string, rain: boolean) => BenchRun = (scenario, rain) =>
+    measureInChild(o, scenario, rain),
 ): PairResult {
-  const measure = (scenario: string, rain: boolean): BenchRun => {
-    const r = runBench({
-      scenario,
-      antCounts: [o.ants],
-      warmupTicks: o.warmupTicks,
-      measureTicks: o.measureTicks,
-      rain: rain && scenario === o.variant,
-    });
-    return r.runs[0] as BenchRun;
-  };
   const rounds: PairRound[] = [];
   for (let k = 0; k < o.rounds; k++) {
     let a: BenchRun;
     let b: BenchRun;
     if (k % 2 === 0) {
-      a = measure(o.baseline, false);
-      b = measure(o.variant, o.rain);
+      a = measureOne(o.baseline, false);
+      b = measureOne(o.variant, o.rain);
     } else {
-      b = measure(o.variant, o.rain);
-      a = measure(o.baseline, false);
+      b = measureOne(o.variant, o.rain);
+      a = measureOne(o.baseline, false);
     }
     const round = {
       baselineMeanMs: a.meanMs,
@@ -225,6 +224,9 @@ export function runPair(
       deltaMs: b.meanMs - a.meanMs,
       baselineMaxMs: a.maxMs,
       variantMaxMs: b.maxMs,
+      phaseDeltaMs: Object.fromEntries(
+        b.phases.map((p, i) => [p.phase, p.meanMs - (a.phases[i]?.meanMs ?? 0)]),
+      ),
     };
     rounds.push(round);
     progress(
@@ -237,7 +239,62 @@ export function runPair(
     medianDeltaMs: median(rounds.map((r) => r.deltaMs)),
     medianBaselineMs: median(rounds.map((r) => r.baselineMeanMs)),
     medianVariantMs: median(rounds.map((r) => r.variantMeanMs)),
+    medianPhaseDeltaMs: Object.fromEntries(
+      Object.keys(rounds[0]?.phaseDeltaMs ?? {}).map((ph) => [
+        ph,
+        median(rounds.map((r) => r.phaseDeltaMs[ph] ?? 0)),
+      ]),
+    ),
     worstVariantMs: Math.max(...rounds.map((r) => r.variantMaxMs)),
     worstBaselineMs: Math.max(...rounds.map((r) => r.baselineMaxMs)),
+  };
+}
+
+/**
+ * One measurement in a fresh process: `fm bench <scenario>` in a child with this process's node
+ * flags, its report parsed back. A shared process would let the first scenario's type feedback
+ * (a null terrain, say) shape the code the second one runs.
+ */
+function measureInChild(o: PairOptions, scenario: string, rain: boolean): BenchRun {
+  const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
+  const args = [
+    ...process.execArgv,
+    cli,
+    'bench',
+    scenario,
+    '--ants',
+    String(o.ants),
+    '--warmup',
+    String(o.warmupTicks),
+    '--ticks',
+    String(o.measureTicks),
+    ...(rain ? ['--rain'] : []),
+  ];
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 });
+  if (r.status !== 0) throw new Error(`bench ${scenario} failed: ${r.stderr}${r.stdout}`);
+  const tick = /tick\s+mean\s+([\d.]+) ms\s+p95\s+([\d.]+) ms\s+max\s+([\d.]+) ms/.exec(r.stdout);
+  if (tick === null) throw new Error(`bench ${scenario}: no tick line in ${r.stdout}`);
+  const phases: PhaseStat[] = [];
+  for (const phase of TICK_PHASES) {
+    const m = new RegExp(`^\\s+${phase}\\s+mean\\s+([\\d.]+) ms\\s+p95\\s+([\\d.]+) ms`, 'm').exec(
+      r.stdout,
+    );
+    phases.push({
+      phase,
+      meanMs: m === null ? 0 : Number(m[1]),
+      p95Ms: m === null ? 0 : Number(m[2]),
+    });
+  }
+  return {
+    ants: o.ants,
+    ticks: o.measureTicks,
+    meanMs: Number(tick[1]),
+    p95Ms: Number(tick[2]),
+    maxMs: Number(tick[3]),
+    phases,
+    otherMeanMs: 0,
+    chunks: 0,
+    reducedDetail: false,
+    focus: null,
   };
 }

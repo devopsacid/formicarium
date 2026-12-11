@@ -69,6 +69,7 @@ const USAGE = `usage:
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
+  fm bench-pair <baseline> <variant> [--ants N] [--rounds N] [--warmup N] [--ticks N] [--rain]   paired ABBA delta of two bench scenarios (median of the rounds, load average printed)
   fm terrain <env-scenario> [--seed N] [--pgm out]   ENV terrain digest, statistics and heavy-storm puddle numbers (ADR-012)
   fm data-report                myrmecologist review list from the sources and verify flags
 `;
@@ -85,6 +86,7 @@ const BOOLEAN_FLAGS = new Set([
   'json',
   'mirror',
   'reduced-detail',
+  'rain',
 ]);
 
 interface Parsed {
@@ -453,6 +455,11 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       io.out(
         `median over ${r.rounds.length} ABBA rounds: ${baseline} ${r.medianBaselineMs.toFixed(3)} ms, ${variant} ${r.medianVariantMs.toFixed(3)} ms, delta ${r.medianDeltaMs.toFixed(3)} ms; worst tick ${r.worstVariantMs.toFixed(2)} ms (baseline ${r.worstBaselineMs.toFixed(2)} ms)${flags.has('rain') ? ' with the rain forced on' : ''}\n`,
       );
+      io.out(
+        `median phase deltas (ms): ${Object.entries(r.medianPhaseDeltaMs)
+          .map(([k, v]) => `${k} ${v.toFixed(3)}`)
+          .join(', ')}\n`,
+      );
       io.out(`load average after: ${load()}\n`);
       return 0;
     }
@@ -482,6 +489,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         warmupTicks: intFlag(flags, 'warmup', 1500),
         measureTicks: intFlag(flags, 'ticks', 1000),
         reducedDetail: flags.has('reduced-detail'),
+        ...(flags.has('rain') ? { rain: true } : {}),
         ...(flags.has('focus') ? { focus: focusFlag(flags.get('focus') as string) } : {}),
       });
       io.out(formatBench(r));
