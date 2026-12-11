@@ -1,6 +1,6 @@
 {
  "layout": 5,
- "protocol": 5,
+ "protocol": 6,
  "capacity": 64,
  "slotBytes": 4288,
  "tickA": 30000,

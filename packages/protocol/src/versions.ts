@@ -30,11 +30,17 @@
  * and the war header (640..655), and `EntityFlag` gains FIGHTING (16) and INJURED (32). The other
  * versions stay: no message, input-log record or entity column changes.
  *
+ * Protocol 6 (ADR-012 section 5, lane P3) adds the `terrain` message (`terrain.ts`: height and
+ * feature-kind chunks plus the object list, sent after `world` and after `loaded`), the `water`
+ * message (environment-grid depths, at most 2 Hz while they change) and the optional
+ * `ready.terrain` flag. The snapshot layout (5), the input log (5), the entity layout (3), the
+ * save container (1) and world objects format 4 do not change.
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
-export const PROTOCOL_VERSION = 5 as const;
+export const PROTOCOL_VERSION = 6 as const;
 export const SNAPSHOT_LAYOUT_VERSION = 5 as const;
 export const INPUT_LOG_VERSION = 5 as const;
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */

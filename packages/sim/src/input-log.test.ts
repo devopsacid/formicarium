@@ -32,7 +32,7 @@ describe('InputLogWriter and readInputLog', () => {
     expect(dv.getUint32(0, true)).toBe(LOG_MAGIC);
     expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x46, 0x4c, 0x47, 0x31]); // "FLG1"
     expect(dv.getUint16(4, true)).toBe(5); // log version
-    expect(dv.getUint16(6, true)).toBe(5); // protocol version
+    expect(dv.getUint16(6, true)).toBe(6); // protocol version
     expect(dv.getUint32(8, true)).toBe(0xdeadbeef);
     expect(dv.getUint32(12, true)).toBe(0x12345678);
     expect(dv.getUint32(16, true)).toBe(0);
@@ -66,7 +66,7 @@ describe('InputLogWriter and readInputLog', () => {
     w.appendEnd(150, 1, 0xffffffff);
     const log = readInputLog(w.finish());
     expect(log.header).toMatchObject({
-      logVersion: 5, protocolVersion: 5, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
+      logVersion: 5, protocolVersion: 6, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
       startHashA: 0, startHashB: 0, entityLayoutVersion: 3, snapshotLayoutVersion: 5, setup: null,
     }); // prettier-ignore
     expect(log.records).toHaveLength(6);

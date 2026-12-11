@@ -60,7 +60,7 @@ describe('snapshot layout 5 versions and sizes', () => {
       INPUT_LOG_VERSION,
       ENTITY_LAYOUT_VERSION,
       WORLD_OBJECTS_FORMAT,
-    ]).toEqual([5, 5, 5, 3, 4]);
+    ]).toEqual([6, 5, 5, 3, 4]);
   });
   it('has 768 aggregate words and the entity columns at byte 3136', () => {
     expect(AGGREGATE_WORDS).toBe(768);

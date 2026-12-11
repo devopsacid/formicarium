@@ -1,6 +1,6 @@
 {
  "layout": 4,
- "protocol": 5,
+ "protocol": 6,
  "worldFormat": 4,
  "capacity": 64,
  "slotBytes": 3264,

@@ -26,3 +26,5 @@ export * from './snapshot-v4-fixture.ts';
 export * from './soil-fixture.ts';
 export * from './war-panel.ts';
 export * from './snapshot-v5-fixture.ts';
+export * from './terrain.ts';
+export * from './terrain-fixture.ts';

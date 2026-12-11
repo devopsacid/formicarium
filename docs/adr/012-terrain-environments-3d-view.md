@@ -1068,3 +1068,63 @@ Later on 2026-12-10 the owner answered the points of §6 and revised E2. Where t
 
 Still open for the owner from this ADR: nothing. Open design work: the MOUND lane (after MS) and
 its addendum.
+
+## Addendum 2026-12-11: P3 as built (frontend-dev, lane `p3`)
+
+Checked against main `2fe52b9`. The protocol contract of §5 is in `packages/protocol`. No sim, data,
+render, render3d or worker code changed; W-TER (`terrain-stream.ts`, stub backend) and S-TER
+(`sim.terrainView()`) build on it.
+
+**Versions.** `PROTOCOL_VERSION` 5 → **6**. `SNAPSHOT_LAYOUT_VERSION` 5, `INPUT_LOG_VERSION` 5,
+`ENTITY_LAYOUT_VERSION` 3, `SAVE_FORMAT_VERSION` 1 and `WORLD_OBJECTS_FORMAT` 4 are unchanged.
+Feature kind 18 (TRUNK) and the G3 step heights travel in `terrain` format 1, as the 2026-12-10
+addendum said: no format change.
+
+**Messages** (`packages/protocol/src/terrain.ts`, exported from the package index).
+
+- `FromWorker` gains `{ type: 'terrain'; buffer }` and `{ type: 'water'; tick; buffer }`;
+  `ready` gains the optional `terrain?: boolean` (absent means false).
+- `terrain` format 1 is byte for byte the §5 layout: 16-word header, chunks of 12,296 bytes (`cx`,
+  `cy`, `Uint16[4096]` height, `Uint8[4096]` feature), then the 8-word objects in the last part.
+  Constants: `TERRAIN_CHUNK_BYTES`, `MAX_TERRAIN_CHUNKS_PER_PART` 64, `MAX_TERRAIN_OBJECTS` 4,096.
+  API: `encodeTerrain`, `readTerrain` (validating reader, plane views without copies),
+  `decodeTerrain`, `splitTerrainChunks`, `terrainChunkGrid`, `terrainMessageBytes`, and
+  `createTerrainMirror` / `applyTerrain`, which merge the parts of one send into world-size
+  height and feature planes plus the object list (for the stub, the stores and tests).
+- `water` format 1: `[1, Ew, Eh, wetCellCount]` then `Uint16[Ew × Eh]`; `encodeWater`,
+  `readWater` (= `decodeWater`, the plane is a view), `waterMessageBytes`. The byte length is
+  `16 + 2 × Ew × Eh` and can be 2 mod 4 for an odd cell count; the reader does not require
+  alignment.
+- `BIOME_IDS` (`garden` 0, `forest_floor` 1, `steppe` 2, `urban` 3), `biomeIndexOf`, `FeatureKind`
+  (0–18, `FEATURE_KIND_COUNT` 19). The drift test against the data package's biome files cannot
+  live in `protocol` (it may not import `data`); it belongs to D-ENV or S-TER, which own both
+  sides.
+- Fixtures: `fixtures/terrain-v1/` (`terrain-hills-0.bin`, `water-hills.bin`, `manifest.json`),
+  built by `terrain-fixture.ts` and kept equal by a test (`UPDATE_FIXTURES=1` regenerates). They
+  are synthetic hills with a pond, a stone, a log and two trunks, not the sim generator.
+
+**Decisions where the ADR was silent.**
+
+1. `Tw`, `Th` ≤ 2,048 (the log bound); `Ew = ceil(Tw / 8)`, `Eh = ceil(Th / 8)` are checked in
+   both directions, as are `cellPu` 512, `envCells` 8 and the reserved words 14 and 15 (must be 0).
+2. Parts: `partIndex` in `0 … partCount − 1`, `partCount` at most `ceil(chunks / 64)` for the world
+   size. Every part repeats the header fields. Objects only in the last part (earlier parts must
+   have `objectCount` 0); the last part may have no chunks. Part 0 of a send resets a mirror, so a
+   resend after `loaded` replaces the previous data; parts out of order throw.
+3. Chunks beyond the world edge are padded with 0 (height 0, BARE) and the mirror crops them.
+4. Object `kind` is a feature-kind id (0–63 accepted); `heightHq` 0–65,535; `variant` 0–255;
+   `radiusPu` ≥ 0. A disc has `x2 = x`, `y2 = y`.
+5. `digestA/B` are signed i32 on the wire and opaque to the client.
+6. The worker (W-TER) still owns the encoders' call sites and the 2 Hz rule; the protocol package
+   only offers the codecs. Nothing in P3 runs per tick.
+
+**Goldens (format only).** `PROTOCOL_VERSION` is a header field of FLG1 logs and saves, so
+`trail-toy.flg` and `war-duel.flg` differ from before in header byte 7 only, and `m2-nest.fmsave`
+in its header and the embedded, recompressed log. The sidecars did not change: trail-toy
+`cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony `f04fd50efbf24d3e`, m2-nest save
+`2cfa28083de8ee20` (final `d9b35aa2cda20f32`). Saves written by protocol 5 builds are now refused
+as `version`.
+
+**Tests.** `terrain.test.ts` (constants, byte layout, round trips, validation on encode and read,
+parts, mirror, water, fixtures) and the version assertions of the `v2`–`v5` contract tests, which
+now expect protocol 6 (the save-header test also checks that a protocol 5 save is refused).

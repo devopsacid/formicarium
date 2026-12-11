@@ -96,6 +96,8 @@ export type FromWorker =
       bridge: BridgeMode;
       /** Additive and optional: the backend has a save writer. Absent means it has not. */
       canSave?: boolean;
+      /** Protocol 6: the run has a biome, so `terrain` and `water` follow `world`. Absent means no. */
+      terrain?: boolean;
     }
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }
