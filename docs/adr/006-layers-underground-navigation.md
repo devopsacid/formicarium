@@ -2372,3 +2372,70 @@ looser band.
 **Open (not this lane).** `m1-colony` has the same lock onto stripped piles; switching the rule on
 there is one loader value (`loadRuntime`) but moves M1 hashes and bands, so it waits for the owner
 (section 20.7).
+
+## Addendum 2026-12-11: M3-SPEED-B as built (lane `m3-speed-b`, ADR-003 cadences, §13 budget)
+
+**What changed.** The M2-PERF profile put the nest overspend in the 4,882 foragers in LEAVE and the
+1,429 in UNLOAD that stepped the EXIT and STORE flow fields every tick. In a nest with several rooms
+`#nestStep` already re-steered them every `walkerSteerCadenceTicks`-th tick (2). That cadence is now
+its own key, `tuning.climate.nestFieldSteerCadenceTicks` (integer 1 to 5, unit Ticks, default **4**,
+validator in the schema). A LEAVE or UNLOAD forager in a nest with more than one room re-steers every
+4th tick, staggered by slot (`due(i, tick, 1, 4)`, so the cost is the same each tick), with the turn
+limit and heading noise of the whole 4-tick interval (`sqrtDtQ8[4]`); the heading is kept between.
+One room (every legacy chamber) and `dt > 1` (reduced detail) are unchanged; a war scenario
+(`colonyCount > 1`) keeps 1. The other nest walkers (nurse, undertaker, idle) keep
+`walkerSteerCadenceTicks` 2. "Re-steer when the cell changes" was not built: the fixed cadence is
+cheaper (no cell compare on the skip path) and the M2 flows are corridors a few cells wide.
+
+**Why 4.** Paired `fm bench bench-20k-nest` runs (fresh process per side, ABBA, host lock) of
+N = 2, 3, 4, 5 against main: N = 3 saves about 0.4 ms, N = 4 and N = 5 about 1.3 ms and equal
+within noise, so the smaller change of heading rate is chosen. An ant walks 0.4 s on a kept heading
+at most, and the swept cell movement keeps it out of walls.
+
+**Hash rules.** The key sits in the `climate` section, which legacy scenarios do not hash, and
+`loadRuntime` sets `ant.nestFieldSteerCadenceTicks` to 1 outside the M2 bundle (the same pattern as
+`forageTrailMinLoadQ8`). Unchanged: trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`,
+m1-colony seed 3 `f04fd50efbf24d3e`, the 24 legacy canonical digests. Moved on purpose: the canonical
+digests of the four M2 scenarios (`m2-founding`, `m2-nest`, `m2-rain-collapse`, `bench-20k-nest`,
+`legacy-canonical.json`) and the `m2-nest` golden save: hash at tick 1200 `f5f58ad588508c68` ->
+`dc1783f6387c0eab`, final (600 ticks later) `eb1d6661ad7a9fc3` -> `fd47dd10eb51b923`.
+
+**M2 gates with the new behaviour (all pass).**
+
+- `fm nest m2-nest --seeds 20 --gate`: **F12 0 buried in 20/20** (worst 0, need 18, so the 40-seed fallback was not needed), F12b 19/20 (seed
+  17 dies in founding as before), F7 2,237, F8 1,434, F9 50, F10 0.621, F13 0, F14 7, F15 59, F16 0,
+  F10c and SC pass; A1 0.62, A2 0.311, A4 272 (info).
+- `fm founding --gate`: 19/20 reach OPEN (seed 17 as before), F1-F6 pass.
+- `fm nest-rain --gate`: F12 0 in 20/20, F12b 19/20, A3 0/20.
+
+**Measured** (shared host, so every number has its load average; the lock serialises benches but
+other agents' tests still ran, and runs at load above 5 read 2-3x too high and were dropped).
+`fm bench bench-20k-nest --ants 20000 --ticks 300 --warmup 150`, main against this lane, fresh
+process each, ABBA:
+
+- Idle (load about 1.1): main 10.42 ms, this lane 9.19-9.60 ms (median 9.3 of six runs, one run
+  9.91). Pair differences read -0.5 ms (one idle pair) to -1.1 ms (two pairs at load 7).
+- Load 4 to 5: main median 15.40 ms, this lane 13.81 ms (6 pairs, -1.6 ms); an earlier 7-round
+  series gave -1.3 ms for N = 4.
+- `fm bench-pair bench-20k-living bench-20k-nest` (7 ABBA rounds, load 1.0): living 11.70 ms, nest
+  14.54 ms, **delta +2.8 ms** (it was +3.2 ms); phase deltas: decision +1.23, movement +0.72, fields
+  +0.27, interactions +0.34, physiology +0.11, colony +0.11 ms. The "+1 ms over living" half of the
+  budget is **not met**; the absolute "10 ms mean on an idle machine" is met in the `fm bench`
+  protocol (9.2-9.9 ms) and not in the `bench-pair` protocol, whose absolute numbers read higher.
+- `fm bench-pair bench-20k-terrain bench-20k-nest` (5 rounds, load 3.2 at the start): the run was
+  disturbed (round 1 terrain 26.3 ms); the quiet rounds read terrain 17.4 ms and nest 14.5 ms, delta
+  -2.9 ms, so the nest scenario is not dearer than the garden-soil terrain scenario. Not a clean
+  figure.
+- CPU profile after the change (idle, 300 ticks): `#move` 10.6 %, `#steerLeave` 8.2 % (the
+  4-tick steers plus the skip-path checks of 4,900 foragers), `rebuild` (spatial hash) 7.9 %,
+  `#decideLiving` 5.3 %, `#forageInteract` 4.4 %, `stepPrepass` 3.4 %, flowfield `steer` 3.1 %.
+  No further cheap JS win stands out in the nest decision path; `rebuild` is the sensing phase and
+  outside this lane's files.
+
+**M3-SPEED-A (lazy next-step cache, `lane/m3-speed-a`).** Cherry-picked on top and measured paired
+(6 ABBA rounds, load 1.1-1.6): median 9.14 ms against 9.32 ms, a saving of 0.18 ms, under the 0.2 ms
+bar. Not merged; the branch stays.
+
+**Open.** The +1 ms over living stays open; the remaining nest overspend is decision and movement
+(the larger per-cell work of nest layers), which is the WASM prototype's target if the owner still
+wants it (ADR-008 section h).
