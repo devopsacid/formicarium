@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   YEAR_BANDS,
   buildYearReport,
+  crowdedGrowth,
   formatYear,
   measureYearSeed,
   type YearSeed,
@@ -109,6 +110,52 @@ describe('fm nest bands', () => {
     expect(text).toContain('re-dug');
     expect(text).toContain('F7');
     expect(text).toContain('A1');
+  });
+});
+
+describe('A4: smallest air growth over 4 fully crowded game days in gd 14-28 (numbers file 20.5)', () => {
+  // air at the end of game day d is air[d]; crowded[d] is true when every sample of day d was crowded
+  const series = (f: (d: number) => number): number[] => Array.from({ length: 29 }, (_, d) => f(d));
+  const allCrowded = Array.from({ length: 29 }, (_, d) => d >= 1);
+
+  it('reports 67 for the stall of 17, 17, 16 and 17 cells over gd 21-24', () => {
+    const grow = (d: number): number => (d >= 21 && d <= 24 ? [17, 17, 16, 17][d - 21]! : 25);
+    const air = series(() => 0);
+    for (let d = 1; d <= 28; d++) air[d] = air[d - 1]! + grow(d);
+    const crowded = allCrowded.map((c, d) => c && d >= 21 && d <= 24);
+    expect(crowdedGrowth(air, crowded)).toBe(67);
+  });
+  it('takes the smallest window over consecutive crowded days', () => {
+    const air = series((d) => 100 * d);
+    expect(crowdedGrowth(air, allCrowded)).toBe(400);
+    air[20] = air[19]! + 10; // one slow day inside every window that holds gd 20
+    expect(crowdedGrowth(air, allCrowded)).toBe(310);
+  });
+  it('is n/a when no 4 crowded days follow each other in gd 14-28', () => {
+    const air = series((d) => 100 * d);
+    const crowded = allCrowded.map((c, d) => c && d % 4 !== 0);
+    expect(crowdedGrowth(air, crowded)).toBeNull();
+    expect(
+      crowdedGrowth(
+        air,
+        allCrowded.map(() => false),
+      ),
+    ).toBeNull();
+  });
+  it('ignores windows before gd 14', () => {
+    const air = series((d) => (d < 14 ? d : 100 * d));
+    const crowded = allCrowded.map((c, d) => c && d >= 10 && d <= 13);
+    expect(crowdedGrowth(air, crowded)).toBeNull();
+  });
+  it('is reported with A1 to A3 and as a median in the report', () => {
+    const { report } = buildYearReport(
+      o,
+      run((n) => ({ advisory: { A1: 0.9, A2: 0.5, A4: 100 + n } })),
+    );
+    expect(report.advisory.find((a) => a.id === 'A4')?.median).toBe(111);
+    const text = formatYear(report);
+    expect(text).toContain('A4');
+    expect(text).toContain('expected at least 100');
   });
 });
 
