@@ -4,13 +4,17 @@
  */
 import type {
   BibliographyDef,
+  BiomeDef,
   FoodsDef,
   MaterialsDef,
+  MaterialsEnvDef,
   ScenarioDef,
   SpeciesDef,
+  SurfacesDef,
   Tuning,
   WarDef,
 } from './generated/types.ts';
+import { ruleBiome, ruleBiomeScenario, ruleMaterialsEnv, ruleSurfaces } from './env-rules.ts';
 import {
   SCENARIO_RULES,
   SPECIES_RULES,
@@ -28,10 +32,13 @@ import {
 } from './rules.ts';
 import {
   BIBLIOGRAPHY_SCHEMA,
+  BIOME_SCHEMA,
   FOODS_SCHEMA,
+  MATERIALS_ENV_SCHEMA,
   MATERIALS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
+  SURFACES_SCHEMA,
   TUNING_SCHEMA,
   WAR_SCHEMA,
 } from './schemas.ts';
@@ -63,6 +70,7 @@ export function validateScenario(raw: unknown, ctx: ScenarioContext = {}): Scena
   }
   ruleScenarioReferences(s, ctx);
   ruleWarScenario(s, ctx);
+  if (ctx.biomes !== undefined) ruleBiomeScenario(s, ctx.biomes);
   return s;
 }
 
@@ -122,4 +130,40 @@ export function validateMaterials(raw: unknown, bibliography: BibliographyDef): 
   ruleMaterials(m);
   ruleSources(MATERIALS_SCHEMA, m, bibliography, 'materials');
   return m;
+}
+
+/** Validate `surfaces.json` (ADR-012 2.3): schema, fixed ids, blocking kinds, caps, sources. */
+export function validateSurfaces(raw: unknown, bibliography: BibliographyDef): SurfacesDef {
+  checkSchema(SURFACES_SCHEMA, raw, 'surfaces');
+  const s = raw as SurfacesDef;
+  ruleSurfaces(s);
+  ruleSources(SURFACES_SCHEMA, s, bibliography, 'surfaces');
+  return s;
+}
+
+/** Validate `materials-env.json` (ADR-012 G8): the materials.json row shape, ids 9 to 11. */
+export function validateMaterialsEnv(raw: unknown, bibliography: BibliographyDef): MaterialsEnvDef {
+  checkSchema(MATERIALS_ENV_SCHEMA, raw, 'materialsEnv');
+  const m = raw as MaterialsEnvDef;
+  ruleMaterialsEnv(m);
+  ruleSources(MATERIALS_ENV_SCHEMA, m, bibliography, 'materialsEnv');
+  return m;
+}
+
+export interface BiomeContext {
+  bibliography: BibliographyDef;
+  surfaces: SurfacesDef;
+  /** Kept for callers that already hold the tuning; the override ranges come from its schema. */
+  tuning?: Tuning;
+}
+
+/** Validate a biome file (ADR-012 3.1): schema, kind names, regions, soil, overrides, sources. */
+export function validateBiome(raw: unknown, ctx: BiomeContext): BiomeDef {
+  const id = (raw as { id?: unknown } | null)?.id;
+  const label = `biome(${typeof id === 'string' ? id : '?'})`;
+  checkSchema(BIOME_SCHEMA, raw, label);
+  const b = raw as BiomeDef;
+  ruleBiome(b, { surfaces: ctx.surfaces, tuningSchema: TUNING_SCHEMA });
+  ruleSources(BIOME_SCHEMA, b, ctx.bibliography, label);
+  return b;
 }

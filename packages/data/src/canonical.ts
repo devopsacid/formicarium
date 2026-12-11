@@ -7,18 +7,24 @@
  * invalidates a toy golden replay. Adding a scenario never changes another scenario's hash.
  */
 import type {
+  BiomeDef,
   FoodsDef,
   MaterialsDef,
+  MaterialsEnvDef,
   ScenarioDef,
   SpeciesDef,
+  SurfacesDef,
   Tuning,
   WarDef,
 } from './generated/types.ts';
 import {
+  BIOME_SCHEMA,
   FOODS_SCHEMA,
+  MATERIALS_ENV_SCHEMA,
   MATERIALS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
+  SURFACES_SCHEMA,
   TUNING_SCHEMA,
   WAR_SCHEMA,
 } from './schemas.ts';
@@ -32,6 +38,11 @@ export interface DataFiles {
   war: WarDef;
   /** Hashed only by M2 scenarios (those with a `soil` block). */
   materials: MaterialsDef;
+  /** Hashed only by scenarios that name a biome (ADR-012 3.3). */
+  biomes: readonly BiomeDef[];
+  surfaces: SurfacesDef;
+  /** THATCH, LOESS and GRAVEL (ADR-012 G8); hashed only by biome scenarios. */
+  materialsEnv: MaterialsEnvDef;
 }
 
 /** Tuning sections that only M2 scenarios hash (ADR-006 section 15); legacy bytes stay as they were. */
@@ -45,6 +56,9 @@ export const M2_TUNING_SECTIONS = [
   'tunnel',
   'disease',
 ] as const;
+/** Tuning sections that only biome scenarios hash (ADR-012 3.3); every other scenario's bytes stay. */
+export const ENV_TUNING_SECTIONS = ['terrain'] as const;
+
 /** Species keys that only M2 scenarios hash. `founding` (the mode) is older and always hashed. */
 export const M2_SPECIES_KEYS = ['foundingParams', 'ceilingSpanRatio'] as const;
 
@@ -72,7 +86,9 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   const scenario = files.scenarios.find((s) => s.id === scenarioId);
   if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const living = (scenario.colonyModel ?? 'toy') === 'living';
-  const m2 = scenario.soil !== undefined;
+  const biome = scenario.biome;
+  // A biome scenario gets its soil from the biome file, so it hashes the M2 data as well.
+  const m2 = scenario.soil !== undefined || biome !== undefined;
   let species: SpeciesDef[] = [];
   if (living) {
     const sp = files.species.find((x) => x.id === scenario.species);
@@ -81,8 +97,10 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   }
   const tuning: unknown = living
     ? m2
-      ? files.tuning
-      : without(files.tuning, M2_TUNING_SECTIONS)
+      ? biome !== undefined
+        ? files.tuning
+        : without(files.tuning, ENV_TUNING_SECTIONS)
+      : without(files.tuning, [...M2_TUNING_SECTIONS, ...ENV_TUNING_SECTIONS])
     : {
         schemaVersion: files.tuning.schemaVersion,
         fields: files.tuning.fields,
@@ -99,7 +117,20 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   const withWar =
     scenario.war === undefined ? base : { ...base, war: stripNoHash(WAR_SCHEMA, files.war) };
   // ADR-006 section 15: materials are hashed only by scenarios with a soil block.
-  return m2 ? { ...withWar, materials: stripNoHash(MATERIALS_SCHEMA, files.materials) } : withWar;
+  const withMaterials = m2
+    ? { ...withWar, materials: stripNoHash(MATERIALS_SCHEMA, files.materials) }
+    : withWar;
+  if (biome === undefined) return withMaterials;
+  // ADR-012 3.3 and G8: the biome, the surfaces and the environment materials are hashed only by
+  // scenarios that name a biome, so no legacy or M2 hash moves.
+  const biomeFile = files.biomes.find((b) => b.id === biome);
+  if (biomeFile === undefined) throw new Error(`scenario ${scenarioId}: unknown biome ${biome}`);
+  return {
+    ...withMaterials,
+    biome: stripNoHash(BIOME_SCHEMA, biomeFile),
+    surfaces: stripNoHash(SURFACES_SCHEMA, files.surfaces),
+    materialsEnv: stripNoHash(MATERIALS_ENV_SCHEMA, files.materialsEnv),
+  };
 }
 
 export function canonicalDataFor(files: DataFiles, scenarioId: string): string {

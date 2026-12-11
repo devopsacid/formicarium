@@ -1,0 +1,466 @@
+{
+  "schemaVersion": 1,
+  "id": "forest_floor",
+  "status": "playable",
+  "release": "1.0",
+  "description": "Central European mixed conifer forest with a sunny clearing, logs, roots, moss and canopy shade.",
+  "world": {
+    "worldWidthCm": 1000,
+    "worldHeightCm": 1000,
+    "entrance": {
+      "xFraction": 0.58,
+      "yFraction": 0.5
+    }
+  },
+  "terrain": {
+    "relief": {
+      "baseMm": 1000,
+      "octaves": [
+        {
+          "wavelengthCm": 300,
+          "amplitudeMm": 150
+        },
+        {
+          "wavelengthCm": 120,
+          "amplitudeMm": 80
+        },
+        {
+          "wavelengthCm": 30,
+          "amplitudeMm": 20
+        }
+      ]
+    },
+    "basins": {
+      "basinCount": 2,
+      "radiusMinCm": 15,
+      "radiusMaxCm": 40,
+      "depthMm": 60
+    },
+    "rules": [
+      {
+        "kind": "NEEDLE_LITTER",
+        "mode": "noise",
+        "over": ["BARE"],
+        "region": "any",
+        "coverFraction": 0.7
+      },
+      {
+        "kind": "LEAF_LITTER",
+        "mode": "noise",
+        "over": ["BARE"],
+        "region": "any",
+        "coverFraction": 0.8
+      },
+      {
+        "kind": "MOSS",
+        "mode": "noise",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER"],
+        "region": "any",
+        "coverFraction": 0.2
+      },
+      {
+        "kind": "TALL_GRASS",
+        "mode": "noise",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE", "MOSS"],
+        "region": "clearing",
+        "coverFraction": 0.5
+      },
+      {
+        "kind": "PLANT",
+        "mode": "scatter",
+        "over": ["TALL_GRASS", "NEEDLE_LITTER", "LEAF_LITTER", "BARE", "MOSS"],
+        "region": "clearing",
+        "perSquareMetreCount": 1,
+        "sizeMinCm": 20,
+        "sizeMaxCm": 40,
+        "heightMinMm": 200,
+        "heightMaxMm": 400
+      },
+      {
+        "kind": "TRUNK",
+        "mode": "scatter",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE", "MOSS"],
+        "region": "any",
+        "perSquareMetreCount": 0.04,
+        "sizeMinCm": 20,
+        "sizeMaxCm": 60,
+        "heightMinMm": 3000,
+        "heightMaxMm": 4000
+      },
+      {
+        "kind": "LOG",
+        "mode": "scatter",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE"],
+        "region": "any",
+        "perSquareMetreCount": 0.02,
+        "sizeMinCm": 20,
+        "sizeMaxCm": 50,
+        "heightMinMm": 100,
+        "heightMaxMm": 400
+      },
+      {
+        "kind": "LOG",
+        "mode": "scatter",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE", "MOSS"],
+        "region": "any",
+        "perSquareMetreCount": 0.02,
+        "sizeMinCm": 15,
+        "sizeMaxCm": 40,
+        "lengthMinCm": 100,
+        "lengthMaxCm": 400,
+        "heightMinMm": 150,
+        "heightMaxMm": 400
+      },
+      {
+        "kind": "ROOT",
+        "mode": "scatter",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE"],
+        "region": "any",
+        "perSquareMetreCount": 0.3,
+        "sizeMinCm": 3,
+        "sizeMaxCm": 8,
+        "lengthMinCm": 30,
+        "lengthMaxCm": 150,
+        "heightMinMm": 30,
+        "heightMaxMm": 80
+      },
+      {
+        "kind": "STONE",
+        "mode": "scatter",
+        "over": ["NEEDLE_LITTER", "LEAF_LITTER", "BARE"],
+        "region": "any",
+        "perSquareMetreCount": 0.2,
+        "sizeMinCm": 5,
+        "sizeMaxCm": 30,
+        "heightMinMm": 25,
+        "heightMaxMm": 150
+      }
+    ],
+    "pondDepthMm": 0
+  },
+  "regions": [
+    {
+      "name": "clearing",
+      "xMinFraction": 0.2,
+      "yMinFraction": 0.3,
+      "xMaxFraction": 0.6,
+      "yMaxFraction": 0.7,
+      "shape": "ellipse",
+      "canopyShadeFraction": 0
+    }
+  ],
+  "soil": {
+    "bands": [
+      {
+        "toDepthCm": 5,
+        "materialWeights": {
+          "loose": 1
+        }
+      },
+      {
+        "toDepthCm": 25,
+        "materialWeights": {
+          "topsoil": 0.8,
+          "sand": 0.2
+        }
+      },
+      {
+        "toDepthCm": 200,
+        "materialWeights": {
+          "topsoil": 0.45,
+          "sand": 0.3,
+          "clay": 0.25
+        }
+      }
+    ],
+    "stones": {
+      "perSquareMetreCount": 15,
+      "radiusMinCm": 1,
+      "radiusMaxCm": 10
+    },
+    "roots": {
+      "perMetreCount": 6,
+      "lengthMinCm": 20,
+      "lengthMaxCm": 80,
+      "maxDepthCm": 80
+    },
+    "groundwaterDepthCm": 120,
+    "moistureBaseFraction": 0.7
+  },
+  "climate": {
+    "temperatureC": 25,
+    "dayAmplitudeC": 3.5,
+    "dayPeakHour": 15,
+    "seasonAmplitudeC": 11,
+    "humidityFraction": 0.78,
+    "monthlyAirHighC": [11.1, 17.5, 21.7, 25.6, 28, 27.9, 21.9, 15.6, 9.3, 3.7, 3.1, 5.8],
+    "monthlyAirLowC": [1.7, 5.7, 10.6, 14.2, 16.2, 15.9, 11.2, 6.3, 2.6, -1.5, -2.8, -1.7],
+    "monthlyHumidityFraction": [
+      0.755, 0.69, 0.708, 0.7, 0.685, 0.703, 0.772, 0.848, 0.899, 0.912, 0.889, 0.827
+    ],
+    "airOffsetC": -2.4,
+    "surfacePeakHour": 13,
+    "dayLengthSummerHours": 16,
+    "dayLengthWinterHours": 8.4,
+    "soilAnnualOffsetC": 0,
+    "canopyHighDampingC": 3,
+    "canopyLowLiftC": 1,
+    "sunOffsetC": -5.8
+  },
+  "rain": {
+    "fullIntensityMmPerGameHour": 8,
+    "edgeDrainFlag": true,
+    "defaultEvents": [
+      {
+        "kind": "rain",
+        "atGameDays": 1,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.038
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 2.6,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.045
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 4.2,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.038
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 6.1,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.045
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 8.3,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.038
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 10,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.053
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 11.8,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.038
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 13,
+        "durationGameDays": 0.3,
+        "intensityFraction": 0.75
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 16.2,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.045
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 19.4,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.038
+      }
+    ],
+    "rainDaysPerYearCount": 10,
+    "rainIntensityMeanFraction": 0.15,
+    "heavyRainPerYearCount": 1,
+    "rainInterceptionFraction": 0.25,
+    "drySpellPerYearCount": 0,
+    "drySpellGameDays": 0,
+    "frostDaysPerYearCount": 5
+  },
+  "light": {
+    "canopyShadeFraction": 0.7,
+    "nightFraction": 0.49
+  },
+  "pileRules": [
+    {
+      "food": "honeydew",
+      "radiusCm": 15,
+      "stockUg": 187500,
+      "renewUgPerGameDay": 93750,
+      "capUg": 187500,
+      "qualityQ8": 255,
+      "region": "any",
+      "nearKind": "TRUNK",
+      "perObjectCount": 1
+    },
+    {
+      "food": "prey",
+      "pileCount": 4,
+      "distanceMinCm": 150,
+      "distanceMaxCm": 400,
+      "radiusCm": 40,
+      "stockUg": 68000,
+      "renewUgPerGameDay": 34000,
+      "capUg": 68000,
+      "qualityQ8": 220,
+      "region": "any"
+    }
+  ],
+  "predators": [],
+  "tuningOverrides": {
+    "water": {
+      "rainGroundwaterRiseCm": 30
+    },
+    "collapse": {
+      "rainWetDepthCm": 8
+    },
+    "climate": {
+      "moundBonusC": 6
+    }
+  },
+  "sources": {
+    "/climate/temperatureC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/climate/dayAmplitudeC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/dayPeakHour": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/seasonAmplitudeC": {
+      "keys": ["enwiki2026f"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/humidityFraction": {
+      "keys": ["enwiki2026f"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/monthlyAirHighC": {
+      "keys": ["enwiki2026f"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/monthlyAirLowC": {
+      "keys": ["enwiki2026f"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/monthlyHumidityFraction": {
+      "keys": ["enwiki2026f"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/airOffsetC": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/surfacePeakHour": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/dayLengthSummerHours": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/dayLengthWinterHours": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/soilAnnualOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/canopyHighDampingC": {
+      "keys": ["defrenne2019"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/canopyLowLiftC": {
+      "keys": ["defrenne2019"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/sunOffsetC": {
+      "keys": ["seifert2017"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/rain/fullIntensityMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/rainDaysPerYearCount": {
+      "keys": ["enwiki2026f"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/rain/rainIntensityMeanFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/heavyRainPerYearCount": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/rainInterceptionFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/drySpellPerYearCount": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/rain/drySpellGameDays": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/rain/frostDaysPerYearCount": {
+      "keys": ["enwiki2026f"],
+      "conf": "des",
+      "verify": true
+    },
+    "/light/canopyShadeFraction": {
+      "keys": ["seifert2017"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/light/nightFraction": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/soil/groundwaterDepthCm": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/soil/moistureBaseFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    }
+  }
+}

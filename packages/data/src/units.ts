@@ -42,6 +42,9 @@ export const UNIT_SUFFIXES = [
   'CmPerGameDay',
   'CmPerGameHour',
   'Q16',
+  // added by D-ENV (docs/design/environments.md section 0): clock hours
+  'Hour',
+  'Hours',
 ] as const;
 
 export type UnitSuffix = (typeof UNIT_SUFFIXES)[number];

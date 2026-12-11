@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "materials": {
+    "thatch": {
+      "materialId": 9,
+      "grainDigS": 0.8,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 320,
+      "spanDryCm": 4,
+      "spanMoistCm": 4,
+      "spanWetCm": 3,
+      "drainageCmPerGameDay": 60,
+      "heatStoreRatio": 0.4,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "loess": {
+      "materialId": 10,
+      "grainDigS": 2.5,
+      "moistureDigFactorDryQ8": 448,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 320,
+      "spanDryCm": 14,
+      "spanMoistCm": 10,
+      "spanWetCm": 2,
+      "drainageCmPerGameDay": 15,
+      "heatStoreRatio": 0.9,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    },
+    "gravel": {
+      "materialId": 11,
+      "grainDigS": 6,
+      "moistureDigFactorDryQ8": 256,
+      "moistureDigFactorMoistQ8": 256,
+      "moistureDigFactorWetQ8": 256,
+      "spanDryCm": 3,
+      "spanMoistCm": 4,
+      "spanWetCm": 3,
+      "drainageCmPerGameDay": 150,
+      "heatStoreRatio": 1.1,
+      "diggableFlag": true,
+      "passableWhenDugFlag": true,
+      "anchorFlag": false
+    }
+  },
+  "sources": {
+    "/materials/thatch/drainageCmPerGameDay": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/thatch/heatStoreRatio": {
+      "keys": ["kadochova2014"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/loess/drainageCmPerGameDay": {
+      "keys": ["enwiki2026c"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/loess/heatStoreRatio": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/gravel/drainageCmPerGameDay": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/materials/gravel/heatStoreRatio": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    }
+  }
+}

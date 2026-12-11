@@ -21,6 +21,9 @@ export const SCHEMA_NAMES = [
   'scenario',
   'war',
   'materials',
+  'surfaces',
+  'materials-env',
+  'biome',
   'bibliography',
 ] as const;
 
@@ -193,6 +196,13 @@ const PSEUDO: BibRow[] = [
     reference: 'Design estimate; reasoning in docs/design/m2-nest-numbers.md.',
     status: 'verified',
     usedFor: 'M2 values (soil, digging, founding, climate) that the game designer estimated.',
+  },
+  {
+    key: 'design-env-numbers',
+    reference: 'Design estimate; reasoning in docs/design/environments.md.',
+    status: 'verified',
+    usedFor:
+      'Environment values (surfaces, biomes, terrain tuning) that the game designer estimated.',
   },
   {
     key: 'derived',

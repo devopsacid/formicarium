@@ -191,6 +191,8 @@ export interface Tuning {
   tunnel: { tunnelAntsPerCmWidthCount: number };
   /** Disease (M2.7, numbers file 7). Spores from infectious corpses in rooms and from exposed nestmates; grooming clears them. Hashed only by M2 scenarios. */
   disease: { corpseInfectiousAfterRealDays: number; roomExposurePerCorpsePerRealDay: number; contactTransmissionFraction: number; contactInfectionKillFraction: number; groomingClearFraction: number; selfGroomClearPerRealDay: number; allogroomContactsPerRealDay: number; nurseBroodGroomClearFraction: number; exposedCarryRealDays: number; infectionLethalRealDays: number; infectionKillFraction: number };
+  /** Terrain, surface water and the M3.1 surface model (ADR-012 2.4; environments.md 1.5, 9.2). Hashed only by biome scenarios. */
+  terrain: TerrainTuning;
 }
 
 /** Pheromone field engine settings. */
@@ -433,6 +435,30 @@ export interface ColonyTuning {
   budget: BudgetTuning;
 }
 
+/** Terrain, surface water and the M3.1 surface model (ADR-012 2.4; environments.md 1.5, 9.2). Hashed only by biome scenarios. */
+export interface TerrainTuning {
+  /** Walking speed against the grade along the heading, uphill breakpoints, linear between (the 256-entry slopeSpeedQ8 table). */
+  slopeSpeedUphill: SlopePointDef[];
+  /** Speed factor downhill, same breakpoints form. */
+  slopeSpeedDownhill: SlopePointDef[];
+  /** Water deeper than this is not entered. Unit Mm. */
+  waterBlockDepthMm: number;
+  /** Speed factor in shallow water. Unit Fraction. */
+  wadeSpeedFraction: number;
+  /** Drowning hazard per game hour of an ant caught in deep surface water (cause DROWNING). Unit PerGameHour. */
+  surfaceDrownHazardPerGameHour: number;
+  /** Water at an open entrance deeper than this wets its nest like rain. Unit Mm. */
+  entranceFloodDepthMm: number;
+  /** Evaporation of surface water in mm per game hour until M3.1. Unit PerGameHour. */
+  evapMmPerGameHour: number;
+  /** Clock hour of the ground surface maximum (M3.1). Unit Hour. */
+  surfacePeakHour: number;
+  /** Depth at which the annual soil wave is damped by 1/e (M3.1). Unit Cm. */
+  annualDampingDepthCm: number;
+  /** Surface gain at noon on a 30 degree south slope (M3.1). Unit C. */
+  aspectSunGainC: number;
+}
+
 export interface FieldTypeTuning {
   /** Pheromone type id (protocol PheromoneType). Unit Id. */
   typeId: number;
@@ -482,6 +508,14 @@ export interface BudgetTuning {
   avgMetabolismUgSugarPerRealDay: number;
 }
 
+/** One breakpoint of a slope speed curve. */
+export interface SlopePointDef {
+  /** Rise over run (gradQ6 / 64). Unit Ratio. */
+  gradeRatio: number;
+  /** Speed factor at that grade. Unit Fraction. */
+  speedFraction: number;
+}
+
 /** A scenario (ADR-005, ADR-008 b.7, j, k). Toy scenarios use foodPiles and none of the living blocks; living scenarios use piles, species, nest and founders. */
 export interface ScenarioDef {
   /** Scenario id, a lowercase slug. */
@@ -515,6 +549,8 @@ export interface ScenarioDef {
   emergence?: { group: string; nearPile: number; role?: 'gate' | 'reported' | 'equal' };
   war?: WarBlockDef;
   soil?: SoilDef;
+  /** Biome id (ADR-012 3.3): world, soil, temperature and piles come from biomes/<id>.json, and the data hash adds the biome, surfaces and materials-env files. */
+  biome?: string;
 }
 
 export interface EntranceDef {
@@ -953,6 +989,433 @@ export interface MaterialDef {
   passableWhenDugFlag: boolean;
   /** Splits ceiling runs: roots, stones, wood and bedrock hold the soil around them (ADR-006 9.1). */
   anchorFlag: boolean;
+}
+
+/** Surface feature kinds of the terrain (ADR-012 2.3 and G1, G5); ids fixed forever. Values of docs/design/environments.md 1.5. Hashed only by biome scenarios. */
+export interface SurfacesDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** One entry per kind, in id order; ids 19 to 63 are reserved. */
+  kinds: { BARE: SurfaceKindDef; SHORT_GRASS: SurfaceKindDef; TALL_GRASS: SurfaceKindDef; LEAF_LITTER: SurfaceKindDef; NEEDLE_LITTER: SurfaceKindDef; MOSS: SurfaceKindDef; STONE: SurfaceKindDef; GRAVEL: SurfaceKindDef; SAND: SurfaceKindDef; LOG: SurfaceKindDef; ROOT: SurfaceKindDef; PLANT: SurfaceKindDef; PAVING: SurfaceKindDef; CRACK: SurfaceKindDef; WALL: SurfaceKindDef; FLOOR: SurfaceKindDef; WATER: SurfaceKindDef; DRY_CRUST: SurfaceKindDef; TRUNK: SurfaceKindDef };
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+/** One feature kind (ADR-012 2.3). */
+export interface SurfaceKindDef {
+  /** Feature kind id of the Uint8 plane, fixed forever. Unit Id. */
+  kindId: number;
+  /** Walk speed factor on this kind (converted to Q8, at most 320). 1 is bare soil; above 1 only with a source or a design row with verify (G5). 0 for blocking kinds. Unit Fraction, needs a sources entry. */
+  walkSpeedFraction: number;
+  /** True: ants never enter the cell (WALL, WATER, TRUNK). */
+  blocksFlag: boolean;
+  /** True: an entrance or a nest site may be placed on this kind. */
+  nestSiteFlag: boolean;
+  /** Material id written into the top rows of a nest column under this kind (ADR-006 3.1); 0 = no cap. Unit Id. */
+  capMaterialId: number;
+  /** Rows of the stone cap; 0 when there is no cap material. Unit Cm. */
+  capDepthCm: number;
+  /** Fraction of sun the kind itself blocks at ground level (read by M3.1). Unit Fraction, needs a sources entry. */
+  coverFraction: number;
+  /** Midday excess of the surface over air in full summer sun (read by M3.1). Unit C, needs a sources entry. */
+  heatOffsetC: number;
+  /** Water that soaks in per game hour, in mm (diel class). Unit PerGameHour, needs a sources entry. */
+  infiltrationMmPerGameHour: number;
+  /** How placements of this kind raise the height plane. */
+  heightProfile: 'none' | 'dome' | 'cylinder';
+}
+
+/** Soil materials of the environments (ADR-012 G8): THATCH 9, LOESS 10, GRAVEL 11. Same row shape as materials.json, a separate file because materials.json is hashed by the M2 scenarios. Values of docs/design/environments.md 2.3. */
+export interface MaterialsEnvDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** One entry per material, in id order. */
+  materials: { thatch: MaterialDef; loess: MaterialDef; gravel: MaterialDef };
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+/** An environment (ADR-012 3.1, ADR-009 5.1): world, terrain generator, regions, soil, climate, rain, light, piles. Values of docs/design/environments.md. Hashed only by scenarios that name the biome. */
+export interface BiomeDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** Biome id, a lowercase slug; also the file name. */
+  id: string;
+  /** Placeholders cannot be loaded into a run. */
+  status: 'playable' | 'placeholder';
+  /** Release the biome ships in. */
+  release: string;
+  /** One line for readers of the file. */
+  description?: string;
+  world: BiomeWorldDef;
+  terrain: BiomeTerrainDef;
+  /** Named rectangles in world fractions (ADR-009 5.1); `any` is reserved for the whole world. */
+  regions: BiomeRegionDef[];
+  soil: BiomeSoilDef;
+  climate: BiomeClimateDef;
+  rain: BiomeRainDef;
+  light: BiomeLightDef;
+  /** Food pile rules (ADR-009 5.1) with the nearKind extension of ADR-012 G1. */
+  pileRules: BiomePileRuleDef[];
+  /** Reserved until M3.5; validated against nothing. */
+  predators: BiomePredatorDef[];
+  tuningOverrides?: BiomeTuningOverridesDef;
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+/** World size and the first nest entrance. */
+export interface BiomeWorldDef {
+  /** World width (the generic log bound is 4096). Unit Cm. */
+  worldWidthCm: number;
+  /** World height. Unit Cm. */
+  worldHeightCm: number;
+  /** The first nest entrance in world fractions. */
+  entrance: BiomeEntranceDef;
+}
+
+/** The terrain generator parameters (ADR-012 2.6). Design values. */
+export interface BiomeTerrainDef {
+  relief: BiomeReliefDef;
+  basins: BiomeBasinsDef;
+  /** Placement rules in file order; a later rule overwrites only the kinds in its `over` list. */
+  rules: BiomeRuleDef[];
+  /** Depth by which WATER cells are lowered; 0 when the biome has no water body. Unit Mm, class design. */
+  pondDepthMm: number;
+}
+
+/** A named rectangle in world fractions, optionally an ellipse (G2). */
+export interface BiomeRegionDef {
+  /** Region name. */
+  name: string;
+  /** Left edge. Unit Fraction. */
+  xMinFraction: number;
+  /** Top edge. Unit Fraction. */
+  yMinFraction: number;
+  /** Right edge. Unit Fraction. */
+  xMaxFraction: number;
+  /** Bottom edge. Unit Fraction. */
+  yMaxFraction: number;
+  /** rect (default) or an ellipse inscribed in the rectangle. */
+  shape?: 'rect' | 'ellipse';
+  /** Overrides light.canopyShadeFraction inside the region; later regions win (G2). Unit Fraction. */
+  canopyShadeFraction?: number;
+}
+
+/** Either one soil block or `variants` (ADR-012 G9), never both. */
+export interface BiomeSoilDef {
+  /** Depth bands, top first, ascending (ADR-006 3.3). */
+  bands?: BiomeBandDef[];
+  stones?: BiomeStonesDef;
+  roots?: BiomeRootsDef;
+  /** Base groundwater depth below the ground line. Unit Cm, needs a sources entry. */
+  groundwaterDepthCm?: number;
+  /** Base moisture of the soil, 0 to 1. Unit Fraction, needs a sources entry. */
+  moistureBaseFraction?: number;
+  /** Pre-made air pockets in a section (urban, read by MS). Unit Count. */
+  cavityCount?: number;
+  /** Width of a pre-made cavity. Unit Cm. */
+  cavityWidthCm?: number;
+  /** Height of a pre-made cavity. Unit Cm. */
+  cavityHeightCm?: number;
+  tuningOverrides?: BiomeTuningOverridesDef;
+  /** Soil variants picked per seed by their weights (at most 4). */
+  variants?: BiomeSoilVariantDef[];
+}
+
+/** Climate. Only temperatureC is read until M3.1; the rest is validated and stored (ADR-012 3.1; environments.md 1.1, 9.2). */
+export interface BiomeClimateDef {
+  /** Constant balance temperature until M3.1 (replaces tuning.colony.m1TemperatureC for biome scenarios). Unit C, needs a sources entry. */
+  temperatureC: number;
+  /** Half the daily range. Unit C, needs a sources entry. */
+  dayAmplitudeC: number;
+  /** Clock hour of the daily air maximum. Unit Hour, needs a sources entry. */
+  dayPeakHour: number;
+  /** Amplitude of the annual air temperature wave. Unit C, needs a sources entry. */
+  seasonAmplitudeC: number;
+  /** Annual mean relative humidity. Unit Fraction, needs a sources entry. */
+  humidityFraction: number;
+  /** Mean daily maximum air temperature per month. Twelve entries, March first. needs a sources entry. */
+  monthlyAirHighC: number[];
+  /** Mean daily minimum air temperature per month. Twelve entries, March first. needs a sources entry. */
+  monthlyAirLowC: number[];
+  /** Relative humidity per month. Twelve entries, March first. needs a sources entry. */
+  monthlyHumidityFraction: number[];
+  /** Moves a station to the site (altitude). Unit C, needs a sources entry. */
+  airOffsetC: number;
+  /** Clock hour of the ground surface maximum. Unit Hour, needs a sources entry. */
+  surfacePeakHour: number;
+  /** Daylight at the summer solstice. Unit Hours, needs a sources entry. */
+  dayLengthSummerHours: number;
+  /** Daylight at the winter solstice. Unit Hours, needs a sources entry. */
+  dayLengthWinterHours: number;
+  /** Mean soil temperature at 1 m minus mean air temperature. Unit C, needs a sources entry. */
+  soilAnnualOffsetC: number;
+  /** Lower daily maximum under a closed canopy in summer. Unit C, needs a sources entry. */
+  canopyHighDampingC: number;
+  /** Higher daily minimum under a canopy. Unit C, needs a sources entry. */
+  canopyLowLiftC: number;
+  /** Calibration target: habitat warmth at 3.5 cm relative to the garden; not read by the sim. Unit C, needs a sources entry. */
+  sunOffsetC: number;
+  /** Urban kitchen: floor of the indoor temperature, max(this, outdoor daily mean + indoorOverOutdoorC). Unit C, needs a sources entry. */
+  indoorTemperatureC?: number;
+  /** Urban kitchen: indoor excess over the outdoor daily mean. Unit C, needs a sources entry. */
+  indoorOverOutdoorC?: number;
+  /** Urban kitchen: relative humidity indoors. Unit Fraction, needs a sources entry. */
+  indoorHumidityFraction?: number;
+}
+
+/** Rain (ADR-012 2.4 rule 5, 3.1; environments.md 1.4). */
+export interface BiomeRainDef {
+  /** Rain in mm per game hour at intensity 1 (ADR-012 names it mmPerGameHourAtFull). Unit PerGameHour, needs a sources entry. */
+  fullIntensityMmPerGameHour: number;
+  /** True: water leaves at the world edge. */
+  edgeDrainFlag: boolean;
+  /** Rain events used by env scenarios until M3.2 weather, in the scenario event shape, sorted by day. */
+  defaultEvents: BiomeRainEventDef[];
+  /** Rain days per 28-day game year (M3.2). Unit Count, needs a sources entry. */
+  rainDaysPerYearCount: number;
+  /** Mean intensity of one rain event (M3.2). Unit Fraction, needs a sources entry. */
+  rainIntensityMeanFraction: number;
+  /** Heavy (intensity 1) events per game year (M3.2). Unit Count, needs a sources entry. */
+  heavyRainPerYearCount: number;
+  /** Fraction of rain held by the canopy (M3.2). Unit Fraction, needs a sources entry. */
+  rainInterceptionFraction: number;
+  /** Dry spells per game year (M3.2). Unit Count, needs a sources entry. */
+  drySpellPerYearCount: number;
+  /** Length of a dry spell; 0 when there is none. Unit GameDays, needs a sources entry. */
+  drySpellGameDays: number;
+  /** Game days with air below 0 C (M3.2). Unit Count, needs a sources entry. */
+  frostDaysPerYearCount: number;
+}
+
+/** Light (stored for M3.1). */
+export interface BiomeLightDef {
+  /** Canopy shade over the whole biome. Unit Fraction, needs a sources entry. */
+  canopyShadeFraction: number;
+  /** Annual mean share of the day that is night. Unit Fraction, needs a sources entry. */
+  nightFraction: number;
+}
+
+/** A food pile rule (ADR-009 5.1; ADR-012 G1). With nearKind: perObjectCount piles per object of that kind and no count or distances. */
+export interface BiomePileRuleDef {
+  /** Food type. */
+  food: 'honeydew' | 'nectar' | 'sugar' | 'prey' | 'seeds' | 'human';
+  /** Piles placed at a distance from the entrance (not with nearKind). Unit Count. */
+  pileCount?: number;
+  /** Nearest distance from the entrance (not with nearKind). Unit Cm. */
+  distanceMinCm?: number;
+  /** Farthest distance from the entrance (not with nearKind). Unit Cm. */
+  distanceMaxCm?: number;
+  /** Pile radius. Unit Cm. */
+  radiusCm: number;
+  /** Initial stock (design value, no time scaling). Unit Ug, class stock. */
+  stockUg: number;
+  /** Renewal per game day (design class). Unit PerGameDay, class design. */
+  renewUgPerGameDay: number;
+  /** Stock cap. Unit Ug, class stock. */
+  capUg: number;
+  /** Scales the food trail laid from this pile. Unit Q8. */
+  qualityQ8: number;
+  /** `any` or the name of a region. */
+  region: string;
+  /** Surface kind name: one pile group at each object of this kind (G1). */
+  nearKind?: string;
+  /** Piles per object of nearKind. Unit Count. */
+  perObjectCount?: number;
+}
+
+/** Reserved for M3.5. */
+export interface BiomePredatorDef {
+  /** Animal id. */
+  animal: string;
+  /** Animals per square metre. Unit Count. */
+  densityPerSquareMetreCount: number;
+}
+
+/** Per-biome tuning values (ADR-012 G6): a closed allow-list. Each range equals the tuning schema range of that key; the validator also checks it against the tuning schema. */
+export interface BiomeTuningOverridesDef {
+  /** Overrides of tuning.water. */
+  water?: BiomeWaterOverridesDef;
+  /** Overrides of tuning.collapse. */
+  collapse?: BiomeCollapseOverridesDef;
+  /** Overrides of tuning.climate. */
+  climate?: BiomeClimateOverridesDef;
+}
+
+/** The first nest entrance in world fractions. */
+export interface BiomeEntranceDef {
+  /** Entrance x as a fraction of the width. Unit Fraction. */
+  xFraction: number;
+  /** Entrance y as a fraction of the height. Unit Fraction. */
+  yFraction: number;
+}
+
+/** Value-noise relief, plus steps (G3). */
+export interface BiomeReliefDef {
+  /** Base height above zero, so that basins and ponds can sit below it. Unit Mm, class design. */
+  baseMm: number;
+  /** Octaves of lattice value noise (at most 4). */
+  octaves: BiomeOctaveDef[];
+  /** Step terms (G3, G4), at most 2. */
+  steps?: BiomeStepDef[];
+}
+
+/** Hollows subtracted as a dome profile. */
+export interface BiomeBasinsDef {
+  /** Number of basins. Unit Count. */
+  basinCount: number;
+  /** Smallest radius. Unit Cm. */
+  radiusMinCm: number;
+  /** Largest radius. Unit Cm. */
+  radiusMaxCm: number;
+  /** Depth at the centre. Unit Mm. */
+  depthMm: number;
+}
+
+/** One placement rule (ADR-012 2.6 stage 3). The parameters depend on the mode, see the validator. */
+export interface BiomeRuleDef {
+  /** Surface kind name written by the rule (surfaces.json). */
+  kind: string;
+  /** noise: threshold on a noise octave. scatter: discs, capsules or points. rect: fills a region. line: a wall along a thin region. joints: crack lines on a grid. */
+  mode: 'noise' | 'scatter' | 'rect' | 'line' | 'joints';
+  /** Kinds the rule may overwrite; ALL means every kind. */
+  over: string[];
+  /** `any` or the name of a region. */
+  region: string;
+  /** noise: the covered fraction of the region. Unit Fraction. */
+  coverFraction?: number;
+  /** scatter: placements per square metre of the region. Unit Count. */
+  perSquareMetreCount?: number;
+  /** scatter: a fixed number of placements in the region. Unit Count. */
+  totalCount?: number;
+  /** scatter: smallest diameter (width of a capsule). Unit Cm. */
+  sizeMinCm?: number;
+  /** scatter: largest diameter. Unit Cm. */
+  sizeMaxCm?: number;
+  /** scatter: shortest capsule length (logs, cracks). Unit Cm. */
+  lengthMinCm?: number;
+  /** scatter: longest capsule length. Unit Cm. */
+  lengthMaxCm?: number;
+  /** scatter or line: smallest visual or raised height. Unit Mm. */
+  heightMinMm?: number;
+  /** scatter or line: largest visual or raised height. Unit Mm. */
+  heightMaxMm?: number;
+  /** joints: spacing of the paving grid. Unit Cm. */
+  jointSpacingCm?: number;
+  /** line: door gaps in the wall. Unit Count. */
+  gapCount?: number;
+  /** line: width of each gap. Unit Cm. */
+  gapWidthCm?: number;
+}
+
+/** A depth band of the soil profile (ADR-006 3.3). */
+export interface BiomeBandDef {
+  /** Bottom of the band, depth below the ground line. Unit Cm. */
+  toDepthCm: number;
+  /** Weight of each diggable material (topsoil, clay, sand, loose, thatch, loess, gravel); the weights sum to 1. */
+  materialWeights: Record<string, number>;
+}
+
+/** Stones scattered in the section. */
+export interface BiomeStonesDef {
+  /** Stones per square metre of section. Unit Count. */
+  perSquareMetreCount: number;
+  /** Smallest stone radius. Unit Cm. */
+  radiusMinCm: number;
+  /** Largest stone radius. Unit Cm. */
+  radiusMaxCm: number;
+}
+
+/** Woody roots hanging from the ground line. */
+export interface BiomeRootsDef {
+  /** Roots per metre of section width. Unit Count. */
+  perMetreCount: number;
+  /** Shortest root. Unit Cm. */
+  lengthMinCm: number;
+  /** Longest root. Unit Cm. */
+  lengthMaxCm: number;
+  /** A root starts no deeper than this. Unit Cm. */
+  maxDepthCm: number;
+}
+
+/** One soil variant: a soil block with a weight and its own overrides. */
+export interface BiomeSoilVariantDef {
+  /** Variant name. */
+  name: string;
+  /** Integer weight in the cumulative pick (the WORLDGEN draw TERRAIN_KEY + 7 x 2^24). Unit Count. */
+  weightCount: number;
+  /** Depth bands, top first, ascending (ADR-006 3.3). */
+  bands: BiomeBandDef[];
+  stones: BiomeStonesDef;
+  roots: BiomeRootsDef;
+  /** Base groundwater depth below the ground line. Unit Cm. */
+  groundwaterDepthCm: number;
+  /** Base moisture of the soil, 0 to 1. Unit Fraction. */
+  moistureBaseFraction: number;
+  /** Pre-made air pockets. Unit Count. */
+  cavityCount?: number;
+  /** Width of a pre-made cavity. Unit Cm. */
+  cavityWidthCm?: number;
+  /** Height of a pre-made cavity. Unit Cm. */
+  cavityHeightCm?: number;
+  tuningOverrides?: BiomeTuningOverridesDef;
+}
+
+/** A rain event, the scenario EventDef shape with kind rain. */
+export interface BiomeRainEventDef {
+  /** Always rain. */
+  kind: 'rain';
+  /** Start, game day of the 28-day year (design class). Unit GameDays, class design. */
+  atGameDays: number;
+  /** Length of the rain (design class). Unit GameDays, class design. */
+  durationGameDays: number;
+  /** Intensity 0 to 1. Unit Fraction. */
+  intensityFraction: number;
+}
+
+/** Overrides of tuning.water. */
+export interface BiomeWaterOverridesDef {
+  /** tuning.water.rainGroundwaterRiseCm. Unit Cm. */
+  rainGroundwaterRiseCm?: number;
+}
+
+/** Overrides of tuning.collapse. */
+export interface BiomeCollapseOverridesDef {
+  /** tuning.collapse.rainWetDepthCm. Unit Cm. */
+  rainWetDepthCm?: number;
+}
+
+/** Overrides of tuning.climate. */
+export interface BiomeClimateOverridesDef {
+  /** tuning.climate.moundBonusC. Unit C. */
+  moundBonusC?: number;
+}
+
+/** One octave of value noise. */
+export interface BiomeOctaveDef {
+  /** Wavelength; the lattice spacing is half of it. Unit Cm, class design. */
+  wavelengthCm: number;
+  /** Amplitude, plus or minus. Unit Mm, class design. */
+  amplitudeMm: number;
+}
+
+/** A bank or kerb: a smooth step across one axis (G3). */
+export interface BiomeStepDef {
+  /** The step line lies across this axis. */
+  axis: 'x' | 'y';
+  /** Position of the line along the axis, as a fraction of the world length. Unit Fraction. */
+  atFraction: number;
+  /** Height gained across the step. Unit Mm, class design. */
+  heightMm: number;
+  /** Width of the ramp; at least one terrain cell (2 cm). Unit Cm, class design. */
+  widthCm: number;
+  /** Which side of the line is low: before (smaller coordinate) or after. */
+  lowSide: 'before' | 'after';
+  /** Amplitude of the 1D noise that moves the line. Unit Cm, class design. */
+  wobbleAmplitudeCm: number;
+  /** Wavelength of that noise. Unit Cm, class design. */
+  wobbleWavelengthCm: number;
 }
 
 /** Bibliography (ADR-005 section 4). Not hashed. */

@@ -7,6 +7,7 @@ import type {
   BibliographyDef,
   FoodsDef,
   MaterialsDef,
+  BiomeDef,
   PileDef,
   ScenarioDef,
   SourceRecord,
@@ -71,12 +72,28 @@ export function ruleClimateTuning(t: Tuning): void {
   if (c.co2OnsetQ8 >= 255) fail('climate.co2OnsetQ8', 'must be below 255');
 }
 
+/** ENV terrain tuning (ADR-012 2.4): slope curves start at grade 0 with speed 1 and ascend in grade. */
+export function ruleTerrainTuning(t: Tuning): void {
+  for (const name of ['slopeSpeedUphill', 'slopeSpeedDownhill'] as const) {
+    const pts = t.terrain[name];
+    const first = pts[0];
+    if (first === undefined || first.gradeRatio !== 0 || first.speedFraction !== 1)
+      fail(`terrain.${name}[0]`, 'must start at grade 0 with speed 1');
+    pts.forEach((p, i) => {
+      const prev = pts[i - 1];
+      if (prev !== undefined && p.gradeRatio <= prev.gradeRatio)
+        fail(`terrain.${name}[${i}].gradeRatio`, 'must be above the breakpoint before it');
+    });
+  }
+}
+
 export const TUNING_RULES: readonly ((t: Tuning) => void)[] = [
   ruleFieldTypeIdsDistinct,
   ruleAntSpeedFitsUint16,
   ruleTrophallaxisBands,
   ruleDigTuning,
   ruleClimateTuning,
+  ruleTerrainTuning,
 ];
 
 // -------------------------------------------------------------- scenario
@@ -86,6 +103,8 @@ export interface ScenarioContext {
   tuning?: Tuning;
   foods?: FoodsDef;
   species?: readonly SpeciesDef[];
+  /** The biome files, for scenarios that name a biome (ADR-012 3.3). */
+  biomes?: readonly BiomeDef[];
 }
 
 export function ruleAntCountWithinCapacity(s: ScenarioDef): void {
@@ -232,8 +251,12 @@ export function ruleEvents(s: ScenarioDef): void {
       rain: ['durationGameDays', 'intensityFraction'],
       vibration: ['nest'],
     } as const;
-    if ((e.kind === 'rain' || e.kind === 'vibration') && s.soil === undefined)
-      fail(p, `${e.kind} needs a soil block (an M2 nest)`);
+    if (
+      (e.kind === 'rain' || e.kind === 'vibration') &&
+      s.soil === undefined &&
+      s.biome === undefined
+    )
+      fail(p, `${e.kind} needs a soil block or a biome (an M2 nest)`);
     for (const k of [
       'nutrient',
       'colony',
@@ -324,9 +347,11 @@ export function ruleNestM2(s: ScenarioDef): void {
     if (s.soil !== undefined) fail(at(s, 'soil'), 'needs a nest block');
     return;
   }
+  // A biome scenario gets its soil from the biome file (ADR-012 2.5, 3.3).
+  const hasSoil = s.soil !== undefined || s.biome !== undefined;
   const legacy = LEGACY_NEST_KEYS.filter((k) => n[k] !== undefined);
   const m2 = M2_NEST_KEYS.filter((k) => n[k] !== undefined);
-  if (s.soil === undefined) {
+  if (!hasSoil) {
     const first = m2[0];
     if (first !== undefined) fail(at(s, 'soil'), `is required (nest.${first} is set)`);
     const missing = LEGACY_NEST_KEYS.find((k) => n[k] === undefined);
@@ -414,12 +439,21 @@ export function ruleSoilBlock(s: ScenarioDef): void {
     fail(at(s, 'soil.roots.lengthMinCm'), 'must not exceed lengthMaxCm');
 }
 
+/** A biome scenario is living and carries no soil block of its own (ADR-012 2.5, 3.3). */
+export function ruleBiomeBlocks(s: ScenarioDef): void {
+  if (s.biome === undefined) return;
+  if ((s.colonyModel ?? 'toy') !== 'living')
+    fail(at(s, 'biome'), 'is only allowed with colonyModel living');
+  if (s.soil !== undefined) fail(at(s, 'soil'), 'comes from the biome file; remove it');
+}
+
 export const SCENARIO_RULES: readonly ((s: ScenarioDef) => void)[] = [
   ruleAntCountWithinCapacity,
   rulePlacementsInsideWorld,
   rulePileCount,
   ruleEmergenceNearPile,
   ruleColonyModelBlocks,
+  ruleBiomeBlocks,
   ruleNestM2,
   ruleSoilBlock,
   ruleNestZones,

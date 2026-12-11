@@ -1,0 +1,615 @@
+{
+  "schemaVersion": 1,
+  "kinds": {
+    "BARE": {
+      "kindId": 0,
+      "walkSpeedFraction": 1,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 20,
+      "infiltrationMmPerGameHour": 10,
+      "heightProfile": "none"
+    },
+    "SHORT_GRASS": {
+      "kindId": 1,
+      "walkSpeedFraction": 0.85,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.3,
+      "heatOffsetC": 8,
+      "infiltrationMmPerGameHour": 15,
+      "heightProfile": "none"
+    },
+    "TALL_GRASS": {
+      "kindId": 2,
+      "walkSpeedFraction": 0.5,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.8,
+      "heatOffsetC": 3,
+      "infiltrationMmPerGameHour": 15,
+      "heightProfile": "none"
+    },
+    "LEAF_LITTER": {
+      "kindId": 3,
+      "walkSpeedFraction": 0.6,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.6,
+      "heatOffsetC": 2,
+      "infiltrationMmPerGameHour": 20,
+      "heightProfile": "none"
+    },
+    "NEEDLE_LITTER": {
+      "kindId": 4,
+      "walkSpeedFraction": 0.7,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.4,
+      "heatOffsetC": 2,
+      "infiltrationMmPerGameHour": 25,
+      "heightProfile": "none"
+    },
+    "MOSS": {
+      "kindId": 5,
+      "walkSpeedFraction": 0.8,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.2,
+      "heatOffsetC": 1,
+      "infiltrationMmPerGameHour": 30,
+      "heightProfile": "none"
+    },
+    "STONE": {
+      "kindId": 6,
+      "walkSpeedFraction": 0.9,
+      "blocksFlag": false,
+      "nestSiteFlag": false,
+      "capMaterialId": 6,
+      "capDepthCm": 5,
+      "coverFraction": 0,
+      "heatOffsetC": 15,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "dome"
+    },
+    "GRAVEL": {
+      "kindId": 7,
+      "walkSpeedFraction": 0.75,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 12,
+      "infiltrationMmPerGameHour": 60,
+      "heightProfile": "none"
+    },
+    "SAND": {
+      "kindId": 8,
+      "walkSpeedFraction": 0.8,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 20,
+      "infiltrationMmPerGameHour": 50,
+      "heightProfile": "none"
+    },
+    "LOG": {
+      "kindId": 9,
+      "walkSpeedFraction": 0.9,
+      "blocksFlag": false,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.5,
+      "heatOffsetC": 5,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "cylinder"
+    },
+    "ROOT": {
+      "kindId": 10,
+      "walkSpeedFraction": 0.8,
+      "blocksFlag": false,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.1,
+      "heatOffsetC": 3,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "dome"
+    },
+    "PLANT": {
+      "kindId": 11,
+      "walkSpeedFraction": 0.5,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0.7,
+      "heatOffsetC": 2,
+      "infiltrationMmPerGameHour": 15,
+      "heightProfile": "none"
+    },
+    "PAVING": {
+      "kindId": 12,
+      "walkSpeedFraction": 1,
+      "blocksFlag": false,
+      "nestSiteFlag": false,
+      "capMaterialId": 6,
+      "capDepthCm": 6,
+      "coverFraction": 0,
+      "heatOffsetC": 18,
+      "infiltrationMmPerGameHour": 1,
+      "heightProfile": "none"
+    },
+    "CRACK": {
+      "kindId": 13,
+      "walkSpeedFraction": 0.9,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 15,
+      "infiltrationMmPerGameHour": 40,
+      "heightProfile": "none"
+    },
+    "WALL": {
+      "kindId": 14,
+      "walkSpeedFraction": 0,
+      "blocksFlag": true,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 0,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "none"
+    },
+    "FLOOR": {
+      "kindId": 15,
+      "walkSpeedFraction": 1,
+      "blocksFlag": false,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 1,
+      "heatOffsetC": 0,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "none"
+    },
+    "WATER": {
+      "kindId": 16,
+      "walkSpeedFraction": 0,
+      "blocksFlag": true,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 0,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "none"
+    },
+    "DRY_CRUST": {
+      "kindId": 17,
+      "walkSpeedFraction": 0.95,
+      "blocksFlag": false,
+      "nestSiteFlag": true,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 0,
+      "heatOffsetC": 20,
+      "infiltrationMmPerGameHour": 3,
+      "heightProfile": "none"
+    },
+    "TRUNK": {
+      "kindId": 18,
+      "walkSpeedFraction": 0,
+      "blocksFlag": true,
+      "nestSiteFlag": false,
+      "capMaterialId": 0,
+      "capDepthCm": 0,
+      "coverFraction": 1,
+      "heatOffsetC": 0,
+      "infiltrationMmPerGameHour": 0,
+      "heightProfile": "none"
+    }
+  },
+  "sources": {
+    "/kinds/BARE/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/BARE/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/BARE/heatOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/BARE/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/SHORT_GRASS/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SHORT_GRASS/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SHORT_GRASS/heatOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SHORT_GRASS/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/TALL_GRASS/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/TALL_GRASS/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/TALL_GRASS/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/TALL_GRASS/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/LEAF_LITTER/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/LEAF_LITTER/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/LEAF_LITTER/heatOffsetC": {
+      "keys": ["seifert2017"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/kinds/LEAF_LITTER/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/NEEDLE_LITTER/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/NEEDLE_LITTER/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/NEEDLE_LITTER/heatOffsetC": {
+      "keys": ["seifert2017"],
+      "conf": "rel",
+      "verify": true
+    },
+    "/kinds/NEEDLE_LITTER/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/MOSS/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/MOSS/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/MOSS/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/MOSS/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/STONE/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/STONE/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/STONE/heatOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/STONE/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/GRAVEL/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/GRAVEL/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/GRAVEL/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/GRAVEL/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/SAND/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SAND/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SAND/heatOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/SAND/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/LOG/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/LOG/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/LOG/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/LOG/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/ROOT/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/ROOT/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/ROOT/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/ROOT/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/PLANT/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/PLANT/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/PLANT/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/PLANT/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/PAVING/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/PAVING/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/PAVING/heatOffsetC": {
+      "keys": ["epa2026a"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/PAVING/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/CRACK/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/CRACK/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/CRACK/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/CRACK/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/WALL/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WALL/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WALL/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WALL/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/FLOOR/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/FLOOR/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/FLOOR/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/FLOOR/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WATER/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WATER/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WATER/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/WATER/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/DRY_CRUST/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/DRY_CRUST/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/DRY_CRUST/heatOffsetC": {
+      "keys": ["campbell1998"],
+      "conf": "des",
+      "verify": true
+    },
+    "/kinds/DRY_CRUST/infiltrationMmPerGameHour": {
+      "keys": ["hillel1998"],
+      "conf": "gen",
+      "verify": true
+    },
+    "/kinds/TRUNK/walkSpeedFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/TRUNK/coverFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/TRUNK/heatOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/kinds/TRUNK/infiltrationMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    }
+  }
+}

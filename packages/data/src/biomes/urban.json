@@ -1,0 +1,568 @@
+{
+  "schemaVersion": 1,
+  "id": "urban",
+  "status": "playable",
+  "release": "1.0",
+  "description": "Mediterranean courtyard of paving and walls next to a kitchen, for Linepithema humile.",
+  "world": {
+    "worldWidthCm": 600,
+    "worldHeightCm": 600,
+    "entrance": {
+      "xFraction": 0.72,
+      "yFraction": 0.62
+    }
+  },
+  "terrain": {
+    "relief": {
+      "baseMm": 500,
+      "octaves": [
+        {
+          "wavelengthCm": 200,
+          "amplitudeMm": 5
+        }
+      ],
+      "steps": [
+        {
+          "axis": "y",
+          "atFraction": 0.9,
+          "heightMm": 120,
+          "widthCm": 2,
+          "lowSide": "after",
+          "wobbleAmplitudeCm": 0,
+          "wobbleWavelengthCm": 100
+        }
+      ]
+    },
+    "basins": {
+      "basinCount": 3,
+      "radiusMinCm": 15,
+      "radiusMaxCm": 40,
+      "depthMm": 8
+    },
+    "rules": [
+      {
+        "kind": "PAVING",
+        "mode": "rect",
+        "over": ["ALL"],
+        "region": "courtyard"
+      },
+      {
+        "kind": "PAVING",
+        "mode": "rect",
+        "over": ["ALL"],
+        "region": "yardNorth"
+      },
+      {
+        "kind": "PAVING",
+        "mode": "rect",
+        "over": ["ALL"],
+        "region": "street"
+      },
+      {
+        "kind": "CRACK",
+        "mode": "joints",
+        "over": ["PAVING"],
+        "region": "courtyard",
+        "jointSpacingCm": 40
+      },
+      {
+        "kind": "CRACK",
+        "mode": "joints",
+        "over": ["PAVING"],
+        "region": "yardNorth",
+        "jointSpacingCm": 40
+      },
+      {
+        "kind": "CRACK",
+        "mode": "scatter",
+        "over": ["PAVING"],
+        "region": "courtyard",
+        "perSquareMetreCount": 1,
+        "sizeMinCm": 2,
+        "sizeMaxCm": 4,
+        "lengthMinCm": 10,
+        "lengthMaxCm": 40
+      },
+      {
+        "kind": "BARE",
+        "mode": "rect",
+        "over": ["PAVING"],
+        "region": "pit"
+      },
+      {
+        "kind": "TRUNK",
+        "mode": "scatter",
+        "over": ["BARE"],
+        "region": "pit",
+        "totalCount": 1,
+        "sizeMinCm": 20,
+        "sizeMaxCm": 40,
+        "heightMinMm": 3000,
+        "heightMaxMm": 4000
+      },
+      {
+        "kind": "PLANT",
+        "mode": "scatter",
+        "over": ["PAVING"],
+        "region": "courtyard",
+        "totalCount": 3,
+        "sizeMinCm": 30,
+        "sizeMaxCm": 60,
+        "heightMinMm": 300,
+        "heightMaxMm": 600
+      },
+      {
+        "kind": "FLOOR",
+        "mode": "rect",
+        "over": ["ALL"],
+        "region": "kitchen"
+      },
+      {
+        "kind": "WALL",
+        "mode": "line",
+        "over": ["ALL"],
+        "region": "houseWall",
+        "gapCount": 1,
+        "gapWidthCm": 80,
+        "heightMinMm": 3000,
+        "heightMaxMm": 3000
+      },
+      {
+        "kind": "WALL",
+        "mode": "line",
+        "over": ["ALL"],
+        "region": "kitchenEast",
+        "gapCount": 0,
+        "heightMinMm": 3000,
+        "heightMaxMm": 3000
+      },
+      {
+        "kind": "WALL",
+        "mode": "scatter",
+        "over": ["PAVING"],
+        "region": "courtyard",
+        "totalCount": 1,
+        "sizeMinCm": 40,
+        "sizeMaxCm": 60,
+        "heightMinMm": 900,
+        "heightMaxMm": 1100
+      },
+      {
+        "kind": "WALL",
+        "mode": "scatter",
+        "over": ["PAVING"],
+        "region": "courtyard",
+        "totalCount": 1,
+        "sizeMinCm": 40,
+        "sizeMaxCm": 60,
+        "heightMinMm": 400,
+        "heightMaxMm": 500
+      }
+    ],
+    "pondDepthMm": 0
+  },
+  "regions": [
+    {
+      "name": "kitchen",
+      "xMinFraction": 0,
+      "yMinFraction": 0,
+      "xMaxFraction": 0.5,
+      "yMaxFraction": 0.3333
+    },
+    {
+      "name": "houseWall",
+      "xMinFraction": 0,
+      "yMinFraction": 0.3333,
+      "xMaxFraction": 0.5,
+      "yMaxFraction": 0.3533
+    },
+    {
+      "name": "kitchenEast",
+      "xMinFraction": 0.5,
+      "yMinFraction": 0,
+      "xMaxFraction": 0.52,
+      "yMaxFraction": 0.3533
+    },
+    {
+      "name": "courtyard",
+      "xMinFraction": 0,
+      "yMinFraction": 0.3533,
+      "xMaxFraction": 1,
+      "yMaxFraction": 0.9
+    },
+    {
+      "name": "yardNorth",
+      "xMinFraction": 0.52,
+      "yMinFraction": 0,
+      "xMaxFraction": 1,
+      "yMaxFraction": 0.3533
+    },
+    {
+      "name": "pit",
+      "xMinFraction": 0.7,
+      "yMinFraction": 0.55,
+      "xMaxFraction": 0.8667,
+      "yMaxFraction": 0.7167
+    },
+    {
+      "name": "street",
+      "xMinFraction": 0,
+      "yMinFraction": 0.9,
+      "xMaxFraction": 1,
+      "yMaxFraction": 1
+    }
+  ],
+  "soil": {
+    "bands": [
+      {
+        "toDepthCm": 10,
+        "materialWeights": {
+          "sand": 1
+        }
+      },
+      {
+        "toDepthCm": 35,
+        "materialWeights": {
+          "gravel": 1
+        }
+      },
+      {
+        "toDepthCm": 100,
+        "materialWeights": {
+          "loose": 0.5,
+          "clay": 0.3,
+          "sand": 0.2
+        }
+      },
+      {
+        "toDepthCm": 200,
+        "materialWeights": {
+          "clay": 0.7,
+          "sand": 0.3
+        }
+      }
+    ],
+    "stones": {
+      "perSquareMetreCount": 15,
+      "radiusMinCm": 1,
+      "radiusMaxCm": 8
+    },
+    "roots": {
+      "perMetreCount": 0,
+      "lengthMinCm": 0,
+      "lengthMaxCm": 0,
+      "maxDepthCm": 0
+    },
+    "groundwaterDepthCm": 300,
+    "moistureBaseFraction": 0.5,
+    "cavityCount": 3,
+    "cavityWidthCm": 6,
+    "cavityHeightCm": 3
+  },
+  "climate": {
+    "temperatureC": 26,
+    "dayAmplitudeC": 3,
+    "dayPeakHour": 15,
+    "seasonAmplitudeC": 7.2,
+    "humidityFraction": 0.72,
+    "monthlyAirHighC": [17.4, 19.1, 22.5, 26.1, 28.6, 29.1, 26, 22.5, 17.9, 15.1, 14.8, 15.6],
+    "monthlyAirLowC": [10.9, 12.5, 16.1, 19.8, 22.7, 23.1, 20, 16.5, 11.9, 9.5, 8.8, 9.3],
+    "monthlyHumidityFraction": [
+      0.71, 0.71, 0.73, 0.72, 0.69, 0.72, 0.73, 0.75, 0.74, 0.73, 0.73, 0.71
+    ],
+    "airOffsetC": 0,
+    "surfacePeakHour": 13,
+    "dayLengthSummerHours": 15.1,
+    "dayLengthWinterHours": 9.3,
+    "soilAnnualOffsetC": 2,
+    "canopyHighDampingC": 0,
+    "canopyLowLiftC": 0,
+    "sunOffsetC": 0,
+    "indoorTemperatureC": 20,
+    "indoorOverOutdoorC": 2,
+    "indoorHumidityFraction": 0.5
+  },
+  "rain": {
+    "fullIntensityMmPerGameHour": 12,
+    "edgeDrainFlag": false,
+    "defaultEvents": [
+      {
+        "kind": "rain",
+        "atGameDays": 2,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.05
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 5,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.05
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 16.5,
+        "durationGameDays": 0.3,
+        "intensityFraction": 1
+      },
+      {
+        "kind": "rain",
+        "atGameDays": 22,
+        "durationGameDays": 0.2,
+        "intensityFraction": 0.1
+      }
+    ],
+    "rainDaysPerYearCount": 4,
+    "rainIntensityMeanFraction": 0.3,
+    "heavyRainPerYearCount": 1,
+    "rainInterceptionFraction": 0,
+    "drySpellPerYearCount": 1,
+    "drySpellGameDays": 7,
+    "frostDaysPerYearCount": 0
+  },
+  "light": {
+    "canopyShadeFraction": 0.05,
+    "nightFraction": 0.49
+  },
+  "pileRules": [
+    {
+      "food": "honeydew",
+      "radiusCm": 15,
+      "stockUg": 75000,
+      "renewUgPerGameDay": 37500,
+      "capUg": 75000,
+      "qualityQ8": 255,
+      "region": "any",
+      "nearKind": "TRUNK",
+      "perObjectCount": 1
+    },
+    {
+      "food": "honeydew",
+      "pileCount": 1,
+      "distanceMinCm": 40,
+      "distanceMaxCm": 200,
+      "radiusCm": 15,
+      "stockUg": 75000,
+      "renewUgPerGameDay": 37500,
+      "capUg": 75000,
+      "qualityQ8": 255,
+      "region": "courtyard"
+    },
+    {
+      "food": "sugar",
+      "pileCount": 2,
+      "distanceMinCm": 40,
+      "distanceMaxCm": 250,
+      "radiusCm": 15,
+      "stockUg": 75000,
+      "renewUgPerGameDay": 37500,
+      "capUg": 75000,
+      "qualityQ8": 255,
+      "region": "courtyard"
+    },
+    {
+      "food": "prey",
+      "pileCount": 3,
+      "distanceMinCm": 60,
+      "distanceMaxCm": 300,
+      "radiusCm": 40,
+      "stockUg": 40000,
+      "renewUgPerGameDay": 20000,
+      "capUg": 40000,
+      "qualityQ8": 220,
+      "region": "courtyard"
+    },
+    {
+      "food": "human",
+      "pileCount": 2,
+      "distanceMinCm": 200,
+      "distanceMaxCm": 500,
+      "radiusCm": 15,
+      "stockUg": 80000,
+      "renewUgPerGameDay": 40000,
+      "capUg": 80000,
+      "qualityQ8": 255,
+      "region": "kitchen"
+    },
+    {
+      "food": "human",
+      "pileCount": 1,
+      "distanceMinCm": 200,
+      "distanceMaxCm": 500,
+      "radiusCm": 15,
+      "stockUg": 120000,
+      "renewUgPerGameDay": 60000,
+      "capUg": 120000,
+      "qualityQ8": 255,
+      "region": "kitchen"
+    }
+  ],
+  "predators": [],
+  "tuningOverrides": {
+    "water": {
+      "rainGroundwaterRiseCm": 15
+    },
+    "collapse": {
+      "rainWetDepthCm": 15
+    },
+    "climate": {
+      "moundBonusC": 0
+    }
+  },
+  "sources": {
+    "/climate/temperatureC": {
+      "keys": ["abril2010"],
+      "conf": "Ln",
+      "verify": false
+    },
+    "/climate/dayAmplitudeC": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/dayPeakHour": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/seasonAmplitudeC": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/humidityFraction": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/monthlyAirHighC": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/monthlyAirLowC": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/monthlyHumidityFraction": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/airOffsetC": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/surfacePeakHour": {
+      "keys": ["campbell1998"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/dayLengthSummerHours": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/dayLengthWinterHours": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/climate/soilAnnualOffsetC": {
+      "keys": ["epa2026b"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/canopyHighDampingC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/climate/canopyLowLiftC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/climate/sunOffsetC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/climate/indoorTemperatureC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/indoorOverOutdoorC": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/climate/indoorHumidityFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/fullIntensityMmPerGameHour": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/rainDaysPerYearCount": {
+      "keys": ["enwiki2026e"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/rain/rainIntensityMeanFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/heavyRainPerYearCount": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/rainInterceptionFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/rain/drySpellPerYearCount": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/drySpellGameDays": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    },
+    "/rain/frostDaysPerYearCount": {
+      "keys": ["enwiki2026e"],
+      "conf": "des",
+      "verify": true
+    },
+    "/light/canopyShadeFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/light/nightFraction": {
+      "keys": ["derived"],
+      "conf": "gen",
+      "verify": false
+    },
+    "/soil/groundwaterDepthCm": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": false
+    },
+    "/soil/moistureBaseFraction": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
+    }
+  }
+}

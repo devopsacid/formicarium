@@ -1211,9 +1211,9 @@
       "properties": {
         "rainGroundwaterRiseCm": {
           "type": "number",
-          "minimum": 10,
+          "minimum": 0,
           "maximum": 80,
-          "description": "Groundwater rises by this much at rain intensity 1 (scaled by the event intensity).",
+          "description": "Groundwater rises by this much at rain intensity 1 (scaled by the event intensity). 0 for a biome without a perched water table (ADR-012 G6).",
           "x-unit": "Cm",
           "x-verify": true
         },
@@ -1284,7 +1284,7 @@
         "moundBonusC": {
           "type": "number",
           "minimum": 0,
-          "maximum": 5,
+          "maximum": 10,
           "description": "Warming of a room under a full mound.",
           "x-unit": "C",
           "x-verify": true
@@ -1593,6 +1593,93 @@
           "x-unit": "Fraction"
         }
       }
+    },
+    "terrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "TerrainTuning",
+      "description": "Terrain, surface water and the M3.1 surface model (ADR-012 2.4; environments.md 1.5, 9.2). Hashed only by biome scenarios.",
+      "properties": {
+        "slopeSpeedUphill": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/SlopePointDef"
+          },
+          "description": "Walking speed against the grade along the heading, uphill breakpoints, linear between (the 256-entry slopeSpeedQ8 table)."
+        },
+        "slopeSpeedDownhill": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/SlopePointDef"
+          },
+          "description": "Speed factor downhill, same breakpoints form."
+        },
+        "waterBlockDepthMm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Water deeper than this is not entered.",
+          "x-unit": "Mm",
+          "x-verify": true
+        },
+        "wadeSpeedFraction": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 0.6,
+          "description": "Speed factor in shallow water.",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
+        "surfaceDrownHazardPerGameHour": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.2,
+          "description": "Drowning hazard per game hour of an ant caught in deep surface water (cause DROWNING).",
+          "x-unit": "PerGameHour",
+          "x-verify": true
+        },
+        "entranceFloodDepthMm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Water at an open entrance deeper than this wets its nest like rain.",
+          "x-unit": "Mm"
+        },
+        "evapMmPerGameHour": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.6,
+          "description": "Evaporation of surface water in mm per game hour until M3.1.",
+          "x-unit": "PerGameHour",
+          "x-verify": true
+        },
+        "surfacePeakHour": {
+          "type": "number",
+          "minimum": 12,
+          "maximum": 14,
+          "description": "Clock hour of the ground surface maximum (M3.1).",
+          "x-unit": "Hour"
+        },
+        "annualDampingDepthCm": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 400,
+          "description": "Depth at which the annual soil wave is damped by 1/e (M3.1).",
+          "x-unit": "Cm"
+        },
+        "aspectSunGainC": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 6,
+          "description": "Surface gain at noon on a 30 degree south slope (M3.1).",
+          "x-unit": "C",
+          "x-verify": true
+        }
+      }
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1654,6 +1741,28 @@
         }
       },
       "title": "FieldTypeTuning"
+    },
+    "SlopePointDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SlopePointDef",
+      "description": "One breakpoint of a slope speed curve.",
+      "properties": {
+        "gradeRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Rise over run (gradQ6 / 64).",
+          "x-unit": "Ratio"
+        },
+        "speedFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Speed factor at that grade.",
+          "x-unit": "Fraction"
+        }
+      }
     }
   }
 }

@@ -13,7 +13,8 @@
     "events",
     "emergence",
     "war",
-    "soil"
+    "soil",
+    "biome"
   ],
   "properties": {
     "id": {
@@ -155,6 +156,11 @@
     },
     "soil": {
       "$ref": "#/$defs/SoilDef"
+    },
+    "biome": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Biome id (ADR-012 3.3): world, soil, temperature and piles come from biomes/<id>.json, and the data hash adds the biome, surfaces and materials-env files."
     }
   },
   "$defs": {

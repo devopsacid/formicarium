@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "SurfacesDef",
+  "description": "Surface feature kinds of the terrain (ADR-012 2.3 and G1, G5); ids fixed forever. Values of docs/design/environments.md 1.5. Hashed only by biome scenarios.",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "kinds": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One entry per kind, in id order; ids 19 to 63 are reserved.",
+      "properties": {
+        "BARE": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "SHORT_GRASS": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "TALL_GRASS": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "LEAF_LITTER": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "NEEDLE_LITTER": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "MOSS": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "STONE": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "GRAVEL": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "SAND": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "LOG": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "ROOT": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "PLANT": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "PAVING": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "CRACK": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "WALL": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "FLOOR": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "WATER": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "DRY_CRUST": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        },
+        "TRUNK": {
+          "$ref": "#/$defs/SurfaceKindDef"
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "description": "JSON Pointer of a number to its source record (ADR-005 section 4).",
+      "x-nohash": true
+    }
+  },
+  "$defs": {
+    "SurfaceKindDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SurfaceKindDef",
+      "description": "One feature kind (ADR-012 2.3).",
+      "properties": {
+        "kindId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63,
+          "description": "Feature kind id of the Uint8 plane, fixed forever.",
+          "x-unit": "Id"
+        },
+        "walkSpeedFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1.25,
+          "description": "Walk speed factor on this kind (converted to Q8, at most 320). 1 is bare soil; above 1 only with a source or a design row with verify (G5). 0 for blocking kinds.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "blocksFlag": {
+          "type": "boolean",
+          "description": "True: ants never enter the cell (WALL, WATER, TRUNK)."
+        },
+        "nestSiteFlag": {
+          "type": "boolean",
+          "description": "True: an entrance or a nest site may be placed on this kind."
+        },
+        "capMaterialId": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15,
+          "description": "Material id written into the top rows of a nest column under this kind (ADR-006 3.1); 0 = no cap.",
+          "x-unit": "Id"
+        },
+        "capDepthCm": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "Rows of the stone cap; 0 when there is no cap material.",
+          "x-unit": "Cm"
+        },
+        "coverFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of sun the kind itself blocks at ground level (read by M3.1).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "heatOffsetC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Midday excess of the surface over air in full summer sun (read by M3.1).",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "infiltrationMmPerGameHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "Water that soaks in per game hour, in mm (diel class).",
+          "x-unit": "PerGameHour",
+          "x-sourced": true
+        },
+        "heightProfile": {
+          "type": "string",
+          "enum": ["none", "dome", "cylinder"],
+          "description": "How placements of this kind raise the height plane."
+        }
+      }
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}

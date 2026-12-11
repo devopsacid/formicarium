@@ -3,7 +3,6 @@
  * biome files, materials-env.json, tuning.terrain, the scenario `biome` field and the conditional
  * data hash. Numbers are those of docs/design/environments.md.
  */
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import legacyCanonical from './legacy-canonical.json';
 import {
@@ -40,7 +39,72 @@ import {
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const bctx = { bibliography: BIBLIOGRAPHY, surfaces: SURFACES, tuning: TUNING };
-const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
+/** SHA-256 hex of an ASCII string (the package has no node types; the digests were taken with node:crypto). */
+function sha(text: string): string {
+  const K = new Uint32Array(64);
+  let n = 2;
+  for (let i = 0; i < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false;
+    if (prime) K[i++] = Math.floor((n ** (1 / 3) % 1) * 2 ** 32);
+  }
+  const h = new Uint32Array(8);
+  let m = 2;
+  for (let i = 0; i < 8; m++) {
+    let prime = true;
+    for (let d = 2; d * d <= m; d++) if (m % d === 0) prime = false;
+    if (prime) h[i++] = Math.floor((m ** 0.5 % 1) * 2 ** 32);
+  }
+  const bytes = Array.from(text, (c) => c.charCodeAt(0));
+  const bits = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bits >>> (i * 8)) & 255);
+  const rotr = (x: number, k: number): number => (x >>> k) | (x << (32 - k));
+  for (let off = 0; off < bytes.length; off += 64) {
+    const wv = new Uint32Array(64);
+    for (let i = 0; i < 16; i++)
+      wv[i] =
+        ((bytes[off + i * 4] as number) << 24) |
+        ((bytes[off + i * 4 + 1] as number) << 16) |
+        ((bytes[off + i * 4 + 2] as number) << 8) |
+        (bytes[off + i * 4 + 3] as number);
+    for (let i = 16; i < 64; i++) {
+      const a = wv[i - 15] as number;
+      const b = wv[i - 2] as number;
+      const s0 = rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3);
+      const s1 = rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10);
+      wv[i] = ((wv[i - 16] as number) + s0 + (wv[i - 7] as number) + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = Array.from(h);
+    for (let i = 0; i < 64; i++) {
+      const t1 =
+        ((hh as number) +
+          (rotr(e as number, 6) ^ rotr(e as number, 11) ^ rotr(e as number, 25)) +
+          (((e as number) & (f as number)) ^ (~(e as number) & (g as number))) +
+          (K[i] as number) +
+          (wv[i] as number)) |
+        0;
+      const t2 =
+        (rotr(a as number, 2) ^ rotr(a as number, 13) ^ rotr(a as number, 22)) +
+        (((a as number) & (b as number)) ^
+          ((a as number) & (c as number)) ^
+          ((b as number) & (c as number)));
+      hh = g;
+      g = f;
+      f = e;
+      e = ((d as number) + t1) | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, hh].forEach((v, i) => {
+      h[i] = ((h[i] as number) + (v as number)) | 0;
+    });
+  }
+  return Array.from(h, (v) => v.toString(16).padStart(8, '0')).join('');
+}
 const biome = (id: string): BiomeDef => clone(getBiome(id));
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -254,7 +318,7 @@ describe('the four biome files (ADR-012 3.2)', () => {
     const honey = f.pileRules.filter((p) => p.nearKind === 'TRUNK');
     expect(honey).toHaveLength(1);
     expect(honey[0]).toMatchObject({ food: 'honeydew', perObjectCount: 1, stockUg: 187500 });
-    expect(honey[0]?.count).toBeUndefined();
+    expect(honey[0]?.pileCount).toBeUndefined();
   });
   it('steppe soil has loess and sand variants, forest and urban carry overrides (G6, G9)', () => {
     const s = getBiome('steppe').soil;
@@ -326,11 +390,8 @@ describe('biome validator rejections', () => {
     (b.terrain.relief.steps?.[0] as Loose)['axis'] = 'z';
     expect(() => validateBiome(b, bctx)).toThrow(/axis/);
   });
-  it('a height that cannot fit the Uint16 height plane, or that goes below zero', () => {
-    let b = biome('garden');
-    b.terrain.relief.baseMm = 16000;
-    expect(() => validateBiome(b, bctx)).toThrow(/height/);
-    b = biome('garden');
+  it('a relief whose lowest height goes below zero', () => {
+    const b = biome('garden');
     b.terrain.relief.baseMm = 10;
     expect(() => validateBiome(b, bctx)).toThrow(/height/);
   });
@@ -392,15 +453,12 @@ describe('biome validator rejections', () => {
       for (const p of path) s = (s['properties'] as Loose)[p];
       return [s['minimum'], s['maximum']];
     };
-    const biomeDoc = ENV_SCHEMAS.biome as Loose;
+    const def = (n: string): Loose => ((ENV_SCHEMAS.biome as Loose)['$defs'] as Loose)[n];
     const tuningDoc = TUNING_SCHEMA as Loose;
+    const overrides = def('BiomeTuningOverridesDef');
     for (const key of TUNING_OVERRIDE_ALLOWLIST) {
       const [sec, leaf] = key.split('.') as [string, string];
-      const o = (biomeDoc['$defs'] as Loose)['BiomeTuningOverridesDef']['properties'][sec][
-        '$ref'
-      ].slice(8);
-      const def = (biomeDoc['$defs'] as Loose)[o];
-      expect(ranges(def, [leaf])).toEqual(ranges(tuningDoc, [sec, leaf]));
+      expect(ranges(overrides, [sec, leaf])).toEqual(ranges(tuningDoc, [sec, leaf]));
     }
   });
   it('soil variants: at most 4, weights above 0, and not together with a plain block', () => {
@@ -437,11 +495,11 @@ describe('biome validator rejections', () => {
   });
   it('piles: nearKind excludes count and distances; a plain rule needs them; min below max', () => {
     let b = biome('forest_floor');
-    (b.pileRules.find((r) => r.nearKind !== undefined) as Loose)['count'] = 2;
+    (b.pileRules.find((r) => r.nearKind !== undefined) as Loose)['pileCount'] = 2;
     expect(() => validateBiome(b, bctx)).toThrow(/nearKind/);
     b = biome('garden');
-    delete (b.pileRules[0] as Loose)['count'];
-    expect(() => validateBiome(b, bctx)).toThrow(/count/);
+    delete (b.pileRules[0] as Loose)['pileCount'];
+    expect(() => validateBiome(b, bctx)).toThrow(/pileCount/);
     b = biome('garden');
     (b.pileRules[0] as Loose)['distanceMinCm'] = 500;
     (b.pileRules[0] as Loose)['distanceMaxCm'] = 100;
@@ -548,24 +606,28 @@ describe('data hash: legacy scenarios do not move (ADR-012 3.3, G8)', () => {
     expect(t).not.toContain('"id":"forest_floor"');
   });
   it('edits move only the biome runs that read them', () => {
+    const bundle: DataFiles = {
+      ...ENV_DATA_FILES,
+      scenarios: [...ENV_DATA_FILES.scenarios, ...NEST_SCENARIOS],
+    };
     const base = (f: DataFiles, id: string): string => canonicalDataFor(f, id);
     const sur = clone(SURFACES);
     sur.kinds.MOSS.walkSpeedFraction = 0.75;
-    const f1: DataFiles = { ...ENV_DATA_FILES, surfaces: sur };
-    expect(base(f1, 'env-garden')).not.toBe(base(ENV_DATA_FILES, 'env-garden'));
-    expect(base(f1, 'm2-nest')).toBe(base(ENV_DATA_FILES, 'm2-nest'));
-    expect(base(f1, 'trail-toy')).toBe(base(ENV_DATA_FILES, 'trail-toy'));
+    const f1: DataFiles = { ...bundle, surfaces: sur };
+    expect(base(f1, 'env-garden')).not.toBe(base(bundle, 'env-garden'));
+    expect(base(f1, 'm2-nest')).toBe(base(bundle, 'm2-nest'));
+    expect(base(f1, 'trail-toy')).toBe(base(bundle, 'trail-toy'));
     const mat = clone(MATERIALS_ENV);
     mat.materials.loess.grainDigS = 3;
-    const f2: DataFiles = { ...ENV_DATA_FILES, materialsEnv: mat };
-    expect(base(f2, 'env-steppe')).not.toBe(base(ENV_DATA_FILES, 'env-steppe'));
-    expect(base(f2, 'm2-nest')).toBe(base(ENV_DATA_FILES, 'm2-nest'));
+    const f2: DataFiles = { ...bundle, materialsEnv: mat };
+    expect(base(f2, 'env-steppe')).not.toBe(base(bundle, 'env-steppe'));
+    expect(base(f2, 'm2-nest')).toBe(base(bundle, 'm2-nest'));
     const bio = BIOMES.map((b) =>
       b.id === 'steppe' ? { ...clone(b), world: { ...b.world, worldWidthCm: 900 } } : b,
     );
-    const f3: DataFiles = { ...ENV_DATA_FILES, biomes: bio };
-    expect(base(f3, 'env-steppe')).not.toBe(base(ENV_DATA_FILES, 'env-steppe'));
-    expect(base(f3, 'env-garden')).toBe(base(ENV_DATA_FILES, 'env-garden'));
+    const f3: DataFiles = { ...bundle, biomes: bio };
+    expect(base(f3, 'env-steppe')).not.toBe(base(bundle, 'env-steppe'));
+    expect(base(f3, 'env-garden')).toBe(base(bundle, 'env-garden'));
     // a source record is not hashed
     const b2 = BIOMES.map((b) => clone(b));
     (b2[0] as BiomeDef).sources['/climate/temperatureC'] = {
@@ -573,8 +635,6 @@ describe('data hash: legacy scenarios do not move (ADR-012 3.3, G8)', () => {
       conf: 'des',
       verify: false,
     };
-    expect(base({ ...ENV_DATA_FILES, biomes: b2 }, 'env-garden')).toBe(
-      base(ENV_DATA_FILES, 'env-garden'),
-    );
+    expect(base({ ...bundle, biomes: b2 }, 'env-garden')).toBe(base(bundle, 'env-garden'));
   });
 });

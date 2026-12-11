@@ -13,6 +13,12 @@
       "status": "verified",
       "usedFor": "M2 values (soil, digging, founding, climate) that the game designer estimated."
     },
+    "design-env-numbers": {
+      "type": "design",
+      "reference": "Design estimate; reasoning in docs/design/environments.md.",
+      "status": "verified",
+      "usedFor": "Environment values (surfaces, biomes, terrain tuning) that the game designer estimated."
+    },
     "derived": {
       "type": "design",
       "reference": "Derived from other values; the formula is in docs/design/m1-colony-numbers.md.",

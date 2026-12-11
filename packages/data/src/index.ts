@@ -5,11 +5,19 @@ export * from './schema-check.ts';
 export * from './schemas.ts';
 export * from './rules.ts';
 export * from './canonical.ts';
+export * from './env-rules.ts';
 export { UNIT_SUFFIXES } from './units.ts';
 
 import bibliographyJson from './bibliography.json';
+import biomeGardenJson from './biomes/garden.json';
+import biomeForestFloorJson from './biomes/forest_floor.json';
+import biomeSteppeJson from './biomes/steppe.json';
+import biomeUrbanJson from './biomes/urban.json';
 import foodsJson from './foods.json';
 import materialsJson from './materials.json';
+import materialsEnvJson from './materials-env.json';
+import surfacesJson from './surfaces.json';
+import envScenariosJson from './scenarios-env.json';
 import lasiusNigerJson from './species/lasius_niger.json';
 import scenariosJson from './scenarios.json';
 import livingScenariosJson from './scenarios-living.json';
@@ -20,19 +28,25 @@ import warScenariosJson from './scenarios-war.json';
 import { asciiBytes, canonicalDataFor, type DataFiles } from './canonical.ts';
 import type {
   BibliographyDef,
+  BiomeDef,
   FoodsDef,
   MaterialsDef,
+  MaterialsEnvDef,
   ScenarioDef,
   SpeciesDef,
+  SurfacesDef,
   Tuning,
   WarDef,
 } from './types.ts';
 import {
   validateBibliography,
+  validateBiome,
   validateFoods,
   validateMaterials,
+  validateMaterialsEnv,
   validateScenario,
   validateSpecies,
+  validateSurfaces,
   validateTuning,
   validateWar,
 } from './validate.ts';
@@ -42,6 +56,12 @@ export const BIBLIOGRAPHY: BibliographyDef = validateBibliography(bibliographyJs
 
 /** Validated soil materials (`materials.json`, ADR-006 section 3.1). */
 export const MATERIALS: MaterialsDef = validateMaterials(materialsJson, BIBLIOGRAPHY);
+
+/** Validated environment materials (`materials-env.json`, ADR-012 G8): THATCH 9, LOESS 10, GRAVEL 11. */
+export const MATERIALS_ENV: MaterialsEnvDef = validateMaterialsEnv(materialsEnvJson, BIBLIOGRAPHY);
+
+/** Validated surface feature kinds (`surfaces.json`, ADR-012 2.3). */
+export const SURFACES: SurfacesDef = validateSurfaces(surfacesJson, BIBLIOGRAPHY);
 
 /** Validated gameplay tunables. */
 export const TUNING: Tuning = validateTuning(tuningJson);
@@ -61,7 +81,27 @@ export const SPECIES: readonly SpeciesDef[] = SPECIES_FILES.map(([fileId, raw]) 
 /** Validated war data (`war.json`, ADR-011 section 2.1). */
 export const WAR: WarDef = validateWar(warJson, BIBLIOGRAPHY, SPECIES);
 
-const context = { tuning: TUNING, foods: FOODS, species: SPECIES, war: WAR };
+/** Biome files by id (`biomes/<id>.json`, ADR-012 3.1). `garden_warm` does not exist (E5). */
+const BIOME_FILES: readonly (readonly [string, unknown])[] = [
+  ['garden', biomeGardenJson],
+  ['forest_floor', biomeForestFloorJson],
+  ['steppe', biomeSteppeJson],
+  ['urban', biomeUrbanJson],
+];
+
+export const BIOMES: readonly BiomeDef[] = BIOME_FILES.map(([fileId, raw]) => {
+  const b = validateBiome(raw, { bibliography: BIBLIOGRAPHY, surfaces: SURFACES, tuning: TUNING });
+  if (b.id !== fileId) throw new Error(`biomes/${fileId}.json: id is ${b.id}`);
+  return b;
+});
+
+export function getBiome(id: string): BiomeDef {
+  const b = BIOMES.find((x) => x.id === id);
+  if (b === undefined) throw new Error(`unknown biome ${id}`);
+  return b;
+}
+
+const context = { tuning: TUNING, foods: FOODS, species: SPECIES, war: WAR, biomes: BIOMES };
 
 /**
  * Validated toy scenarios (`scenarios.json`): the ones the app lists. Living scenarios are in
@@ -90,6 +130,15 @@ export const NEST_SCENARIOS: readonly ScenarioDef[] = (nestScenariosJson as unkn
   validateScenario(s, context),
 );
 
+/**
+ * Validated ENV scenarios (`scenarios-env.json`, ADR-012 3.3): each names a biome. Like the nest
+ * scenarios they are in no client or bench table until S-TER can run them; `ENV_DATA_FILES`
+ * carries them.
+ */
+export const ENV_SCENARIOS: readonly ScenarioDef[] = (envScenariosJson as unknown[]).map((s) =>
+  validateScenario(s, context),
+);
+
 export const ALL_SCENARIOS: readonly ScenarioDef[] = [
   ...SCENARIOS,
   ...LIVING_SCENARIOS,
@@ -98,14 +147,17 @@ export const ALL_SCENARIOS: readonly ScenarioDef[] = [
 
 (() => {
   const ids = new Set<string>();
-  for (const s of [...ALL_SCENARIOS, ...NEST_SCENARIOS]) {
+  for (const s of [...ALL_SCENARIOS, ...NEST_SCENARIOS, ...ENV_SCENARIOS]) {
     if (ids.has(s.id)) throw new Error(`duplicate scenario id ${s.id}`);
     ids.add(s.id);
   }
 })();
 
 export function getScenario(id: string): ScenarioDef {
-  const s = ALL_SCENARIOS.find((x) => x.id === id) ?? NEST_SCENARIOS.find((x) => x.id === id);
+  const s =
+    ALL_SCENARIOS.find((x) => x.id === id) ??
+    NEST_SCENARIOS.find((x) => x.id === id) ??
+    ENV_SCENARIOS.find((x) => x.id === id);
   if (s === undefined) throw new Error(`unknown scenario ${id}`);
   return s;
 }
@@ -124,12 +176,21 @@ export const DATA_FILES: DataFiles = {
   scenarios: ALL_SCENARIOS,
   war: WAR,
   materials: MATERIALS,
+  biomes: BIOMES,
+  surfaces: SURFACES,
+  materialsEnv: MATERIALS_ENV,
 };
 
 /** `DATA_FILES` plus the M2 nest scenarios; what a run of an M2 scenario loads. */
 export const M2_DATA_FILES: DataFiles = {
   ...DATA_FILES,
   scenarios: [...ALL_SCENARIOS, ...NEST_SCENARIOS],
+};
+
+/** `DATA_FILES` plus the ENV scenarios; what a run of a biome scenario loads (ADR-012 3.3). */
+export const ENV_DATA_FILES: DataFiles = {
+  ...DATA_FILES,
+  scenarios: [...ALL_SCENARIOS, ...ENV_SCENARIOS],
 };
 
 /** Canonical data bytes of a run of `scenarioId` (ADR-005 section 8); the sim hashes them. */
@@ -140,8 +201,9 @@ export function dataBytesFor(
   return asciiBytes(canonicalDataFor(files, scenarioId));
 }
 
-/** The shipped bundle that holds `scenarioId` (the M2 bundle for the nest scenarios). */
+/** The shipped bundle that holds `scenarioId` (the M2 bundle for nest, the ENV bundle for biomes). */
 export function dataFilesFor(scenarioId: string): DataFiles {
+  if (ENV_SCENARIOS.some((s) => s.id === scenarioId)) return ENV_DATA_FILES;
   return NEST_SCENARIOS.some((s) => s.id === scenarioId) ? M2_DATA_FILES : DATA_FILES;
 }
 

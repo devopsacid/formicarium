@@ -1,0 +1,1267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "BiomeDef",
+  "description": "An environment (ADR-012 3.1, ADR-009 5.1): world, terrain generator, regions, soil, climate, rain, light, piles. Values of docs/design/environments.md. Hashed only by scenarios that name the biome.",
+  "x-optional": ["tuningOverrides", "description"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "id": {
+      "type": "string",
+      "description": "Biome id, a lowercase slug; also the file name.",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["playable", "placeholder"],
+      "description": "Placeholders cannot be loaded into a run."
+    },
+    "release": {
+      "type": "string",
+      "description": "Release the biome ships in.",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "description": {
+      "type": "string",
+      "description": "One line for readers of the file.",
+      "x-nohash": true
+    },
+    "world": {
+      "$ref": "#/$defs/BiomeWorldDef"
+    },
+    "terrain": {
+      "$ref": "#/$defs/BiomeTerrainDef"
+    },
+    "regions": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/BiomeRegionDef"
+      },
+      "description": "Named rectangles in world fractions (ADR-009 5.1); `any` is reserved for the whole world."
+    },
+    "soil": {
+      "$ref": "#/$defs/BiomeSoilDef"
+    },
+    "climate": {
+      "$ref": "#/$defs/BiomeClimateDef"
+    },
+    "rain": {
+      "$ref": "#/$defs/BiomeRainDef"
+    },
+    "light": {
+      "$ref": "#/$defs/BiomeLightDef"
+    },
+    "pileRules": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/BiomePileRuleDef"
+      },
+      "description": "Food pile rules (ADR-009 5.1) with the nearKind extension of ADR-012 G1."
+    },
+    "predators": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/BiomePredatorDef"
+      },
+      "description": "Reserved until M3.5; validated against nothing."
+    },
+    "tuningOverrides": {
+      "$ref": "#/$defs/BiomeTuningOverridesDef"
+    },
+    "sources": {
+      "type": "object",
+      "x-values": {
+        "$ref": "#/$defs/SourceRecord"
+      },
+      "description": "JSON Pointer of a number to its source record (ADR-005 section 4).",
+      "x-nohash": true
+    }
+  },
+  "$defs": {
+    "BiomeWorldDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeWorldDef",
+      "description": "World size and the first nest entrance.",
+      "properties": {
+        "worldWidthCm": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 4096,
+          "description": "World width (the generic log bound is 4096).",
+          "x-unit": "Cm"
+        },
+        "worldHeightCm": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 4096,
+          "description": "World height.",
+          "x-unit": "Cm"
+        },
+        "entrance": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "BiomeEntranceDef",
+          "description": "The first nest entrance in world fractions.",
+          "properties": {
+            "xFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Entrance x as a fraction of the width.",
+              "x-unit": "Fraction"
+            },
+            "yFraction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Entrance y as a fraction of the height.",
+              "x-unit": "Fraction"
+            }
+          }
+        }
+      }
+    },
+    "BiomeTerrainDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeTerrainDef",
+      "description": "The terrain generator parameters (ADR-012 2.6). Design values.",
+      "properties": {
+        "relief": {
+          "$ref": "#/$defs/BiomeReliefDef"
+        },
+        "basins": {
+          "$ref": "#/$defs/BiomeBasinsDef"
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/BiomeRuleDef"
+          },
+          "description": "Placement rules in file order; a later rule overwrites only the kinds in its `over` list."
+        },
+        "pondDepthMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Depth by which WATER cells are lowered; 0 when the biome has no water body.",
+          "x-unit": "Mm",
+          "x-class": "design"
+        }
+      }
+    },
+    "BiomeReliefDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeReliefDef",
+      "description": "Value-noise relief, plus steps (G3).",
+      "x-optional": ["steps"],
+      "properties": {
+        "baseMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "Base height above zero, so that basins and ponds can sit below it.",
+          "x-unit": "Mm",
+          "x-class": "design"
+        },
+        "octaves": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/BiomeOctaveDef"
+          },
+          "description": "Octaves of lattice value noise (at most 4)."
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/BiomeStepDef"
+          },
+          "description": "Step terms (G3, G4), at most 2."
+        }
+      }
+    },
+    "BiomeOctaveDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeOctaveDef",
+      "description": "One octave of value noise.",
+      "properties": {
+        "wavelengthCm": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 2048,
+          "description": "Wavelength; the lattice spacing is half of it.",
+          "x-unit": "Cm",
+          "x-class": "design"
+        },
+        "amplitudeMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "Amplitude, plus or minus.",
+          "x-unit": "Mm",
+          "x-class": "design"
+        }
+      }
+    },
+    "BiomeStepDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeStepDef",
+      "description": "A bank or kerb: a smooth step across one axis (G3).",
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": ["x", "y"],
+          "description": "The step line lies across this axis."
+        },
+        "atFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Position of the line along the axis, as a fraction of the world length.",
+          "x-unit": "Fraction"
+        },
+        "heightMm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Height gained across the step.",
+          "x-unit": "Mm",
+          "x-class": "design"
+        },
+        "widthCm": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 200,
+          "description": "Width of the ramp; at least one terrain cell (2 cm).",
+          "x-unit": "Cm",
+          "x-class": "design"
+        },
+        "lowSide": {
+          "type": "string",
+          "enum": ["before", "after"],
+          "description": "Which side of the line is low: before (smaller coordinate) or after."
+        },
+        "wobbleAmplitudeCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "Amplitude of the 1D noise that moves the line.",
+          "x-unit": "Cm",
+          "x-class": "design"
+        },
+        "wobbleWavelengthCm": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 2048,
+          "description": "Wavelength of that noise.",
+          "x-unit": "Cm",
+          "x-class": "design"
+        }
+      }
+    },
+    "BiomeBasinsDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeBasinsDef",
+      "description": "Hollows subtracted as a dome profile.",
+      "properties": {
+        "basinCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Number of basins.",
+          "x-unit": "Count"
+        },
+        "radiusMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "Smallest radius.",
+          "x-unit": "Cm"
+        },
+        "radiusMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "Largest radius.",
+          "x-unit": "Cm"
+        },
+        "depthMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Depth at the centre.",
+          "x-unit": "Mm"
+        }
+      }
+    },
+    "BiomeRuleDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeRuleDef",
+      "description": "One placement rule (ADR-012 2.6 stage 3). The parameters depend on the mode, see the validator.",
+      "x-optional": [
+        "coverFraction",
+        "perSquareMetreCount",
+        "totalCount",
+        "sizeMinCm",
+        "sizeMaxCm",
+        "lengthMinCm",
+        "lengthMaxCm",
+        "heightMinMm",
+        "heightMaxMm",
+        "jointSpacingCm",
+        "gapCount",
+        "gapWidthCm"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Surface kind name written by the rule (surfaces.json).",
+          "pattern": "^[A-Z][A-Z_]*$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["noise", "scatter", "rect", "line", "joints"],
+          "description": "noise: threshold on a noise octave. scatter: discs, capsules or points. rect: fills a region. line: a wall along a thin region. joints: crack lines on a grid."
+        },
+        "over": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "description": "Surface kind name, or ALL.",
+            "pattern": "^[A-Z][A-Z_]*$"
+          },
+          "description": "Kinds the rule may overwrite; ALL means every kind."
+        },
+        "region": {
+          "type": "string",
+          "description": "`any` or the name of a region.",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "coverFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "noise: the covered fraction of the region.",
+          "x-unit": "Fraction"
+        },
+        "perSquareMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "scatter: placements per square metre of the region.",
+          "x-unit": "Count"
+        },
+        "totalCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "description": "scatter: a fixed number of placements in the region.",
+          "x-unit": "Count"
+        },
+        "sizeMinCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "scatter: smallest diameter (width of a capsule).",
+          "x-unit": "Cm"
+        },
+        "sizeMaxCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600,
+          "description": "scatter: largest diameter.",
+          "x-unit": "Cm"
+        },
+        "lengthMinCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "scatter: shortest capsule length (logs, cracks).",
+          "x-unit": "Cm"
+        },
+        "lengthMaxCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "scatter: longest capsule length.",
+          "x-unit": "Cm"
+        },
+        "heightMinMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "scatter or line: smallest visual or raised height.",
+          "x-unit": "Mm"
+        },
+        "heightMaxMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "scatter or line: largest visual or raised height.",
+          "x-unit": "Mm"
+        },
+        "jointSpacingCm": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 200,
+          "description": "joints: spacing of the paving grid.",
+          "x-unit": "Cm"
+        },
+        "gapCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "line: door gaps in the wall.",
+          "x-unit": "Count"
+        },
+        "gapWidthCm": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 300,
+          "description": "line: width of each gap.",
+          "x-unit": "Cm"
+        }
+      }
+    },
+    "BiomeRegionDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeRegionDef",
+      "description": "A named rectangle in world fractions, optionally an ellipse (G2).",
+      "x-optional": ["shape", "canopyShadeFraction"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Region name.",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "xMinFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Left edge.",
+          "x-unit": "Fraction"
+        },
+        "yMinFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Top edge.",
+          "x-unit": "Fraction"
+        },
+        "xMaxFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Right edge.",
+          "x-unit": "Fraction"
+        },
+        "yMaxFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Bottom edge.",
+          "x-unit": "Fraction"
+        },
+        "shape": {
+          "type": "string",
+          "enum": ["rect", "ellipse"],
+          "description": "rect (default) or an ellipse inscribed in the rectangle."
+        },
+        "canopyShadeFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Overrides light.canopyShadeFraction inside the region; later regions win (G2).",
+          "x-unit": "Fraction"
+        }
+      }
+    },
+    "BiomeBandDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeBandDef",
+      "description": "A depth band of the soil profile (ADR-006 3.3).",
+      "properties": {
+        "toDepthCm": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Bottom of the band, depth below the ground line.",
+          "x-unit": "Cm"
+        },
+        "materialWeights": {
+          "type": "object",
+          "x-values": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Weight of each diggable material (topsoil, clay, sand, loose, thatch, loess, gravel); the weights sum to 1."
+        }
+      }
+    },
+    "BiomeStonesDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeStonesDef",
+      "description": "Stones scattered in the section.",
+      "properties": {
+        "perSquareMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Stones per square metre of section.",
+          "x-unit": "Count"
+        },
+        "radiusMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Smallest stone radius.",
+          "x-unit": "Cm"
+        },
+        "radiusMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Largest stone radius.",
+          "x-unit": "Cm"
+        }
+      }
+    },
+    "BiomeRootsDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeRootsDef",
+      "description": "Woody roots hanging from the ground line.",
+      "properties": {
+        "perMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Roots per metre of section width.",
+          "x-unit": "Count"
+        },
+        "lengthMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Shortest root.",
+          "x-unit": "Cm"
+        },
+        "lengthMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Longest root.",
+          "x-unit": "Cm"
+        },
+        "maxDepthCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200,
+          "description": "A root starts no deeper than this.",
+          "x-unit": "Cm"
+        }
+      }
+    },
+    "BiomeSoilDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeSoilDef",
+      "description": "Either one soil block or `variants` (ADR-012 G9), never both.",
+      "x-optional": [
+        "bands",
+        "stones",
+        "roots",
+        "groundwaterDepthCm",
+        "moistureBaseFraction",
+        "cavityCount",
+        "cavityWidthCm",
+        "cavityHeightCm",
+        "tuningOverrides",
+        "variants"
+      ],
+      "properties": {
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/BiomeBandDef"
+          },
+          "description": "Depth bands, top first, ascending (ADR-006 3.3)."
+        },
+        "stones": {
+          "$ref": "#/$defs/BiomeStonesDef"
+        },
+        "roots": {
+          "$ref": "#/$defs/BiomeRootsDef"
+        },
+        "groundwaterDepthCm": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 400,
+          "description": "Base groundwater depth below the ground line.",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "moistureBaseFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Base moisture of the soil, 0 to 1.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "cavityCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Pre-made air pockets in a section (urban, read by MS).",
+          "x-unit": "Count"
+        },
+        "cavityWidthCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Width of a pre-made cavity.",
+          "x-unit": "Cm"
+        },
+        "cavityHeightCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Height of a pre-made cavity.",
+          "x-unit": "Cm"
+        },
+        "tuningOverrides": {
+          "$ref": "#/$defs/BiomeTuningOverridesDef"
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/BiomeSoilVariantDef"
+          },
+          "description": "Soil variants picked per seed by their weights (at most 4)."
+        }
+      }
+    },
+    "BiomeSoilVariantDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeSoilVariantDef",
+      "description": "One soil variant: a soil block with a weight and its own overrides.",
+      "x-optional": ["cavityCount", "cavityWidthCm", "cavityHeightCm", "tuningOverrides"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Variant name.",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "weightCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Integer weight in the cumulative pick (the WORLDGEN draw TERRAIN_KEY + 7 x 2^24).",
+          "x-unit": "Count"
+        },
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/BiomeBandDef"
+          },
+          "description": "Depth bands, top first, ascending (ADR-006 3.3)."
+        },
+        "stones": {
+          "$ref": "#/$defs/BiomeStonesDef"
+        },
+        "roots": {
+          "$ref": "#/$defs/BiomeRootsDef"
+        },
+        "groundwaterDepthCm": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 400,
+          "description": "Base groundwater depth below the ground line.",
+          "x-unit": "Cm"
+        },
+        "moistureBaseFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Base moisture of the soil, 0 to 1.",
+          "x-unit": "Fraction"
+        },
+        "cavityCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Pre-made air pockets.",
+          "x-unit": "Count"
+        },
+        "cavityWidthCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Width of a pre-made cavity.",
+          "x-unit": "Cm"
+        },
+        "cavityHeightCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Height of a pre-made cavity.",
+          "x-unit": "Cm"
+        },
+        "tuningOverrides": {
+          "$ref": "#/$defs/BiomeTuningOverridesDef"
+        }
+      }
+    },
+    "BiomeTuningOverridesDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeTuningOverridesDef",
+      "description": "Per-biome tuning values (ADR-012 G6): a closed allow-list. Each range equals the tuning schema range of that key; the validator also checks it against the tuning schema.",
+      "x-optional": ["water", "collapse", "climate"],
+      "properties": {
+        "water": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "BiomeWaterOverridesDef",
+          "description": "Overrides of tuning.water.",
+          "x-optional": ["rainGroundwaterRiseCm"],
+          "properties": {
+            "rainGroundwaterRiseCm": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 80,
+              "description": "tuning.water.rainGroundwaterRiseCm.",
+              "x-unit": "Cm"
+            }
+          }
+        },
+        "collapse": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "BiomeCollapseOverridesDef",
+          "description": "Overrides of tuning.collapse.",
+          "x-optional": ["rainWetDepthCm"],
+          "properties": {
+            "rainWetDepthCm": {
+              "type": "number",
+              "minimum": 5,
+              "maximum": 30,
+              "description": "tuning.collapse.rainWetDepthCm.",
+              "x-unit": "Cm"
+            }
+          }
+        },
+        "climate": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "BiomeClimateOverridesDef",
+          "description": "Overrides of tuning.climate.",
+          "x-optional": ["moundBonusC"],
+          "properties": {
+            "moundBonusC": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "tuning.climate.moundBonusC.",
+              "x-unit": "C"
+            }
+          }
+        }
+      }
+    },
+    "BiomeClimateDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeClimateDef",
+      "description": "Climate. Only temperatureC is read until M3.1; the rest is validated and stored (ADR-012 3.1; environments.md 1.1, 9.2).",
+      "x-optional": ["indoorTemperatureC", "indoorOverOutdoorC", "indoorHumidityFraction"],
+      "properties": {
+        "temperatureC": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 45,
+          "description": "Constant balance temperature until M3.1 (replaces tuning.colony.m1TemperatureC for biome scenarios).",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "dayAmplitudeC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Half the daily range.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "dayPeakHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Clock hour of the daily air maximum.",
+          "x-unit": "Hour",
+          "x-sourced": true
+        },
+        "seasonAmplitudeC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Amplitude of the annual air temperature wave.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "humidityFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Annual mean relative humidity.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "monthlyAirHighC": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number",
+            "minimum": -30,
+            "maximum": 50
+          },
+          "description": "Mean daily maximum air temperature per month. Twelve entries, March first.",
+          "x-sourced": true
+        },
+        "monthlyAirLowC": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number",
+            "minimum": -30,
+            "maximum": 50
+          },
+          "description": "Mean daily minimum air temperature per month. Twelve entries, March first.",
+          "x-sourced": true
+        },
+        "monthlyHumidityFraction": {
+          "type": "array",
+          "minItems": 12,
+          "maxItems": 12,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Relative humidity per month. Twelve entries, March first.",
+          "x-sourced": true
+        },
+        "airOffsetC": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10,
+          "description": "Moves a station to the site (altitude).",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "surfacePeakHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Clock hour of the ground surface maximum.",
+          "x-unit": "Hour",
+          "x-sourced": true
+        },
+        "dayLengthSummerHours": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Daylight at the summer solstice.",
+          "x-unit": "Hours",
+          "x-sourced": true
+        },
+        "dayLengthWinterHours": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Daylight at the winter solstice.",
+          "x-unit": "Hours",
+          "x-sourced": true
+        },
+        "soilAnnualOffsetC": {
+          "type": "number",
+          "minimum": -5,
+          "maximum": 5,
+          "description": "Mean soil temperature at 1 m minus mean air temperature.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "canopyHighDampingC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Lower daily maximum under a closed canopy in summer.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "canopyLowLiftC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Higher daily minimum under a canopy.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "sunOffsetC": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10,
+          "description": "Calibration target: habitat warmth at 3.5 cm relative to the garden; not read by the sim.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "indoorTemperatureC": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 30,
+          "description": "Urban kitchen: floor of the indoor temperature, max(this, outdoor daily mean + indoorOverOutdoorC).",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "indoorOverOutdoorC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Urban kitchen: indoor excess over the outdoor daily mean.",
+          "x-unit": "C",
+          "x-sourced": true
+        },
+        "indoorHumidityFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Urban kitchen: relative humidity indoors.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        }
+      }
+    },
+    "BiomeRainDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeRainDef",
+      "description": "Rain (ADR-012 2.4 rule 5, 3.1; environments.md 1.4).",
+      "properties": {
+        "fullIntensityMmPerGameHour": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Rain in mm per game hour at intensity 1 (ADR-012 names it mmPerGameHourAtFull).",
+          "x-unit": "PerGameHour",
+          "x-sourced": true
+        },
+        "edgeDrainFlag": {
+          "type": "boolean",
+          "description": "True: water leaves at the world edge."
+        },
+        "defaultEvents": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/BiomeRainEventDef"
+          },
+          "description": "Rain events used by env scenarios until M3.2 weather, in the scenario event shape, sorted by day."
+        },
+        "rainDaysPerYearCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Rain days per 28-day game year (M3.2).",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "rainIntensityMeanFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Mean intensity of one rain event (M3.2).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "heavyRainPerYearCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Heavy (intensity 1) events per game year (M3.2).",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "rainInterceptionFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fraction of rain held by the canopy (M3.2).",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "drySpellPerYearCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Dry spells per game year (M3.2).",
+          "x-unit": "Count",
+          "x-sourced": true
+        },
+        "drySpellGameDays": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 28,
+          "description": "Length of a dry spell; 0 when there is none.",
+          "x-unit": "GameDays",
+          "x-sourced": true
+        },
+        "frostDaysPerYearCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 28,
+          "description": "Game days with air below 0 C (M3.2).",
+          "x-unit": "Count",
+          "x-sourced": true
+        }
+      }
+    },
+    "BiomeRainEventDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeRainEventDef",
+      "description": "A rain event, the scenario EventDef shape with kind rain.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["rain"],
+          "description": "Always rain."
+        },
+        "atGameDays": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 28,
+          "description": "Start, game day of the 28-day year (design class).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "durationGameDays": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 10,
+          "description": "Length of the rain (design class).",
+          "x-unit": "GameDays",
+          "x-class": "design"
+        },
+        "intensityFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Intensity 0 to 1.",
+          "x-unit": "Fraction"
+        }
+      }
+    },
+    "BiomeLightDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomeLightDef",
+      "description": "Light (stored for M3.1).",
+      "properties": {
+        "canopyShadeFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Canopy shade over the whole biome.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "nightFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Annual mean share of the day that is night.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        }
+      }
+    },
+    "BiomePileRuleDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomePileRuleDef",
+      "description": "A food pile rule (ADR-009 5.1; ADR-012 G1). With nearKind: perObjectCount piles per object of that kind and no count or distances.",
+      "x-optional": ["pileCount", "distanceMinCm", "distanceMaxCm", "nearKind", "perObjectCount"],
+      "properties": {
+        "food": {
+          "type": "string",
+          "enum": ["honeydew", "nectar", "sugar", "prey", "seeds", "human"],
+          "description": "Food type."
+        },
+        "pileCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Piles placed at a distance from the entrance (not with nearKind).",
+          "x-unit": "Count"
+        },
+        "distanceMinCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "Nearest distance from the entrance (not with nearKind).",
+          "x-unit": "Cm"
+        },
+        "distanceMaxCm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4000,
+          "description": "Farthest distance from the entrance (not with nearKind).",
+          "x-unit": "Cm"
+        },
+        "radiusCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Pile radius.",
+          "x-unit": "Cm"
+        },
+        "stockUg": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "Initial stock (design value, no time scaling).",
+          "x-unit": "Ug",
+          "x-class": "stock"
+        },
+        "renewUgPerGameDay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "Renewal per game day (design class).",
+          "x-unit": "PerGameDay",
+          "x-class": "design"
+        },
+        "capUg": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000,
+          "description": "Stock cap.",
+          "x-unit": "Ug",
+          "x-class": "stock"
+        },
+        "qualityQ8": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Scales the food trail laid from this pile.",
+          "x-unit": "Q8"
+        },
+        "region": {
+          "type": "string",
+          "description": "`any` or the name of a region.",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "nearKind": {
+          "type": "string",
+          "description": "Surface kind name: one pile group at each object of this kind (G1).",
+          "pattern": "^[A-Z][A-Z_]*$"
+        },
+        "perObjectCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Piles per object of nearKind.",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "BiomePredatorDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomePredatorDef",
+      "description": "Reserved for M3.5.",
+      "properties": {
+        "animal": {
+          "type": "string",
+          "description": "Animal id.",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "densityPerSquareMetreCount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Animals per square metre.",
+          "x-unit": "Count"
+        }
+      }
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}
