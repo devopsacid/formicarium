@@ -1258,3 +1258,137 @@ These keys of the ADR text therefore have other names. S-TER reads the new names
   tuning key exists for it. S-TER needs a design value from the game-designer.
 - `moundHeightMaxCm`, `moundHeatCoreC` (species mechanics) and the `biome.<id>.blurb` i18n keys
   belong to the *Formica* lane and UI-3D.
+
+---
+
+## Addendum 2026-12-11: S-TER pre-build rulings (architect, lane `ster-rule`)
+
+Rulings on `docs/design/environments.md` §11 (commit `a8d95ff`, cited as EN§11.x), checked
+against main `a8d95ff` before S-TER starts. Where this addendum and the body or earlier addenda
+differ, this addendum wins. S-TER records what it built in its own "as built" addendum.
+
+### 1. Rain indoors: option (c), a per-kind `roofedFlag`
+
+**Decision.** `surfaces.json` kinds gain a required boolean **`roofedFlag`**: `true` for FLOOR,
+`false` for every other kind. §2.4 item 5 "Rain in" now reads: *every environment cell whose
+`dominant` kind is not roofed gains this cadence's rain.* Flow, infiltration and evaporation are
+unchanged, so water that runs in under the door gap stays indoors until it evaporates (FLOOR
+infiltration stays 0).
+
+| Option | Verdict | Why |
+| --- | --- | --- |
+| (a) skip FLOOR-dominant cells, as EN§11.6 words it | rejected | Same sim behaviour as (c), but a kind id hard-coded in `runoff.ts`. A later indoor or covered kind (M5.1 rooms, a porch, a shed) would need a code change and another ADR edit. |
+| (b) FLOOR infiltration 60 | rejected | A data hack: FLOOR becomes a drain, so the water that flows in under the door also vanishes, and the kitchen's "dry floor, wet doorway" reads wrong. It also hides the meaning of the value from the data review. |
+| (c) `roofedFlag` per kind | **accepted** | Data names the property; the code reads a per-kind byte table like `walkQ8` and `infilHq`. Same cost as (a). |
+
+**Determinism and hash scope.** The rule is a table lookup `roofed[dominant[e]]` built at init;
+no draw, no float, no new state. `surfaces.json` is hashed only when `scenario.biome` is set
+(D-ENV addendum §4), so only `env-*` data hashes move. FLOOR exists only in `urban`, so only
+`env-urban` behaviour changes. No S-TER code is merged yet and no env golden exists, so no pinned
+hash moves; trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony
+`f04fd50efbf24d3e` and the m2-nest save `2cfa28083de8ee20` must stay as they are.
+
+**Format impact: none.** No new plane (the flag is per kind, read through the derived `dominant`
+plane), no TERRAIN section word (§2.7), no save field, no `water` or `terrain` format change
+(P3, both format 1), no `PROTOCOL_VERSION` bump. The views need nothing: the rain overlay may
+ignore it in ENV.
+
+**Instructions for S-TER.**
+
+1. `surfaces.schema.json`: add `roofedFlag` (boolean, required, `Flag` suffix per ADR-005 §3)
+   and bump `surfaces.json` `schemaVersion` 1 → 2 (a shape change, §3.3 and ADR-005 §9). Run
+   `pnpm gen:data`.
+2. Runtime: a `roofed` Uint8 table of 64 entries next to `walkQ8` and `infilHq`.
+3. Rain in skips roofed cells; the ledger's "rained" counts only what was added, so
+   `Σ water + out = in` stays exact.
+4. Test: in `env-urban` with the heavy event, every FLOOR-dominant environment cell has
+   `waterHq` 0 at the event's end unless a neighbour sent it water; a flat all-FLOOR test world
+   stays dry under rain.
+
+### 2. Runoff order and edge drain (EN§11.1): confirmed, with three additions
+
+The six-step order of EN§11.1 (rain in, freeze `F` and `L`, flow, `waterHq = F + out`,
+infiltration, evaporation) is consistent with §2.4 item 5, which names the terms but not their
+order. It is now the rule. The edge drain (a missing neighbour counts as level `groundHq[c]` with
+no water, so `t = min(F[c] >> 2, (F[c] × flowQ8) >> 10)`, booked as drained; without
+`edgeDrainFlag` the side is skipped) is the §2.4 "outflow only when `edgeDrainFlag`" made exact.
+A cell still sends at most `4 × (F >> 2) ≤ F`, so depths stay non-negative and water is conserved.
+
+Additions:
+
+- `wetCellCount` (§2.4 item 3) is the number of environment cells with `waterHq > 0` after step 6,
+  written once per cadence.
+- The ledger books step 1 as rained, step 3 edge transfers as drained, step 5 as infiltrated and
+  step 6 as evaporated.
+- `runoffFlowFraction` (`tuning.terrain`, schema maximum 0.5, runtime `flowQ8 =
+  Math.round(f × 256)` at init) is accepted. `(ΔL × 128) >> 10` stays far below 2^31 for any
+  Uint16 levels.
+
+### 3. Per-cadence amounts (EN§11.1): confirmed, with an overflow-safe form
+
+The stateless formula is right and needs no hash or save word: with `A` in milli-hq per game hour
+and 6 cadences per game hour, the per-cadence amounts sum exactly to `A / 1000` hq per game hour.
+But its int32 claim holds only for `A ≤ 357,913` (about 89 mm per game hour). The schemas allow
+more: `rain.fullIntensityMmPerGameHour` up to 100 (A = 400,000) and `infiltrationMmPerGameHour`
+up to 200 (A = 800,000). ADR-002 §1 makes flooring division exact below 2^31. **S-TER uses the
+split form**, which is equal for every `A` and keeps every product below 2^31:
+
+```ts
+// at init, per rate: A = Math.round(mmPerGameHour * 4000); q = Math.floor(A / 6000); r = A - q * 6000;
+// per cadence, n = Math.floor(tick / 50), m = n % 6000:
+amount = q + Math.floor(((m + 1) * r) / 6000) - Math.floor((m * r) / 6000);
+```
+
+The rain rate of an event is `fullIntensityMmPerGameHour × intensityFraction`, converted once when
+the event is loaded. A unit test checks that 6,000 consecutive cadences sum to exactly `A` hq for
+`A` in {0, 1, 1,599, 5,999, 6,000, 400,000, 800,000}.
+
+### 4. WALL foundation through the cap hook (EN§11.2): confirmed
+
+`surfaces.WALL.capMaterialId` 8 (BEDROCK) with `capDepthCm` 100 uses the §2.3 field ("an ADR-006
+§3.1 material id or none") and the §2.5 hook as written; no ADR rule changes. BEDROCK's ADR-006
+§3.1 properties (not passable, not diggable, anchors) are what a footing needs. The table's note
+"outside the section and padding" describes where the generator puts it, not a rule that it may
+appear nowhere else. `stoneBonus` keys on STONE only (`packages/sim/src/climate.ts`), so the
+footing is not warm, as EN§11.2 intends.
+
+Conditions for S-TER:
+
+- Widening `capDepthCm`'s schema maximum 32 → 200 is a range change, not a shape change: no
+  `schemaVersion` bump for it (the roofed flag of §1 bumps surfaces anyway).
+- The hook clamps the cap to the section: rows `0 … min(capDepthCm, D) − 1` (ADR-006 §2,
+  `D` ≤ 200).
+- Accepted cosmetic gap: the nest view and cell info will label the footing "Bedrock"
+  (`nest.material.bedrock`) in near-black. A "foundation" label would need a material id or a
+  view rule; not in ENV.
+- The bin and bench WALL discs getting the same column is accepted (EN§11.2).
+
+### 5. `soilVariant` on terrain rules (EN§11.3): confirmed
+
+An optional `soilVariant` that names one of `soil.variants[].name` is consistent with G9 (the pick
+is a pure function of the seed, draw `TERRAIN_KEY + 7 × 2^24`) and with §2.6: picking before stage
+3 moves no draw, a skipped rule draws nothing, and every rule keeps the draw keys of its file
+index. The biome `schemaVersion` 1 → 2 for all four files is required by §3.3 and ADR-005 §9 (the
+loader reads only the current version). Only `env-*` data hashes move; no golden is affected.
+Validation as EN§11.3: allowed only when `soil` has `variants`, and the name must exist.
+
+### 6. Other EN§11 items
+
+- EN§11.6 storm-time infiltration (SHORT_GRASS 10, the three litters 10, PAVING 5) and EN§11.4
+  (A1–A4e, the dry-spell windows) are data values inside existing fields: no ADR conflict.
+- EN§11.6 "area-weighted infiltration plane" is deferred to M3.2 as proposed; it would change
+  §2.4 item 5 and needs an addendum then.
+- EN§11.7 row 7 is replaced by §1 above: `roofedFlag` in `surfaces.json`, not a FLOOR rule and
+  not the infiltration fallback.
+
+### 7. S-TER checklist from this addendum
+
+| # | Item | Kind |
+| --- | --- | --- |
+| 1 | `roofedFlag` in `surfaces.schema.json` and `surfaces.json` (FLOOR `true`), surfaces `schemaVersion` 2 | data, schema |
+| 2 | Rain in skips roofed `dominant` cells | sim |
+| 3 | EN§11.1 cadence order, edge drain, `wetCellCount` and ledger booking as §2 | sim |
+| 4 | Split-form per-cadence amounts (§3) with the sum test | sim |
+| 5 | WALL cap BEDROCK 100, `capDepthCm` maximum 200, cap clamped to `D` | data, sim |
+| 6 | `soilVariant`, biome `schemaVersion` 2 in all four files, steppe SAND rule split | data, schema |
+| 7 | Legacy and M2 hashes unchanged (`legacy-canonical.json` test and the four goldens) | gate |
