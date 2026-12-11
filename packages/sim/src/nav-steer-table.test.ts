@@ -108,10 +108,13 @@ describe('the next-step table equals the neighbour scan', () => {
       const ent = [next() % w, next() % w];
       for (const cx of ent) g.setSoil(0, cx, 0, 0);
       const h = harness(g, ent);
-      moved += compareAll(h, next, `seed ${seed}`);
-      // the tables are built once per field and commit, not per steer
-      expect(h.nav.stats.tableBuilds).toBeGreaterThan(0);
-      expect(h.nav.stats.tableBuilds).toBeLessThanOrEqual(FIELD_COUNT);
+      moved += compareAll(h, stream(seed), `seed ${seed}`);
+      // entries are computed once per cell and commit, not per steer: a second pass is all hits
+      const built = h.nav.stats.tableBuilds;
+      expect(built).toBeGreaterThan(0);
+      expect(built).toBeLessThanOrEqual(w * d * FIELD_COUNT);
+      compareAll(h, stream(seed), `seed ${seed} again`);
+      expect(h.nav.stats.tableBuilds).toBe(built);
     }
     expect(moved).toBeGreaterThan(500); // the table path is exercised, not only the early exits
   });

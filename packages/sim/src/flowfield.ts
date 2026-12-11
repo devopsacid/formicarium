@@ -68,6 +68,8 @@ export interface NavigationStats {
   /** Field recomputations and relaxations run so far (tests, benches). */
   recomputes: number;
   relaxations: number;
+  /** Next-step table entries computed so far (cache misses of `steer`). */
+  tableBuilds: number;
 }
 
 export class FlowFields {
@@ -275,7 +277,7 @@ export class NestNavigation {
   readonly rooms: RoomMap;
   readonly fields: FlowFields;
   readonly climate: NestClimate;
-  readonly stats: NavigationStats = { recomputes: 0, relaxations: 0 };
+  readonly stats: NavigationStats = { recomputes: 0, relaxations: 0, tableBuilds: 0 };
   readonly #raw: Uint8Array[] = [];
   readonly #list: Int32Array;
   // cached plane references and section sizes for the hot queries (fixed arrays, sizes set at commit)
@@ -286,6 +288,16 @@ export class NestNavigation {
   readonly #statePlanes: Uint16Array[] = [];
   readonly #idPlanes: Uint16Array[] = [];
   readonly #capPlanes: Uint8Array[] = [];
+  /**
+   * Per row and field (`row * FIELD_COUNT + f`): a lazy cache of the step `steer` takes from each
+   * plane cell. An entry is `version << 4 | k` (k = N, E, S, W, NE, SE, SW, NW or NO_STEP) and
+   * is valid only while its version equals `#ver` of the field. Every topology commit, environment
+   * recompute and reseed of a row bumps the versions of its fields, which invalidates the whole
+   * row at once with no rebuild cost; a cell is computed on the first steer that needs it. When a
+   * version would wrap, the table is cleared. Derived (not hashed, not saved), preallocated.
+   */
+  readonly #next: Uint16Array[] = [];
+  readonly #ver: Uint16Array;
   /** Per row: the raw seed counts QUEEN, STORE, ENTRY of the last scan. */
   readonly #counts: Int32Array;
   /** Per row: the plane indices of the EXIT seeds of the last scan, -1 = none. */
@@ -310,11 +322,15 @@ export class NestNavigation {
     this.#w = new Int32Array(nests.soil.rows);
     this.#d = new Int32Array(nests.soil.rows);
     for (let r = 0; r < nests.soil.rows; r++) {
-      for (let f = 0; f < FIELD_COUNT; f++) this.#fieldPlanes.push(this.fields.data(r, f));
+      for (let f = 0; f < FIELD_COUNT; f++) {
+        this.#fieldPlanes.push(this.fields.data(r, f));
+        this.#next.push(new Uint16Array(this.fields.planeSize));
+      }
       this.#statePlanes.push(this.fields.state(r));
       this.#idPlanes.push(this.rooms.ids(r));
       this.#capPlanes.push(this.rooms.tunnelCapacity(r));
     }
+    this.#ver = new Uint16Array(nests.soil.rows * FIELD_COUNT).fill(1);
     this.#counts = new Int32Array(nests.soil.rows * 3);
     this.#exitCells = new Int32Array(nests.soil.rows * MAX_ENTRANCES_PER_NEST).fill(-1);
     nests.soil.onTopologyCommit((row) => this.commit(row));
@@ -325,6 +341,7 @@ export class NestNavigation {
   /** Rebuild every derived structure of a row from the planes (run by the topology commit). */
   commit(row: number): void {
     const s = this.soil;
+    this.#invalidate(row);
     this.#w[row] = s.isFilled(row) ? s.width(row) : 0;
     this.#d[row] = s.isFilled(row) ? s.depth(row) : 0;
     if (!s.isFilled(row)) {
@@ -351,6 +368,7 @@ export class NestNavigation {
   environment(row: number): void {
     if (!this.soil.isFilled(row)) return;
     if (!this.climate.recompute(row)) return;
+    this.#invalidate(row);
     this.fields.prev(row).set(this.fields.state(row));
     this.#listN = 0;
     this.#seedsAndFields(row, false);
@@ -381,6 +399,7 @@ export class NestNavigation {
    */
   reseed(row: number): void {
     if (!this.soil.isFilled(row)) return;
+    this.#invalidate(row);
     this.fields.prev(row).set(this.fields.state(row));
     this.#listN = 0;
     this.#seedsAndFields(row, false);
@@ -662,10 +681,51 @@ export class NestNavigation {
       if (tcx >= 0 && tcy >= 0 && tcx < w && tcy < d && ids[(tcy + HEAD) * stride + tcx] === rid)
         return;
     }
+    const key = row * FIELD_COUNT + field;
+    const table = this.#next[key] as Uint16Array;
+    const e = table[idx] as number;
+    let bk: number;
+    if (e >> 4 === (this.#ver[key] as number)) bk = e & 15;
+    else {
+      bk = this.#scanStep(row, f, idx, cx, cy, w, d);
+      table[idx] = ((this.#ver[key] as number) << 4) | bk;
+      this.stats.tableBuilds++;
+    }
+    if (bk === NO_STEP) return;
+    out[0] = (cx + (STEP_X[bk] as number)) * 256 + 128 - x;
+    out[1] = (cy + (STEP_Y[bk] as number)) * 256 + 128 - y;
+  }
+
+  /** Invalidate the step caches of every field of a row. */
+  #invalidate(row: number): void {
+    for (let f = 0; f < FIELD_COUNT; f++) {
+      const key = row * FIELD_COUNT + f;
+      const v = (this.#ver[key] as number) + 1;
+      if (v > 4095) {
+        (this.#next[key] as Uint16Array).fill(0);
+        this.#ver[key] = 1;
+      } else this.#ver[key] = v;
+    }
+  }
+
+  /**
+   * The step from the cell `(cx, cy)` (plane index `idx`, cost `f[idx]` neither 0 nor
+   * unreachable): the first lowest of N, E, S, W, NE, SE, SW, NW that improves on the cell, a
+   * diagonal not cutting a rock corner; NO_STEP when none does. No allocation.
+   */
+  #scanStep(
+    row: number,
+    f: Uint16Array,
+    idx: number,
+    cx: number,
+    cy: number,
+    w: number,
+    d: number,
+  ): number {
     const state = this.#statePlanes[row] as Uint16Array;
-    let best = v;
-    let bk = -1;
-    // N, E, S, W, NE, SE, SW, NW; a diagonal must not cut a rock corner
+    const stride = this.#stride;
+    let best = f[idx] as number;
+    let bk = NO_STEP;
     for (let k = 0; k < 8; k++) {
       const dx = STEP_X[k] as number;
       const dy = STEP_Y[k] as number;
@@ -679,9 +739,7 @@ export class NestNavigation {
       best = nv;
       bk = k;
     }
-    if (bk < 0) return;
-    out[0] = (cx + (STEP_X[bk] as number)) * 256 + 128 - x;
-    out[1] = (cy + (STEP_Y[bk] as number)) * 256 + 128 - y;
+    return bk;
   }
 
   /**
@@ -766,6 +824,8 @@ export class NestNavigation {
   }
 }
 
+/** Step cache entry: no neighbour improves on the cell. */
+const NO_STEP = 15;
 const STEP_X = Int8Array.from([0, 1, 0, -1, 1, 1, -1, -1]);
 const STEP_Y = Int8Array.from([-1, 0, 1, 0, -1, 1, 1, -1]);
 
