@@ -103,12 +103,13 @@ describe('terrain store: decode', () => {
     expect(drain(s)).toHaveLength(68);
   });
 
-  it('keeps water that arrives before the terrain out, and tints after', () => {
+  it('holds the latest water message that arrives before the terrain, and applies it with the terrain', () => {
     const s = new TerrainStore('dark');
-    s.applyWater(readWater(buildWaterFixture('hills'))); // no terrain yet: ignored
+    s.applyWater(readWater(buildWaterFixture('hills'))); // no terrain yet: held
     expect(s.waterAt(60, 50)).toBe(0);
     sendFixture(s);
-    s.applyWater(readWater(buildWaterFixture('hills')));
+    expect(s.waterAt(60, 50)).toBe(400);
+    expect(drain(s)).toHaveLength(CHUNKS);
     expect(s.waterAt(60, 50)).toBe(400);
     expect(s.waterAt(5, 5)).toBe(0);
     // the pond bed (60, 50) lies below the water surface of its cell, a dry cell has no depth
@@ -118,7 +119,7 @@ describe('terrain store: decode', () => {
     expect(s.info?.wetCells).toBeGreaterThan(0);
   });
 
-  it('ignores a water plane of another size', () => {
+  it('does not apply a water plane of another size', () => {
     const s = new TerrainStore('dark');
     sendFixture(s);
     s.applyWater(

@@ -46,6 +46,8 @@ export class TerrainStore {
   private water: Uint16Array | null = null;
   /** Mean height of the 64 cells of each environment cell (the sim's `groundHq`). */
   private ground: Uint16Array | null = null;
+  /** The latest `water` message that arrived before its terrain. */
+  private pending: WaterMessage | null = null;
   private wet = 0;
   private theme: CanvasTheme;
   /** Bumped by every message that changed something. */
@@ -148,6 +150,11 @@ export class TerrainStore {
       objects: this.readObjects(reader),
     });
     if (m.complete) this.computeGround(m);
+    const held = this.pending;
+    if (m.complete && held !== null && held.ew === m.ew && held.eh === m.eh) {
+      this.pending = null;
+      this.applyWaterNow(m, held);
+    }
     for (const c of changed) {
       this.mark(c.cx, c.cy);
       this.mark(c.cx - 1, c.cy);
@@ -161,7 +168,21 @@ export class TerrainStore {
   /** Merge a `water` message: the chunks holding a changed environment cell become dirty. */
   applyWater(msg: WaterMessage): void {
     const m = this.mirror;
-    if (m === null || msg.ew !== m.ew || msg.eh !== m.eh) return;
+    if (m === null || !m.complete || msg.ew !== m.ew || msg.eh !== m.eh) {
+      // hold the latest message until the terrain it belongs to has arrived (ADR-012 addendum)
+      this.pending = {
+        ew: msg.ew,
+        eh: msg.eh,
+        wetCellCount: msg.wetCellCount,
+        depthHq: msg.depthHq.slice(),
+      };
+      return;
+    }
+    this.pending = null;
+    this.applyWaterNow(m, msg);
+  }
+
+  private applyWaterNow(m: TerrainMirror, msg: WaterMessage): void {
     const prev = this.water;
     if (prev === null) {
       this.water = msg.depthHq.slice();
