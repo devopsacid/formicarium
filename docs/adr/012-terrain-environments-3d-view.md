@@ -1128,3 +1128,133 @@ as `version`.
 **Tests.** `terrain.test.ts` (constants, byte layout, round trips, validation on encode and read,
 parts, mirror, water, fixtures) and the version assertions of the `v2`–`v5` contract tests, which
 now expect protocol 6 (the save-header test also checks that a protocol 5 save is refused).
+
+---
+
+## Addendum 2026-12-11: D-ENV as built (developer, lane `d-env`)
+
+Lane D-ENV built the data side of this ADR in `packages/data`, plus the schema list and the
+`design-env-numbers` pseudo key in `packages/tools/src/gen-data-types.ts`. Nothing in `sim`,
+`protocol`, `render` or `ui` changed. The values are those of
+`docs/design/environments.md` unless a row below says otherwise.
+
+### 1. What exists
+
+| Item | File | Notes |
+| --- | --- | --- |
+| Surface kinds | `schema/surfaces.schema.json`, `src/surfaces.json` | 19 kinds as an object keyed by the §2.3 names (`BARE` … `TRUNK`), each with `kindId`. The TRUNK row is kind 18 (G1). `walkSpeedFraction` has a schema maximum of 1.25 (G5); no shipped row is above 1 (PAVING and FLOOR stay 1.0, there is no source). |
+| Environment materials | `schema/materials-env.schema.json`, `src/materials-env.json` | THATCH 9, LOESS 10, GRAVEL 11 (G8), the `MaterialDef` row shape of `materials.json`. `materials.json` is untouched. |
+| Biomes | `schema/biome.schema.json`, `src/biomes/{garden,forest_floor,steppe,urban}.json` | §3.1 blocks, plus `relief.steps` (G3, G4), region `shape` and `canopyShadeFraction` (G2), pile `nearKind` and `perObjectCount` (G1), `tuningOverrides` (G6) and soil `variants` (G9). There is no `garden_warm` file (E5). |
+| Terrain tuning | `schema/tuning.schema.json`, `src/tuning.json` (`terrain` section) | Slope curves, wade and block depths, drown hazard, entrance flood depth, evaporation, `surfacePeakHour`, `annualDampingDepthCm`, `aspectSunGainC`. |
+| Scenarios | `src/scenarios-env.json`; scenario field `biome` | `env-garden`, `env-forest`, `env-steppe`, `env-urban`, `bench-20k-terrain`, `env-golden`. Exported as `ENV_SCENARIOS`; `ENV_DATA_FILES` carries them. |
+| Hash | `canonical.ts` | See 4. |
+| Validators | `env-rules.ts`, `validate.ts` | `validateSurfaces`, `validateMaterialsEnv`, `validateBiome`, `ruleBiomeScenario`, `TUNING_OVERRIDE_ALLOWLIST`, `SURFACE_KIND_NAMES`. |
+| Generated types | `src/generated/types.ts` | `pnpm gen:data` (the three new schemas are in `SCHEMA_NAMES`). |
+
+### 2. Key names changed by the unit-suffix rule
+
+ADR-005 §3 requires every numeric key to end with its unit suffix, and `lintSchema` enforces it.
+These keys of the ADR text therefore have other names. S-TER reads the new names.
+
+| ADR or ENV-C name | Built name |
+| --- | --- |
+| `biome.rain.mmPerGameHourAtFull` | `rain.fullIntensityMmPerGameHour` |
+| `terrain.basins.count` | `terrain.basins.basinCount` |
+| pile rule `count` | `pileCount` |
+| soil variant `weight` | `weightCount` (integer 1 to 100, cumulative integer pick) |
+| predator `densityPerSquareMetre` | `densityPerSquareMetreCount` |
+| ENV-C `indoorTemperatureC` = `max(20, outdoor daily mean + 2)` | `indoorTemperatureC` 20 (the floor) and `indoorOverOutdoorC` 2 |
+| ENV-C `slopeSpeed` breakpoints | `terrain.slopeSpeedUphill` and `slopeSpeedDownhill`, arrays of `{ gradeRatio, speedFraction }`; `gradeRatio` is `gradQ6 / 64` (0, 0.578125, 1, 1.984375 for gradQ6 0, 37, 64, 127) |
+
+`UNIT_SUFFIXES` gains `Hour` and `Hours` (clock hours, `docs/design/environments.md` §0).
+
+### 3. Structure decisions where the ADR left room
+
+1. **Region parameters.** Rule modes `rect`, `line` and `joints` take their extent from a named
+   region (`region` is required and not `any`); `noise` and `scatter` take `any` or a region.
+   A `line` rule is a thin region with `gapCount` and `gapWidthCm`. A `scatter` rule has exactly
+   one of `perSquareMetreCount` and `totalCount`, a diameter `sizeMinCm`..`sizeMaxCm`, an optional
+   capsule length and an optional height range in mm. The validator rejects parameters that the
+   mode does not use. `over` lists kind names, or `ALL`.
+2. **Soil.** `biome.soil` is either one block (bands, stones, roots, groundwater, moisture) or
+   `variants` only; mixing the two is rejected. Bands may mix `topsoil`, `clay`, `sand`, `loose`
+   and the G8 names `thatch`, `loess`, `gravel`. The urban `soil` carries `cavityCount`,
+   `cavityWidthCm` and `cavityHeightCm` (read later by MS). Steppe variants are `loess` (weight 3)
+   and `sand` (weight 1); ENV-C names loess as the default and gives no weights, so the 3 : 1 is a
+   design value.
+3. **Overrides.** `tuningOverrides` has the three allow-listed leaves as typed properties, so any
+   other key is "unknown" at the schema. `ruleTuningOverrides` also checks, against the tuning
+   schema document, that each key exists there, keeps its unit suffix and that its value is inside
+   the tuning range. A test pins that the biome schema ranges equal the tuning schema ranges.
+   To make the ENV-C values legal the tuning schema ranges were widened (values unchanged, and a
+   schema is not hashed): `water.rainGroundwaterRiseCm` minimum 10 to 0 (steppe: no perched water
+   table), `climate.moundBonusC` maximum 5 to 10 (forest thatch 6; ENV-C's own range is 3 to 10).
+   The forest carries the three overrides at biome level; the steppe carries per-variant
+   overrides; the urban carries the three at biome level (`moundBonusC` 0, no mound); the garden
+   has none.
+4. **Height budget.** The validator checks that the lowest generated height (`baseMm` minus the
+   octave amplitudes, the deepest basin and the pond) is not below zero, and that the highest
+   (base, octaves, steps and the tallest raising placement) fits the Uint16 plane (16,383 mm).
+5. **Rain.** `rain.defaultEvents` uses the scenario `rain` event shape; the validator requires one
+   event per `rainDaysPerYearCount`, sorted, non-overlapping and ending inside the 28-day year.
+   Event days are design values: ten per year in the garden, forest and steppe (intensities sum to
+   1.5, which is mean 0.15 with one heavy event; the forest is × 0.75), four in the urban (sum 1.2,
+   the heavy event on game day 16.5). The steppe has no event between game days 9 and 16: ENV-C §1.4
+   says "7 game days, game days 9–13", which does not agree with itself, so the wider window is
+   kept free.
+6. **Entrances and landing.** A biome scenario with a founding nest must land on the biome entrance
+   (`ruleBiomeScenario`), and its world size must equal the biome's.
+
+### 4. Hash and legacy bytes
+
+- `hashedDataFor` adds `biome`, `surfaces` and `materialsEnv` only when `scenario.biome` is set. A
+  biome scenario also counts as an M2 scenario for hashing (it hashes `materials`, the full
+  tuning and the M2 species keys), because its soil comes from the biome.
+- The `terrain` tuning section is hashed only by biome scenarios (`ENV_TUNING_SECTIONS`). Every
+  other scenario hashes the tuning without it, so adding the section moved no hash.
+- `packages/data/src/legacy-canonical.json` holds the SHA-256 of the canonical JSON of all 28
+  legacy and M2 scenarios, taken at `2fe52b9` before any D-ENV change. `env-data.test.ts`
+  recomputes them. They are equal, which is a stronger statement than the four golden hashes
+  (trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony `f04fd50efbf24d3e`,
+  m2-nest save `2cfa28083de8ee20`), which stay as they were.
+- `SCHEMAS` is unchanged (seven entries); the three new schemas are in `ENV_SCHEMAS`, because the
+  sim's loader-coverage test counts `SCHEMAS`.
+- The env scenarios are built on the `m2-nest` founding colony (and `bench-20k-nest` for
+  `bench-20k-terrain`), not on `m1-colony`. A biome soil needs the M2 section nest; the §3.3 text
+  "the m1-colony founders and nest template" cannot be met with the flat M1 chamber. They list no
+  piles of their own (the biome `pileRules` supply them, except the bench, which keeps its fixed
+  piles) and no events (the biome supplies them), except one rain event in `bench-20k-terrain`
+  and `env-golden`.
+
+### 5. Content decisions and approximations
+
+- **TRUNK heights.** ENV-C gives no tree height. The TRUNK rules carry design heights of 2,000 to
+  4,000 mm (garden) and 3,000 to 4,000 mm (forest, urban), the schema maximum; R3D may scale the
+  view. They are not in the sim plane (G1).
+- **Roots near trunks.** `terrain.rules` have no `nearKind` (G1 adds it to piles only), so the
+  forest's "1 ridge per m² near trunks" is a plain scatter at 0.3 per m².
+- **Seasonal piles.** The pile rule has no season window (that waits for M3.4). Nectar, elaiosome
+  seeds, resin and the caterpillar pulse are left out; the seed and prey piles of the steppe and
+  the other renewing piles are always on.
+- **Steppe sand.** The sand cover is 0.06 for both soil variants; ENV-C's 0.6 for the `sand`
+  variant needs a rule that depends on the picked variant (S-TER question).
+- **Urban wall foundation.** The impassable column under the house wall has no field; it needs an
+  S-TER or MS decision.
+- **Kerb.** A step (`axis y`, 12 cm, `widthCm` 2, street on the low side), not a WALL line (G4).
+- **Walk factors** for BARE, PAVING and FLOOR are 1.0; blocking kinds are 0.
+- **Sources.** Every `x-sourced` value (surfaces, materials-env, biome climate, rain, light and
+  soil) has a `sources` entry with a bibliography key, the confidence code and `verify`; the
+  pseudo key `design-env-numbers` (reasoning in `docs/design/environments.md`) is generated next
+  to `design-m2-numbers` by `gen-data-types.ts`. `docs/design/bibliography.md` is unchanged, so
+  `bibliography.json` only gained that pseudo entry.
+
+### 6. Left for later lanes
+
+- `packages/sim/src/runtime/` conversion (`TerrainRuntime`, the 256-entry slope table, walk Q8,
+  height `hq`, the `evapMmPerGameHour` accumulator) is S-TER's, because this lane did not touch
+  sim.
+- `fm data-report` does not list the new files' review rows yet.
+- The runoff flow constant `flowQ8` of §2.4 item 5 has no number in this ADR or in ENV-C, so no
+  tuning key exists for it. S-TER needs a design value from the game-designer.
+- `moundHeightMaxCm`, `moundHeatCoreC` (species mechanics) and the `biome.<id>.blurb` i18n keys
+  belong to the *Formica* lane and UI-3D.
