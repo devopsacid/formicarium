@@ -121,8 +121,10 @@ export interface RuntimeCarve {
 export interface RuntimeSoilBand {
   /** Bottom of the band in cells below the ground line. */
   toDepth: number;
-  /** Cumulative weights, Q16, in the order topsoil, clay, sand, loose (material ids 1..4); the last is 65,536. */
-  cumQ16: [number, number, number, number];
+  /** Cumulative weights, Q16, in the order of `ids`; the last is 65,536. */
+  cumQ16: number[];
+  /** Material ids in cumulative order; absent means topsoil, clay, sand, loose (1..4). A biome band lists its own, with THATCH 9, LOESS 10, GRAVEL 11. */
+  ids?: number[];
 }
 
 /** The soil block in integers (ADR-006 section 3.3): draws compare against these thresholds. */
@@ -173,7 +175,7 @@ export interface RuntimeScenario {
   piles: RuntimePile[];
 }
 
-function pileOf(p: PileDef, foods: RuntimeFoods, where: string): RuntimePile {
+export function pileOf(p: PileDef, foods: RuntimeFoods, where: string): RuntimePile {
   const food = foodIndex(p.food);
   const cap = p.capUg === undefined ? p.stockUg : p.capUg;
   return {
@@ -193,18 +195,33 @@ function pileOf(p: PileDef, foods: RuntimeFoods, where: string): RuntimePile {
 }
 
 const SOIL_ORDER = ['topsoil', 'clay', 'sand', 'loose'] as const;
+/** Order of a biome band: the legacy four, then the ADR-012 G8 materials (ids 9, 10, 11). */
+const BIOME_SOIL_ORDER = [...SOIL_ORDER, 'thatch', 'loess', 'gravel'] as const;
+const SOIL_IDS: Readonly<Record<string, number>> = {
+  topsoil: 1,
+  clay: 2,
+  sand: 3,
+  loose: 4,
+  thatch: 9,
+  loess: 10,
+  gravel: 11,
+};
 
-function soilOf(soil: SoilDef, sectionW: number, sectionD: number): RuntimeSoil {
+function soilOf(soil: SoilDef, sectionW: number, sectionD: number, biome: boolean): RuntimeSoil {
   return {
     bands: soil.bands.map((b) => {
       const cum: number[] = [];
+      const ids: number[] = [];
       let acc = 0;
-      for (const m of SOIL_ORDER) {
-        acc += b.materialWeights[m] ?? 0;
+      for (const m of biome ? BIOME_SOIL_ORDER : SOIL_ORDER) {
+        const w = b.materialWeights[m] ?? 0;
+        if (biome && w === 0 && cum.length >= SOIL_ORDER.length) continue; // unused extra material
+        acc += w;
         cum.push(Math.round(acc * 65_536));
+        ids.push(SOIL_IDS[m] as number);
       }
-      cum[3] = 65_536;
-      return { toDepth: b.toDepthCm, cumQ16: cum as RuntimeSoilBand['cumQ16'] };
+      cum[cum.length - 1] = 65_536;
+      return { toDepth: b.toDepthCm, cumQ16: cum, ids };
     }),
     stoneCount: Math.round((soil.stones.perSquareMetreCount * sectionW * sectionD) / 10_000),
     stoneRadiusMinPu: Math.round(soil.stones.radiusMinCm * PU_PER_CM),
@@ -273,7 +290,7 @@ export function convertScenario(
             tag: ZONE_BY_NAME[c.tag],
           })),
           entranceX: [...(m2.entranceXCm ?? [])],
-          soil: soilOf(s.soil, m2.sectionWidthCm, m2.sectionDepthCm),
+          soil: soilOf(s.soil, m2.sectionWidthCm, m2.sectionDepthCm, s.biome !== undefined),
         };
   const f = s.founders;
   const founders: RuntimeFounders | null =

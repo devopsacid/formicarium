@@ -49,6 +49,8 @@ export const grainsOf = (b: number): number => b & 15;
 export const markByte = (tag: number, bits: number): number => (tag << 4) | bits;
 export const tagOf = (m: number): number => m >> 4;
 
+/** Material ids of a legacy band's four cumulative weights. */
+const LEGACY_BAND_IDS: readonly number[] = [1, 2, 3, 4];
 const BEDROCK_BYTE = soilByte(Material.BEDROCK, GRAINS_PER_CELL);
 const ceil64 = (n: number): number => (n + 63) & ~63;
 /** Draw `n`-way from a uint32 (`u * n` stays below 2^53). */
@@ -267,13 +269,16 @@ export class SoilGrid {
     for (let cy = 0; cy < d; cy++) {
       let b = 0;
       while (b < bands.length - 1 && cy >= (bands[b] as { toDepth: number }).toDepth) b++;
-      const cum = (bands[b] as { cumQ16: number[] }).cumQ16;
+      const band = bands[b] as { cumQ16: number[]; ids?: number[] };
+      const cum = band.cumQ16;
+      const ids = band.ids ?? LEGACY_BAND_IDS;
+      const last = cum.length - 1;
       const at = (cy + SOIL_HEADROOM) * stride;
       for (let cx = 0; cx < w; cx++) {
         const u = rand(seed, key, 0, base + GEN_BAND_ROW + cy, cx) >>> 16;
-        const m =
-          u < (cum[0] as number) ? 1 : u < (cum[1] as number) ? 2 : u < (cum[2] as number) ? 3 : 4;
-        s[at + cx] = soilByte(m, GRAINS_PER_CELL);
+        let k = 0;
+        while (k < last && u >= (cum[k] as number)) k++;
+        s[at + cx] = soilByte(ids[k] as number, GRAINS_PER_CELL);
       }
     }
     const rMin = Math.round(soil.stoneRadiusMinPu / 256);

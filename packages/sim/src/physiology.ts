@@ -88,6 +88,12 @@ export class PhysiologySystem implements System<World> {
    */
   visitHook: ((i: number, tick: number) => boolean) | null = null;
   /**
+   * Surface drowning (ADR-012 2.4 item 3): called once per period for each living surface worker
+   * after the outside hazard; true means the ant drowned (cause DROWNING). Null (default) in every
+   * scenario without a biome.
+   */
+  surfaceHook: ((i: number, tick: number) => boolean) | null = null;
+  /**
    * Colony to Q8 (256 = 1): the share of her rest metabolism its queen pays. The sealed founding
    * queen of M2-F pays `foundingQueenMetabolismRatio` (numbers file 3.4); null everywhere else.
    */
@@ -140,6 +146,7 @@ export class PhysiologySystem implements System<World> {
     const species0 = this.#rt.species;
     const access = this.storeAccess;
     const visitHook = this.visitHook;
+    const surfaceHook = this.surfaceHook;
 
     const reduced = ctx.reducedDetail;
     const step = reduced ? 1 : period;
@@ -168,6 +175,10 @@ export class PhysiologySystem implements System<World> {
           this.#die(cols, i, DeathCause.OUTSIDE, tick);
           continue;
         }
+      }
+      if (surfaceHook !== null && onSurface && !queen && surfaceHook(i, tick)) {
+        this.#die(cols, i, DeathCause.DROWNING, tick);
+        continue;
       }
       if (visitHook !== null && visitHook(i, tick)) continue;
 

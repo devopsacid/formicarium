@@ -3,7 +3,12 @@
  * arrays indexed by the material id of the soil byte (16 slots; ids 9-15 are reserved and inert).
  * Names carry the runtime unit.
  */
-import { MATERIAL_NAMES, type MaterialsDef } from '@formicarium/data';
+import {
+  MATERIAL_NAMES,
+  type MaterialDef,
+  type MaterialsDef,
+  type MaterialsEnvDef,
+} from '@formicarium/data';
 import { behaviourTicksOf, dielPerUpdatePerDay, q8 } from './convert.ts';
 
 const SLOTS = 16;
@@ -27,7 +32,12 @@ export interface RuntimeMaterials {
   anchor: Uint8Array;
 }
 
-export function loadMaterials(m: MaterialsDef, envPeriodTicks: number): RuntimeMaterials {
+export function loadMaterials(
+  m: MaterialsDef,
+  envPeriodTicks: number,
+  /** THATCH 9, LOESS 10 and GRAVEL 11, merged in for biome scenarios only (ADR-012 G8). */
+  env?: MaterialsEnvDef,
+): RuntimeMaterials {
   const out: RuntimeMaterials = {
     grainDigTicks: new Int32Array(SLOTS),
     digFactorQ8: new Int32Array(SLOTS * 3),
@@ -40,8 +50,10 @@ export function loadMaterials(m: MaterialsDef, envPeriodTicks: number): RuntimeM
     passableWhenDug: new Uint8Array(SLOTS),
     anchor: new Uint8Array(SLOTS),
   };
-  for (const name of MATERIAL_NAMES) {
-    const x = m.materials[name];
+  const rows: [string, MaterialDef][] = MATERIAL_NAMES.map((n) => [n, m.materials[n]]);
+  if (env !== undefined)
+    for (const n of ['thatch', 'loess', 'gravel'] as const) rows.push([n, env.materials[n]]);
+  for (const [name, x] of rows) {
     const id = x.materialId;
     const path = `materials.${name}`;
     out.grainDigTicks[id] =

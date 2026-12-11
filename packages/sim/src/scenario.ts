@@ -5,6 +5,7 @@
  */
 import {
   ALL_SCENARIOS,
+  ENV_SCENARIOS,
   NEST_SCENARIOS,
   TUNING,
   WAR,
@@ -45,7 +46,12 @@ import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
-import { NestMode, type RuntimeNestM2 } from './runtime/scenario.ts';
+import { NestMode, pileOf, type RuntimeNestM2 } from './runtime/scenario.ts';
+import { TerrainSim } from './terrain/sim.ts';
+import { RUNOFF_OFFSET_TICKS } from './terrain/constants.ts';
+import { installTerrain } from './terrain/install.ts';
+import { applySectionCap } from './terrain/cap.ts';
+import { terrainSection } from './terrain/section.ts';
 import type { TickPhase } from './scheduler.ts';
 import { createSim, type Sim } from './sim.ts';
 import { DeathCause, ZoneKind } from '@formicarium/protocol';
@@ -64,6 +70,8 @@ import {
 } from './world.ts';
 
 const PU_PER_CM = 256;
+/** The environment period of the runoff pass (ADR-001: 50 ticks). */
+const ENV_PERIOD_TICKS = 50;
 
 /** murmur3_32 (seed 0) of the data bundle: the `dataHash` of FLG1 headers (ADR-004). */
 export const DATA_HASH: number = murmur3Bytes(DATA_BUNDLE_BYTES, 0);
@@ -146,6 +154,8 @@ export interface Colony {
   readonly living: LivingHandles | null;
   /** The war of a two-colony war scenario (ADR-011), else null. */
   readonly war: WarHandles | null;
+  /** The terrain of a biome scenario (ADR-012), else null; `terrain.view()` is the worker's read-only accessor. */
+  readonly terrain: TerrainSim | null;
 }
 
 /**
@@ -186,11 +196,25 @@ export interface LivingHandles {
 
 const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
 
-function runtimeFor(scenario: ScenarioDef, options: Pick<ScenarioSimOptions, 'runtime'>): Runtime {
-  if (options.runtime !== undefined) return options.runtime;
-  if (!ALL_SCENARIOS.some((x) => x === scenario) && !NEST_SCENARIOS.some((x) => x === scenario))
+function runtimeFor(
+  scenario: ScenarioDef,
+  options: Pick<ScenarioSimOptions, 'runtime' | 'seed'>,
+): Runtime {
+  if (options.runtime !== undefined) {
+    if (options.runtime.terrain !== null && options.runtime.terrain.seed !== options.seed >>> 0)
+      throw new Error(
+        `the runtime of ${scenario.id} was loaded for seed ${options.runtime.terrain.seed}, not ${options.seed >>> 0}`,
+      );
+    return options.runtime;
+  }
+  if (
+    !ALL_SCENARIOS.some((x) => x === scenario) &&
+    !NEST_SCENARIOS.some((x) => x === scenario) &&
+    !ENV_SCENARIOS.some((x) => x === scenario)
+  )
     throw new Error(`living scenario ${scenario.id} needs options.runtime (loadRuntime)`);
-  return loadDefaultRuntime(scenario.id);
+  // a biome scenario's soil variant and overrides are a function of the seed
+  return loadDefaultRuntime(scenario.id, { seed: options.seed >>> 0 });
 }
 
 /** Entities a living scenario spawns at tick 0, over all colonies. */
@@ -237,7 +261,13 @@ export function loadScenario(
     'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war'
   > = {},
 ): Colony {
-  if (isLiving(scenario)) return loadLiving(sim, scenario, runtimeFor(scenario, options), options);
+  if (isLiving(scenario))
+    return loadLiving(
+      sim,
+      scenario,
+      runtimeFor(scenario, { ...options, seed: sim.world.seed }),
+      options,
+    );
   const tuning = loadTuning(options.tuning ?? TUNING);
   const tables = new WorldTables(
     Math.round(scenario.worldWidthCm * PU_PER_CM),
@@ -290,6 +320,7 @@ export function loadScenario(
     runtime: null,
     living: null,
     war: null,
+    terrain: null,
   };
   if (warRuntime !== null) {
     // a war scenario spawns its colonies itself, interleaved (ADR-011 section 3.2)
@@ -324,6 +355,7 @@ function addM2Nest(
   def: ScenarioDef,
   colony: number,
   seed: number,
+  terrain: TerrainSim | null,
 ): number {
   const prebuilt = m2.mode === NestMode.PREBUILT;
   const row = nests.count;
@@ -341,6 +373,8 @@ function addM2Nest(
   nests.groundwaterY[nest] = m2.soil.groundwaterDepth * PU_PER_CM;
   if (!prebuilt) return nest;
   soil.generate(row, m2.sectionW, m2.sectionD, m2.soil, seed);
+  // ADR-012 2.5: the stone cap and the wall footing under the surface kinds of the columns
+  if (terrain !== null) applySectionCap(terrain, nests, row);
   for (const c of m2.carve) soil.carve(row, c.x, c.y, c.w, c.h, c.tag);
   m2.entranceX.forEach((cx, k) =>
     nests.registerEntrance(nest, cx, EntranceFlag.OPEN | (k === 0 ? EntranceFlag.MAIN : 0)),
@@ -374,7 +408,16 @@ function loadLiving(
   );
   for (const e of scenario.entrances)
     tables.addEntrance(Math.round(e.xCm * PU_PER_CM), Math.round(e.yCm * PU_PER_CM), 0, e.colony);
-  for (const p of rs.piles)
+  // ADR-012: a biome run generates its terrain first; the biome's pile rules supply the piles
+  // unless the scenario lists its own
+  const terrain = rt.terrain === null ? null : installTerrain(rt);
+  const piles =
+    terrain !== null && rs.piles.length === 0
+      ? terrain.piles.map((p, i) =>
+          pileOf(p, rt.foods, `biome(${rt.terrain?.biome.id}).pileRules[${i}]`),
+        )
+      : rs.piles;
+  for (const p of piles)
     tables.addPile(p.xPu, p.yPu, 0, p.radiusPu, p.stockNg, p.qualityQ8, {
       nutrient: p.nutrient,
       food: p.food,
@@ -408,7 +451,15 @@ function loadLiving(
   });
   for (let c = 0; c < scenario.colonyCount; c++) {
     if (nestM2 !== null) {
-      addM2Nest(nests, soil, nestM2, rs.def, c, sim.world.seed);
+      addM2Nest(
+        nests,
+        soil,
+        nestM2,
+        rs.def,
+        c,
+        sim.world.seed,
+        terrain === null ? null : terrain.sim,
+      );
       continue;
     }
     const legacy = nestDef as NonNullable<typeof nestDef>;
@@ -477,6 +528,10 @@ function loadLiving(
   sim.registerHashSection(nestsSection(nests));
   sim.registerHashSection(soilSection(soil));
   sim.registerHashSection(eventsSection(events, rain));
+  if (terrain !== null) {
+    terrain.sim.bindNests(nests);
+    sim.registerHashSection(terrainSection(terrain.sim));
+  }
   const fields = new FieldSet({
     widthPu: tables.widthPu,
     heightPu: tables.heightPu,
@@ -563,6 +618,7 @@ function loadLiving(
     runtime: rt,
     living,
     war: null,
+    terrain: terrain === null ? null : terrain.sim,
   };
   installLivingSystems(colony, fields, options.disease ?? rs.nestM2 !== null);
   spawnFounders(colony);
@@ -577,10 +633,15 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
   const { sim, tables, hash } = c;
   const events = c.events as ScenarioEvents;
   sim.register('intents', eventsSystem(events));
+  const terrain = c.terrain;
+  const rain = c.living?.rain ?? null;
   sim.register('env', {
     id: SystemId.ENV,
     run: (ctx) => {
       if (ctx.tick % PILE_RENEW_PERIOD === 0) tables.renewPiles();
+      // the runoff pass, once per environment period at the fixed offset (ADR-012 2.4 item 5)
+      if (terrain !== null && ctx.tick % ENV_PERIOD_TICKS === RUNOFF_OFFSET_TICKS)
+        terrain.runoff(ctx.tick, rain);
     },
   });
   installFields(sim, fields);
@@ -689,7 +750,21 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     species: rt.species,
     ledger: living.ledger,
     nav,
+    terrain,
   });
+  // surface drowning of an ant caught in deep water (ADR-012 2.4 item 3)
+  if (terrain !== null) {
+    const seed = sim.world.seed;
+    const cols = sim.world.ants.cols;
+    physiology.surfaceHook = (i, tick) =>
+      terrain.drownVisit(
+        cols.posX[i] as number,
+        cols.posY[i] as number,
+        tick,
+        sim.world.ants.idOf(i),
+        seed,
+      );
+  }
   // S2-D: trophallaxis follows the store interactions in the same phase
   sim.register('interactions', living.trophallaxis);
   // S1-C: brood (phase 8, after physiology), S2-C: corpse cue, decay and the day rollover of the

@@ -9,3 +9,4 @@ export * from './nest-tuning.ts';
 export * from './scenario.ts';
 export * from './species.ts';
 export * from './tuning.ts';
+export * from './terrain.ts';

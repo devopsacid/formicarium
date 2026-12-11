@@ -85,6 +85,11 @@ export interface WaterOptions {
   ants: AntStore;
   /** Kill a drowned worker, queen or brood item (cause DROWNING). */
   drown: (i: number) => void;
+  /**
+   * The entrance puddles of a biome run (ADR-012 2.5): per nest row, the tick its puddle formed
+   * and the tick it drained (0 = none). Absent in a legacy scenario, where only the rain wets.
+   */
+  puddles?: { readonly puddleStart: Int32Array; readonly puddleEnd: Int32Array };
 }
 
 const MAX_ROOM_SLOTS = 65;
@@ -116,16 +121,32 @@ export class WaterSystem implements System<World> {
     this.#claydrainPu = o.materials.drainagePuPerUpdate[Material.CLAY] as number;
   }
 
-  /** Rows of perched water at `tick` (0 outside a rain and its drainage). */
-  pondLevelRows(tick: number): number {
+  /**
+   * Rows of perched water at `tick` (0 outside a rain and its drainage). With `row` on a biome
+   * run, the level is the larger of the rain's and that nest's entrance puddle's (ADR-012 2.5):
+   * the puddle is an interval with a start and an end tick, driven by the same clay rates.
+   */
+  pondLevelRows(tick: number, row = -1): number {
     const o = this.#o;
     const r = o.rain;
+    const rain = this.#rows(tick, r.active !== 0, r.startTick, r.endTick);
+    const p = o.puddles;
+    if (p === undefined || row < 0) return rain;
+    const start = p.puddleStart[row] as number;
+    if (start === 0) return rain;
+    const end = p.puddleEnd[row] as number;
+    const puddle = this.#rows(tick, end === 0, start, end);
+    return puddle > rain ? puddle : rain;
+  }
+
+  #rows(tick: number, active: boolean, startTick: number, endTick: number): number {
+    const o = this.#o;
     const env = o.envPeriodTicks;
     const q = o.tuning.clayPondRowsPerUpdateQ16;
-    if (r.active !== 0) return Math.floor(((tick - r.startTick) * q) / (env * 65_536));
-    const peak = Math.floor(((r.endTick - r.startTick) * q) / (env * 65_536));
+    if (active) return Math.floor(((tick - startTick) * q) / (env * 65_536));
+    const peak = Math.floor(((endTick - startTick) * q) / (env * 65_536));
     if (peak <= 0) return 0;
-    const drained = Math.floor(((tick - r.endTick) * this.#claydrainPu) / (env * 256));
+    const drained = Math.floor(((tick - endTick) * this.#claydrainPu) / (env * 256));
     return peak > drained ? peak - drained : 0;
   }
 
@@ -134,11 +155,11 @@ export class WaterSystem implements System<World> {
     const nests = this.#o.nests;
     if (!nests.soil.isFilled(row) || nests.active[row] === 0) return;
     this.#groundwater(row);
-    const lvl = this.pondLevelRows(tick);
+    const lvl = this.pondLevelRows(tick, row);
     if (
       this.#o.rain.active === 0 &&
       lvl === 0 &&
-      this.pondLevelRows(tick - this.#o.envPeriodTicks) === 0
+      this.pondLevelRows(tick - this.#o.envPeriodTicks, row) === 0
     )
       return;
     this.#ponds(row, lvl);
@@ -241,8 +262,8 @@ export class WaterSystem implements System<World> {
     const r = this.#o.rain;
     return (
       r.active !== 0 ||
-      this.pondLevelRows(tick) > 0 ||
-      this.pondLevelRows(tick - this.#o.envPeriodTicks) > 0
+      this.pondLevelRows(tick, row) > 0 ||
+      this.pondLevelRows(tick - this.#o.envPeriodTicks, row) > 0
     );
   }
 

@@ -55,6 +55,7 @@ import {
   type TaskRegistry,
 } from './tasks.ts';
 import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
+import type { TerrainSim } from './terrain/sim.ts';
 import type { ColonyStats, WorldTables } from './world.ts';
 /** Module copies of imported constants: a hot path reads a variable, not an export getter. */
 const F_EXIT = Field.EXIT;
@@ -109,6 +110,8 @@ export interface LivingOptions {
   ledger: ColonyLedger;
   /** Rooms, flow fields and tunnel capacities of the nests (ADR-006 sections 6.1, 6.2). */
   nav: NestNavigation;
+  /** The terrain of a biome run (ADR-012 2.4), else null: speed factors, the sweep and the deposit rule. */
+  terrain: TerrainSim | null;
 }
 
 export class AntSystem {
@@ -151,6 +154,8 @@ export class AntSystem {
   readonly #loadNg: Int32Array[] = [];
   /** Scratch of the swept cell test: start x, y, target x, y, heading. */
   readonly #p5 = new Int32Array(5);
+  /** The terrain of a biome run, else null (every terrain branch is skipped). */
+  readonly #terrain: TerrainSim | null;
   readonly #pt = new Int32Array(2);
   /** Crowding slowdown on nest layers (tuning `nestCrowdSlowdown`). */
   readonly #nestCrowd: boolean;
@@ -175,6 +180,7 @@ export class AntSystem {
     living?: LivingOptions,
   ) {
     this.#living = living ?? null;
+    this.#terrain = living?.terrain ?? null;
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
     this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
     this.#scoutQ16 = tuning.colony.scoutQ16;
@@ -510,6 +516,7 @@ export class AntSystem {
     const needW = this.#living === null ? null : this.#living.registry.trailWeightQ8;
     const nav = this.#living === null ? null : this.#living.nav;
     const slots = this.active.slots;
+    const terr = this.#terrain; // null for a scenario without a biome: every terrain branch is skipped
     for (let k = 0, n = this.active.count; k < n; k++) {
       const i = slots[k] as number;
       const dt = stepDt[i] as number;
@@ -536,6 +543,7 @@ export class AntSystem {
         const cap = nav.tunnelCapacityAt(lay - NEST_LAYER0, x, y);
         if (cap !== 0 && hash.countAt(lay, x, y) > cap) s = (s * a.crowdSpeedQ8) >> 8;
       }
+      if (terr !== null && lay === 0) s = terr.scaleSpeed(s, x, y, h); // feature, slope and wading (ADR-012 2.4)
       if (lay !== 0 && nav !== null) {
         // CO2 of the room (ADR-006 section 10.2): too few shafts in a big nest slow everything in it
         const f = nav.speedQ8At(lay - NEST_LAYER0, x, y);
@@ -574,6 +582,19 @@ export class AntSystem {
           ny = maxY;
           h = (65_536 - h) & 0xffff;
         }
+        if (terr !== null && terr.mayBlock && (x >> 9 !== nx >> 9 || y >> 9 !== ny >> 9)) {
+          // blocking kinds and deep water (ADR-012 2.4 item 2)
+          const p = this.#p5;
+          p[0] = x;
+          p[1] = y;
+          p[2] = nx;
+          p[3] = ny;
+          p[4] = h;
+          terr.sweep(p);
+          nx = p[2] as number;
+          ny = p[3] as number;
+          h = p[4] as number;
+        }
       }
       heading[i] = h;
       posX[i] = nx;
@@ -596,7 +617,8 @@ export class AntSystem {
           const hy = homeY[i] as number;
           if (hx * hx + hy * hy <= a.homeDepositRangeSq) {
             fields.depositAmount[0] = a.homeDeposit * dt;
-            fields.queueDepositScratch(f, nx, ny, tick);
+            if (terr === null || terr.allowDeposit(nx, ny))
+              fields.queueDepositScratch(f, nx, ny, tick);
           }
         }
       } else if (carrying) {
@@ -614,7 +636,8 @@ export class AntSystem {
                 (needW[col * 2 + (c.carriedType[i] === Carried.PREY_LOAD ? 1 : 0)] as number)) /
               255;
           fields.depositAmount[0] = amount * dt;
-          fields.queueDepositScratch(f, nx, ny, tick);
+          if (terr === null || terr.allowDeposit(nx, ny))
+            fields.queueDepositScratch(f, nx, ny, tick);
         }
       }
     }

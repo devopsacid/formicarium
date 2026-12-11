@@ -26,6 +26,8 @@
  * State is per colony and hashed in its own section (tag 12, only in scenarios with a founding
  * colony, so every other hash is unchanged). Nothing is cached that a load could not rebuild.
  */
+import { applySectionCap } from './terrain/cap.ts';
+import type { TerrainSim } from './terrain/sim.ts';
 import { DeathCause, FoundingState, QueenState, ZoneKind } from '@formicarium/protocol';
 import { atan2Bam } from './detmath/angle.ts';
 import { isqrt } from './detmath/fixed.ts';
@@ -208,6 +210,8 @@ export interface FoundingOptions {
   die: (i: number, cause: number) => boolean;
   /** The tick being run (`sim.nextTick` during a step and when an intent is applied). */
   clock: () => number;
+  /** The terrain of a biome run (ADR-012 2.5): site validation and the section cap; null otherwise. */
+  terrain?: TerrainSim | null;
 }
 
 export class FoundingSystem implements System<World>, QueenFoundingGate {
@@ -361,6 +365,9 @@ export class FoundingSystem implements System<World>, QueenFoundingGate {
       if (dx * dx + dy * dy < gap * gap) return false;
     }
     if (intent.x < 0 || intent.y < 0 || intent.x > w.widthPu || intent.y > w.heightPu) return false;
+    // `site: surface` (ADR-012 2.5): a kind without `nestSiteFlag`, or a cell under water, is refused
+    const terrain = this.#o.terrain ?? null;
+    if (terrain !== null && !terrain.siteOk(intent.x, intent.y)) return false;
     L.siteSet[c] = 1;
     L.siteX[c] = intent.x;
     L.siteY[c] = intent.y;
@@ -422,10 +429,16 @@ export class FoundingSystem implements System<World>, QueenFoundingGate {
     const L = this.ledger;
     if (tick - (L.stateTick[c] as number) < this.#o.rt.tuning.nest.founding.pickTimeoutTicks)
       return;
-    // no site was given: she digs where she is
+    // no site was given: she digs where she is (on a terrain, at the nearest valid site)
     L.siteSet[c] = 1;
     L.siteX[c] = this.#c.posX[q] as number;
     L.siteY[c] = this.#c.posY[q] as number;
+    const terrain = this.#o.terrain ?? null;
+    if (terrain !== null && !terrain.siteOk(L.siteX[c] as number, L.siteY[c] as number)) {
+      terrain.nearestSite(L.siteX[c] as number, L.siteY[c] as number, this.#pt);
+      L.siteX[c] = this.#pt[0] as number;
+      L.siteY[c] = this.#pt[1] as number;
+    }
     this.#startDigging(c, q, tick);
   }
 
@@ -533,6 +546,10 @@ export class FoundingSystem implements System<World>, QueenFoundingGate {
     const sy = L.siteY[c] as number;
     nests.anchorX[row] = sx - (this.#pt[0] as number);
     nests.anchorY[row] = sy - (this.#pt[1] as number);
+    const terrain = this.#o.terrain ?? null;
+    // the stone cap and wall footing of ADR-012 2.5; the columns of the dig stay open
+    if (terrain !== null)
+      applySectionCap(terrain, nests, row, col - 1, col + this.#sp.chamberWidthCells + 1);
     nests.active[row] = 1;
     nests.state[row] = NestState.FOUNDING;
     nests.foundedTick[row] = tick;

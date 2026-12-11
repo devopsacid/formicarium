@@ -34,6 +34,9 @@ export const HashTag = {
   EVENTS: 7,
   // 8 stays unused (ADR-008 addendum); 9 death and 10 allocation sit at EVENTS + 2 and + 3
   SOIL: 11,
+  // 12 is the founding section (M2-F); the war section is 16 (ADR-011)
+  /** Terrain water, ledger and counters of a biome scenario (ADR-012 2.7). */
+  TERRAIN: 13,
 } as const;
 
 export interface World extends SystemWorld {

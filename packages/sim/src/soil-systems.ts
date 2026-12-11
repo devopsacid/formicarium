@@ -64,6 +64,7 @@ export function installSoilSystems(c: Colony, walker: NestWalker): void {
     baseGroundwaterPu: nestsM2 === null ? 0 : nestsM2.soil.groundwaterDepth * 256,
     ants: c.sim.world.ants,
     drown: (i) => void death?.die(i, DeathCause.DROWNING),
+    ...(c.terrain === null ? {} : { puddles: c.terrain }),
   });
   living.water = water;
   c.sim.register('physiology', water);
@@ -107,6 +108,7 @@ export function installSoilSystems(c: Colony, walker: NestWalker): void {
       seed: c.sim.world.seed,
       die: (i, cause) => death.die(i, cause),
       clock: () => c.sim.nextTick,
+      terrain: c.terrain,
     });
     living.founding = founding;
     c.sim.registerHashSection(foundingSection(founding.ledger));
