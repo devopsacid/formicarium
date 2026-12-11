@@ -14,10 +14,7 @@ function withMinLoad(q8: number): Runtime {
     ...base,
     tuning: {
       ...base.tuning,
-      nest: {
-        ...base.tuning.nest,
-        climate: { ...base.tuning.nest.climate, forageTrailMinLoadQ8: q8 },
-      },
+      ant: { ...base.tuning.ant, forageTrailMinLoadQ8: q8 },
     },
     scenario: {
       ...base.scenario,

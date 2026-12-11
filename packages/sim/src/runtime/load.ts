@@ -42,7 +42,12 @@ export function loadRuntime(
   const scenario = bundle.scenarios.find((s) => s.id === scenarioId);
   if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const basis = timeBasis(options.daysPerSeason ?? DEFAULT_DAYS_PER_SEASON);
-  const tuning = loadTuning(bundle.tuning, basis);
+  let tuning = loadTuning(bundle.tuning, basis);
+  // the food-trail minimum load is an M2 rule (numbers file 20.2): a scenario without a soil block
+  // or a biome keeps today's rule, so its behaviour and hashes stay
+  if (scenario.soil === undefined && scenario.biome === undefined) {
+    tuning = { ...tuning, ant: { ...tuning.ant, forageTrailMinLoadQ8: 0 } };
+  }
   const foods = loadFoods(bundle.foods);
   const materials = loadMaterials(bundle.materials, tuning.nest.climate.environmentPeriodTicks);
   const living = (scenario.colonyModel ?? 'toy') === 'living';

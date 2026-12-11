@@ -229,7 +229,8 @@
     "queenMinStayGameDays": 0.25,
     "queenWalkTimeoutS": 300,
     "queenHungryCapFraction": 0.75,
-    "queenFeedHorizonGameDays": 0.15
+    "queenFeedHorizonGameDays": 0.15,
+    "forageTrailMinLoadFraction": 1
   },
   "founding": {
     "foundingPickTimeoutS": 120,

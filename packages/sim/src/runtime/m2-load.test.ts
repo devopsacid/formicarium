@@ -304,9 +304,9 @@ describe('loader assertions name the field', () => {
     expect(() => loadRuntime(files, 'm2-nest')).toThrow(/queenFeedHorizon/);
   });
   it('the trail minimum load is on in the M2 bundle and off in a legacy scenario', () => {
-    expect(loadDefaultRuntime('m2-nest').tuning.nest.climate.forageTrailMinLoadQ8).toBe(256);
-    expect(loadDefaultRuntime('m1-colony').tuning.nest.climate.forageTrailMinLoadQ8).toBe(0);
-    expect(loadDefaultRuntime('trail-toy').tuning.nest.climate.forageTrailMinLoadQ8).toBe(0);
+    expect(loadDefaultRuntime('m2-nest').tuning.ant.forageTrailMinLoadQ8).toBe(256);
+    expect(loadDefaultRuntime('m1-colony').tuning.ant.forageTrailMinLoadQ8).toBe(0);
+    expect(loadDefaultRuntime('trail-toy').tuning.ant.forageTrailMinLoadQ8).toBe(0);
   });
   it('a trail minimum load outside 0.5 to 1 is refused', () => {
     for (const bad of [0.49, 1.01]) {

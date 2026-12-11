@@ -1456,7 +1456,15 @@
           "maximum": 0.5,
           "description": "Nurses commit to the hungry queen only for the protein she lays over this horizon at her target rate (numbers file 18.2; des).",
           "x-unit": "GameDays",
-          "x-class": "design"
+          "x-class": "design"},
+        "forageTrailMinLoadFraction": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 1,
+          "description": "A forager returning with a load under this share of a full load of the pile's food lays no food trail; 1 means only a full load advertises the pile (numbers file 20.2; mailleux2000, beckers1993; legacy scenarios load 0 = off).",
+          "x-unit": "Fraction",
+          "x-class": "design",
+          "x-verify": true
         }
       }
     },

@@ -52,6 +52,11 @@ export interface RuntimeAnt {
   entranceRadiusPu: number;
   nestReenterAfterTicks: number;
   loadUnits: number;
+  /**
+   * Food trail only for a load of at least this Q8 share of a full one (numbers file 20.2). The
+   * M2 value of `nest.climate`; `loadRuntime` sets 0 (off) for a scenario outside the M2 bundle.
+   */
+  forageTrailMinLoadQ8: number;
   noEntryTurnBam: number;
   noEntryMin: number;
   emptyPileNoEntry: number;
@@ -143,6 +148,7 @@ export function loadTuning(t: Tuning = TUNING, basis?: TimeBasis): RuntimeTuning
       entranceRadiusPu: Math.round(a.entranceRadiusCm * PU_PER_CM),
       nestReenterAfterTicks: behaviourTicks(a.nestReenterAfterS),
       loadUnits: a.loadUnits,
+      forageTrailMinLoadQ8: Math.round(t.climate.forageTrailMinLoadFraction * 256),
       noEntryTurnBam: a.noEntryTurnBam,
       noEntryMin: a.noEntryMinUnits,
       emptyPileNoEntry: a.emptyPileNoEntryUnits,

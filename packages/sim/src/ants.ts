@@ -160,6 +160,8 @@ export class AntSystem {
   readonly #searchMaxLiving: number;
   readonly #needFloorQ8: number;
   readonly #scoutIgnoreTicks: number;
+  /** Food trail only for a load of at least this Q8 share of a full one; 0 = always (S10a). */
+  readonly #trailMinLoadQ8: number;
   /** Per species index: worker crop capacity, ng. */
   readonly #cropCap: number[] = [];
 
@@ -179,6 +181,7 @@ export class AntSystem {
     this.#searchMaxLiving = tuning.colony.forageSearchMaxTicks;
     this.#needFloorQ8 = tuning.colony.trailNeedFloorQ8;
     this.#scoutIgnoreTicks = tuning.colony.scoutIgnoreTicks;
+    this.#trailMinLoadQ8 = tuning.ant.forageTrailMinLoadQ8;
     this.#stSearch = living === undefined ? ExploreState.SEARCH : ForageState.SEARCH;
     this.#stFollow = living === undefined ? ExploreState.FOLLOW : ForageState.FOLLOW;
     this.#a = tuning.ant;
@@ -598,7 +601,7 @@ export class AntSystem {
         }
       } else if (carrying) {
         const f = this.#foodField[col] as number;
-        if (f >= 0) {
+        if (f >= 0 && this.#fullEnough(i)) {
           const age = taskTimer[i] as number;
           let fade = 256 - Math.floor((age * 256) / a.foodDepositFadeTicks);
           if (fade < a.foodDepositMinQ8) fade = a.foodDepositMinQ8;
@@ -615,6 +618,18 @@ export class AntSystem {
         }
       }
     }
+  }
+
+  /** S10a (numbers file 20.2): false when the carried load is under the trail minimum of a full one. */
+  #fullEnough(i: number): boolean {
+    const q8 = this.#trailMinLoadQ8;
+    if (q8 === 0 || this.#living === null) return true;
+    const c = this.#cols;
+    const loads = this.#loadNg[c.species[i] as number];
+    if (loads === undefined) return true;
+    const pile = (c.taskTarget[i] as number) - TARGET_TABLE;
+    const full = loads[this.#tables.pileFood[pile] as number] as number;
+    return (c.carriedAmount[i] as number) * 256 >= full * q8;
   }
 
   /** Settle an ant inside the nest: snap to the entrance (home vector zero) and go idle. */

@@ -100,6 +100,11 @@ export interface RuntimeNestTuning {
     queenHungryQ8: number;
     /** Nurses commit to her only for the protein she lays over this many ticks (numbers file 18.2). */
     queenFeedHorizonTicks: number;
+    /**
+     * A forager lays food trail only when `carried x 256 >= full load x` this, Q8 (numbers file
+     * 20.2). 0 = rule off: `loadRuntime` sets it for scenarios outside the M2 bundle.
+     */
+    forageTrailMinLoadQ8: number;
   };
   founding: {
     pickTimeoutTicks: number;
@@ -142,6 +147,8 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
     c.queenFeedHorizonGameDays,
     p('climate.queenFeedHorizonGameDays'),
   );
+  if (!(c.forageTrailMinLoadFraction >= 0.5 && c.forageTrailMinLoadFraction <= 1))
+    throw new Error('tuning.climate.forageTrailMinLoadFraction must be within 0.5 and 1');
   if (!(c.queenHungryCapFraction >= 0.5 && c.queenHungryCapFraction <= 0.95))
     throw new Error('tuning.climate.queenHungryCapFraction must be within 0.5 and 0.95');
   if (horizon < t.colony.nurseFindPeriodTicks)
@@ -232,6 +239,7 @@ export function loadNestTuning(t: Tuning, basis: TimeBasis = timeBasis()): Runti
       queenWalkTimeoutTicks: behaviourTicksOf(p('climate.queenWalkTimeoutS'), c.queenWalkTimeoutS),
       queenHungryQ8: q8(c.queenHungryCapFraction),
       queenFeedHorizonTicks: horizon,
+      forageTrailMinLoadQ8: q8(c.forageTrailMinLoadFraction),
     },
     founding: {
       pickTimeoutTicks: behaviourTicksOf(
