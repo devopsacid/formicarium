@@ -1565,3 +1565,176 @@ tick on `bench-20k-terrain`) that still fails the median bound. Both pass.
 - CI does not run `fm bench-pair` yet; the command exists and prints the load average.
 - Seasonal piles, calendar effects, the area-weighted infiltration plane and the M3.1 temperature
   model stay where EN§11.4 and §11.6 put them.
+
+## Addendum 2026-12-11: terrain sim budget ruling (architect, lane `arch-ter-budget`)
+
+Rulings on the S-TER cost, checked against main `6f7fe51`. Where this addendum and §7, §10, Summary
+row 9 or the "S-TER as built" addendum differ, this addendum wins.
+
+**Inputs.** The lead's idle-host runs of 2026-12-11: 20,000 adults, `fm bench-pair`, median of 5
+ABBA rounds, load 0.2 to 1.2, dry:
+
+| Pair | Baseline, variant (ms) | Median delta | Phase deltas (ms) |
+| --- | --- | --- | --- |
+| A: `bench-20k-nest` against `bench-20k-terrain` | 14.96, 17.99 | +2.93 | decision +2.06, movement +0.74, physiology +0.22, interactions +0.07 |
+| B: `bench-20k-terrain --baseline-no-terrain` against `bench-20k-terrain` | 16.62, 17.84 | +1.29 | decision +0.34, movement +0.74, interactions +0.09, physiology +0.07 |
+
+Also the S-TER component timings on a busy host (as built §5): speed 0.26, sweep 0.09, deposit
+check 0.07, runoff 0.0014 ms amortised.
+
+### 1. What the budget compares
+
+**Decision.** The +0.5 ms budget is the **same world with the terrain off and on**: pair B,
+`fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain`. It is not measured
+against `bench-20k-living` or `bench-20k-nest`. §7, §10, Summary row 9 and the plan's ENV gate line
+read this way from now on.
+
+Why:
+
+- **Not living.** `bench-20k-terrain` is `bench-20k-nest` plus `biome: garden` and one rain event
+  at game day 1 (`packages/data/src/scenarios-env.json`; the event falls after the 2,500 measured
+  ticks). Against living it would carry the nest's own miss (+3.2 ms, ADR-003 addendum item 12),
+  which M3-SPEED owns. §7 named living because the ADR was written before the bench scene was built.
+- **Not nest.** The two scenes also differ in the soil block. A biome scenario takes the biome's
+  soil (`biomeScenario`, as built §1): garden has 6 stones per m², roots, clay bands and
+  groundwater at 150 cm; `bench-20k-nest` has plain topsoil with no stones and groundwater at
+  300 cm. `noTerrain` keeps the biome runtime and only sets `Colony.terrain` to null
+  (`packages/sim/src/scenario.ts`, `installTerrain`). So A minus B, +1.64 ms (decision +1.72),
+  is the cost of the garden soil in the nest, not of the terrain. This is found by elimination and
+  not profiled. It is real cost for every `env-*` world with a nest. M3-SPEED owns it (§5 below).
+- **Same world off/on** is the only pair that moves one thing. It counts the terrain code and the
+  terrain's nest coupling (stone caps, puddled entrance), and nothing else.
+
+**Behaviour change counts, on its own line.** Terrain makes ants walk slower on turf, avoid water
+and drop trail marks on wet cells. More of them search, so the decision phase costs more although
+no terrain code runs there. The player pays that time, and M4's 25 ms for five colonies is a
+whole-tick budget, so it must count. But it moves with the design values (walk factors, relief,
+rain) and not with the code. Mixing it into the code budget would turn a balance change into a
+performance failure. The §7 rows are all code items, so the +0.5 ms was always meant as code cost.
+
+The ENV sim gate is therefore three numbers from pair B, dry, idle host (1-minute load below 1.5,
+quoted), median of 5 ABBA rounds:
+
+| Line | Phases | Target | Measured (B) | State |
+| --- | --- | --- | --- | --- |
+| **Code** | movement + physiology + environment (where terrain code runs) | **≤ +0.5 ms** | +0.81 | **missed by 0.31** |
+| Behaviour | decision + interactions (no terrain code) | ≤ +0.5 ms | +0.43 | met |
+| Total | whole tick | ≤ +1.0 ms | +1.29 | missed by 0.29 |
+
+Rain: the same three lines with `--rain` on both sides; Code ≤ +1.0 ms mean, Total reported. The
+§7 "worst tick during rain ≤ +1.0 ms" is dropped. The worst tick of these benches is 70 to 105 ms
+(as built §5) and is set by other events, so a 1 ms bound on it cannot be measured. The worst tick
+is reported.
+
+### 2. A fix lane is required: `ster-perf`
+
+The code line misses by 0.31 ms and the total by 0.29 ms. That is not accepted as is. Movement is
++0.74 ms in place against 0.42 ms in a tight loop, so most of the gap is memory traffic: each surface
+mover reads `feature`, `gradX`, `gradY` (and `heightHq` and `waterHq` when wet) at a random cell,
+each a separate array. The garden pond keeps `wetCellCount` above 0 at all times (as built §2
+item 1), so the "zero when dry" guard of §2.4 item 3 never fires in garden or urban. Every water
+read in `scaleSpeed`, `allowDeposit`, `#blocked` and `drownVisit` runs on every call.
+
+**Target:** Code ≤ +0.5 ms and Total ≤ +1.0 ms on pair B, dry, as §1. Aim for Code ≤ +0.4 ms,
+because the measurement noise is about ±0.1 ms.
+
+**Owner:** developer, sim lane `ster-perf`. It owns `packages/sim/src/terrain/**`,
+`packages/sim/src/runtime/terrain.ts`, the drown-hook lines in `scenario.ts` and `physiology.ts`,
+`tuning.terrain` in `packages/data`, and `packages/tools/src/bench.ts`. **It does not edit
+`ants.ts`.** Every idea below fits inside `TerrainSim`. If one needs `ants.ts` after all, that idea
+waits until M3-SPEED-B has merged.
+
+**Hash rule.** Ideas 1 to 4 must give the same result bit for bit. The four legacy hashes and the
+`env-*` behaviour stay unchanged; a test runs `env-garden` for 3,000 ticks with the rain clock forced on
+(as the zero-allocation probe does) and compares the state hash with main. The static digests in `terrain-digests.json` stay unchanged.
+
+Ideas, ranked by expected saving per unit of work. Measure each with pair B and stop when the target
+is met. The savings are estimates, not measurements.
+
+| # | Idea | Where | Expected | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | **One packed static word per terrain cell.** A Uint32 plane: bits 0 to 8 the cell's `walkQ8` (the kind's factor, up to 320), bits 9 to 16 `gradX`, bits 17 to 24 `gradY`, bit 25 `blocks`. `scaleSpeed` reads one word in place of `feature`, the `#walk` table, `gradX` and `gradY`; `#blocked` reads its static part from the same word. Built at load after stage 5. The `gradX` and `gradY` Int8 planes are dropped (they are derived and not in the view). | `terrain/planes.ts`, `generate.ts`, `sim.ts` | −0.15 to −0.25 ms | Three random reads become one. `feature` and `heightHq` stay as they are, because the view, the digest and the generator use them. Memory: +2 bytes per cell. |
+| 2 | **Per-environment-cell "clear" byte.** After each runoff pass, and at load, set a byte per 16 cm cell: 1 when neither the cell nor its 8 neighbours holds a blocking kind or water deeper than `waterBlockDepthHq`. `sweep` returns at once when the start cell is clear. Assert at init that the longest step (top speed × the largest `dt`) is shorter than one environment cell. | `sim.ts` (`sweep`, runoff) | −0.05 to −0.1 ms | Most of the garden is lawn, so most crossings skip the DDA. The byte is derived: not hashed, not saved, rebuilt on save read. About 1.4 K cells at 600 cm, 35 K at 30 m, once per 50 ticks. |
+| 3 | **Wet test per environment cell, not per world.** Keep a derived bit "has water" per 16 cm cell (or test `waterHq[e]` first, as now), and drop the `wetCellCount` guard as the only gate. In `scaleSpeed`, reuse the environment index for the wade test; in `allowDeposit`, test `waterHq[e]` before the height read. | `sim.ts` | −0.03 to −0.06 ms | Lets the dry part of a garden with a pond pay as if dry. |
+| 4 | **Drown hook only in deep water.** The physiology hook is a closure called at every surface worker visit. Replace the call with an inline test of a derived per-environment-cell "deep water" byte (set in idea 2's pass) at the ant's cell, and call `drownVisit` only when it is set. | `sim.ts`, the hook lines in `scenario.ts` and `physiology.ts` | −0.03 to −0.07 ms | A world-wide count does not work as the gate: the garden pond is always deep. |
+
+Rejected:
+
+- **Walk × slope per heading octant** (§12 risk 3). 8 bytes per cell is 18 MB at 30 m, over the
+  memory budget, and the octant rounding changes the speed. Idea 1 gets most of its gain without
+  both costs. Risk 3's response is replaced by idea 1.
+- **Speed factor on a cadence** (recompute every N ticks and cache per ant). It needs a per-ant
+  column (entity layout bump, ADR-003) or a scratch column that a save does not hold, so
+  save-continue (ADR-007 §7) would differ. It also changes behaviour.
+- **Lower walk factors or less relief to cut the decision phase.** That is a design question for
+  ENV-C, not a performance fix. Behaviour is within its line.
+
+**Memory.** Idea 1 adds 2 bytes per terrain cell. The §7 bound "sim terrain ≤ 12 MB at 30 m" is
+raised to **≤ 16 MB at 30 m** (about 11.3 MB today plus 4.5 MB). ENV worlds are at most 12 m
+(owner answer E8), where the planes are under 3 MB. The spec's 600 MB total is not at risk.
+
+**If ideas 1 to 4 fall short**, the lane stops, reports pair B, and the architect writes an
+addendum. The owner then chooses between accepting the gap (it counts inside M4's 25 ms) and
+moving the rest into M3-SPEED's WASM step. A miss does not block any lane except E-ENV.
+
+**Order against M3-SPEED-B** (the LEAVE/UNLOAD steer cadence in `ants.ts`, ADR-006 addendum
+"M2 exit re-review" D1):
+
+- The files do not overlap: `ster-perf` stays out of `ants.ts`, M3-SPEED-B stays out of
+  `terrain/**`. The code may be written in parallel.
+- **Benchmarks may not run at the same time.** Two bench lanes on one host spoiled the S-TER
+  numbers (as built §5). The lead gives the host to one lane at a time.
+- Either may merge first. The second rebases and repeats its paired bench. M3-SPEED-B moves M2
+  hashes and runs the F12 rule (ADR-006 addendum "M2 exit re-review"); `ster-perf` moves no hash.
+- `ster-perf` must merge before E-ENV pins the `env-garden` golden. Its ideas are hash-neutral, so
+  this is for the gate, not for the hash.
+- M3-SPEED-B changes the nest scene on both sides of pair B, so it does not move the terrain delta
+  by itself. M3-SPEED should report pair A as well, because the garden-soil cost (+1.64 ms) is nest
+  cost and belongs to it.
+
+### 3. Wave-2 client lanes: go
+
+W-TER, R2D-TER and R3D may run now, in parallel with `ster-perf`. Nothing in this ruling changes
+their contract:
+
+- the P3 messages `terrain` and `water` (format 1) are unchanged;
+- `colony.terrain.view()` keeps its getters and types (as built §2 item 12). `feature` stays a
+  Uint8Array and `heightHq` a Uint16Array. `ster-perf` may add derived planes but may not change
+  or remove a view getter. The grade planes it drops are not in the view.
+
+There is no reason to stop them. The only shared resource is the host: client e2e runs make
+benchmarks noisy, so `ster-perf` measures while no browser suite runs.
+
+### 4. Two S-TER deviations
+
+**4a. Design constants in code.** The rule (CLAUDE.md "Tunables live in `packages/data`") is for
+values that shape the world or the behaviour. A constant that only says how a search walks is code.
+
+| Constant | Where | Ruling |
+| --- | --- | --- |
+| Noise-rule lattice, 24 cells (48 cm) | `generate.ts` `NOISE_SPACING_CELLS` | **Rejected as code; move to data.** It sets the patch size of every noise rule, which is the look of sand, moss and litter patches: a design value (*des*, as built §2 item 3). Add `tuning.terrain.noiseLatticeCm` = 48 (even, 8 to 256, validator and `Cm` suffix). `tuning.terrain` is hashed only by biome scenarios (`ENV_TUNING_SECTIONS` in `packages/data/src/canonical.ts`), so no legacy hash moves. With the value 48 the static digests stay as pinned. ENV-C owns the value afterwards. Done in `ster-perf`. |
+| Pile ring search, 8 cm steps, 16 points | `piles.ts` `ringSearch` | **Confirmed in code.** It only finds the first free cell near a trunk. The pile's intended place is in the data (`nearKind`, the region). Keep it as a named constant in `terrain/constants.ts` with a comment citing this addendum. |
+| Nearest valid nest site, 8 cm steps, 16 points | `sim.ts` `nearestSite` (2,048 pu) | **Confirmed in code**, same reason. Correction: as built §2 item 7 says 4 cm steps; the code steps 2,048 pu, which is 8 cm. The code is right; the text is corrected here. |
+
+**4b. `nestSite` refusal in `FoundingSystem.applyNestSite`.** **Confirmed.** §2.5 asks for the
+water depth "at the intent's apply tick", which only the apply step knows. `validate-intent.ts` is
+pure and has no terrain, and it already leaves the spacing check to the apply step (its
+`nestSite` case says so). A refused intent stays in the input log and is ignored on replay as well,
+so determinism holds. §2.5 is amended: the terrain refusal is at apply, and there is no refusal
+reason string `site: surface`, because apply-time refusals have no reason channel. The player sees
+the queen go on walking. If UI-3D wants to grey out bad sites before the click, it needs a per-kind
+`nestSiteFlag` table on the main thread, which cannot import `data`. That is a protocol change
+through the architect (a list beside `BIOME_IDS`), not part of ENV unless UI-3D asks.
+
+### 5. Consequences
+
+- The ENV exit gate (§10) reads: pair B, dry, Code ≤ +0.5 ms, Behaviour ≤ +0.5 ms, Total
+  ≤ +1.0 ms; with rain, Code ≤ +1.0 ms. It is checked on an idle host, not in CI. E-ENV adds pair B
+  to the CI bench job as report-only.
+- `docs/implementation-plan.md` line "Gates: `bench-20k-terrain` ≤ +0.5 ms over
+  `bench-20k-living`" needs the same edit (the lead's file).
+- M3-SPEED gains a second scene: `bench-20k-terrain` with the terrain off (pair A minus pair B,
+  +1.64 ms) is nest cost under a real biome soil. Its target is unchanged (`bench-20k-nest`), but
+  it reports both.
+- M4's 25 ms for five colonies now has a known terrain share: about +1.3 ms per colony today, and
+  +1.0 ms or less after `ster-perf`.
