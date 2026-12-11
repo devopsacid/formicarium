@@ -6,7 +6,8 @@
   proximity allogrooming and the D3 test; revision 2026-12-10, §15: founding and rain; revision
   2026-12-10, §16: soil load, brood relocation and the year band; revision 2026-12-10, §17: nest
   size and the worker drop; revision 2026-12-10, §18: the queen's nurses in multi-room nests;
-  revision 2026-12-10, §19: the pending-block wait)
+  revision 2026-12-10, §19: the pending-block wait; revision 2026-12-11, §20: the end-of-year
+  sugar crash, the F12 margin, D3 and D4)
 - Read with: `docs/spec.md` §3 and §5; `docs/adr/006-layers-underground-navigation.md` (binding:
   every key named there is answered here); `docs/adr/001-time-scales.md` with its addendum;
   `docs/adr/005-data-schema-and-units.md`; `docs/adr/009-species-and-biomes.md` (conf code `sp`);
@@ -847,6 +848,10 @@ Every `verify = yes` row, and in particular:
 16. Where an *L. niger* queen sits in a nest of several chambers: with the egg pile and young
     brood, or in a chamber of her own (§17.5, the S2 rule); number of chambers and chamber floor
     area per worker in young *Lasius* soil nests of 1,000–2,000 workers (F8, F14, §17.2–17.3).
+17. Trail laying against the load: does an *L. niger* forager that cannot fill its crop at a
+    source lay less trail or none (`mailleux2000`, not opened for this file), and does a colony
+    leave a source that is used up but still trickles food? The game lays no food trail for less
+    than a full load (`forageTrailMinLoadFraction` 1.0, §20.2).
 
 ### 11.3 Research leads (first draft) and what the research pass found
 
@@ -2091,3 +2096,377 @@ save re-pins (`pnpm golden:update`, reported).
 
 **Acceptance** as §18.4: the census rows, `protSat`, and `fm nest m2-nest --seeds 20 --days 28
 --gate` passing.
+
+## 20. Revision 2026-12-11 (the end-of-year sugar crash, the F12 margin, D3 and D4; M2-BAL4)
+
+Three items from the ADR-006 addendum "2026-12-11: M2 exit re-review": deviation D5 (the
+end-of-year sugar crash), the F12 risk (exactly 18 of 20, rule 3 of that addendum), and the
+follow-ups to D3 (the `protSat` census) and D4 (the S9c probe). All three are decided here; §20.6
+lists the work. No source was added, so `bibliography.md` is unchanged.
+
+**How it was measured.** Main `2fe52b9`. Throwaway detached worktrees (deleted afterwards), never
+committed:
+
+- a census probe, one sample every 0.5 gd from gd 14 or 20: workers, eggs, larvae, hungry larvae,
+  pupae, the sugar store and its target (`TARGET_SUGAR_NG`), both laying-brake inputs (`bS` from
+  the store, `bP` from the hungry larvae) and the brake EMA, `protSat`, laying as a share of the
+  target, the famine word, the FORAGE, NURSE, DIG and IDLE task counts, the sugar harvested from
+  the piles (stock drop plus renewal), eggs laid, eclosions and brood eaten;
+- a pile probe: every pile's stock, and every forager pickup at a pile, full loads and partial
+  loads apart;
+- a collapse probe: every ceiling run that exceeds its span at a trigger, with each cell's
+  material, its moisture class at the check, and, for the cells the colony marked, the kind of
+  mark (room edge, block, tunnel), the game day it was marked and the class `#planned` gave it
+  then; and every burial with its cause, the ant's task and its cell;
+- an air probe for S9c: nest air and crowding (entities × `nestAreaPerEntityCm2` over the tagged
+  air) once per game day;
+- rule variants switched by environment variables, and `fm nest m2-nest --seeds 20 --days 28
+  --jobs 4 --gate` on main, on the F12 rule alone and on both rules together.
+
+Host load average 8–26 on 8 cores (other agents were running); a 20-seed gate took 33–37 minutes.
+The per-seed values are deterministic; across rule variants a seed can move by ±40 % (§17), so
+band counts and medians are compared, not single seeds.
+
+### 20.1 What causes the end-of-year sugar crash (D5)
+
+**It is not the season, the supply or the brake.**
+
+- `m2-nest` has no season: a constant 25 °C and piles that renew at a constant rate. The only
+  event after gd 21 is the light rain at gd 25 (0.2 gd, intensity 0.3).
+- The three sugar piles renew 46.9 mg per game day each, 140.6 mg in all, and hold at most 93.8 mg.
+  At gd 28 **two of the three sugar piles stand full at their cap** in seeds 1 and 4, and one in
+  seeds 2 and 7.
+- The colony is below the supply plateau when it crashes. Seed 1 has 997 workers at gd 26, about
+  85 mg of sugar demand per game day (`fm budget m1-colony`, §16.3), well under 140.6 mg.
+- The D2.2 b sugar brake (`bS`, the store against 0.25 × the 2 gd store target) reads 1.00 until
+  the store is nearly gone and then cuts laying, as it should when a colony really runs out.
+  It responds to the shortage; it does not cause it.
+
+**It is the foragers: they stay on a pile they have stripped.** Seed 1 on main (pile probe;
+pickups per half game day, full loads in brackets):
+
+| gd | Workers / foragers | Sugar store | Pile 0 (35 cm east) | Pile 1 (45 cm south) | Pile 2 (47 cm north-west) |
+| --- | --- | --- | --- | --- | --- |
+| 20 | 384 / 43 | 67 mg | 83.5 mg, 81 (81) | 93.8 mg, 3 | 93.8 mg, 1 |
+| 22 | 607 / 85 | 103 mg | 21.6 mg, 159 (159) | 93.8 mg, 3 | 93.8 mg, 3 |
+| 23 | 749 / 162 | 101 mg | **0.1 mg**, 168 (114) | 93.3 mg, 5 | 93.8 mg, 8 |
+| 25 | 838 / 239 | 74 mg | 0.1 mg, 135 (62) | 93.8 mg, 20 | 93.8 mg, 22 |
+| 26 | 997 / 292 | 29 mg | 0.1 mg, 203 (30) | 93.8 mg, 19 | 93.8 mg, 16 |
+| 27 | 1,215 / 360 | **0** | 0.0 mg, 221 (23) | 93.8 mg, 26 | 93.8 mg, 30 |
+| 28 | 1,535 / 458 | 0 | 0.1 mg, 233 (19) | 93.7 mg, 33 | 93.8 mg, 13 |
+
+1. The colony found pile 0 first and recruited to it. Its harvest passed the pile's renewal at
+   about gd 18.5, and the pile was empty at gd 23.
+2. An empty pile still renews: 65 µg every 10 ticks, about a fifth of a 300 µg sugar load. A
+   forager that arrives takes what is there. `#pickup` (`ants.ts`) counts any amount above 0 as
+   a find, and the forager walks home on RETURN_LOAD laying a **full** food trail: the deposit is
+   `foodDeposit × quality × fade × need`, and the size of the load does not enter it.
+3. So the trail to the dry pile stays the strongest on the surface. From gd 23.5 to 28 it gets
+   119–233 pickups per half day, 47 % of them partial at gd 24 and 92 % at gd 28, while the two
+   full piles 35–47 cm away get 5–38 visits. The harvest the colony can reach is pile 0's renewal (about
+   47 mg a game day) plus a trickle from the others, against a demand that passes 85 mg at gd 26.
+4. The store (101 mg at gd 23) runs out in about 3 game days. Then the sugar brake cuts laying to
+   2–12 % of the target (10–20 eggs per half day at gd 27.5–28), the larvae are eaten or pupate
+   (0 larvae at gd 28), and with nothing to feed the allocation sends the nurses out (0 nurses
+   at gd 27.5).
+
+Seed 4 is the same with pile 2 (empty from gd 27, store 0 at gd 28). Seeds 2 and 7 strip one
+pile, crash (store 0 at gd 26.5 and gd 25.5), and strip a second pile while the store is empty
+(the pile sum is 93.5 mg at gd 28 and 93.3 mg from gd 26).
+
+**`m1-colony` does it too.** The same probe on `m1-colony` seed 1: pile 0 is empty from gd 18,
+pile 1 from gd 22, and pile 2 stands full (93.8 mg) until gd 24 while the sugar store is 0 from
+gd 22 and the colony is at 1,847–2,494 workers. So the M1 boom and bust of §16.5 is at least
+partly this lock-in, not only the supply plateau. That is for the owner (§20.7); M1 data and
+hashes do not change here.
+
+**Biology.** *Lasius niger* does choose one source by mass recruitment and can stay on it
+(`beckers1990`: a colony keeps exploiting the first source it found even when a richer one is
+offered later). But the recruitment signal is set by each forager: trail laying rises with food
+quality (`beckers1993`) and with how well the forager fills its crop at the source; foragers that
+cannot take their desired load lay less trail (`mailleux2000`, VERIFY, §11.2 item 17). A source
+that is used up stops being advertised, its trail evaporates, and the foragers search again. The
+game advertises a dry pile at full strength, which no ant does. The crash is a forage-rule
+artefact, not a colony that has outgrown its food.
+
+### 20.2 Decision (D5): a forager lays food trail only for a full load
+
+**Rule.** In a scenario of the M2 bundle (the scenarios that load `tuning.climate`), a forager
+returning with a load smaller than `forageTrailMinLoadFraction` × a full load of that pile's food
+(`loadNg` of the species for the food) lays **no food trail** on the way home. Everything else
+stays: she carries the load home, unloads it into the store, the trip counts as a delivery for
+the allocation (`afterTrip`), and the home trail, the no-entry rule at an empty pile and the
+need weighting are unchanged. Legacy scenarios (trail-toy, war-duel, m1-colony and every other
+non-M2 scenario) keep today's rule, so their hashes do not move.
+
+| Key (section `climate`) | Value | Range | Unit | Loader output | Source | conf | verify |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `forageTrailMinLoadFraction` (*new*) | **1.0** | 0.5–1.0 | share of a full load of the pile's food | `forageTrailMinLoadQ8` 256 (`q8`); a load lays trail when `carried × 256 ≥ full × q8` | mailleux2000, beckers1993, derived (variant table below) | `des` | yes |
+
+The validator rejects values outside 0.5–1.0: below 0.5 a stripped pile is advertised again
+(variant 0.5 below). The value is the full load because only that variant ended the crash in
+both test seeds. A real forager's threshold is her own desired crop volume (`mailleux2000`,
+VERIFY); the game's "full load" stands for that desired volume.
+
+**Variants** (seeds 1 and 4, gd 22–28 on the daily samples; "switch" = the first game day a
+second sugar pile gets at least 100 pickups):
+
+| Variant | Seed 1: switch, lowest store, store at gd 28 | Seed 4: switch, lowest store, store at gd 28 |
+| --- | --- | --- |
+| main | never, 0, 0 | never, 0.1 mg, 0.1 mg |
+| trail deposit × load share (no key) | gd 27, 35 mg, 47 mg | never, 0, 0 |
+| no trail below 0.5 of a load | gd 27, 33 mg, 96 mg | gd 28, 43 mg, 75 mg |
+| as 0.5, plus no-entry at a partial pickup | gd 27, 31 mg, 47 mg | never, 0, 0 |
+| an ant at an empty pile scouts on instead of going home | never, 0, 0 | never, 0, 0 |
+| **no trail below a full load (decided)** | **gd 26, 75 mg, 92 mg** | **gd 27, 46 mg, 71 mg** |
+| full load, plus the scout rule | gd 26, 59 mg, 63 mg | gd 27, 46 mg, 65 mg |
+
+- The scout rule alone does nothing: a pile is almost never at exactly 0 when a forager arrives,
+  so the partial pickups, not the empty ones, hold the trail. Added to the full-load rule it
+  gains nothing either, so it is not part of the decision.
+- The switch still takes about 3 game days after the pile empties. That is the lock-in of
+  `beckers1990`: a pile that renews 46.9 mg a game day still yields about 150 full loads a day,
+  and their trails compete with the scouts' trails to the full piles. It is fast enough that the
+  store never empties.
+
+**Census with the decided rule** (seeds 1, 4, 2 and 7; workers / sugar store / `bS` / laying as a
+share of the target / nurses / famine):
+
+| Seed | gd 24 | gd 26 | gd 27 | gd 28 |
+| --- | --- | --- | --- | --- |
+| 1 (main) | 771 / 95 mg / 1.00 / 97 % / 222 / – | 997 / 29 mg / 0.66 / 74 % / 350 / – | 1,215 / 0 / 0.00 / 12 % / 57 / famine | 1,535 / 0 / 0.00 / 2 % / 887 / – |
+| 1 (rule) | 772 / 92 mg / 1.00 / 96 % / 71 / – | 992 / 95 mg / 1.00 / 80 % / 290 / famine | 1,185 / 86 mg / 1.00 / 88 % / 269 / – | 1,520 / 92 mg / 1.00 / 78 % / 479 / – |
+| 4 (rule) | 621 / 71 mg / 1.00 / 92 % / 59 / – | 936 / 84 mg / 1.00 / 98 % / 326 / – | 1,131 / 48 mg / 0.97 / 96 % / 334 / – | 1,385 / 71 mg / 1.00 / 95 % / 454 / – |
+| 2 (rule) | 930 / 103 mg / 1.00 / 100 % / 128 / – | 1,433 / 140 mg / 1.00 / 100 % / 180 / – | 1,791 / 131 mg / 1.00 / 100 % / 191 / – | 2,242 / 103 mg / 1.00 / 100 % / 173 / – |
+| 7 (rule) | 1,013 / 112 mg / 1.00 / 58 % / 587 / – | 1,411 / 146 mg / 1.00 / 87 % / 826 / – | 1,515 / 146 mg / 1.00 / 57 % / 526 / – | 1,804 / 116 mg / 1.00 / 78 % / 247 / – |
+
+- **No seed crashes.** The sugar store stays at 46–162 mg and `bS` at 0.97–1.00 at every sample
+  in gd 22–28; the nurses stay (173–479 at gd 28).
+- Laying below 90 % now has protein causes only, which are not D5: seed 1 is in a prey famine at
+  gd 26–26.5 and 27.5 (prey store 4–18 mg and a larva stalled; the famine rule sets the queen's
+  fill to 0), and seed 7 has the hungry-larvae brake `bP` at 0.25 at gd 24 and 27. Seed 1's late prey
+  store is as low on main (1.6–25 mg at gd 25–28) while two of its three prey piles stand full,
+  so it is the prey forage effort, not supply (§20.7).
+- **Seed 2 reaches the real plateau.** At 2,242 workers it uses all three piles (138–274 mg
+  harvested per game day, drawing down the piles' stocks), and over the last half day its store
+  falls at 117 mg per game day. It would run out shortly after gd 28. That is the supply plateau of §16.3 (about
+  1,650 workers on 140.6 mg), which only the fastest seeds reach inside the year.
+
+**The laying brake is not changed.** With the forage rule the sugar brake never bites in the
+four seeds, so it is not what D5 needs. A brake that reads the store's trend (§16.5) is an M1
+model change with its own bands, and a predictive brake for the real plateau belongs with the
+season: M3.8 (hibernation) ends the active season and M3.2 (weather) changes the forage, so the
+late-year store is a design input for those lanes (§20.7), not a fix here.
+
+**Effect on the year bands** (§20.4): the F7 median is 2,089 with both rules, against 1,798 on
+main and 2,006 with the F12 rule alone (the F12 rule moves the founding trajectories, §17), still
+in band; F8 rises with the workers, F10 falls a little; F9 and F13–F16 do not move.
+
+### 20.3 Why seeds 1 and 16 bury adults (F12)
+
+**One event per seed, the same one.** The collapse probe over the whole year finds exactly one
+ceiling run over its span in each seed, at the same tick: 152,640 (gd 21.20), a rain check of the
+gd 21 rain (0.25 gd, intensity 0.7). One cell fell in each.
+
+| Seed | Ceiling row (air row) | Run, x | Cells (kind, marked at) | Planned class at marking / class at the check | Span | Buried |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 3 (4) | 116–120, 5 cells | 116 block (left of a room, narrowed to 4 wide, gd 21.1); 117–120 its side tunnel (gd 21.1) | WET / WET | 4 (topsoil, wet) | 2 idle workers in the tunnel at x 118 |
+| 16 | 5 (6) | 109–113, 5 cells | 109 block (left, 4 wide, gd 21.0); 110–112 its side tunnel; 113 the room's own edge cell (gd 19.1) | WET / WET | 4 | 1 digger in the tunnel at x 111 |
+
+- **The rain-wet class of §14.1 is right.** Every cell was planned WET when it was marked and
+  was WET at the check; the tunnel was even shortened to the wet span (seed 1: 4 cells), as
+  §15.3 R1 asks.
+- **The miss is the order of digging.** `#overspan(…, aboveMarked = true)` checks the side
+  tunnel's ceiling run and stops it at the first block cell, because the block cell above that one
+  is marked and will be open when the block is done. In the finished block that is true. But the
+  diggers reach the block through the tunnel, which meets it at its middle row (`ty = by + bh/2`).
+  The first block cell they open is the one at the tunnel's end, and the block cell above it is
+  still solid until the next dig. For the dig time of that one cell the tunnel row's ceiling run
+  is the tunnel plus any open room-edge cells **plus one**: 5 against a span of 4. A rain check in
+  that window drops the middle cell, and the debris lands in the tunnel, on whoever stands there.
+- **The overshoot is at most one cell.** A digger standing in the new block cell takes the marked
+  neighbours in the order N, W, E, S (`#arrive`), so her next cell is the one above, which opens the
+  ceiling and splits the run.
+- **Why it appeared with S9.** Both blocks were marked during the rain, a few hundredths of a game
+  day before the check. The pending-block rule of §19.2 lets the colony add the blocks it used to
+  wait for (F14 5 → 7), and every side block in the wet layer opens this window once. Before S9
+  F12 was 20 of 20 in every run.
+
+**Decision (no new key, no band change): count the first block cell in the tunnel's run.**
+
+1. In `#overspan` with `aboveMarked`, a cell whose upper neighbour is marked for digging is
+   counted in the run (its ceiling span included) and then ends it, instead of ending the run
+   before it.
+2. In `#markBlock`, the side tunnel is shortened to the planned span minus one:
+   `gapSide = min(gap, max(1, cap − 1))`, so that a tunnel that fits leaves room for that cell.
+
+A side tunnel whose ceiling is wet topsoil (span 4) is therefore at most 3 cells, or less when the
+room's own edge cells continue the run; where that does not fit, `#markBlock` tries its next shift
+or direction, as it does today. Moist topsoil (span 8) keeps the full 6-cell tunnel. The rain is
+not given a role: colonies do not stop digging in rain in this model (§14.1 marks for the rain
+class whatever the weather), and the rule is right in any weather.
+
+**Measured** (the rule alone, `fm nest m2-nest --seeds 20 --days 28 --gate`): §20.4.
+
+### 20.4 The 20-seed gate
+
+`fm nest m2-nest --seeds 20 --days 28 --jobs 4 --gate`, F7 to F16 as medians with the seeds in the
+wide band, F12 per seed:
+
+| Band | main `2fe52b9` | F12 rule (S10c, S10d) | both rules (S10a–S10d) |
+| --- | --- | --- | --- |
+| F7 workers (1,300–2,300; wide 800–3,000) | 1,798 (19/20) | 2,006 (19/20) | 2,089 (19/20) |
+| F8 air (1,000–2,500; wide 800–3,500) | 1,304 (19/20) | 1,335 (19/20) | 1,453 (19/20) |
+| F9 deepest (25–70; wide 15–100) | 46 (19/20) | 49 (19/20) | 49 (19/20) |
+| F10 mound per worker (0.5–1.1; wide 0.4–1.5) | 0.722 (19/19) | 0.693 (19/19) | 0.677 (19/19) |
+| F13 brood in flooded rooms | 0 (19/20) | 0 (20/20) | 0 (20/20) |
+| F14 rooms (4–10; wide 3–15) | 7 (19/20) | 7 (19/20) | 7 (19/20) |
+| F15 CO₂ index | 54 (20/20) | 55 (20/20) | 58 (20/20) |
+| F16 disease share | 0 (20/20) | 0 (20/20) | 0 (20/20) |
+| **F12** (0 in 18 of 20, ≤ 5 each) | **0 in 18/20, worst 2** | **0 in 20/20, worst 0** | **0 in 20/20, worst 0** |
+| F12b, F10c, SC | pass (19/20 alive; 3 seeds equal) | pass | pass |
+| Wall time, load | 34 min, 8–26 | 33 min, 8–26 | 37 min, 9–24 |
+
+Per seed (F7 workers / F8 air / cells fallen in the year / adults buried; seed 17 dies in founding
+in every run):
+
+| Seed | main | F12 rule | both rules |
+| --- | --- | --- | --- |
+| 1 | 1,535 / 1,445 / 1 / **2** | 2,006 / 1,337 / 0 / 0 | 2,128 / 1,442 / 0 / 0 |
+| 2 | 2,191 / 1,198 / 0 / 0 | 1,704 / 1,335 / 0 / 0 | 1,621 / 1,254 / 0 / 0 |
+| 3 | 1,798 / 1,284 / 0 / 0 | 2,167 / 1,603 / 0 / 0 | 2,526 / 1,604 / 0 / 0 |
+| 4 | 1,380 / 997 / 0 / 0 | 1,380 / 997 / 0 / 0 | 1,385 / 997 / 0 / 0 |
+| 5 | 1,155 / 1,304 / 0 / 0 | 1,764 / 1,501 / 0 / 0 | 1,819 / 1,602 / 0 / 0 |
+| 6 | 1,633 / 1,195 / 0 / 0 | 1,601 / 1,130 / 0 / 0 | 1,650 / 1,494 / 0 / 0 |
+| 7 | 1,875 / 1,195 / 1 / 0 | 2,082 / 1,469 / 0 / 0 | 2,089 / 1,370 / 0 / 0 |
+| 8 | 1,986 / 1,263 / 0 / 0 | 2,021 / 1,273 / 0 / 0 | 2,175 / 1,290 / 0 / 0 |
+| 9 | 1,139 / 999 / 0 / 0 | 1,758 / 1,067 / 0 / 0 | 2,066 / 1,055 / 0 / 0 |
+| 10 | 1,636 / 1,338 / 0 / 0 | 1,516 / 950 / 0 / 0 | 1,521 / 957 / 0 / 0 |
+| 11 | 2,025 / 1,345 / 0 / 0 | 2,082 / 1,450 / 0 / 0 | 2,423 / 1,453 / 0 / 0 |
+| 12 | 1,418 / 1,443 / 0 / 0 | 1,926 / 1,334 / 0 / 0 | 2,233 / 1,525 / 0 / 0 |
+| 13 | 2,106 / 1,231 / 0 / 0 | 2,041 / 1,217 / 0 / 0 | 2,067 / 1,205 / 0 / 0 |
+| 14 | 1,989 / 1,765 / 0 / 0 | 1,933 / 1,795 / 0 / 0 | 1,975 / 2,218 / 0 / 0 |
+| 15 | 1,151 / 820 / 0 / 0 | 1,151 / 820 / 0 / 0 | 1,155 / 817 / 0 / 0 |
+| 16 | 2,264 / 1,331 / 1 / **1** | 2,026 / 1,417 / 0 / 0 | 2,275 / 1,550 / 0 / 0 |
+| 17 | 0 / 16 / 0 / 0 | 0 / 16 / 0 / 0 | 0 / 16 / 0 / 0 |
+| 18 | 2,302 / 1,443 / 0 / 0 | 2,150 / 1,370 / 0 / 0 | 2,795 / 1,510 / 0 / 0 |
+| 19 | 1,870 / 1,500 / 3 / 0 | 2,363 / 1,635 / 0 / 0 | 2,317 / 1,812 / 0 / 0 |
+| 20 | 1,798 / 1,320 / 0 / 0 | 2,029 / 1,330 / 0 / 0 | 2,827 / 1,582 / 0 / 0 |
+
+- **F12 gains its margin.** With the F12 rule no cell falls in any seed of either run (main: 6
+  cells in 4 seeds), so F12 is 20 of 20 in both. The risk of the exit re-review (18 of 20 passing
+  a fresh draw with probability about 0.68) no longer applies to this failure class; a lane that
+  moves the hashes now has two seeds of slack before rule 2 (40 seeds) is needed.
+- **F7 rises** from 1,798 to 2,089 with both rules (2,006 with the F12 rule alone, which only
+  reshuffles the trajectories); the forage rule adds the last game days of breeding that the crash
+  used to cut. It stays in band (1,300–2,300) with 19 of 20 in the wide band; the two
+  highest seeds (2,795 and 2,827) are under the wide edge of 3,000. The margin to the band top is
+  now about 10 %. If a later lane lifts the median past 2,300, the lever is the supply row of the
+  §16.3 table (piles × 0.8), not the egg rule; this file does not change F7 now, because the
+  colony at gd 28 is where §16.3 put it (at or just past the supply plateau).
+- F8 rises with the workers (1,304 → 1,453); F10 falls a little (0.722 → 0.677); every other band
+  is unchanged within seed noise. Seeds 4 and 15 build no side block in the wet layer, and their
+  values do not move with the F12 rule.
+
+### 20.5 D3 and D4 after the fix
+
+**D3: rerun the census of §18.4 on the sim lane's branch, after S10a–S10d (§20.6).** Seeds 1 and
+4 of `m2-nest`, one sample per game day at gd 22–28 (tick `gd × 7200`), with these columns per
+sample: nurses, nurses in GO to the queen, `protSatQ16`, `brakeQ16`, `famine`, the prey store,
+`layRateQ24 / targetRateQ24`, and the game day the last famine ended. The acceptance is that of
+§18.4 (at most 25 % of the nurses in GO to her where there are 50 nurses or more; `protSat` ≥ 0.85
+where the brake is ≥ 0.9 and the colony is not in famine), with one clarification:
+
+- **"Not in famine" includes the satiety window after a famine** (`queenLayingSatietyWindowGameDays`,
+  0.5 gd). `protSat` is an EMA over that window, and in famine her fill is 0 by the M1 rule (the
+  larvae come first), so a sample within 0.5 gd after the famine ends still reads the famine. This
+  is the reading of "outside famine" for an EMA, not a looser band; the architect confirms it in
+  the D3 addendum.
+
+Measured on the patched copy (samples every 0.5 gd; `protSat` / brake / famine):
+
+| Seed | gd 24 | gd 25 | gd 26 | gd 27 | gd 28 |
+| --- | --- | --- | --- | --- | --- |
+| 1, main | 1.00 / 0.97 / – | 1.00 / 0.99 / – | **0.81 / 0.91 / –** (the D3 sample) | 0.62 / 0.19 / famine | 0.73 / 0.03 / – |
+| 1, rule | 1.00 / 0.96 / – | 1.00 / 0.99 / – | 0.81 / 0.99 / **famine** | 0.90 / 0.97 / – | 0.83 / 0.94 / – (famine at gd 27.5) |
+| 4, rule | 0.94 / 0.97 / – | 0.99 / 0.96 / – | 1.00 / 0.98 / – | 1.00 / 0.96 / – | 1.00 / 0.95 / – |
+
+- **The crash is gone and the gd-26 sample is a prey famine.** Seed 1 reads 0.81 at gd 26 on main
+  and with the rule. On main it was outside famine with the sugar brake falling; with the rule the
+  brake is 0.99 and the colony is in a prey famine (prey store 3.7 mg, a larva stalled), so the
+  sample is not judged. The famine sets her fill to 0 whoever the nurses pick, so this is not
+  evidence against the queen's nurse selection (S7). **S7 is not re-opened on this sample.**
+- Seed 1 gd 28 (0.83) is the EMA tail of the famine at gd 27.5: it fails a plain reading of "not
+  in famine" and passes with the clarification above. Seed 4 passes at every judged sample
+  (0.94–1.00; gd 23.5 is in famine).
+- The census must be rerun on the lane's branch, because S10c and S10d also move the seeds. If a
+  judged sample (brake ≥ 0.9, no famine in the 0.5 gd before it) reads below 0.85, S7 is re-opened
+  as the D3 condition says.
+- Seed 1's prey famines at gd 26–28 (prey store 2–18 mg while two of three prey piles are full)
+  are a protein-forage question for the next balance look (§20.7), not part of D3.
+
+**D4: S9c restated as air growth while crowded.** The intent of S9c is "no S8/S9 stall": a
+crowded colony whose nest stops growing for days. The raw count of wait returns does not measure
+that (seeds 2, 18 and 20 had up to 720 a day while their air grew 17–110 cells, D4). The stall of §19.1 grew
+the air by 17–21 cells a game day for five days (gd 20–24, 637 → 725 cells): 67 cells over the
+four days gd 21–24.
+
+| # | Probe (replaces S9c of §19.3) | Expected | Why this number |
+| --- | --- | --- | --- |
+| S9c′ (A4 in `fm nest`) | Per seed: the smallest air growth (cells below the ground line, `airStats`) over 4 consecutive game days in gd 14–28 on which the colony is above the comfort ratio (entities × `nestAreaPerEntityCm2` over the tagged air > `expandAboveRatio`) at every sample of every day (samples every 72 ticks); `n/a` when no such 4-day window exists. Report the value per seed and the median, with the gate. | ≥ 100 cells (25 a game day) in every living seed | The §19.1 stall gives 67, a healthy nest 124–300 (table). A few slow days are normal (a block dug through a single tunnel face grows 17–30 cells a day with about 40 diggers; seed 18 on main has three in a row and still makes 151); the stall is slow day after day with 100+ diggers. |
+
+Measured on seeds 2, 18 and 20 (air growth per game day while crowded, and the smallest 4-day
+window; "rules" = S10a–S10d together):
+
+| Seed | main: slow days (< 30 cells, crowded) | main: smallest 4-day growth | rules: slow days | rules: smallest 4-day growth |
+| --- | --- | --- | --- | --- |
+| 2 | none | 277 (gd 25–28) | gd 23 (18) | 245 (gd 22–25) |
+| 18 | gd 20–22 (23, 17, 25; 37–51 diggers) | 151 (gd 20–23) | gd 21–22 (26, 21) | 124 (gd 20–23) |
+| 20 | gd 23 (20), gd 26 (27) | 234 (gd 23–26) | none | 300 (gd 21–24) |
+
+Seed 18 shows the slow block days that D4 accepted, and it passes. A4 is report-only like A1–A3.
+If a seed falls under 100, run the §19 counters on it before touching a key: a stall shows as 100+
+diggers on fewer than 5 faces (§19.2 item 2).
+
+### 20.6 What the sim lane must implement
+
+One lane, M2 code and data only. S10a touches the surface forage branch of `ants.ts`, which
+S-TER and M3-SPEED also touch, and S10b the `tuning.json` schema, which D-ENV edits now (ADR-006
+addendum "2026-12-11", lane order); the architect places the lane. Trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1` and m1-colony seed 3
+`f04fd50efbf24d3e` must not move; the `m2-nest` golden save re-pins (`pnpm golden:update`,
+reported). Rule 1 of the F12 risk applies: the lane reports `fm nest m2-nest --seeds 20 --days 28
+--gate` with F12 per seed.
+
+| # | Change | Where | Value or rule | Test |
+| --- | --- | --- | --- | --- |
+| S10a | Full-load food trail | `ants.ts`, the RETURN_LOAD food-trail deposit | In an M2-bundle scenario: when `carriedAmount × 256 < loadNg[species][pileFood] × forageTrailMinLoadQ8`, the food-trail deposit of that step is 0. The load, the unload, `afterTrip`, the home trail, the empty-pile no-entry and the need weighting are unchanged. Legacy scenarios: `forageTrailMinLoadQ8` = 0 (rule off), so their bytes and hashes do not change. No new hashed state (the load is already a column). | Unit: a forager returning with a full load deposits as today; with 0.99 of a load she deposits 0 (M2 scenario); the same 0.99 load in a living legacy scenario deposits as today. Probe: seeds 1 and 4, a second sugar pile at ≥ 100 pickups per game day by gd 27, sugar store > 0 at every census sample gd 22–28. |
+| S10b | Key | `tuning.json` `climate`, schema, validator, `nest-tuning.ts` | `forageTrailMinLoadFraction` 1.0 (0.5–1.0) → `forageTrailMinLoadQ8` 256; sources `mailleux2000`, `beckers1993`; verify true. M2-only section. | Loader test for the conversion and both rejections (0.49, 1.01). |
+| S10c | First block cell in the tunnel run | `dig.ts` `#overspan` | With `aboveMarked`, a cell whose upper neighbour carries `MARK_DIG` is counted in the run (and its planned span taken) and then ends it. | Unit: a 4-cell side tunnel in wet topsoil whose end meets a block cell with a marked cell above: overspan is true (run 5 > 4); with a 3-cell tunnel it is false. |
+| S10d | Side tunnel one short of the span | `dig.ts` `#markBlock` | `gapSide = min(gap, max(1, cap − 1))`. | `dig.test.ts` "a sand pocket in the ceiling of the side tunnel": the expected tunnel becomes 2 (span 3 − 1), not 3; the other dig tests unchanged. New: on a section dug out with side blocks in the wet layer, a rain check while the first block cell is open drops nothing. |
+| S10e | A4, air growth while crowded | `fm nest` (`nest-year.ts`), advisory | §20.5 S9c′: per seed the smallest 4-day air growth on fully crowded days in gd 14–28, printed with A1–A3, expected ≥ 100. Replaces S9c of §19.3. | Unit on `buildYearReport` with a hand-made series: a 4-day window of 67 cells reports 67; a seed never crowded for 4 days reports `n/a`. |
+| — | Unchanged | — | The D2.2 b brake and its keys, `autoMarkCellsMaxCount` 48, `expandAboveRatio` 0.07, every F band | — |
+
+**Acceptance:**
+
+- `fm nest m2-nest --seeds 20 --days 28 --gate` passes, with F12 at 19 or 20 of 20 (this file
+  measured 20 of 20 with S10a–S10d, §20.4). If F12 reads 18 of 20 or less, rule 2 of the F12 risk applies (40
+  seeds) and the lane reports which run fell, with the collapse probe of §20.3.
+- The D3 census of §20.5 on the lane's branch.
+- A4 ≥ 100 in every living seed, or the §19 counters on the seed that falls under it.
+
+### 20.7 For the owner and the architect (not for this lane)
+
+- **`m1-colony` locks onto stripped piles too** (§20.1). The M1 boom and bust that §16.5 gave to
+  the supply plateau is at least partly the same forage artefact: `m1-colony` seed 1 has a full
+  sugar pile from gd 22 to 24 while its store is empty. Applying S10a to M1 would move M1 hashes
+  and bands (B10 and the war duel's forage), so it needs an owner decision and an M1 re-balance.
+  The M2 rule is written so that the M1 switch is one loader value.
+- **The late-year protein question.** Seed 1 enters prey famines at gd 26–28 with two of three
+  prey piles full, on main and with the rule. The prey need stimulus (`preyNeedQ8`) and the
+  prey trail weight decide how many foragers go to prey; this is the next balance look for the
+  late-year colony, after S10.
+- **The real plateau and the season.** Seeds above about 1,800 workers at gd 28 (seed 2: 2,242)
+  reach the supply plateau inside the year and would run their store down after gd 28. M3.8
+  (hibernation) and M3.2 (weather) should take the late-year store and its trend as a design
+  input: a colony entering winter with an emptying store is the case the overwintering rules must
+  handle, and the laying brake that reads the store's trend (§16.5) is the candidate there.
