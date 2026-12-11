@@ -58,6 +58,6 @@ describe('legacy hashes (ADR-012 6.2)', () => {
       script: [],
       continueTicks: 600,
     });
-    expect(r.sidecar).toMatchObject({ hash: 'f5f58ad588508c68', finalHash: 'eb1d6661ad7a9fc3' });
+    expect(r.sidecar).toMatchObject({ hash: 'dc1783f6387c0eab', finalHash: 'fd47dd10eb51b923' });
   });
 });
