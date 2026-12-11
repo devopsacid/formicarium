@@ -597,15 +597,13 @@ export class DigSystem implements DigHooks, System<World> {
     per.fill(0, 0, count + 1);
     const c = this.#c;
     const layer = nests.layer[row] as number;
+    const { layer: lay, flags, kind, posX, posY } = c;
     for (let i = 0, hwm = this.#o.ants.hwm; i < hwm; i++) {
-      if (
-        c.layer[i] !== layer ||
-        ((c.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE
-      )
+      if (lay[i] !== layer || ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE)
         continue;
-      const k = c.kind[i] as number;
+      const k = kind[i] as number;
       if (k !== Kind.WORKER && k !== Kind.QUEEN && k !== Kind.BROOD) continue;
-      const r = rooms.roomAt(row, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+      const r = rooms.roomAt(row, (posX[i] as number) >> 8, (posY[i] as number) >> 8);
       if (r > 0) per[r] = (per[r] as number) + 1;
     }
     // the most crowded room, and the most crowded one still under its size cap

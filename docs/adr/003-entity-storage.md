@@ -239,3 +239,35 @@ this addendum wins.
     reproduced locally (Node 26.14.0, 12 full runs under contention, no failures; worst p90 1,048).
     If it recurs, the next step is a CI log with a per-space breakdown (`getHeapSpaceStatistics()`
     deltas on the spike ticks).
+12. **M2-PERF: `bench-20k-nest` tick budget, partly met** (2026-12-11, lane M2-PERF; ADR-006 section 13 gates
+    `bench-20k-nest` at 10 ms mean and +1 ms over `bench-20k-living`). Host load 1.1 to 1.3 (1 min), 8 cores,
+    Node 22.22.1, `fm bench <scenario> --ants 20000`, paired runs, median of 3:
+
+    | Measure | Before (main 88133d7) | After | Change |
+    | --- | --- | --- | --- |
+    | `bench-20k-living` tick | 11.45 ms | 11.65 ms | noise (no change made on its path) |
+    | `bench-20k-nest` tick | 16.07 ms | 14.89 ms | -1.2 ms |
+    | Delta nest minus living | +4.6 ms | +3.2 ms | -1.4 ms |
+    | nest decision | 8.33 ms | 7.32 ms | -1.0 ms |
+
+    **Not met:** the nest is 4.9 ms over the 10 ms bound and 2.2 ms over the +1 ms bound. Living is itself over
+    10 ms (back-to-back runs 10.5 to 11.7 ms; PERF-JS recorded 10.8 to 11.0 ms), so the absolute bound needs
+    an owner decision on the M1 tail as well. Changes (all hash-identical: `trail-toy`, `war-duel`, `m1-colony`
+    and the `m2-nest` golden save are unchanged, `pnpm check` passes):
+    - `NurseSystem.#seekRoom` and `DigSystem.#autoMark` scan every slot (`hwm` is about 45,700); the scan reads
+      the columns through locals instead of `c.<column>` each iteration: `#seekRoom` 0.64 to 0.36 ms self,
+      `#autoMark` 0.23 to 0.12 ms;
+    - `NestTable.nearPortal` returns false at once when `|y|` exceeds the radius (entrances sit on the ground
+      line), which is true for most of the ants in LEAVE; about 0.04 ms.
+
+    Profile (`node --cpu-prof`, self ms per tick, nest vs living), the nest's extra cost after the changes:
+    `#steerLeave` 0.67 (living 0.03), `flowfield.steer` 0.47 (0.08), `#seekRoom` 0.36, `#steerUnload` 0.12,
+    `#steerInNest` 0.15 (0.06), `#autoMark` 0.12, `applyPending` 0.18 (0.02), `#forageInteract` 1.00 (0.75).
+    The cause is the scenario: after warm-up 4,882 foragers are in LEAVE and 1,429 in UNLOAD on the nest layer
+    (living: none and 827 in a one-chamber nest), because the carved entrance is up to 500 cm from the rooms.
+    Each steers along an EXIT or STORE field every second tick.
+    Tried and not kept: `walkerSteerCadenceTicks` 3 (-0.4 ms, moves hashes of M2 scenarios and risks the F12
+    gate that stands at 18/20). Options for the rest: a per-cell next-step table per field, rebuilt in the
+    topology commit (about -0.5 ms, larger change); a separate, coarser cadence for LEAVE and UNLOAD only
+    (-0.3 ms); a bench scene with a shorter entry path (changes the scenario, an owner decision); or the WASM
+    decision.

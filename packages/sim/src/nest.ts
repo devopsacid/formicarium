@@ -604,13 +604,15 @@ export class NestTable {
 
   /** True when a section position is within `radiusPu` of an open entrance cell of the nest. */
   nearPortal(nest: number, xPu: number, yPu: number, radiusPu: number): boolean {
+    const r2 = radiusPu * radiusPu;
+    if (yPu * yPu > r2) return false; // entrances sit on the ground line (y = 0): most walkers are deeper
     const w = this.world;
     const base = nest * MAX_ENTRANCES_PER_NEST;
     for (let k = 0; k < MAX_ENTRANCES_PER_NEST; k++) {
       const e = this.entranceList[base + k] as number;
       if (e === NO_ENTRANCE || ((w.entranceFlags[e] as number) & EntranceFlag.OPEN) === 0) continue;
       const dx = xPu - ((w.entranceCellX[e] as number) * CELL + CELL / 2);
-      if (dx * dx + yPu * yPu <= radiusPu * radiusPu) return true;
+      if (dx * dx + yPu * yPu <= r2) return true;
     }
     return false;
   }

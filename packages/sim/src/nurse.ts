@@ -407,19 +407,22 @@ export class NurseTask {
     per.fill(0, 0, count + 1);
     const layer = nests.layer[nest] as number;
     const brood = hooks.brood;
-    if (brood !== null)
+    if (brood !== null) {
+      // locals: the scan runs over every slot, once per tick and nest
+      const { layer: lay, kind, broodStage, flags, posX, posY } = c;
       for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
         if (
-          c.layer[i] !== layer ||
-          c.kind[i] !== Kind.BROOD ||
-          c.broodStage[i] !== 1 ||
-          ((c.flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
+          lay[i] !== layer ||
+          kind[i] !== Kind.BROOD ||
+          broodStage[i] !== 1 ||
+          ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
           !brood.hungry(i)
         )
           continue;
-        const r = rooms.roomAt(nest, (c.posX[i] as number) >> 8, (c.posY[i] as number) >> 8);
+        const r = rooms.roomAt(nest, (posX[i] as number) >> 8, (posY[i] as number) >> 8);
         if (r > 0) per[r] = (per[r] as number) + 1;
       }
+    }
     let best = pref;
     let bestN = pref > 0 ? (per[pref] as number) : 0;
     for (let r = 1; r <= count; r++) {
