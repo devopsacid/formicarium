@@ -44,7 +44,7 @@ describe('legacy hashes (ADR-012 6.2)', () => {
   });
 
   it('m1-colony seed 3, 3000 ticks', () => {
-    const sim = buildScenario({ scenario: 'm1-colony', seed: 3, script: [] });
+    const sim = buildScenario({ scenario: 'm1-colony', seed: 3 });
     sim.run(3000);
     const h = sim.hash();
     expect(hex16(h[0] as number, h[1] as number)).toBe('f04fd50efbf24d3e');
