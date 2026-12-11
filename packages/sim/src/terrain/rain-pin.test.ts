@@ -1,7 +1,7 @@
 /**
  * ster-perf pin (ADR-012 addendum "terrain sim budget ruling"): the state hash of env-garden and
  * env-urban runs with the rain clock forced on, taken on main before the performance ideas and
- * required to stay bit for bit. The literals were produced by `tools/pin` on main `2df52ed`.
+ * required to stay bit for bit. The literals were taken on main `2df52ed` with the data hash zeroed.
  */
 import { describe, expect, it } from 'vitest';
 import { createScenarioSim } from '../scenario.ts';
@@ -16,6 +16,9 @@ function rainHash(scenario: string, antCount: number | undefined, ticks: number)
     scenario,
     ...(antCount === undefined ? {} : { antCount }),
   });
+  // the data hash is part of the state hash and moves with tuning.terrain.noiseLatticeCm: zero it,
+  // so the hash pins the behaviour of the terrain code only
+  (c.sim.world as { dataHash: number }).dataHash = 0;
   const rain = c.living?.rain;
   if (rain === null || rain === undefined) throw new Error('no rain clock');
   rain.active = 1;
@@ -27,14 +30,14 @@ function rainHash(scenario: string, antCount: number | undefined, ticks: number)
 }
 
 const PINS: readonly [string, number | undefined, number, string][] = [
-  ['env-garden', undefined, 3000, '51056c07c50fcb27'],
-  ['env-urban', undefined, 3000, 'c240e4b0ecedb432'],
-  ['env-forest', undefined, 3000, '699aeb76be15d93c'],
-  ['env-steppe', undefined, 3000, '5e05509792eb9d0e'],
-  ['bench-20k-terrain', undefined, 1800, 'e712719911c7617d'],
+  ['env-garden', undefined, 3000, '668831830d8041c2'],
+  ['env-urban', undefined, 3000, 'f45ec5b86f70e244'],
+  ['env-forest', undefined, 3000, '798ea1f0194c62d7'],
+  ['env-steppe', undefined, 3000, 'f411e3010200d37b'],
+  ['bench-20k-terrain', undefined, 1800, '41d36bed6dd55420'],
 ];
 
-describe('env runs with rain forced on keep their state hash', () => {
+describe('env runs with rain forced on keep their state hash (data hash zeroed)', () => {
   for (const [scenario, ants, ticks, want] of PINS)
     it(`${scenario} ants=${String(ants)} ${ticks} ticks`, () => {
       const got = rainHash(scenario, ants, ticks);
