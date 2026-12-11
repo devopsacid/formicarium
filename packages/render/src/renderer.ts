@@ -29,6 +29,8 @@ import {
   type Nest,
   type SnapshotFrame,
   type SoilReader,
+  type TerrainReader,
+  type WaterMessage,
   type WorldObjects,
 } from '@formicarium/protocol';
 import {
@@ -81,6 +83,9 @@ import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts
 import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS, type CanvasTheme } from './tokens.ts';
 import { SoilStore } from './soil-store.ts';
+import { TerrainStore, type TerrainInfo } from './terrain-store.ts';
+import { TerrainView } from './terrain-view.ts';
+import type { ViewRenderer } from './view-renderer.ts';
 import { SoilView, type BlueprintPreview, type SoilInfo } from './soil-view.ts';
 import {
   blueprintStats,
@@ -164,6 +169,8 @@ export interface RenderInfo {
   entrancePx: number[];
   /** Soil of the viewed nest (protocol 5), null when the view has none. */
   soil: SoilInfo | null;
+  /** Terrain (protocol 6), null until a `terrain` message arrived. */
+  terrain: (TerrainInfo & { sprites: number }) | null;
   climate: ClimateMode;
   /** War (layout 5): colonies tinted (0 = no war), ants drawn per colony, fighting and injured ants drawn. */
   war: {
@@ -274,7 +281,7 @@ function makeContainer(texture: Texture, rotation: boolean, vertex: boolean): Pa
  * dots, density heat), ground, nest entrances, food piles and pheromone overlay chunks.
  * It reads snapshot frames and never writes sim state.
  */
-export class Renderer {
+export class Renderer implements ViewRenderer {
   readonly canvas: HTMLCanvasElement;
   /** CPU ms spent in the last `render` call (submission, not GPU time). */
   lastRenderMs = 0;
@@ -324,6 +331,8 @@ export class Renderer {
   private readonly nestGfx = new Graphics();
   private readonly soilStore = new SoilStore();
   private readonly soilView: SoilView;
+  private readonly terrainStore = new TerrainStore();
+  private readonly terrainView: TerrainView;
   private readonly markGfx = new Graphics();
   private climate: ClimateMode = 'none';
   private bpPreview: BlueprintPreview | null = null;
@@ -394,10 +403,12 @@ export class Renderer {
     this.densitySprite.visible = false;
     const wl = this.worldLayer;
     this.soilView = new SoilView(this.soilStore);
+    this.terrainView = new TerrainView(this.terrainStore);
     wl.addChild(
       this.ground,
       this.nestGfx,
       this.soilView.container,
+      this.terrainView.container,
       this.overlayLayer,
       this.previewGfx,
       this.objects,
@@ -528,6 +539,7 @@ export class Renderer {
     const surface = this.viewLayer === 0;
     this.ground.visible = f === null;
     this.overlayLayer.visible = surface;
+    this.terrainView.setVisible(surface);
     this.previewGfx.visible = surface;
     this.nestGfx.visible = f !== null;
     this.soilView.setLayer(f?.soil === true ? this.viewLayer : null);
@@ -771,6 +783,18 @@ export class Renderer {
     this.objectsZoom = 0;
   }
 
+  // ------------------------------------------------------------------ terrain (protocol 6)
+
+  /** Merge a `terrain` part; the chunks are drawn under the overlay once the whole send is in. */
+  setTerrain(terrain: TerrainReader): void {
+    this.terrainView.apply(terrain);
+  }
+
+  /** Merge a `water` message: the wet cells are tinted over the terrain. */
+  setWater(water: WaterMessage): void {
+    this.terrainView.applyWater(water);
+  }
+
   /** Climate overlay of the rooms (none, temperature, humidity, CO2). */
   setClimateMode(mode: ClimateMode): void {
     if (mode === this.climate) return;
@@ -968,6 +992,10 @@ export class Renderer {
       portalPx: this.portalPx(),
       entrancePx: this.entrancePx(),
       soil: this.frame?.soil === true ? this.soilView.info(this.viewLayer) : null,
+      terrain:
+        this.terrainStore.info === null
+          ? null
+          : { ...this.terrainStore.info, sprites: this.terrainView.spriteCount },
       climate: this.climate,
       war: {
         colonies: this.warColonies,
@@ -1007,6 +1035,7 @@ export class Renderer {
     if (frame !== null) this.drawAnts(frame, nowMs);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
     this.drawPreviews(nowMs);
+    this.terrainView.update(this.viewLayer === 0);
     this.drawSoilOverlays();
     this.drawLabels();
     this.drawRing();
@@ -1023,8 +1052,14 @@ export class Renderer {
     this.lastRenderMs = performance.now() - t0;
   }
 
+  /** `ViewRenderer.dispose`. */
+  dispose(): void {
+    this.destroy();
+  }
+
   destroy(): void {
     this.soilView.destroy();
+    this.terrainView.destroy();
     for (const key of [...this.chunks.keys()]) this.dropChunk(key);
     this.app.destroy(true, { children: true, texture: true });
   }
@@ -1533,6 +1568,7 @@ export class Renderer {
       old.fight,
     );
     this.drawGround();
+    this.terrainView.setTheme(theme);
     this.objectsZoom = 0; // the next frame redraws piles and entrances
     this.markDrawn = true; // and the site marker
     for (const c of this.chunks.values()) {
