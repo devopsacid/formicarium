@@ -2308,3 +2308,67 @@ therefore fail F12 by chance alone, without a real regression. ADR-003 item 12 a
 
 `docs/implementation-plan.md` now records the M2 exit as passed with these deviations, and adds
 M3-SPEED to the M3 section.
+
+## Addendum 2026-12-11: M2-BAL4 as built (lane S10)
+
+Built from `docs/design/m2-nest-numbers.md` section 20 (S10a to S10e). Branch `lane/s10`.
+
+**What changed**
+
+- **S10a, S10b (D5, the end-of-year sugar crash).** A forager returning on the surface lays no
+  food trail when `carriedAmount × 256 < loadNg[species][pile food] × forageTrailMinLoadQ8`
+  (`ants.ts`, `#fullEnough`, one guard in the deposit branch). The key is
+  `climate.forageTrailMinLoadFraction` 1.0 (0.5–1.0, schema and `x-verify`; sources
+  `mailleux2000`, `beckers1993`), converted by `nest-tuning.ts` to `climate.forageTrailMinLoadQ8`
+  256 and rejected outside its range by the schema validator and the loader. **Where legacy gets
+  0:** `loadRuntime` copies the value to `tuning.ant.forageTrailMinLoadQ8` and sets it to 0 for a
+  scenario that has neither a `soil` block nor a `biome` (trail-toy, war-duel, m1-colony and the
+  other legacy scenarios), so the rule is off there. `nest.climate` keeps the loaded value for
+  every scenario, which keeps the loader-coverage test meaningful. Because `climate` is hashed by
+  M2 scenarios only, the canonical data of the legacy scenarios and their hashes do not move; the
+  four M2 scenarios (`m2-founding`, `m2-nest`, `m2-rain-collapse`, `bench-20k-nest`) get new
+  canonical-data digests in `legacy-canonical.json`, which is the designed change.
+- **S10c, S10d (F12).** `DigSystem#overspan` with `aboveMarked` counts the first block cell
+  (a cell whose upper neighbour is marked for digging) in the run and then ends it. `#markBlock`
+  shortens a side tunnel to `gapSide = min(gap, max(1, cap - 1))`. The sand-pocket test in
+  `dig.test.ts` changes from a 3-cell to a 2-cell tunnel, as section 20.6 says. A public
+  `overspanAt` on `DigSystem` exists only so the S10c unit test can call the private check.
+- **S10e (A4).** `fm nest` prints A4 per seed and as a median: the smallest air growth over 4
+  consecutive game days in gd 14–28 on which every sample (every 72 ticks) is above the comfort
+  ratio, expected at least 100, report only. A window of days k to k+3 grows
+  `air(end of k+3) − air(end of k−1)`; a seed with no such window reports `n/a`. The crowding
+  test is the one of `DigSystem#autoMark`.
+
+**D3 reading (decided, coordinator).** "Not in famine" in the acceptance of section 18.4 also
+excludes the satiety window after a famine ends (`queenLayingSatietyWindowGameDays`, 0.5 gd),
+because `protSat` is an EMA over that window and the queen's fill is 0 while the famine lasts. A
+sample is judged only if the brake is at least 0.9, the colony is not in famine and the last
+famine ended at least 0.5 gd earlier. This is the reading of "outside famine" for an EMA, not a
+looser band.
+
+**Measured** (host load average 1–15 on 8 cores; numbers are deterministic):
+
+- `fm nest m2-nest --seeds 20 --days 28 --jobs 4 --gate` passes with the values of section 20.4
+  ("both rules"): F7 2,089 (band 1,300–2,300, margin to the top 211 or 9 %), F8 1,453, F9 49, F10
+  0.677, F13 0, F14 7, F15 58, F16 0, **F12 0 in 20/20 (worst 0)**, F12b 19/20 alive, F10c and SC
+  pass. Seed 17 dies in founding as before.
+- A4: median 245; seed 15 reads 71 (under the expected 100) and seed 14 has no 4-day crowded window
+  (`n/a`). Both are report only; seed 15 is the smallest colony (1,155 workers, 817 air cells).
+- D3 census, seeds 1 and 4, samples every 0.5 gd (gd 22–28; `protSat` / brake / famine / nurses in
+  GO to the queen of the nurses). Judged samples (brake ≥ 0.9, no famine, last famine ended ≥ 0.5
+  gd before) read `protSat` 0.970–1.000 in seed 1 (gd 22.5, 23, 23.5, 24, 24.5, 26.5) and
+  0.978–1.000 in seed 4 (gd 22.5, 24.5–27.5); the lowest judged value is 0.970. Samples inside the
+  window or in famine are not judged: seed 1 gd 22 (0.985), 25 (0.984), 25.5 (0.905, famine), 26
+  (0.923), 27 (0.823, brake 0.82), 27.5 (0.864, famine), 28 (0.779, famine); seed 4 gd 22, 23, 24
+  and 28 (0.94–1.00 within 0.5 gd of a famine) and gd 23.5 (0.868, famine). S7 is not re-opened. The share of nurses in GO to the queen at the samples
+  of whole game days (gd 22–28, at least 50 nurses) is at most 21 % (seed 1, gd 23: 12 of 56) and
+  19 % (seed 4, gd 24: 11 of 59). A scan of every 72th tick finds shorter peaks above the 25 %
+  line where the nurse count falls sharply (seed 1 53 %, seed 4 26 %); the rule of section 18.4
+  is read on the per-day samples, and the peaks are noted here.
+- The `m2-nest` golden save re-pins: hash at tick 1200 `2cfa28083de8ee20` → `f5f58ad588508c68`,
+  final (600 ticks later) `d9b35aa2cda20f32` → `eb1d6661ad7a9fc3`. Legacy hashes are unchanged
+  (trail-toy `cfcf824cd9eee1f0`, war-duel `e7cb84d54d7172a1`, m1-colony `f04fd50efbf24d3e`).
+
+**Open (not this lane).** `m1-colony` has the same lock onto stripped piles; switching the rule on
+there is one loader value (`loadRuntime`) but moves M1 hashes and bands, so it waits for the owner
+(section 20.7).

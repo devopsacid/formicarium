@@ -1456,7 +1456,8 @@
           "maximum": 0.5,
           "description": "Nurses commit to the hungry queen only for the protein she lays over this horizon at her target rate (numbers file 18.2; des).",
           "x-unit": "GameDays",
-          "x-class": "design"},
+          "x-class": "design"
+        },
         "forageTrailMinLoadFraction": {
           "type": "number",
           "minimum": 0.5,
