@@ -7,8 +7,8 @@
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "minimum": 1,
-      "maximum": 1,
+      "minimum": 2,
+      "maximum": 2,
       "description": "Shape version of this file.",
       "x-unit": "Version"
     },
@@ -111,6 +111,10 @@
           "type": "boolean",
           "description": "True: ants never enter the cell (WALL, WATER, TRUNK)."
         },
+        "roofedFlag": {
+          "type": "boolean",
+          "description": "True: rain does not fall on an environment cell whose dominant kind is this one (FLOOR, indoors); water may still flow in (ADR-012 S-TER ruling 1)."
+        },
         "nestSiteFlag": {
           "type": "boolean",
           "description": "True: an entrance or a nest site may be placed on this kind."
@@ -125,8 +129,8 @@
         "capDepthCm": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 32,
-          "description": "Rows of the stone cap; 0 when there is no cap material.",
+          "maximum": 200,
+          "description": "Rows of the cap (stone, or a wall foundation); 0 when there is no cap material. At most the section depth (ADR-012 S-TER ruling 4).",
           "x-unit": "Cm"
         },
         "coverFraction": {

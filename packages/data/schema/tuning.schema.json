@@ -1658,6 +1658,14 @@
           "description": "Water at an open entrance deeper than this wets its nest like rain.",
           "x-unit": "Mm"
         },
+        "runoffFlowFraction": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 0.5,
+          "description": "Runoff flow constant: each lower neighbour gets this fraction of a quarter of the level difference per cadence (runtime flowQ8 = round(f * 256)). 0.5 is the fastest value that never oscillates (environments.md 11.1).",
+          "x-unit": "Fraction",
+          "x-verify": true
+        },
         "evapMmPerGameHour": {
           "type": "number",
           "minimum": 0.1,

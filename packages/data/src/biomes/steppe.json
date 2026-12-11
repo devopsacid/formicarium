@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "steppe",
   "status": "playable",
   "release": "1.0",
@@ -82,7 +82,16 @@
         "mode": "noise",
         "over": ["BARE", "DRY_CRUST"],
         "region": "any",
-        "coverFraction": 0.06
+        "coverFraction": 0.06,
+        "soilVariant": "loess"
+      },
+      {
+        "kind": "SAND",
+        "mode": "noise",
+        "over": ["BARE", "DRY_CRUST"],
+        "region": "any",
+        "coverFraction": 0.6,
+        "soilVariant": "sand"
       },
       {
         "kind": "GRAVEL",

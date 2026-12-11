@@ -64,10 +64,14 @@ export function ruleSurfaces(s: SurfacesDef): void {
       if (k.walkSpeedFraction !== 0)
         fail(`${p}.walkSpeedFraction`, 'a kind that blocks is never walked on; use 0');
       if (k.nestSiteFlag) fail(`${p}.nestSiteFlag`, 'a kind that blocks is no nest site');
-      if (k.capMaterialId !== 0) fail(`${p}.capMaterialId`, 'a kind that blocks has no cap');
+      // only WALL carries a cap: the foundation under a house wall (ADR-012 S-TER ruling 4)
+      if (k.capMaterialId !== 0 && name !== 'WALL')
+        fail(`${p}.capMaterialId`, 'a kind that blocks has no cap (except the WALL foundation)');
     } else if (!(k.walkSpeedFraction > 0)) {
       fail(`${p}.walkSpeedFraction`, 'a walkable kind needs a factor above 0');
     }
+    if (k.roofedFlag !== (name === 'FLOOR'))
+      fail(`${p}.roofedFlag`, `must be ${String(name === 'FLOOR')} (only FLOOR is roofed)`);
     if (name === 'TRUNK' && k.heightProfile !== 'none')
       fail(
         `${p}.heightProfile`,
@@ -328,6 +332,12 @@ export function ruleBiome(b: BiomeDef, ctx: BiomeRuleContext): void {
     known(r.kind, `${p}.kind`);
     r.over.forEach((o, j) => known(o, `${p}.over[${j}]`, true));
     region(r.region, `${p}.region`);
+    if (r.soilVariant !== undefined) {
+      const names = b.soil.variants?.map((v) => v.name);
+      if (names === undefined) fail(`${p}.soilVariant`, 'is allowed only when soil has variants');
+      else if (!names.includes(r.soilVariant))
+        fail(`${p}.soilVariant`, `names no soil variant (${names.join(', ')})`);
+    }
     const allowed = MODE_KEYS[r.mode] ?? [];
     for (const k of ALL_RULE_KEYS)
       if (r[k] !== undefined && !allowed.includes(k))

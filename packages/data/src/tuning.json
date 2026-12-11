@@ -294,6 +294,7 @@
     "wadeSpeedFraction": 0.4,
     "surfaceDrownHazardPerGameHour": 0.1,
     "entranceFloodDepthMm": 2,
+    "runoffFlowFraction": 0.5,
     "evapMmPerGameHour": 0.3,
     "surfacePeakHour": 13,
     "annualDampingDepthCm": 220,

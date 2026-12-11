@@ -449,6 +449,8 @@ export interface TerrainTuning {
   surfaceDrownHazardPerGameHour: number;
   /** Water at an open entrance deeper than this wets its nest like rain. Unit Mm. */
   entranceFloodDepthMm: number;
+  /** Runoff flow constant: each lower neighbour gets this fraction of a quarter of the level difference per cadence (runtime flowQ8 = round(f * 256)). 0.5 is the fastest value that never oscillates (environments.md 11.1). Unit Fraction. */
+  runoffFlowFraction: number;
   /** Evaporation of surface water in mm per game hour until M3.1. Unit PerGameHour. */
   evapMmPerGameHour: number;
   /** Clock hour of the ground surface maximum (M3.1). Unit Hour. */
@@ -1009,11 +1011,13 @@ export interface SurfaceKindDef {
   walkSpeedFraction: number;
   /** True: ants never enter the cell (WALL, WATER, TRUNK). */
   blocksFlag: boolean;
+  /** True: rain does not fall on an environment cell whose dominant kind is this one (FLOOR, indoors); water may still flow in (ADR-012 S-TER ruling 1). */
+  roofedFlag: boolean;
   /** True: an entrance or a nest site may be placed on this kind. */
   nestSiteFlag: boolean;
   /** Material id written into the top rows of a nest column under this kind (ADR-006 3.1); 0 = no cap. Unit Id. */
   capMaterialId: number;
-  /** Rows of the stone cap; 0 when there is no cap material. Unit Cm. */
+  /** Rows of the cap (stone, or a wall foundation); 0 when there is no cap material. At most the section depth (ADR-012 S-TER ruling 4). Unit Cm. */
   capDepthCm: number;
   /** Fraction of sun the kind itself blocks at ground level (read by M3.1). Unit Fraction, needs a sources entry. */
   coverFraction: number;
@@ -1275,6 +1279,8 @@ export interface BiomeBasinsDef {
 
 /** One placement rule (ADR-012 2.6 stage 3). The parameters depend on the mode, see the validator. */
 export interface BiomeRuleDef {
+  /** Run the rule only when the soil variant picked at load has this name (ADR-012 S-TER ruling 5; allowed only when soil has variants). */
+  soilVariant?: string;
   /** Surface kind name written by the rule (surfaces.json). */
   kind: string;
   /** noise: threshold on a noise octave. scatter: discs, capsules or points. rect: fills a region. line: a wall along a thin region. joints: crack lines on a grid. */

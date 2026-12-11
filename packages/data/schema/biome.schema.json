@@ -8,8 +8,8 @@
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "minimum": 1,
-      "maximum": 1,
+      "minimum": 2,
+      "maximum": 2,
       "description": "Shape version of this file.",
       "x-unit": "Version"
     },
@@ -335,9 +335,15 @@
         "heightMaxMm",
         "jointSpacingCm",
         "gapCount",
-        "gapWidthCm"
+        "gapWidthCm",
+        "soilVariant"
       ],
       "properties": {
+        "soilVariant": {
+          "type": "string",
+          "description": "Run the rule only when the soil variant picked at load has this name (ADR-012 S-TER ruling 5; allowed only when soil has variants).",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
         "kind": {
           "type": "string",
           "description": "Surface kind name written by the rule (surfaces.json).",
