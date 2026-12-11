@@ -196,6 +196,11 @@ export class DigSystem implements DigHooks, System<World> {
     return this.#face[nest] as number;
   }
 
+  /** `#overspan` for a test of the ceiling-run rule (numbers file 20.3). */
+  overspanAt(row: number, cx: number, cy: number, aboveMarked: boolean): boolean {
+    return this.#overspan(row, cx, cy, aboveMarked);
+  }
+
   /** Auto-marked cells not yet next to air: a block (and its tunnel) that is being dug (numbers file 19). */
   pendingBlockCells(nest: number): number {
     return this.#pending[nest] as number;
@@ -765,7 +770,7 @@ export class DigSystem implements DigHooks, System<World> {
    * True when opening `(cx, cy)` would give the ceiling run of row `cy - 1` over it a length above
    * its planned span: the smallest span of its cells at their planned class times the species
    * `ceilingSpanRatio` (cells already open or marked count as open). With `aboveMarked`, a ceiling
-   * cell that is itself marked for digging counts as open too (the run ends there): a block's
+   * cell that is itself marked for digging counts as open too, and the run ends after it: a block's
    * tunnel row meets the block's own cells.
    */
   #overspan(row: number, cx: number, cy: number, aboveMarked = false): boolean {
@@ -784,10 +789,11 @@ export class DigSystem implements DigHooks, System<World> {
         const open = plane[here] === 0 || ((mark[here] as number) & MARK_DIG) !== 0 || x === cx;
         const above = plane[here - stride] as number;
         if (!open || above === 0 || (above & 15) === 0 || m.anchor[above >> 4] === 1) break;
-        if (aboveMarked && ((mark[here - stride] as number) & MARK_DIG) !== 0) break;
         len++;
         const sp = this.#plannedSpan(row, x, cy - 1, above);
         if (sp < span) span = sp;
+        // the first block cell counts in the run, then it ends (numbers file 20.3, S10c)
+        if (aboveMarked && ((mark[here - stride] as number) & MARK_DIG) !== 0) break;
       }
     }
     return len > (span * this.#ratioQ8) >> 8;
@@ -925,7 +931,8 @@ export class DigSystem implements DigHooks, System<World> {
               if (sp < spanMin) spanMin = sp;
             }
           const cap = (spanMin * this.#ratioQ8) >> 8;
-          gapSide = Math.min(gap, Math.max(1, cap));
+          // one cell short of the span: the first block cell opens the tunnel's ceiling run by one (S10d)
+          gapSide = Math.min(gap, Math.max(1, cap - 1));
         }
         let bx = probe - (bwFull >> 1);
         let by = edge + 1 + gap;
