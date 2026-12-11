@@ -308,6 +308,12 @@ describe('loader assertions name the field', () => {
     expect(loadDefaultRuntime('m1-colony').tuning.ant.forageTrailMinLoadQ8).toBe(0);
     expect(loadDefaultRuntime('trail-toy').tuning.ant.forageTrailMinLoadQ8).toBe(0);
   });
+  it('the nest field steer cadence is the data value in the M2 bundle and 1 in a legacy scenario', () => {
+    const n = M2_DATA_FILES.tuning.climate.nestFieldSteerCadenceTicks;
+    expect(loadDefaultRuntime('m2-nest').tuning.ant.nestFieldSteerCadenceTicks).toBe(n);
+    expect(loadDefaultRuntime('m1-colony').tuning.ant.nestFieldSteerCadenceTicks).toBe(1);
+    expect(loadDefaultRuntime('trail-toy').tuning.ant.nestFieldSteerCadenceTicks).toBe(1);
+  });
   it('a trail minimum load outside 0.5 to 1 is refused', () => {
     for (const bad of [0.49, 1.01]) {
       const files: DataFiles = clone(M2_DATA_FILES);

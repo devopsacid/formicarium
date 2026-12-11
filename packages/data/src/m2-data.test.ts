@@ -210,6 +210,15 @@ describe('tuning sections soil, dig, collapse, water, climate, founding, tunnel'
   ] as const)('%s.%s = %s (numbers file)', (section, key, value) => {
     expect((TUNING[section] as unknown as Record<string, number>)[key]).toBe(value);
   });
+  it('the nest field steer cadence is an integer from 1 to 5 ticks (the sqrtDt table has 6 entries)', () => {
+    const n = TUNING.climate.nestFieldSteerCadenceTicks;
+    expect(Number.isInteger(n) && n >= 1 && n <= 5).toBe(true);
+    for (const bad of [0, 6, 1.5, -1]) {
+      const f = clone(TUNING);
+      f.climate.nestFieldSteerCadenceTicks = bad;
+      expect(() => validateTuning(f)).toThrow(/tuning\.climate\.nestFieldSteerCadenceTicks/);
+    }
+  });
   it('every numeric key of the new sections carries a unit suffix', () => {
     const t = TUNING;
     const keys = numericKeys([t.soil, t.dig, t.collapse, t.water, t.climate, t.founding, t.tunnel]);
