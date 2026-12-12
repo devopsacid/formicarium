@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { watchErrors } from './helpers.ts';
 
 // ADR-012 section 8 "3D e2e" (lane R3D), on the dev-only 3D page: the real `Renderer3D` over a
-// real sim worker running `env-garden`. Chromium and WebKit here, all three on CI (Firefox on
-// this host has no WebGL and skips). The low preset and a small viewport keep software GL fast.
+// real sim worker running `env-garden`. Chromium and WebKit run it; Firefox has no WebGL on this
+// host or on CI and skips it (the fallback itself is tested in view3d-spike.spec.ts). The low preset and a small viewport keep software GL fast.
 
 interface Orbit {
   tx: number;
@@ -50,16 +50,22 @@ type G = {
 
 const open = async (page: Page, query = '', scenario = 'env-garden'): Promise<void> => {
   await page.goto(`/view3d-spike.html?scenario=${scenario}&quality=low${query}`);
+  // the page sets `data-r3d=fallback` just before it navigates to the 2D app (no WebGL: Firefox
+  // on this host and on CI), so the state, not the URL, decides
+  let state = '';
   await expect
     .poll(
       async () => {
-        if (new URL(page.url()).pathname === '/') return 'fallback';
-        return page.evaluate(() => document.documentElement.dataset['r3d'] ?? '').catch(() => '');
+        if (new URL(page.url()).pathname === '/') return (state = 'fallback');
+        state = await page
+          .evaluate(() => document.documentElement.dataset['r3d'] ?? '')
+          .catch(() => 'fallback');
+        return state;
       },
       { timeout: 60_000 },
     )
     .toMatch(/running|fallback/);
-  if (new URL(page.url()).pathname === '/') test.skip(true, 'no WebGL on this browser: fallback');
+  test.skip(state === 'fallback', 'no WebGL on this browser: fallback');
   await expect
     .poll(() => page.evaluate(() => (globalThis as unknown as G).__r3d.renderer.info.terrain?.tw), {
       timeout: 60_000,
