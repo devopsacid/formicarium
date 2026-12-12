@@ -1,10 +1,13 @@
 /**
- * Flat markers drawn on the terrain (ADR-012 sections 4.4 and 4.8): food piles, nest entrances,
- * brush stroke previews, the brush cursor ring and the founding-site ring. Each kind is one
- * instanced mesh of discs or rings that sits just above the ground (z comes from the caller).
+ * Markers drawn on the terrain (ADR-012 sections 4.4 and 4.8): food piles (a low dome for sugar, a
+ * low diamond pyramid for prey, palette P2), nest entrances, brush stroke previews, the brush
+ * cursor ring and the founding-site ring, and on a nest slice the blueprint rectangle and the
+ * inspected-cell outline. Each kind is one instanced mesh that sits just above the ground (z comes
+ * from the caller).
  */
 import {
   AdditiveBlending,
+  BufferGeometry,
   CircleGeometry,
   Color,
   DoubleSide,
@@ -15,15 +18,29 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  PlaneGeometry,
   RingGeometry,
+  Vector3,
 } from 'three';
 import { PU_PER_CM, type FoodPile, type WorldObjects } from '@formicarium/protocol';
 import { COLORS } from '@formicarium/render/tokens';
 import { StrokePreviews } from '@formicarium/render/stroke-preview';
+import type { BlueprintPreview } from '@formicarium/render/soil-view';
+import { buildDome, buildPyramid, paintPileGeometry, pileMarkerRadius } from './pile-geometry.ts';
+import type { SliceFrame } from './picking.ts';
+import { BAR_STRIDE, blueprintColor, rectBars } from './slice-marks.ts';
 
 const MAX_PREVIEW_DISCS = 4096;
+/** A pile never draws smaller than this many px (the 2D marker's floor). */
+const MIN_PILE_PX = 3;
+/** Bars of the slice marks: 4 + 4 for the blueprint rectangle, 4 + 4 for the cell outline. */
+const MARK_BARS = 16;
 const m4 = new Matrix4();
 const col = new Color();
+const vu = new Vector3();
+const vv = new Vector3();
+const vn = new Vector3();
+const bars = new Float32Array(8 * BAR_STRIDE);
 
 function flat(mesh: InstancedMesh, i: number, x: number, y: number, z: number, r: number): void {
   // scene space: y is mirrored
@@ -34,16 +51,26 @@ function flat(mesh: InstancedMesh, i: number, x: number, y: number, z: number, r
 
 export class DecorLayer {
   readonly group = new Group();
-  private readonly pileGeo = new CircleGeometry(1, 24);
+  private readonly sugarGeo = buildDome(COLORS.foodEdge, COLORS.food);
+  private readonly preyGeo = buildPyramid(COLORS.preyEdge, COLORS.prey);
   private readonly holeGeo = new CircleGeometry(1, 20);
   private readonly ringGeo = new RingGeometry(1, 1.5, 24);
-  private piles: InstancedMesh | null = null;
+  private sugar: InstancedMesh | null = null;
+  private prey: InstancedMesh | null = null;
   private holes: InstancedMesh | null = null;
   private rings: InstancedMesh | null = null;
   private readonly previewDiscs: InstancedMesh;
   private readonly cursor: Mesh;
   private readonly site: Mesh;
   private readonly matBasic = new MeshBasicMaterial({
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  /** Piles carry their colours in the geometry (the rim is part of the shape): one draw call per kind. */
+  private readonly matPile = new MeshBasicMaterial({
+    vertexColors: true,
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -68,6 +95,20 @@ export class DecorLayer {
     depthTest: false,
     side: DoubleSide,
   });
+  private readonly markBars: InstancedMesh;
+  private readonly markFill: InstancedMesh;
+  private readonly matMarkFill = new MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.28,
+    depthTest: false,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+  private readonly matMarkBars = new MeshBasicMaterial({
+    depthTest: false,
+    depthWrite: false,
+    side: DoubleSide,
+  });
   readonly previews: StrokePreviews;
   previewCount = 0;
 
@@ -89,13 +130,29 @@ export class DecorLayer {
     this.site = new Mesh(new RingGeometry(0.8, 1, 32), this.matCursor.clone());
     this.site.visible = false;
     this.site.renderOrder = 5;
-    this.group.add(this.previewDiscs, this.cursor, this.site);
+    const unit = new PlaneGeometry(1, 1);
+    this.markBars = new InstancedMesh(unit, this.matMarkBars, MARK_BARS);
+    this.markBars.instanceColor = new InstancedBufferAttribute(new Float32Array(MARK_BARS * 3), 3);
+    this.markBars.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.markBars.count = 0;
+    this.markBars.frustumCulled = false;
+    this.markBars.renderOrder = 4;
+    this.markFill = new InstancedMesh(unit, this.matMarkFill, 1);
+    this.markFill.instanceColor = new InstancedBufferAttribute(new Float32Array(3), 3);
+    this.markFill.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.markFill.count = 0;
+    this.markFill.frustumCulled = false;
+    this.markFill.renderOrder = 3;
+    this.group.add(this.previewDiscs, this.cursor, this.site, this.markFill, this.markBars);
     this.applyTheme();
   }
 
   applyTheme(): void {
     this.matBasic.color.setHex(0xffffff);
     this.matHole.color.setHex(0xffffff);
+    // the rim and fill colours of the piles follow the palette (rewritten in place)
+    paintPileGeometry(this.sugarGeo, 'dome', COLORS.foodEdge, COLORS.food);
+    paintPileGeometry(this.preyGeo, 'pyramid', COLORS.preyEdge, COLORS.prey);
   }
 
   /**
@@ -108,21 +165,35 @@ export class DecorLayer {
     world: WorldObjects,
     zAt: (x: number, y: number) => number,
     pxPerCm: number,
-    pileFill: (p: FoodPile, i: number) => number,
+    pileShare: (p: FoodPile, i: number) => number,
   ): void {
-    const piles = world.piles.filter((p) => p.layer === 0);
+    let nSugar = 0;
+    let nPrey = 0;
+    for (const p of world.piles) {
+      if (p.layer !== 0 || p.amount <= 0) continue;
+      if ((p.nutrient ?? 0) === 1) nPrey++;
+      else nSugar++;
+    }
     const ents = world.entrances.filter((e) => e.layer === 0);
-    this.piles = this.fit(this.piles, this.pileGeo, this.matBasic, piles.length);
+    const sugar = (this.sugar = this.fit(this.sugar, this.sugarGeo, this.matPile, nSugar));
+    const prey = (this.prey = this.fit(this.prey, this.preyGeo, this.matPile, nPrey));
     this.holes = this.fit(this.holes, this.holeGeo, this.matHole, ents.length);
     this.rings = this.fit(this.rings, this.ringGeo, this.matBasic, ents.length);
-    const minR = 3 / Math.max(pxPerCm, 1e-3);
-    piles.forEach((p, i) => {
+    const minR = MIN_PILE_PX / Math.max(pxPerCm, 1e-3);
+    let si = 0;
+    let pi = 0;
+    world.piles.forEach((p, i) => {
+      if (p.layer !== 0 || p.amount <= 0) return;
       const x = p.x / PU_PER_CM;
       const y = p.y / PU_PER_CM;
-      const r = Math.max((p.radiusPu / PU_PER_CM) * (0.35 + 0.65 * pileFill(p, i)), minR);
-      flat(this.piles as InstancedMesh, i, x, y, zAt(x, y) + 0.12, r);
-      col.setHex((p.nutrient ?? 0) === 1 ? COLORS.prey : COLORS.food);
-      (this.piles as InstancedMesh).setColorAt(i, col);
+      // the 2D marker: the real footprint scaled by the square root of the stock share
+      const r = pileMarkerRadius(p.radiusPu, PU_PER_CM, pileShare(p, i), minR);
+      // sit on the highest ground under the footprint (the skirt hides the rest)
+      const z = Math.max(zAt(x, y), zAt(x + r, y), zAt(x - r, y), zAt(x, y + r), zAt(x, y - r));
+      m4.makeScale(r, r, r);
+      m4.setPosition(x, -y, z + 0.05);
+      if ((p.nutrient ?? 0) === 1) prey.setMatrixAt(pi++, m4);
+      else sugar.setMatrixAt(si++, m4);
     });
     const er = Math.max(1.2, 7 / Math.max(pxPerCm, 1e-3));
     ents.forEach((e, i) => {
@@ -134,7 +205,7 @@ export class DecorLayer {
       (this.holes as InstancedMesh).setColorAt(i, col.setHex(COLORS.entranceHole));
       (this.rings as InstancedMesh).setColorAt(i, col.setHex(COLORS.entranceRing));
     });
-    for (const m of [this.piles, this.holes, this.rings]) {
+    for (const m of [sugar, prey, this.holes, this.rings]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -143,7 +214,7 @@ export class DecorLayer {
   /** `current` with room for `count` instances and that `count` set; replaced only when too small. */
   private fit(
     current: InstancedMesh | null,
-    geo: CircleGeometry | RingGeometry,
+    geo: BufferGeometry,
     mat: MeshBasicMaterial,
     count: number,
   ): InstancedMesh {
@@ -202,6 +273,81 @@ export class DecorLayer {
     this.cursor.scale.set(radiusCm, radiusCm, 1);
   }
 
+  /**
+   * The blueprint rectangle and the inspected cell on the slice of a nest (section cells); null
+   * frame, or nothing to show, hides the marks. Nothing is allocated: the meshes, scratch vectors
+   * and arrays are reused.
+   */
+  setSliceMarks(
+    f: SliceFrame | null,
+    bp: BlueprintPreview | null,
+    cell: { x: number; y: number } | null,
+    pxPerCm: number,
+  ): void {
+    if (f === null || (bp === null && cell === null)) {
+      this.markBars.count = 0;
+      this.markFill.count = 0;
+      return;
+    }
+    const px = 1 / Math.max(pxPerCm, 1e-3);
+    let n = 0;
+    if (bp !== null) {
+      const { x0, y0, x1, y1 } = bp.rect;
+      const color = blueprintColor(bp.kind);
+      this.markFill.count = 1;
+      this.placeBar(this.markFill, 0, f, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
+      col.setHex(color);
+      (this.markFill.instanceColor as InstancedBufferAttribute).setXYZ(0, col.r, col.g, col.b);
+      (this.markFill.instanceColor as InstancedBufferAttribute).needsUpdate = true;
+      this.markFill.instanceMatrix.needsUpdate = true;
+      rectBars(x0, y0, x1, y1, 3.5 * px, bars, 0);
+      rectBars(x0, y0, x1, y1, 2 * px, bars, 4 * BAR_STRIDE);
+      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? 0x000000 : color);
+    } else this.markFill.count = 0;
+    if (cell !== null) {
+      rectBars(cell.x, cell.y, cell.x + 1, cell.y + 1, 3.5 * px, bars, 0);
+      rectBars(cell.x, cell.y, cell.x + 1, cell.y + 1, 1.8 * px, bars, 4 * BAR_STRIDE);
+      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? 0x000000 : 0xffffff);
+    }
+    this.markBars.count = n;
+    this.markBars.instanceMatrix.needsUpdate = true;
+    (this.markBars.instanceColor as InstancedBufferAttribute).needsUpdate = true;
+  }
+
+  private markBar(i: number, f: SliceFrame, k: number, color: number): void {
+    const o = k * BAR_STRIDE;
+    this.placeBar(
+      this.markBars,
+      i,
+      f,
+      bars[o] as number,
+      bars[o + 1] as number,
+      bars[o + 2] as number,
+      bars[o + 3] as number,
+    );
+    col.setHex(color);
+    (this.markBars.instanceColor as InstancedBufferAttribute).setXYZ(i, col.r, col.g, col.b);
+  }
+
+  /** Instance `i` as a `w` x `h` rectangle centred on section point (cx, cy), in the plane of the slice. */
+  private placeBar(
+    mesh: InstancedMesh,
+    i: number,
+    f: SliceFrame,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+  ): void {
+    // scene space mirrors y: along the axis is (dirX, -dirY, 0), down is -z, the normal is horizontal
+    vu.set(f.dirX * w, -f.dirY * w, 0);
+    vv.set(0, 0, -h);
+    vn.set(-f.dirY, -f.dirX, 0);
+    m4.makeBasis(vu, vv, vn);
+    m4.setPosition(f.ax + cx * f.dirX, -(f.ay + cx * f.dirY), f.groundZ - cy);
+    mesh.setMatrixAt(i, m4);
+  }
+
   setSite(at: { x: number; y: number; z: number } | null): void {
     this.site.visible = at !== null;
     if (at === null) return;
@@ -210,13 +356,27 @@ export class DecorLayer {
   }
 
   dispose(): void {
-    for (const m of [this.piles, this.holes, this.rings, this.previewDiscs]) m?.dispose();
-    this.pileGeo.dispose();
+    for (const m of [this.sugar, this.prey, this.holes, this.rings, this.previewDiscs])
+      m?.dispose();
+    this.markBars.dispose();
+    this.markFill.dispose();
+    this.markBars.geometry.dispose();
+    this.sugarGeo.dispose();
+    this.preyGeo.dispose();
     this.holeGeo.dispose();
     this.ringGeo.dispose();
     this.previewDiscs.geometry.dispose();
     this.cursor.geometry.dispose();
     this.site.geometry.dispose();
-    for (const m of [this.matBasic, this.matHole, this.matPreview, this.matCursor]) m.dispose();
+    for (const m of [
+      this.matBasic,
+      this.matPile,
+      this.matHole,
+      this.matPreview,
+      this.matCursor,
+      this.matMarkBars,
+      this.matMarkFill,
+    ])
+      m.dispose();
   }
 }

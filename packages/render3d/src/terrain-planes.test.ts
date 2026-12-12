@@ -7,10 +7,15 @@ import {
   encodeTerrain,
   type TerrainChunkInput,
 } from '@formicarium/protocol';
+import { TerrainStore } from '@formicarium/render/terrain-store';
 import { ENV_CM, TerrainPlanes, WATER_STRIDE, buildWaterInstances } from './terrain-planes.ts';
 
 /** A 100 x 70 cell world (200 x 140 cm), two chunk columns, two chunk rows. */
-function build(): { planes: TerrainPlanes; heightAt: (x: number, y: number) => number } {
+function build(): {
+  planes: TerrainPlanes;
+  store: TerrainStore;
+  heightAt: (x: number, y: number) => number;
+} {
   const tw = 100;
   const th = 70;
   const heightAt = (x: number, y: number): number => 400 + x * 4 + y * 8;
@@ -41,15 +46,19 @@ function build(): { planes: TerrainPlanes; heightAt: (x: number, y: number) => n
     chunks,
     objects: [],
   });
-  const planes = new TerrainPlanes(tw, th, 13, 9);
-  planes.applyPart(readTerrain(buf));
+  const store = new TerrainStore('dark');
+  store.apply(readTerrain(buf));
+  const planes = TerrainPlanes.over(store.planes!);
   planes.finish();
-  return { planes, heightAt };
+  return { planes, store, heightAt };
 }
 
 describe('TerrainPlanes', () => {
-  it('copies chunk rows into the world planes, edge chunks cropped', () => {
-    const { planes, heightAt } = build();
+  it('reads the store planes without copying them, edge chunks cropped', () => {
+    const { planes, heightAt, store } = build();
+    expect(planes.heightHq).toBe(store.planes!.heightHq);
+    expect(planes.ground).toBe(store.planes!.groundHq);
+    expect(planes.isOver(store.planes!)).toBe(true);
     expect(planes.heightHq[0]).toBe(heightAt(0, 0));
     expect(planes.heightHq[69 * 100 + 99]).toBe(heightAt(99, 69));
     expect(planes.feature[5 * 100 + 70]).toBe((70 + 5) % 19);

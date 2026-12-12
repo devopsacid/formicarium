@@ -4,7 +4,7 @@
  * from a `water` message (ADR-012 addendum "P3 correction": the level of a cell is
  * `groundHq + waterHq`, a flat surface). Pure apart from `three`'s half-float helper.
  */
-import { TERRAIN_CHUNK_CELLS, type TerrainReader } from '@formicarium/protocol';
+import type { TerrainPlanesView } from '@formicarium/render/terrain-store';
 import { DataUtils } from 'three';
 import { HQ_CM } from './picking.ts';
 
@@ -20,21 +20,27 @@ export class TerrainPlanes {
   readonly th: number;
   readonly ew: number;
   readonly eh: number;
+  /** Heights, features and ground: the `TerrainStore`'s own arrays (read-only here), or zeros for a flat world. */
   readonly heightHq: Uint16Array;
   readonly feature: Uint8Array;
-  /** `groundHq` of each environment cell, once `computeGround` ran. */
-  ground: Uint16Array;
+  /** `groundHq` of each environment cell. */
+  readonly ground: Uint16Array;
   minHq = 0;
   maxHq = 0;
 
-  constructor(tw: number, th: number, ew: number, eh: number) {
+  constructor(tw: number, th: number, ew: number, eh: number, view?: TerrainPlanesView) {
     this.tw = tw;
     this.th = th;
     this.ew = ew;
     this.eh = eh;
-    this.heightHq = new Uint16Array(tw * th);
-    this.feature = new Uint8Array(tw * th);
-    this.ground = new Uint16Array(ew * eh);
+    this.heightHq = view?.heightHq ?? new Uint16Array(tw * th);
+    this.feature = view?.feature ?? new Uint8Array(tw * th);
+    this.ground = view?.groundHq ?? new Uint16Array(ew * eh);
+  }
+
+  /** Planes over the store's arrays: nothing is copied (ADR-012 addendum "R3D-POLISH"). */
+  static over(view: TerrainPlanesView): TerrainPlanes {
+    return new TerrainPlanes(view.tw, view.th, view.ew, view.eh, view);
   }
 
   get worldW(): number {
@@ -44,28 +50,16 @@ export class TerrainPlanes {
     return this.th * CELL_CM;
   }
 
-  sameShape(r: { tw: number; th: number; ew: number; eh: number }): boolean {
-    return r.tw === this.tw && r.th === this.th && r.ew === this.ew && r.eh === this.eh;
+  /** True when `view` is the very arrays these planes read. */
+  isOver(view: TerrainPlanesView): boolean {
+    return (
+      view.heightHq === this.heightHq &&
+      view.feature === this.feature &&
+      view.groundHq === this.ground
+    );
   }
 
-  /** Copy the chunks of one part into the planes. */
-  applyPart(reader: TerrainReader): void {
-    for (let i = 0; i < reader.chunkCount; i++) {
-      const c = reader.chunk(i);
-      const x0 = c.cx * TERRAIN_CHUNK_CELLS;
-      const y0 = c.cy * TERRAIN_CHUNK_CELLS;
-      const w = Math.min(TERRAIN_CHUNK_CELLS, this.tw - x0);
-      const h = Math.min(TERRAIN_CHUNK_CELLS, this.th - y0);
-      for (let y = 0; y < h; y++) {
-        const src = y * TERRAIN_CHUNK_CELLS;
-        const dst = (y0 + y) * this.tw + x0;
-        this.heightHq.set(c.height.subarray(src, src + w), dst);
-        this.feature.set(c.feature.subarray(src, src + w), dst);
-      }
-    }
-  }
-
-  /** Minimum and maximum height (after all parts), and the environment cells' mean ground. */
+  /** Minimum and maximum height (call after the planes changed). */
   finish(): void {
     let lo = 65535;
     let hi = 0;
@@ -77,25 +71,6 @@ export class TerrainPlanes {
     }
     this.minHq = h.length === 0 ? 0 : lo;
     this.maxHq = hi;
-    this.computeGround();
-  }
-
-  /** `groundHq[e] = floor((s + (n >> 1)) / n)` over the in-world cells of environment cell `e` (the sim's rule). */
-  private computeGround(): void {
-    const { tw, th, ew, eh, heightHq: h, ground: g } = this;
-    for (let ey = 0; ey < eh; ey++)
-      for (let ex = 0; ex < ew; ex++) {
-        let sum = 0;
-        let n = 0;
-        const yEnd = Math.min(th, ey * ENV_CELLS + ENV_CELLS);
-        const xEnd = Math.min(tw, ex * ENV_CELLS + ENV_CELLS);
-        for (let y = ey * ENV_CELLS; y < yEnd; y++)
-          for (let x = ex * ENV_CELLS; x < xEnd; x++) {
-            sum += h[y * tw + x] as number;
-            n++;
-          }
-        g[ey * ew + ex] = n === 0 ? 0 : Math.floor((sum + (n >> 1)) / n);
-      }
   }
 
   /** Heights as half floats in cm above the lowest cell (`DataTexture` R16F data). */

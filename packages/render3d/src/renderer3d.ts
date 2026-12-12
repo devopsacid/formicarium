@@ -43,7 +43,7 @@ import {
   type ClimateMode,
 } from '@formicarium/render/soil-geometry';
 import type { BlueprintPreview } from '@formicarium/render/soil-view';
-import { TerrainStore } from '@formicarium/render/terrain-store';
+import { TerrainStore, type SurfaceInfo } from '@formicarium/render/terrain-store';
 import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
 import type { ViewLabels, ViewRenderer } from '@formicarium/render/view-renderer';
 import { packAnts, packSliceAnts } from './ant-pack.ts';
@@ -655,15 +655,19 @@ export class Renderer3D implements ViewRenderer {
 
   setTerrain(reader: TerrainReader): void {
     this.store.apply(reader);
-    let p = this.planes;
-    if (p === null || this.flatWorld || !p.sameShape(reader)) {
-      p = new TerrainPlanes(reader.tw, reader.th, reader.ew, reader.eh);
-      this.planes = p;
+    // the planes read the store's arrays: nothing is copied (ADR-012 addendum "R3D-POLISH")
+    const v = this.store.planes;
+    if (v === null) return;
+    if (this.planes === null || this.flatWorld || !this.planes.isOver(v)) {
+      this.planes = TerrainPlanes.over(v);
       this.flatWorld = false;
       this.installed = false;
     }
-    p.applyPart(reader);
-    if (this.store.ready) this.pendingPlanes = p;
+    this.pendingPlanes = this.planes;
+  }
+
+  surfaceAt(xCm: number, yCm: number): SurfaceInfo | null {
+    return this.store.surfaceAt(xCm, yCm);
   }
 
   setWater(water: WaterMessage): void {
@@ -1049,6 +1053,12 @@ export class Renderer3D implements ViewRenderer {
       );
     }
     this.decor.drawPreviews(nowMs, (x, y) => this.groundZAt(x, y));
+    this.decor.setSliceMarks(
+      this.viewLayer !== 0 ? this.selected : null,
+      this.bpPreviewState,
+      this.cellMarkerState,
+      pxPerCm,
+    );
     const c = this.cursor;
     if (c === null) this.decor.setCursor(null, 0);
     else {

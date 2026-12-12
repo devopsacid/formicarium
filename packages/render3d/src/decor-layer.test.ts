@@ -1,0 +1,128 @@
+import { Matrix4, Vector3, type InstancedMesh } from 'three';
+import { PU_PER_CM, type FoodPile, type WorldObjects } from '@formicarium/protocol';
+import { COLORS } from '@formicarium/render/tokens';
+import { describe, expect, it } from 'vitest';
+import { DecorLayer } from './decor-layer.ts';
+import type { SliceFrame } from './picking.ts';
+import { minHeapGrowth } from './test-heap.ts';
+
+interface Inside {
+  sugar: InstancedMesh;
+  prey: InstancedMesh;
+  markBars: InstancedMesh;
+  markFill: InstancedMesh;
+}
+const inside = (d: DecorLayer): Inside => d as unknown as Inside;
+
+const pile = (over: Partial<FoodPile>): FoodPile => ({
+  x: 100 * PU_PER_CM,
+  y: 80 * PU_PER_CM,
+  layer: 0,
+  radiusPu: 6 * PU_PER_CM,
+  amount: 100,
+  nutrient: 0,
+  ...over,
+});
+const world = (piles: FoodPile[]): WorldObjects => ({
+  widthPu: 600 * PU_PER_CM,
+  heightPu: 600 * PU_PER_CM,
+  entrances: [{ x: 300 * PU_PER_CM, y: 300 * PU_PER_CM, layer: 0, colony: 0 }],
+  piles,
+});
+const flatZ = (): number => 2;
+
+const scaleOf = (m: InstancedMesh, i: number): Vector3 => {
+  const mat = new Matrix4();
+  m.getMatrixAt(i, mat);
+  return new Vector3().setFromMatrixScale(mat);
+};
+
+describe('DecorLayer piles', () => {
+  it('draws one mesh per pile kind and skips spent or underground piles', () => {
+    const d = new DecorLayer(false);
+    d.setWorld(
+      world([
+        pile({}),
+        pile({ x: 120 * PU_PER_CM }),
+        pile({ nutrient: 1, x: 140 * PU_PER_CM }),
+        pile({ amount: 0, x: 160 * PU_PER_CM }),
+        pile({ layer: 2, x: 180 * PU_PER_CM }),
+      ]),
+      flatZ,
+      4,
+      () => 1,
+    );
+    const { sugar, prey } = inside(d);
+    expect(sugar.count).toBe(2);
+    expect(prey.count).toBe(1);
+    // draw calls of the piles: the two meshes, however many piles
+    expect(d.group.children.filter((c) => c === sugar || c === prey)).toHaveLength(2);
+  });
+
+  it('sizes a pile to its real footprint, like the 2D marker', () => {
+    const d = new DecorLayer(false);
+    d.setWorld(world([pile({}), pile({ nutrient: 1 })]), flatZ, 4, () => 1);
+    // 6 cm radius at full stock
+    expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(6, 4);
+    expect(scaleOf(inside(d).prey, 0).x).toBeCloseTo(6, 4);
+    // a quarter of the stock: half the radius (square root); never under 3 px
+    d.setWorld(world([pile({})]), flatZ, 4, () => 0.25);
+    expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(3, 4);
+    d.setWorld(world([pile({})]), flatZ, 4, () => 0);
+    expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(3 / 4, 4);
+  });
+
+  it('follows the palette without new draw calls or buffers', () => {
+    const d = new DecorLayer(false);
+    const before = (
+      d as unknown as { sugarGeo: { getAttribute(n: string): { array: unknown } } }
+    ).sugarGeo.getAttribute('color').array;
+    const saved = COLORS.food;
+    COLORS.food = 0x123456;
+    d.applyTheme();
+    COLORS.food = saved;
+    const after = (
+      d as unknown as { sugarGeo: { getAttribute(n: string): { array: unknown } } }
+    ).sugarGeo.getAttribute('color').array;
+    expect(after).toBe(before);
+  });
+});
+
+describe('DecorLayer slice marks', () => {
+  const f: SliceFrame = {
+    ax: 50,
+    ay: 40,
+    dirX: 1,
+    dirY: 0,
+    groundZ: 5,
+    sectionW: 60,
+    sectionD: 40,
+  };
+  const bp = { kind: 'dig', rect: { x0: 4, y0: 2, x1: 12, y1: 8 }, tag: 0 } as const;
+
+  it('draws the blueprint rectangle and the cell outline on the slice, and hides them', () => {
+    const d = new DecorLayer(false);
+    d.setSliceMarks(f, bp, { x: 20, y: 3 }, 8);
+    const { markBars, markFill } = inside(d);
+    expect(markFill.count).toBe(1);
+    expect(markBars.count).toBe(16);
+    // the fill is centred on the rectangle: scene x = ax + 8, y = -ay, z = groundZ - 5
+    const m = new Matrix4();
+    markFill.getMatrixAt(0, m);
+    const p = new Vector3().setFromMatrixPosition(m);
+    expect([p.x, p.y, p.z]).toEqual([58, -40, 0]);
+    d.setSliceMarks(f, null, { x: 20, y: 3 }, 8);
+    expect(markFill.count).toBe(0);
+    expect(markBars.count).toBe(8);
+    d.setSliceMarks(null, bp, null, 8);
+    expect(markBars.count).toBe(0);
+  });
+
+  it('allocates nothing per frame', () => {
+    const d = new DecorLayer(false);
+    const cell = { x: 20, y: 3 };
+    for (let i = 0; i < 3000; i++) d.setSliceMarks(f, bp, cell, 8); // let the JIT unbox the floats
+    const grown = minHeapGrowth(() => d.setSliceMarks(f, bp, cell, 8), 200);
+    expect(grown).toBeLessThan(100_000);
+  });
+});
