@@ -237,9 +237,12 @@ describe('zero allocation in the agent tick path', () => {
     rain.intensityQ8 = 256;
   };
 
-  it('terrain allocates (almost) nothing in the rain: env-garden and bench-20k-terrain', () => {
+  it('terrain allocates (almost) nothing in the rain: the four environments and bench-20k-terrain', () => {
     for (const [scenario, warmup] of [
       ['env-garden', 1500],
+      ['env-forest', 1500],
+      ['env-steppe', 1500],
+      ['env-urban', 1500],
       ['bench-20k-terrain', 2500],
     ] as const) {
       let wet = 0;
