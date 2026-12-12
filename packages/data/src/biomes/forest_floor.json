@@ -325,7 +325,7 @@
       "pileCount": 3,
       "distanceMinCm": 40,
       "distanceMaxCm": 70,
-      "radiusCm": 40,
+      "radiusCm": 20,
       "stockUg": 45000,
       "renewUgPerGameDay": 22500,
       "capUg": 45000,
