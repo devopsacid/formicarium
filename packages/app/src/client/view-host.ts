@@ -15,7 +15,7 @@
  * Types of `@formicarium/render3d` only: the module itself is `import()`ed on first use, so the
  * main entry carries no three.js.
  */
-import type { Renderer, RenderInfo, WarNestView } from '@formicarium/render';
+import type { Renderer, RenderInfo, SurfaceInfo, WarNestView } from '@formicarium/render';
 import type {
   CanvasTheme,
   CameraState,
@@ -368,6 +368,9 @@ export class ViewHost {
   }
   screenToCell(sx: number, sy: number, clamp = false): { x: number; y: number } | null {
     return this.active.screenToCell(sx, sy, clamp);
+  }
+  surfaceAt(xCm: number, yCm: number): SurfaceInfo | null {
+    return this.active.surfaceAt(xCm, yCm);
   }
   cellOfNestPoint(xCm: number, yCm: number, clamp = false): { x: number; y: number } | null {
     return this.active.cellOfNestPoint(xCm, yCm, clamp);

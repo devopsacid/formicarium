@@ -7,7 +7,9 @@ export type InspectTarget =
   | { kind: 'pile'; index: number }
   | { kind: 'zone'; nest: number; zone: number }
   /** A soil cell of a nest row (protocol 5, `inspectCell`); `y` is negative above the ground line. */
-  | { kind: 'cell'; nest: number; x: number; y: number };
+  | { kind: 'cell'; nest: number; x: number; y: number }
+  /** A ground cell of an environment world (ADR-012); the kind and water depth are read when picked. */
+  | { kind: 'ground'; tx: number; ty: number; feature: number; depthHq: number };
 
 /** One worker answer for an entity, plus what only the snapshot knows. */
 export interface InspectAnswer {
@@ -67,6 +69,7 @@ export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): bo
   if (a === null || b === null) return a === b;
   if (a.kind === 'entity') return b.kind === 'entity' && a.id === b.id;
   if (a.kind === 'pile') return b.kind === 'pile' && a.index === b.index;
+  if (a.kind === 'ground') return b.kind === 'ground' && a.tx === b.tx && a.ty === b.ty;
   if (a.kind === 'cell')
     return b.kind === 'cell' && a.nest === b.nest && a.x === b.x && a.y === b.y;
   return b.kind === 'zone' && a.nest === b.nest && a.zone === b.zone;

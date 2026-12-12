@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
 import { cellView } from './cell-format.ts';
 import {
+  groundView,
   inspectView,
   pileView,
   zoneView,
@@ -56,6 +57,17 @@ function shownFor(state: InspectState): Shown | null {
     const zone = state.nests[target.nest]?.zones[target.zone];
     if (zone === undefined) return null;
     return { ...zoneView(zone), kind: 'zone', alive: true, starving: false, gone: false, at: null };
+  }
+  if (target.kind === 'ground') {
+    return {
+      ...groundView(target.feature, target.depthHq),
+      kind: 'ground',
+      alive: true,
+      starving: false,
+      gone: false,
+      // terrain cells are 2 cm square: Locate centres on the middle of the cell
+      at: { x: (target.tx + 0.5) * 2, y: (target.ty + 0.5) * 2 },
+    };
   }
   if (target.kind === 'cell') {
     if (state.cell === null) return null;

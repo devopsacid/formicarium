@@ -1399,6 +1399,16 @@ async function boot(): Promise<void> {
       if (zone !== null) return pickTarget({ kind: 'zone', nest: zone.nest, zone: zone.zone });
       const cell = layer === 0 ? null : r.cellOfNestPoint(p.xCm, p.yCm);
       if (cell !== null) return pickTarget({ kind: 'cell', nest: layer - 2, x: cell.x, y: cell.y });
+      // ground of an environment world (2D and 3D): the surface kind and the water over it
+      const ground = layer === 0 ? r.surfaceAt(p.xCm, p.yCm) : null;
+      if (ground !== null)
+        return pickTarget({
+          kind: 'ground',
+          tx: ground.tx,
+          ty: ground.ty,
+          feature: ground.feature,
+          depthHq: ground.depthHq,
+        });
       closeInspect();
     };
     pickSink = resolvePick;

@@ -1,6 +1,7 @@
 import { DeathCause, TICKS_PER_DAY, type InspectInfo } from '@formicarium/protocol';
 import { en } from '../i18n/en.ts';
 import { formatNumber, formatPercent, t, type MessageKey } from '../i18n/index.ts';
+import { surfaceKey } from '../view3d/surface-names.ts';
 import { formatMass, massText, massValue } from '../panel/colony-format.ts';
 
 /**
@@ -265,4 +266,30 @@ export function zoneView(zone: { kind: number; x0: number; y0: number; x1: numbe
       },
     ],
   };
+}
+
+/** One hq (1/4 mm) in cm. */
+const HQ_CM = 0.025;
+
+/** Card of a ground point of an environment world: the surface kind, and the water depth when wet. */
+export function groundView(
+  feature: number,
+  depthHq: number,
+): { title: string; rows: InspectRow[] } {
+  const rows: InspectRow[] = [
+    {
+      id: 'surface',
+      label: t('inspect.ground.surface'),
+      value: t(surfaceKey(feature) ?? 'surface.bare'),
+      raw: feature,
+    },
+  ];
+  if (depthHq > 0)
+    rows.push({
+      id: 'water',
+      label: t('inspect.ground.water'),
+      value: t('inspect.ground.depthValue', { value: formatNumber(depthHq * HQ_CM, 1) }),
+      raw: depthHq,
+    });
+  return { title: t('inspect.ground.title'), rows };
 }

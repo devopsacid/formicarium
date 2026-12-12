@@ -1,5 +1,7 @@
+import { en } from '../i18n/en.ts';
 import {
   DeathCause,
+  FeatureKind,
   ZoneKind,
   fixtureInspectLarva,
   fixtureInspectWorker,
@@ -10,6 +12,7 @@ import {
   InspectKind,
   fillPercent,
   formatDays,
+  groundView,
   inspectView,
   pileView,
   zoneView,
@@ -139,5 +142,25 @@ describe('pileView and zoneView', () => {
     expect(v.rows[0]?.value).toBe('Brood chamber');
     expect(v.rows[1]?.value).toBe('20 × 7.5 cm');
     expect(zoneView({ kind: 40, x0: 0, y0: 0, x1: 256, y1: 256 }).rows[0]?.value).toBe('General');
+  });
+});
+
+describe('groundView', () => {
+  it('names the surface kind through the surface keys and has no water row when dry', () => {
+    const v = groundView(FeatureKind.MOSS, 0);
+    expect(v.title).toBe(en['inspect.ground.title']);
+    expect(v.rows).toHaveLength(1);
+    expect(v.rows[0]).toMatchObject({ id: 'surface', value: en['surface.moss'], raw: 5 });
+  });
+
+  it('adds the water depth in cm when wet (1 hq = 0.025 cm)', () => {
+    const v = groundView(FeatureKind.WATER, 400);
+    const w = v.rows.find((r) => r.id === 'water');
+    expect(w).toMatchObject({ raw: 400 });
+    expect(w?.value).toBe(en['inspect.ground.depthValue'].replace('{value}', '10.0'));
+  });
+
+  it('falls back to bare soil for an unknown kind id', () => {
+    expect(groundView(60, 0).rows[0]?.value).toBe(en['surface.bare']);
   });
 });

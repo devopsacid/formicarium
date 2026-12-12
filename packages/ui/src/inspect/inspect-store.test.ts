@@ -58,6 +58,10 @@ describe('inspect store reducers', () => {
       false,
     );
     expect(sameTarget({ kind: 'pile', index: 1 }, { kind: 'entity', id: 1 })).toBe(false);
+    const g = { kind: 'ground', tx: 3, ty: 4, feature: 5, depthHq: 0 } as const;
+    expect(sameTarget(g, { ...g, depthHq: 9 })).toBe(true);
+    expect(sameTarget(g, { ...g, tx: 4 })).toBe(false);
+    expect(sameTarget(g, { kind: 'pile', index: 3 })).toBe(false);
   });
 });
 
