@@ -4,7 +4,7 @@ import { BAR_STRIDE, blueprintColor, rectBars } from './slice-marks.ts';
 describe('slice marks', () => {
   it('outlines a rectangle with four bars on its edges', () => {
     const out = new Float32Array(2 * 4 * BAR_STRIDE);
-    rectBars(2, 3, 10, 7, 0.5, out, 4 * BAR_STRIDE);
+    rectBars(Float32Array.of(2, 3, 10, 7, 0.5), out, 4 * BAR_STRIDE);
     const bar = (k: number) => Array.from(out.subarray((4 + k) * BAR_STRIDE, (5 + k) * BAR_STRIDE));
     expect(bar(0)).toEqual([6, 3, 8.5, 0.5]);
     expect(bar(1)).toEqual([6, 7, 8.5, 0.5]);

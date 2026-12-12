@@ -28,7 +28,7 @@ import { StrokePreviews } from '@formicarium/render/stroke-preview';
 import type { BlueprintPreview } from '@formicarium/render/soil-view';
 import { buildDome, buildPyramid, paintPileGeometry, pileMarkerRadius } from './pile-geometry.ts';
 import type { SliceFrame } from './picking.ts';
-import { BAR_STRIDE, blueprintColor, rectBars } from './slice-marks.ts';
+import { BAR_STRIDE, BLUEPRINT_KINDS, blueprintColor, rectBars } from './slice-marks.ts';
 
 const MAX_PREVIEW_DISCS = 4096;
 /** A pile never draws smaller than this many px (the 2D marker's floor). */
@@ -40,7 +40,22 @@ const col = new Color();
 const vu = new Vector3();
 const vv = new Vector3();
 const vn = new Vector3();
-const bars = new Float32Array(8 * BAR_STRIDE);
+/** Scratch: eight outline bars, then the box of the translucent fill (read back by offset, so no float is passed boxed). */
+const bars = new Float32Array(9 * BAR_STRIDE);
+const FILL_BAR = 8;
+const rectScratch = new Float32Array(5);
+/** Linear rgb of the mark colours (the blueprint kinds, then black and white), so a frame sets none through `Color`. */
+const MARK_BLACK = BLUEPRINT_KINDS.length;
+const MARK_WHITE = MARK_BLACK + 1;
+const markRgb = new Float32Array((BLUEPRINT_KINDS.length + 2) * 3);
+BLUEPRINT_KINDS.forEach((k, i) => {
+  col.setHex(blueprintColor(k));
+  markRgb.set([col.r, col.g, col.b], i * 3);
+});
+col.setHex(0x000000);
+markRgb.set([col.r, col.g, col.b], MARK_BLACK * 3);
+col.setHex(0xffffff);
+markRgb.set([col.r, col.g, col.b], MARK_WHITE * 3);
 
 function flat(mesh: InstancedMesh, i: number, x: number, y: number, z: number, r: number): void {
   // scene space: y is mirrored
@@ -293,21 +308,42 @@ export class DecorLayer {
     let n = 0;
     if (bp !== null) {
       const { x0, y0, x1, y1 } = bp.rect;
-      const color = blueprintColor(bp.kind);
+      const color = BLUEPRINT_KINDS.indexOf(bp.kind);
       this.markFill.count = 1;
-      this.placeBar(this.markFill, 0, f, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
-      col.setHex(color);
-      (this.markFill.instanceColor as InstancedBufferAttribute).setXYZ(0, col.r, col.g, col.b);
+      const fo = FILL_BAR * BAR_STRIDE;
+      bars[fo] = (x0 + x1) / 2;
+      bars[fo + 1] = (y0 + y1) / 2;
+      bars[fo + 2] = x1 - x0;
+      bars[fo + 3] = y1 - y0;
+      this.placeBar(this.markFill, 0, f, FILL_BAR);
+      (this.markFill.instanceColor as InstancedBufferAttribute).setXYZ(
+        0,
+        markRgb[color * 3] as number,
+        markRgb[color * 3 + 1] as number,
+        markRgb[color * 3 + 2] as number,
+      );
       (this.markFill.instanceColor as InstancedBufferAttribute).needsUpdate = true;
       this.markFill.instanceMatrix.needsUpdate = true;
-      rectBars(x0, y0, x1, y1, 3.5 * px, bars, 0);
-      rectBars(x0, y0, x1, y1, 2 * px, bars, 4 * BAR_STRIDE);
-      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? 0x000000 : color);
+      rectScratch[0] = x0;
+      rectScratch[1] = y0;
+      rectScratch[2] = x1;
+      rectScratch[3] = y1;
+      rectScratch[4] = 3.5 * px;
+      rectBars(rectScratch, bars, 0);
+      rectScratch[4] = 2 * px;
+      rectBars(rectScratch, bars, 4 * BAR_STRIDE);
+      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : color);
     } else this.markFill.count = 0;
     if (cell !== null) {
-      rectBars(cell.x, cell.y, cell.x + 1, cell.y + 1, 3.5 * px, bars, 0);
-      rectBars(cell.x, cell.y, cell.x + 1, cell.y + 1, 1.8 * px, bars, 4 * BAR_STRIDE);
-      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? 0x000000 : 0xffffff);
+      rectScratch[0] = cell.x;
+      rectScratch[1] = cell.y;
+      rectScratch[2] = cell.x + 1;
+      rectScratch[3] = cell.y + 1;
+      rectScratch[4] = 3.5 * px;
+      rectBars(rectScratch, bars, 0);
+      rectScratch[4] = 1.8 * px;
+      rectBars(rectScratch, bars, 4 * BAR_STRIDE);
+      for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : MARK_WHITE);
     }
     this.markBars.count = n;
     this.markBars.instanceMatrix.needsUpdate = true;
@@ -315,30 +351,22 @@ export class DecorLayer {
   }
 
   private markBar(i: number, f: SliceFrame, k: number, color: number): void {
-    const o = k * BAR_STRIDE;
-    this.placeBar(
-      this.markBars,
+    this.placeBar(this.markBars, i, f, k);
+    (this.markBars.instanceColor as InstancedBufferAttribute).setXYZ(
       i,
-      f,
-      bars[o] as number,
-      bars[o + 1] as number,
-      bars[o + 2] as number,
-      bars[o + 3] as number,
+      markRgb[color * 3] as number,
+      markRgb[color * 3 + 1] as number,
+      markRgb[color * 3 + 2] as number,
     );
-    col.setHex(color);
-    (this.markBars.instanceColor as InstancedBufferAttribute).setXYZ(i, col.r, col.g, col.b);
   }
 
-  /** Instance `i` as a `w` x `h` rectangle centred on section point (cx, cy), in the plane of the slice. */
-  private placeBar(
-    mesh: InstancedMesh,
-    i: number,
-    f: SliceFrame,
-    cx: number,
-    cy: number,
-    w: number,
-    h: number,
-  ): void {
+  /** Instance `i` as the rectangle of scratch bar `k` (centre x, y, width, height in section cm), in the plane of the slice. */
+  private placeBar(mesh: InstancedMesh, i: number, f: SliceFrame, k: number): void {
+    const o = k * BAR_STRIDE;
+    const cx = bars[o] as number;
+    const cy = bars[o + 1] as number;
+    const w = bars[o + 2] as number;
+    const h = bars[o + 3] as number;
     // scene space mirrors y: along the axis is (dirX, -dirY, 0), down is -z, the normal is horizontal
     vu.set(f.dirX * w, -f.dirY * w, 0);
     vv.set(0, 0, -h);
