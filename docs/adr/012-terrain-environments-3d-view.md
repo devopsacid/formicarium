@@ -2307,3 +2307,73 @@ cases, no WebGL), no console or CSP error. Seed 3, paused, whole 600 cm world fr
   which is slower than the runner.
 - The CI emergence-env report is identical to the local one (43 % against 47 %), as it must be: the
   run is deterministic.
+
+## Addendum 2026-12-12: R3D-POLISH as built (frontend-dev, lane `r3d-polish`)
+
+Three small tasks on the 3D view and the ground inspect. No change to `sim`, `data`, the protocol or
+the golden hash.
+
+### 1. As built
+
+- **Food piles in 3D** (`decor-layer.ts`, `pile-geometry.ts`). Sugar is a low dome (height 0.5 of
+  its radius), prey a low four-sided pyramid whose footprint is the same rotated square as the 2D
+  marker (corners `1.15 r` along the axes, height 0.62 r). The P2 rim is part of the geometry: a
+  light band round the base in `foodEdge` or `preyEdge`, the body in `food` or `prey` shaded by
+  height (dome) or by face (pyramid), and a short skirt below the base so a pile on a slope does not
+  float. The colours are vertex colours of one `BufferGeometry` per kind, so each kind is **one
+  instanced mesh and one draw call** (the old disc was one call for both kinds; the piles now cost
+  two). `applyTheme` rewrites the colour attributes in place. The old geometry was a disc of the
+  pile's radius times `0.35 + 0.65 fill`; the radius is now the 2D rule: the real footprint
+  (`radiusPu / PU_PER_CM`) times the square root of the stock share, never under 3 px, so a pile
+  has the same size in world units in both views. Spent piles (`amount <= 0`) and piles of another
+  layer are not drawn, as in 2D. A pile sits on the highest of five ground samples under its
+  footprint.
+- **Ground inspect** (`TerrainStore`, `inspect-store.ts`, `inspect-format.ts`, `main.ts`).
+  `TerrainStore.planes` is a read-only view (no copy) of the merged height and feature planes and
+  of the derived `groundHq`, null until a send is complete; `surfaceAt(xCm, yCm)` gives the cell,
+  its surface kind and the water depth over it. `TerrainPlanes` of render3d now wraps these arrays
+  (`TerrainPlanes.over`), so the duplicate copy and the second `groundHq` computation that R3D
+  recorded are gone; flat worlds still own zeroed arrays. `ViewRenderer.surfaceAt` is on both
+  renderers and `ViewHost`. A pick that hits no entity, pile, zone or nest cell now falls through
+  to a new target `{ kind: 'ground', tx, ty, feature, depthHq }`; the card (`data-kind="ground"`)
+  has the title "Ground", a row "Surface" with the `surface.<kind>` name (`#inspect-surface`,
+  `data-value` the kind id) and, when wet, "Water depth" in cm (`#inspect-water`, `data-value`
+  in hq, 1 hq = 0.025 cm). Locate centres on the cell. Worlds without terrain (the stubs, the M0
+  scenarios) have no `surfaceAt`, so a click on empty ground still closes the card. A pick is now
+  also resolved before the first snapshot frame (a world waiting for its founding site): the entity
+  step is skipped when there is no frame.
+- **3D markers on the nest slice** (`slice-marks.ts`, `DecorLayer.setSliceMarks`). The blueprint
+  rectangle (a translucent fill, a wide black outline and a thin outline in the kind colour of 2D)
+  and the inspected cell (black and white outline) are drawn in the plane of the slice from the
+  stored `blueprintPreview` and `cellMarker`. Both are instanced unit planes that ignore the depth
+  test, so they stay visible over ants and soil: two draw calls while a blueprint is shown, one
+  for the cell outline alone, none otherwise. Line widths are in px (`1 / pxPerCm` cm).
+- **Tests.** Unit: `terrain-store.test.ts` (planes, `surfaceAt`), `terrain-planes.test.ts` (shares
+  the store arrays), `pile-geometry.test.ts` (dome bounds, diamond footprint, recolour in place,
+  radius rule), `decor-layer.test.ts` (one mesh per kind, spent and underground piles skipped,
+  sizes, palette, marks, heap-counter test that `setSliceMarks` allocates nothing per frame),
+  `slice-marks.test.ts`, `inspect-format.test.ts` (`groundView`), `inspect-store.test.ts`. e2e:
+  `e2e/r3d-polish.spec.ts` (ground inspect in 2D and 3D on dry and wet ground, pile shapes and
+  footprint in 3D by pixel measurement, blueprint and cell marks on the slice).
+
+### 2. Not done, still open
+
+- Canvas text in 3D (`setLabels` only stores the strings), the war nest rings and colony names, the
+  climate overlay of rooms and the store gauges in 3D.
+- The `high` preset's shadow map (unchanged).
+- The ground card shows the surface and the water only; it has no height or slope row.
+
+### 3. Numbers
+
+- Render cost (garden, `low`, Chromium software GL, 6 piles of both kinds, load average 7, two
+  alternating runs each, before = `c2e6cac`): draw calls 7 to 8 close up and 6 to 7 wide (the piles
+  went from one mesh to two); triangles 53,326 to 53,974 close and 16,590 to 17,238 wide
+  (+648 for the six piles); geometries 12 to 14. CPU ms per frame
+  (median) 0.75 and 0.84 before, 0.98 and 0.96 after close up; 0.62 and 0.67 before, 0.73 and 0.72
+  after wide, about +0.1 to +0.2 ms. The rasteriser's time is not in these numbers (software GL).
+- Bundle (production build): the main entry grew from 745,080 to 746,920 B raw (231,286 to 231,858 B
+  gzip -9, +572 B: the ground card, its keys and the target); the lazy 3D chunk from 617,482 to
+  621,549 B raw (156,187 to 157,521 B gzip -9, +1,334 B; limit 250 KB). The worker is unchanged.
+- Screenshots: `/home/claude/share/formicarium-m0/r3d-polish/` (garden piles close up in both
+  themes, the ground card in 2D and 3D on dry and wet ground, the slice with a blueprint and a
+  marked cell).
