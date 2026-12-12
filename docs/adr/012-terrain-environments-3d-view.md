@@ -2293,3 +2293,17 @@ cases, no WebGL), no console or CSP error. Seed 3, paused, whole 600 cm world fr
    `test:emergence:env` scripts), `packages/tools/src/{cli,emergence-env}.ts` and
    `packages/tools/src/zero-alloc.test.ts`, which the brief did not list, because the emergence
    variant and the probe rows live there. No data, sim, render, ui or protocol file changed.
+
+### 7. Owner sign-off and CI numbers (added 2026-12-12)
+
+- **Owner review of the ART contact sheet** (`/home/claude/share/formicarium-m0/art/contact-sheet.png`,
+  2026-12-12): "I like 3D light and dark". **The 3D look in both themes is signed off by the owner**,
+  with the dark theme kept as it is: the 3:1 contrast rule is not relaxed. The 2D views were shown
+  but not commented on: recorded as shown, no objection. This closes the "screenshots signed off by the
+  owner" condition of the ART row in §9 for the 3D look.
+- **CI paired terrain bench** on the first run of the new step (GitHub runner, 3 ABBA rounds): +0.65,
+  +0.88, +0.81 ms, **median +0.81 ms** (9.68 ms off, 10.50 ms on), inside the bound of 3.0 and also
+  inside the original +1.0 ms total target. The accepted miss of section 5 was measured on this host,
+  which is slower than the runner.
+- The CI emergence-env report is identical to the local one (43 % against 47 %), as it must be: the
+  run is deterministic.
