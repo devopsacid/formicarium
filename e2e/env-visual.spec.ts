@@ -151,8 +151,13 @@ async function frameWorld(page: Page): Promise<void> {
 }
 
 async function openWorld(page: Page, scenario: string): Promise<void> {
-  // the 3D choice is remembered over a reload: every world starts in 2D
-  await page.addInitScript(() => localStorage.removeItem('formicarium.view.v1'));
+  // 3D is the default view and the choice is remembered over a reload: pin 2D so every world
+  // starts flat and the toolbar button is what switches to 3D (removing the key would start in 3D
+  // and the click would toggle back to 2D)
+  await page.addInitScript(() => {
+    localStorage.setItem('formicarium.view.v1', '2d');
+    localStorage.removeItem('formicarium.view.fallback.v1');
+  });
   await page.goto(`/?scenario=${scenario}&seed=${SEED}`);
   await expect(page.locator('#btn-view-3d')).toBeVisible();
   await expect
@@ -200,7 +205,7 @@ for (const scheme of ['dark', 'light'] as const) {
             const d = dist(measured[i] as Pixels, measured[j] as Pixels);
             gaps.push(`${WORLDS[i]?.biome}/${WORLDS[j]?.biome} ${d.toFixed(1)}`);
             if (browserName === 'chromium')
-              expect(d, `${WORLDS[i]?.biome} against ${WORLDS[j]?.biome}`).toBeGreaterThan(6);
+              expect.soft(d, `${WORLDS[i]?.biome} against ${WORLDS[j]?.biome}`).toBeGreaterThan(6);
           }
         const gapLine = `${browserName} ${view} ${scheme}: ${gaps.join(', ')}`;
         testInfo.annotations.push({ type: 'biome-colour-gaps', description: gapLine });
@@ -375,7 +380,7 @@ test.describe('phone and tablet emulation', () => {
         await ctx.addInitScript(() => {
           localStorage.setItem('formicarium.intro.dismissed.v1', '1');
           localStorage.setItem('formicarium.hints.v1', JSON.stringify({ enabled: false }));
-          localStorage.removeItem('formicarium.view.v1');
+          localStorage.setItem('formicarium.view.v1', '2d');
           if (localStorage.getItem('formicarium.quality.v1') === null)
             localStorage.setItem('formicarium.quality.v1', 'low');
         });
