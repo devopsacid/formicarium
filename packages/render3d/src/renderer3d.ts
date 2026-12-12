@@ -258,43 +258,50 @@ export class Renderer3D implements ViewRenderer {
     this.canvas.style.display = 'block';
     this.canvas.dataset['renderer'] = '3d';
     parent.appendChild(this.canvas);
-    this.cam.up.set(0, 0, 1);
-    this.terrain = new TerrainLayer(this.shared);
-    // the theme option reached only the canvas palette before: the terrain stayed dark (art lane)
-    this.terrain.applyTheme(this.theme);
-    this.terrain.setPreset(this.preset);
-    this.ants = new AntLayer(this.shared);
-    this.decor = new DecorLayer(options.reducedMotion === true);
-    this.overlay = new OverlayStore((t) => this.overlayColor(t));
-    this.scene.add(this.terrain.group, this.nests.group, this.ants.group, this.decor.group);
-    this.density = new DensityGrid(this.surfaceW, this.surfaceH);
-    this.syncSize(true);
-    const start = fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH));
-    this.orbit = fromCamera2D(start, 0);
-    this.lim = this.limits();
-    this.orbit = clampOrbit(this.orbit, this.lim);
-    this.terrain.setPropDensity(PRESETS[this.preset].propDensity);
-    this.onLost = (e: Event): void => {
-      e.preventDefault();
-      this.contextLost = true;
-      clearTimeout(this.lostTimer);
-      this.lostTimer = setTimeout(() => this.fallback('context-lost'), CONTEXT_GRACE_MS);
-    };
-    this.onRestored = (): void => {
-      this.contextLost = false;
-      this.restores++;
-      clearTimeout(this.lostTimer);
-      this.lastSeq = -1;
-    };
-    this.canvas.addEventListener('webglcontextlost', this.onLost);
-    this.canvas.addEventListener('webglcontextrestored', this.onRestored);
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        this.sizeKey = '';
-      });
-      this.resizeObserver.observe(parent);
+    try {
+      this.cam.up.set(0, 0, 1);
+      this.terrain = new TerrainLayer(this.shared);
+      // the theme option reached only the canvas palette before: the terrain stayed dark (art lane)
+      this.terrain.applyTheme(this.theme);
+      this.terrain.setPreset(this.preset);
+      this.ants = new AntLayer(this.shared);
+      this.decor = new DecorLayer(options.reducedMotion === true);
+      this.overlay = new OverlayStore((t) => this.overlayColor(t));
+      this.scene.add(this.terrain.group, this.nests.group, this.ants.group, this.decor.group);
+      this.density = new DensityGrid(this.surfaceW, this.surfaceH);
+      this.syncSize(true);
+      const start = fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH));
+      this.orbit = fromCamera2D(start, 0);
+      this.lim = this.limits();
+      this.orbit = clampOrbit(this.orbit, this.lim);
+      this.terrain.setPropDensity(PRESETS[this.preset].propDensity);
+      this.onLost = (e: Event): void => {
+        e.preventDefault();
+        this.contextLost = true;
+        clearTimeout(this.lostTimer);
+        this.lostTimer = setTimeout(() => this.fallback('context-lost'), CONTEXT_GRACE_MS);
+      };
+      this.onRestored = (): void => {
+        this.contextLost = false;
+        this.restores++;
+        clearTimeout(this.lostTimer);
+        this.lastSeq = -1;
+      };
+      this.canvas.addEventListener('webglcontextlost', this.onLost);
+      this.canvas.addEventListener('webglcontextrestored', this.onRestored);
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObserver = new ResizeObserver(() => {
+          this.sizeKey = '';
+        });
+        this.resizeObserver.observe(parent);
+      }
+      this.ensureFlatWorld();
+    } catch (e) {
+      // the canvas and the GL context exist already: give them back before the host sees the error
+      this.gl.dispose();
+      this.canvas.remove();
+      throw e;
     }
-    this.ensureFlatWorld();
   }
 
   /** Create a renderer in `parent`; throws when no WebGL2 context can be made. */

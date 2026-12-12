@@ -50,7 +50,12 @@ const world = { widthPu: 1, heightPu: 1 } as unknown as WorldObjects;
 const part = (i: number, n: number) => ({ partIndex: i, partCount: n }) as unknown as TerrainReader;
 const water = { ew: 3 } as unknown as WaterMessage;
 
-function setup(extra: Partial<ViewHostOptions> = {}, webgl = true, throwOnNew = false) {
+function setup(
+  extra: Partial<ViewHostOptions> = {},
+  webgl = true,
+  throwOnNew = false,
+  onCreate?: (r: Fake) => void,
+) {
   const r2d = fakeRenderer('2d');
   const created: Fake[] = [];
   const parent = {} as HTMLElement;
@@ -68,6 +73,7 @@ function setup(extra: Partial<ViewHostOptions> = {}, webgl = true, throwOnNew = 
         const r = fakeRenderer('3d');
         created.push(r);
         r.options = options as Fake['options'];
+        onCreate?.(r);
         return r as never;
       }
     } as unknown as View3dModule['Renderer3D'],
@@ -220,6 +226,43 @@ describe('ViewHost', () => {
     expect(host.mode).toBe('2d');
     expect(fallbacks).toEqual(['context-lost']);
     expect(r2d.canvas.style.display).toBe('');
+  });
+
+  it('falls back to a working 2D when the first 3D draw throws', async () => {
+    const { host, created, fallbacks, r2d } = setup({}, true, false, (r) => {
+      (r as unknown as Record<string, unknown>)['render'] = () => {
+        throw new Error('GL error');
+      };
+    });
+    expect(await host.setMode('3d')).toBe('2d');
+    expect(fallbacks).toEqual(['failed']);
+    expect(host.mode).toBe('2d');
+    expect(host.renderer3d).toBeNull();
+    expect(created[0]!.calls).toContain('dispose');
+    expect(r2d.canvas.style.display).toBe('');
+  });
+
+  it('falls back to 2D when replaying state into the 3D renderer throws', async () => {
+    const { host, fallbacks, r2d } = setup({}, true, false, (r) => {
+      (r as unknown as Record<string, unknown>)['setWorld'] = () => {
+        throw new Error('bad terrain');
+      };
+    });
+    host.setWorld(world);
+    expect(await host.setMode('3d')).toBe('2d');
+    expect(fallbacks).toEqual(['failed']);
+    expect(r2d.canvas.style.display).toBe('');
+  });
+
+  it('frees the 3D renderer after a fallback, so picking 3D again builds a fresh one', async () => {
+    const { host, created, fallbacks } = setup();
+    await host.setMode('3d');
+    created[0]!.options.onFallback('context-lost');
+    expect(created[0]!.calls).toContain('dispose');
+    expect(host.renderer3d).toBeNull();
+    expect(await host.setMode('3d')).toBe('3d');
+    expect(created).toHaveLength(2);
+    expect(fallbacks).toEqual(['context-lost']);
   });
 
   it('shares one load between quick repeated requests', async () => {

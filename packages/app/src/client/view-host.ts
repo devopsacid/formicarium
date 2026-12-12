@@ -197,12 +197,19 @@ export class ViewHost {
     if (r3d === null) return this.view;
     this.r2d.canvas.style.display = 'none';
     r3d.canvas.style.display = '';
-    this.replay(r3d);
-    if (this.layer === 0) {
-      // the renderer takes the insets (the free height) at its next frame: draw one now, so the
-      // zoom is turned into a distance for the real free area
-      r3d.render(null, performance.now());
-      r3d.adoptCamera(this.r2d.camera);
+    try {
+      this.replay(r3d);
+      if (this.layer === 0) {
+        // the renderer takes the insets (the free height) at its next frame: draw one now, so the
+        // zoom is turned into a distance for the real free area
+        r3d.render(null, performance.now());
+        r3d.adoptCamera(this.r2d.camera);
+      }
+    } catch {
+      // bad terrain part, GL error on the first draw: back to a working 2D page
+      this.free3d();
+      this.r2d.canvas.style.display = '';
+      return this.refuse('failed');
     }
     this.r2d.setViewListener(null);
     this.view = '3d';
@@ -236,6 +243,10 @@ export class ViewHost {
 
   private fallbackFrom3d(reason: 'context-lost' | 'slow'): void {
     if (this.view === '3d') this.show2d();
+    // a renderer that has fallen back stays dead (its flag is set, its context may be gone):
+    // free it now instead of keeping it, so the next pick of 3D builds a new one
+    this.cancelKeepAlive();
+    this.free3d();
     this.o.onFallback(reason);
   }
 

@@ -593,7 +593,12 @@ async function boot(): Promise<void> {
     const host = renderer;
     if (host === null) return;
     if (want === '3d' && host.mode !== '3d') store.set({ view3d: 'loading' });
-    const got = await host.setMode(want);
+    let got: ViewMode;
+    try {
+      got = await host.setMode(want);
+    } catch {
+      got = host.mode;
+    }
     if (store.get().view3d === 'loading') store.set({ view3d: 'ready' });
     if (remember && got === want) {
       rememberView(storage, got);
