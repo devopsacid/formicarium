@@ -47,6 +47,6 @@ export type { BlueprintPreview, SoilInfo } from './soil-view.ts';
 export * from './soil-colors.ts';
 export * from './soil-geometry.ts';
 export { TerrainStore } from './terrain-store.ts';
-export type { ChunkSink, TerrainInfo } from './terrain-store.ts';
+export type { ChunkSink, SurfaceInfo, TerrainInfo, TerrainPlanesView } from './terrain-store.ts';
 export * from './terrain-colors.ts';
 export type { ViewLabels, ViewRenderer } from './view-renderer.ts';

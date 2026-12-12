@@ -234,3 +234,41 @@ describe('terrain store: dirty chunks', () => {
     expect(drain(s)).toHaveLength(1);
   });
 });
+
+describe('terrain store: read-only planes and surface lookup', () => {
+  it('exposes the merged height and feature planes and the derived ground, null before a complete send', () => {
+    const s = new TerrainStore('dark');
+    expect(s.planes).toBeNull();
+    sendFixture(s);
+    const p = s.planes;
+    expect(p).not.toBeNull();
+    expect(p!.tw).toBe(200);
+    expect(p!.heightHq.length).toBe(200 * 140);
+    expect(p!.feature[50 * 200 + 60]).toBe(FeatureKind.WATER);
+    expect(p!.groundHq.length).toBe(25 * 18);
+    // the ground of an environment cell is the rounded mean of its 64 cells
+    let sum = 0;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) sum += p!.heightHq[y * 200 + x]!;
+    expect(p!.groundHq[0]).toBe(Math.floor((sum + 32) / 64));
+    // the same arrays are handed out again (no copy), and a resend updates them in place
+    expect(s.planes!.heightHq).toBe(p!.heightHq);
+    resendWith(s, 0, 0);
+    expect(s.planes!.heightHq).toBe(p!.heightHq);
+    expect(p!.heightHq[0]).toBe(s.cellAt(0, 0)!.heightHq);
+  });
+
+  it('gives the surface kind and the water depth under a point in cm', () => {
+    const s = new TerrainStore('dark');
+    expect(s.surfaceAt(120, 100)).toBeNull();
+    sendFixture(s);
+    // terrain cells are 2 cm: cell (60, 50) is at 120..122, 100..102 cm
+    expect(s.surfaceAt(120.5, 100.5)).toMatchObject({ feature: FeatureKind.WATER, tx: 60, ty: 50 });
+    expect(s.surfaceAt(300.5, 80.5)).toMatchObject({ feature: FeatureKind.STONE });
+    expect(s.surfaceAt(-1, 0)).toBeNull();
+    expect(s.surfaceAt(400, 0)).toBeNull();
+    expect(s.surfaceAt(120.5, 100.5)!.depthHq).toBe(0);
+    s.applyWater(readWater(buildWaterFixture('hills')));
+    expect(s.surfaceAt(120.5, 100.5)!.depthHq).toBe(s.depthAt(60, 50));
+    expect(s.depthAt(60, 50)).toBeGreaterThan(0);
+  });
+});

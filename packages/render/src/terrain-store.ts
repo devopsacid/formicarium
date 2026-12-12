@@ -24,6 +24,36 @@ import type { CanvasTheme } from './tokens.ts';
 /** Called by `flush` for each rebuilt chunk. */
 export type ChunkSink = (cx: number, cy: number, rgba: Uint8Array) => void;
 
+/** One terrain cell is 2 cm square (ADR-012 section 2). */
+export const TERRAIN_CELL_CM = 2;
+
+/**
+ * Read-only view of the store's merged planes (no copy): treat the arrays as read-only. They are
+ * rewritten in place by a later send of the same shape; a send of another shape or biome gives
+ * new arrays (and a new view object).
+ */
+export interface TerrainPlanesView {
+  readonly tw: number;
+  readonly th: number;
+  readonly ew: number;
+  readonly eh: number;
+  /** Ground height of every terrain cell in 1/4 mm (`hq`), row-major. */
+  readonly heightHq: Uint16Array;
+  /** Surface feature kind of every terrain cell. */
+  readonly feature: Uint8Array;
+  /** The sim's `groundHq`: rounded mean height of each environment cell's cells. */
+  readonly groundHq: Uint16Array;
+}
+
+/** What is under a ground point: the surface kind and the water depth over it. */
+export interface SurfaceInfo {
+  tx: number;
+  ty: number;
+  feature: number;
+  /** Water over the cell in hq, 0 when dry. */
+  depthHq: number;
+}
+
 export interface TerrainInfo {
   biomeIndex: number;
   tw: number;
@@ -46,6 +76,7 @@ export class TerrainStore {
   private water: Uint16Array | null = null;
   /** Mean height of the 64 cells of each environment cell (the sim's `groundHq`). */
   private ground: Uint16Array | null = null;
+  private view: TerrainPlanesView | null = null;
   /** The latest `water` message that arrived before its terrain. */
   private pending: WaterMessage | null = null;
   private wet = 0;
@@ -83,6 +114,33 @@ export class TerrainStore {
       wetCells: this.wet,
       revision: this.revision,
     };
+  }
+
+  /** The merged height and feature planes and `groundHq`, or null until a send is complete. */
+  get planes(): TerrainPlanesView | null {
+    const m = this.mirror;
+    const g = this.ground;
+    if (m === null || !m.complete || g === null) return null;
+    const v = this.view;
+    if (v !== null && v.heightHq === m.heightHq && v.groundHq === g) return v;
+    this.view = {
+      tw: m.tw,
+      th: m.th,
+      ew: m.ew,
+      eh: m.eh,
+      heightHq: m.heightHq,
+      feature: m.feature,
+      groundHq: g,
+    };
+    return this.view;
+  }
+
+  /** Surface kind and water depth at a world point (cm), or null outside the world or before the data. */
+  surfaceAt(xCm: number, yCm: number): SurfaceInfo | null {
+    const tx = Math.floor(xCm / TERRAIN_CELL_CM);
+    const ty = Math.floor(yCm / TERRAIN_CELL_CM);
+    const c = this.cellAt(tx, ty);
+    return c === null ? null : { tx, ty, feature: c.feature, depthHq: this.depthAt(tx, ty) };
   }
 
   /** Height (hq) and feature kind at a terrain cell, or null outside the world or before the data. */

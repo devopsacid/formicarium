@@ -83,7 +83,7 @@ import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts
 import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS, type CanvasTheme } from './tokens.ts';
 import { SoilStore } from './soil-store.ts';
-import { TerrainStore, type TerrainInfo } from './terrain-store.ts';
+import { TerrainStore, type SurfaceInfo, type TerrainInfo } from './terrain-store.ts';
 import { TerrainView } from './terrain-view.ts';
 import type { ViewRenderer } from './view-renderer.ts';
 import { SoilView, type BlueprintPreview, type SoilInfo } from './soil-view.ts';
@@ -784,6 +784,11 @@ export class Renderer implements ViewRenderer {
   }
 
   // ------------------------------------------------------------------ terrain (protocol 6)
+
+  /** Surface kind and water depth under a surface point (cm), for the inspect card. */
+  surfaceAt(xCm: number, yCm: number): SurfaceInfo | null {
+    return this.terrainStore.surfaceAt(xCm, yCm);
+  }
 
   /** Merge a `terrain` part; the chunks are drawn under the overlay once the whole send is in. */
   setTerrain(terrain: TerrainReader): void {

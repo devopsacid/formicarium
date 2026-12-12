@@ -16,6 +16,7 @@ import type {
 } from '@formicarium/protocol';
 import type { CameraState, RectCm } from './camera.ts';
 import type { RendererOptions } from './renderer.ts';
+import type { SurfaceInfo } from './terrain-store.ts';
 import type { ClimateMode } from './soil-geometry.ts';
 import type { CanvasTheme } from './tokens.ts';
 
@@ -43,6 +44,8 @@ export interface ViewRenderer {
   setZoom(zoom: number): void;
   setViewInsets(insets: { left?: number; right?: number; top?: number; bottom?: number }): void;
   screenToWorld(sxPx: number, syPx: number): { x: number; y: number };
+  /** Surface kind and water depth of the ground under a surface point (cm); null outside the world or before the terrain. */
+  surfaceAt(xCm: number, yCm: number): SurfaceInfo | null;
 
   // layers (0 = surface, 2 and up = nest cross-sections)
   setViewLayer(layer: number): void;
