@@ -62,14 +62,15 @@ const KEYS = { view: 'formicarium.view.v1', quality: 'formicarium.quality.v1' } 
 const GARDEN = '/?scenario=env-garden&seed=3';
 
 /** Low quality keeps software GL fast (the default on a phone, set for the desktop sizes). */
-const lowQuality = (page: Page): Promise<void> =>
-  page.addInitScript((k: string) => {
+const lowQuality = async (page: Page): Promise<void> => {
+  await page.addInitScript((k: string) => {
     if (localStorage.getItem(k) === null) localStorage.setItem(k, 'low');
   }, KEYS.quality);
+};
 
 /** Security-policy violations reported by the page itself. */
-const watchCsp = (page: Page): Promise<void> =>
-  page.addInitScript(() => {
+const watchCsp = async (page: Page): Promise<void> => {
+  await page.addInitScript(() => {
     (globalThis as unknown as { __csp: string[] }).__csp = [];
     document.addEventListener('securitypolicyviolation', (e) =>
       (globalThis as unknown as { __csp: string[] }).__csp.push(
@@ -77,6 +78,7 @@ const watchCsp = (page: Page): Promise<void> =>
       ),
     );
   });
+};
 const cspViolations = (page: Page): Promise<string[]> =>
   page.evaluate(() => (globalThis as unknown as { __csp: string[] }).__csp);
 
@@ -144,16 +146,14 @@ async function device(
     deviceScaleFactor: 1,
     colorScheme: scheme,
   });
-  await ctx.addInitScript(
-    (pairs: [string, string][]) => {
-      for (const [k, v] of pairs) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
-    },
-    [
-      ['formicarium.intro.dismissed.v1', '1'],
-      ['formicarium.hints.v1', JSON.stringify({ enabled: false })],
-      ...seed,
-    ],
-  );
+  const pairs: [string, string][] = [
+    ['formicarium.intro.dismissed.v1', '1'],
+    ['formicarium.hints.v1', JSON.stringify({ enabled: false })],
+    ...seed,
+  ];
+  await ctx.addInitScript((kv: [string, string][]) => {
+    for (const [k, v] of kv) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+  }, pairs);
   return { ctx, page: await ctx.newPage() };
 }
 
