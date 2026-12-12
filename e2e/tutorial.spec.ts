@@ -8,7 +8,18 @@ import { pauseSim, stepTicks, watchErrors, workerTick } from './helpers.ts';
 // chapter 1 on the real sim, the duel, skip, leave, stuck hints, tips, Slovak, phones, storage
 // that throws, and a replay of a tutorial run. Every spec starts without the pre-dismissed intro.
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// 3D is the default view; these specs are written for the flat view
+test.use({
+  storageState: {
+    cookies: [],
+    origins: [
+      {
+        origin: `http://localhost:${process.env['E2E_PORT'] ?? 4173}`,
+        localStorage: [{ name: 'formicarium.view.v1', value: '2d' }],
+      },
+    ],
+  },
+});
 
 const MEADOW = (step = 'm1', extra = ''): string =>
   `/?scenario=tutorial-meadow&seed=1&tutorial=meadow&step=${step}${extra}`;
@@ -719,7 +730,10 @@ test.describe('Slovak', () => {
       origins: [
         {
           origin: 'http://localhost:' + (process.env['E2E_PORT'] ?? '4173'),
-          localStorage: [{ name: 'formicarium.locale.v1', value: 'sk' }],
+          localStorage: [
+            { name: 'formicarium.locale.v1', value: 'sk' },
+            { name: 'formicarium.view.v1', value: '2d' },
+          ],
         },
       ],
     },

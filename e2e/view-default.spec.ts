@@ -91,7 +91,7 @@ test('the menu has a View choice that follows the quick toggle and is remembered
   await page.reload();
   await expect(page.locator('#btn-view-3d')).toBeVisible();
   await expect(page.locator('#btn-view-3d')).toHaveAttribute('aria-pressed', 'false');
-  expect(await mode(page)).toBe('2d');
+  await expect.poll(() => mode(page)).toBe('2d');
   // the quick toggle moves the setting too
   await page.locator('#btn-view-3d').click();
   await expect.poll(() => mode(page), { timeout: 90_000 }).toBe('3d');
@@ -106,7 +106,7 @@ test('?webgl=0 starts in 2D for a new player: no toast, no error, no View choice
   const errors = watchErrors(page);
   await page.goto(`${WORLD}&webgl=0`);
   await expect(page.locator('#btn-view-3d')).toHaveAttribute('data-state', 'unavailable');
-  expect(await mode(page)).toBe('2d');
+  await expect.poll(() => mode(page)).toBe('2d');
   await expect(page.locator('#saves-toast')).toHaveCount(0);
   await openMenu(page);
   await expect(page.locator('#view-setting')).toHaveCount(0);
@@ -120,7 +120,7 @@ test('a saved 3D choice that cannot run falls back with a toast and stays saved'
   await page.addInitScript((k) => localStorage.setItem(k, '3d'), VIEW_KEY);
   await page.goto(`${WORLD}&webgl=0`);
   await expect(page.locator('#saves-toast-text')).toContainText('webgl=0');
-  expect(await mode(page)).toBe('2d');
+  await expect.poll(() => mode(page)).toBe('2d');
   expect(await stored(page)).toBe('3d');
 });
 
@@ -128,7 +128,7 @@ test('the tutorial starts in 2D whatever the setting', async ({ page }) => {
   await page.addInitScript((k) => localStorage.setItem(k, '3d'), VIEW_KEY);
   await page.goto('/?scenario=tutorial-meadow&seed=1&tutorial=meadow&step=m1');
   await expect(page.locator('#btn-view-3d')).toBeVisible();
-  expect(await mode(page)).toBe('2d');
+  await expect.poll(() => mode(page)).toBe('2d');
   await expect(page.locator('canvas[data-renderer="3d"]')).toHaveCount(0);
   expect(await stored(page)).toBe('3d'); // the player's choice is untouched
 });
@@ -169,7 +169,7 @@ test('a device note from a slow fallback starts 2D silently; picking 3D clears i
   });
   await page.goto(WORLD);
   await expect(page.locator('#btn-view-3d')).toBeVisible();
-  expect(await mode(page)).toBe('2d');
+  await expect.poll(() => mode(page)).toBe('2d');
   await expect(page.locator('#saves-toast')).toHaveCount(0);
   await page.locator('#btn-view-3d').click();
   await expect.poll(() => mode(page), { timeout: 90_000 }).toBe('3d');

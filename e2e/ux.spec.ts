@@ -25,7 +25,18 @@ async function ready(page: Page, url = '/'): Promise<void> {
 }
 
 test.describe('first-run guidance', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  // 3D is the default view; these specs are written for the flat view
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${process.env['E2E_PORT'] ?? 4173}`,
+          localStorage: [{ name: 'formicarium.view.v1', value: '2d' }],
+        },
+      ],
+    },
+  });
 
   test('shows the intro card once, dismissal is remembered', async ({ page }) => {
     await ready(page);

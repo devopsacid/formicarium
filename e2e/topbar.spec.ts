@@ -447,7 +447,18 @@ test.describe('top bar geometry', () => {
   }
 
   test.describe('first run', () => {
-    test.use({ storageState: { cookies: [], origins: [] } });
+    // 3D is the default view; these specs are written for the flat view
+    test.use({
+      storageState: {
+        cookies: [],
+        origins: [
+          {
+            origin: `http://localhost:${process.env['E2E_PORT'] ?? 4173}`,
+            localStorage: [{ name: 'formicarium.view.v1', value: '2d' }],
+          },
+        ],
+      },
+    });
     test('the welcome card sits under the top bar at every size', async ({ page }) => {
       for (const vp of WIDTHS) {
         await page.setViewportSize({ width: vp.w, height: vp.h });
