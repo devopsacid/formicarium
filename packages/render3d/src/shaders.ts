@@ -46,43 +46,7 @@ void main() {
   gl_Position = clip;
 }`;
 
-export const TERRAIN_FS = `
-uniform sampler2D uFeature;
-uniform sampler2D uOverlay;
-uniform sampler2D uDensity;
-uniform vec3 uPalette[19];
-uniform vec3 uEdge;
-uniform vec3 uSunDir;
-uniform vec3 uSun;
-uniform vec3 uAmbient;
-uniform vec3 uFogColor;
-uniform float uFogDensity;
-uniform float uDensityOn;
-uniform vec2 uCells;
-uniform vec4 uClip;
-uniform float uClipOn;
-varying vec2 vUv;
-varying vec3 vN;
-varying vec3 vW;
-varying float vEdge;
-varying float vDepth;
-void main() {
-  if (uClipOn > 0.5 && dot(uClip.xyz, vW) + uClip.w > 0.0) discard;
-  int kind = int(floor(texture2D(uFeature, vUv).r * 255.0 + 0.5));
-  vec3 col = uPalette[min(kind, 18)];
-  vec2 cell = floor(vUv * uCells);
-  float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-  col *= 0.92 + 0.16 * n;
-  if (vEdge > 0.5) col = uEdge;
-  float d = max(dot(normalize(vN), uSunDir), 0.0);
-  vec3 lit = col * (uAmbient + uSun * d);
-  vec4 o = texture2D(uOverlay, vUv);
-  lit = lit * (1.0 - o.a) + o.rgb;
-  vec4 dn = texture2D(uDensity, vUv) * uDensityOn;
-  lit = lit * (1.0 - dn.a) + dn.rgb;
-  float f = 1.0 - exp(-uFogDensity * vDepth);
-  gl_FragColor = vec4(mix(lit, uFogColor, clamp(f, 0.0, 1.0)), 1.0);
-}`;
+export { TERRAIN_FS, WATER_FS } from './art/terrain-shader.ts';
 
 export const WATER_VS = `${HEIGHT_CHUNK}
 attribute vec3 iWater;
@@ -99,26 +63,6 @@ void main() {
   vec4 clip = projectionMatrix * viewMatrix * vec4(xy.x, -xy.y, iWater.z, 1.0);
   vFogDepth = clip.w;
   gl_Position = clip;
-}`;
-
-export const WATER_FS = `
-uniform sampler2D uHeight;
-uniform vec3 uWaterTint;
-uniform vec3 uFogColor;
-uniform float uFogDensity;
-uniform vec4 uClip;
-uniform float uClipOn;
-varying vec2 vUv;
-varying float vDepthCm;
-varying vec3 vW;
-varying float vFogDepth;
-void main() {
-  if (uClipOn > 0.5 && dot(uClip.xyz, vW) + uClip.w > 0.0) discard;
-  float depth = vDepthCm - texture2D(uHeight, vUv).r;
-  if (depth <= 0.0) discard;
-  float a = mix(0.4, 0.8, clamp(depth / 2.0, 0.0, 1.0));
-  float f = 1.0 - exp(-uFogDensity * vFogDepth);
-  gl_FragColor = vec4(mix(uWaterTint, uFogColor, clamp(f, 0.0, 1.0)), a);
 }`;
 
 /**

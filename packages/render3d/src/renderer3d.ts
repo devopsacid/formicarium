@@ -260,6 +260,9 @@ export class Renderer3D implements ViewRenderer {
     parent.appendChild(this.canvas);
     this.cam.up.set(0, 0, 1);
     this.terrain = new TerrainLayer(this.shared);
+    // the theme option reached only the canvas palette before: the terrain stayed dark (art lane)
+    this.terrain.applyTheme(this.theme);
+    this.terrain.setPreset(this.preset);
     this.ants = new AntLayer(this.shared);
     this.decor = new DecorLayer(options.reducedMotion === true);
     this.overlay = new OverlayStore((t) => this.overlayColor(t));
@@ -728,6 +731,7 @@ export class Renderer3D implements ViewRenderer {
     if (preset === this.preset) return;
     this.preset = preset;
     this.terrain.setPropDensity(PRESETS[preset].propDensity);
+    this.terrain.setPreset(preset);
     this.sizeKey = '';
     this.slowSince = -1;
   }
@@ -882,6 +886,7 @@ export class Renderer3D implements ViewRenderer {
     if (p === null) return;
     this.pendingPlanes = null;
     if (!this.flatWorld) p.finish();
+    this.terrain.setBiome(this.store.info?.biomeIndex ?? 0);
     this.terrain.setPlanes(p);
     this.installed = true;
     if (!this.flatWorld) this.terrain.setObjects(this.store.objects);

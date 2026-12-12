@@ -9,7 +9,6 @@ import {
   Box3,
   BufferGeometry,
   ClampToEdgeWrapping,
-  Color,
   DataTexture,
   DirectionalLight,
   DoubleSide,
@@ -36,20 +35,13 @@ import {
   Vector4,
 } from 'three';
 import { TERRAIN_CHUNK_CELLS, type TerrainObject } from '@formicarium/protocol';
-import { TERRAIN_COLORS, WATER_TINT, terrainColor } from '@formicarium/render/terrain-colors';
-import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
+import type { CanvasTheme } from '@formicarium/render/tokens';
+import { applyLook } from './art/look.ts';
+import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
+import { fillPropTints } from './art/prop-tints.ts';
 import { TILE_VERTS, type QualityPreset } from './lod.ts';
 import { HQ_CM } from './picking.ts';
-import { buildPropGeometry } from './prop-geometry.ts';
-import {
-  MATRIX_FLOATS,
-  PROP_MESHES,
-  buildProps,
-  countProps,
-  propColorKind,
-  type PropSet,
-} from './props.ts';
-import { ANT_SHARED_LIGHT, hexVec3 } from './look.ts';
+import { MATRIX_FLOATS, PROP_MESHES, buildProps, countProps, type PropSet } from './props.ts';
 import { TERRAIN_FS, TERRAIN_VS, WATER_FS, WATER_VS } from './shaders.ts';
 import { buildTileGrid } from './tile-geometry.ts';
 import { createTileSet, selectTiles, type TileSet } from './tiles.ts';
@@ -138,6 +130,10 @@ export class TerrainLayer {
   private readonly bmax = new Vector3();
   private zMax = 10;
   private theme: CanvasTheme = 'dark';
+  private biome = 0;
+  private preset: QualityPreset = 'medium';
+  private propTints: Float32Array[] = [];
+  private readonly propTintCounts: number[] = PROP_MESHES.map(() => 0);
   /** Triangles and draw calls the last frame asked for (tile levels, water, props). */
   tilesDrawn = 0;
 
@@ -155,6 +151,9 @@ export class TerrainLayer {
         uOverlay: { value: null },
         uDensity: { value: null },
         uPalette: { value: palette },
+        uGrain: { value: Array.from({ length: 19 }, () => new Vector2()) },
+        uDetail: { value: 1 },
+        uDetailFar: { value: 600 },
         uEdge: { value: new Vector3() },
         uSun: { value: new Vector3(0.6, 0.6, 0.6) },
         uAmbient: { value: new Vector3(0.55, 0.55, 0.55) },
@@ -174,15 +173,14 @@ export class TerrainLayer {
         ...(shared as unknown as Record<string, { value: unknown }>),
         uEnvCm: { value: ENV_CM },
         uWaterTint: { value: new Vector3() },
+        uWaterDeep: { value: new Vector3() },
+        uWaterShore: { value: new Vector3() },
         uFogColor: { value: new Vector3() },
         uFogDensity: { value: 0.00025 },
       },
     });
-    this.propMats = PROP_MESHES.map(
-      () => new MeshLambertMaterial({ side: DoubleSide, color: new Color(0x888888) }),
-    );
+    this.propMats = PROP_MESHES.map(createPropMaterial);
     this.group.add(this.ambient, this.sun);
-    this.sun.position.set(-40, -50, 80);
     this.applyTheme('dark');
   }
 
@@ -309,6 +307,7 @@ export class TerrainLayer {
     };
     buildProps(this.objects, this.density, zAt, set);
     this.propSet = set;
+    this.propTints = caps.map((c) => new Float32Array(Math.max(c, 0) * 3));
     PROP_MESHES.forEach((kind, k) => {
       const count = set.counts[k] as number;
       if (count === 0) return;
@@ -321,10 +320,26 @@ export class TerrainLayer {
         (set.matrices[k] as Float32Array).subarray(0, count * MATRIX_FLOATS),
       );
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor = new InstancedBufferAttribute(this.propTints[k] as Float32Array, 3);
       mesh.frustumCulled = false;
       this.group.add(mesh);
       this.propMeshes.push(mesh);
     });
+    this.refreshPropTints();
+  }
+
+  /** Rewrite the props' instance colours for the current theme and biome (art/prop-tints.ts). */
+  private refreshPropTints(): void {
+    if (this.propSet === null) return;
+    fillPropTints(
+      this.objects,
+      this.density,
+      this.theme,
+      this.biome,
+      this.propTints,
+      this.propTintCounts,
+    );
+    for (const m of this.propMeshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   /** Prop instances drawn (all kinds). */
@@ -334,23 +349,37 @@ export class TerrainLayer {
 
   applyTheme(theme: CanvasTheme): void {
     this.theme = theme;
-    const pal = this.terrainMat.uniforms['uPalette']!.value as Vector3[];
-    const colors = TERRAIN_COLORS[theme];
-    for (let i = 0; i < 19; i++) hexVec3(colors[i] ?? 0xff00ff, pal[i] as Vector3);
-    hexVec3(COLORS.border, this.terrainMat.uniforms['uEdge']!.value as Vector3);
-    hexVec3(COLORS.background, this.terrainMat.uniforms['uFogColor']!.value as Vector3);
-    hexVec3(COLORS.background, this.waterMat.uniforms['uFogColor']!.value as Vector3);
-    hexVec3(WATER_TINT[theme], this.waterMat.uniforms['uWaterTint']!.value as Vector3);
-    const light = ANT_SHARED_LIGHT[theme];
-    (this.terrainMat.uniforms['uAmbient']!.value as Vector3).setScalar(light.ambient);
-    (this.terrainMat.uniforms['uSun']!.value as Vector3).setScalar(light.sun);
-    this.ambient.intensity = light.ambient * 2.2;
-    this.sun.intensity = light.sun * 2.4;
-    PROP_MESHES.forEach((kind, k) => {
-      (this.propMats[k] as MeshLambertMaterial).color.setHex(
-        terrainColor(theme, propColorKind(kind)),
-      );
-    });
+    this.applyArt();
+  }
+
+  /** Biome index (`BIOME_IDS`) whose palette and light the terrain uses. */
+  setBiome(biome: number): void {
+    if (biome === this.biome) return;
+    this.biome = biome;
+    this.applyArt();
+  }
+
+  /** Quality preset of the light and terrain detail. */
+  setPreset(preset: QualityPreset): void {
+    if (preset === this.preset) return;
+    this.preset = preset;
+    this.applyArt();
+  }
+
+  private applyArt(): void {
+    applyLook(
+      {
+        terrain: this.terrainMat.uniforms,
+        water: this.waterMat.uniforms,
+        sunDir: this.shared.uSunDir.value,
+        ambient: this.ambient,
+        sun: this.sun,
+      },
+      this.theme,
+      this.biome,
+      this.preset,
+    );
+    this.refreshPropTints();
   }
 
   /** Fog thickness (per cm of view depth). */

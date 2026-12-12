@@ -2,7 +2,7 @@
  * Props (ADR-012 section 4.4): the terrain objects as instanced procedural geometry. This file is
  * the pure part: which mesh an object kind uses, whether the quality preset keeps it, and the
  * instance matrix written into a preallocated `Float32Array` (scene space: `y` is mirrored, see
- * `camera3d.ts`). The geometry itself is built in `prop-geometry.ts`.
+ * `camera3d.ts`). The geometry itself is built in `art/prop-geometry.ts`.
  */
 import { FeatureKind, type TerrainObject } from '@formicarium/protocol';
 import { HQ_CM } from './picking.ts';
@@ -114,7 +114,11 @@ export function writePropMatrix(
   const r = Math.max(obj.radiusPu / PU_PER_CM, 0.05);
   const h = Math.max(obj.heightHq * HQ_CM, 0.05);
   if (mesh === 'stone') {
-    putBasis(out, o, r, 0, 0, 0, r, 0, 0, 0, h, x, y, baseZ + h * 0.2);
+    // variant turns the stone, so the one irregular stone mesh does not repeat (art lane)
+    const a = (obj.variant & 255) * (Math.PI / 128);
+    const c = Math.cos(a) * r;
+    const sn = Math.sin(a) * r;
+    putBasis(out, o, c, sn, 0, -sn, c, 0, 0, 0, h, x, y, baseZ + h * 0.2);
     return;
   }
   if (mesh === 'trunk') {

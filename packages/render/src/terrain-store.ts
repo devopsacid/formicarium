@@ -243,6 +243,7 @@ export class TerrainStore {
           eh: m.eh,
           waterHq: this.water,
           groundHq: this.ground,
+          biome: m.biomeIndex,
         },
         cx,
         cy,
