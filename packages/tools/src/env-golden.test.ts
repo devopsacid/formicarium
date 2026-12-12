@@ -20,7 +20,9 @@ const meta = JSON.parse(readFileSync(new URL('env-garden.flg.json', dir), 'utf8'
   finalHash: string;
 };
 const log = new Uint8Array(readFileSync(new URL('env-garden.flg', dir)));
-const script = parseScript(JSON.parse(readFileSync(new URL('env-garden.script.json', dir), 'utf8')));
+const script = parseScript(
+  JSON.parse(readFileSync(new URL('env-garden.script.json', dir), 'utf8')),
+);
 const options = {
   scenario: meta.scenario,
   seed: meta.seed,

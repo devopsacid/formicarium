@@ -55,13 +55,13 @@ async function save(
   console.log(`env-shot ${testInfo.project.name} ${name} ${JSON.stringify(note)}`);
 }
 
-interface Pixels {
+type Pixels = {
   r: number;
   g: number;
   b: number;
   luma: number;
   spread: number;
-}
+};
 /** Mean colour, mean luma and the luma standard deviation of a PNG, decoded in the page. */
 async function pixels(page: Page, png: Buffer): Promise<Pixels> {
   return page.evaluate(async (b64) => {
