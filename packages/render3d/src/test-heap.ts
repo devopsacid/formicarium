@@ -5,19 +5,21 @@ export function heapUsed(): number {
 }
 
 /**
- * Smallest heap growth over `trials` runs of `iterations` calls. A call that allocates grows the
- * heap in every trial; a call that does not shows (almost) no growth in at least one, however
- * noisy the collector is on a loaded host.
+ * Median heap growth over `trials` runs of `iterations` calls. A call that allocates grows the heap
+ * in every trial; a collection inside one trial makes that trial read low (or negative), so the
+ * minimum would let one lucky trial hide a real allocation. The median ignores a few such trials and
+ * a few load bursts alike.
  */
-export function minHeapGrowth(run: () => void, iterations: number, trials = 5): number {
+export function minHeapGrowth(run: () => void, iterations: number, trials = 9): number {
   for (let i = 0; i < 50; i++) run(); // warm up the JIT
-  let best = Infinity;
+  const grown: number[] = [];
   for (let t = 0; t < trials; t++) {
     const before = heapUsed();
     for (let i = 0; i < iterations; i++) run();
-    best = Math.min(best, heapUsed() - before);
+    grown.push(heapUsed() - before);
   }
-  return best;
+  grown.sort((a, b) => a - b);
+  return Math.max(0, grown[grown.length >> 1] as number);
 }
 
 /**
@@ -55,24 +57,30 @@ function samplerCost(): number {
 }
 
 /**
- * Quietest-window new+old space growth of `iterations` calls, sampler cost subtracted, after a long
- * warm-up. V8 can need a few thousand calls (concurrent Turbofan) before a function stops boxing
- * doubles, and a GC or JIT burst under load lands in one window, while a per-call allocation lands
- * in every window.
+ * Typical (median) new+old space growth per `iterations` calls, sampler cost subtracted, after a
+ * long warm-up. The growth of a chunk is NOT clamped at 0: a scavenge inside a chunk makes that
+ * chunk read low (or negative), and a minimum over chunks (or clamping each to 0 first) would let
+ * one lucky chunk hide a leak that allocates in every call. A per-call allocation shows in every
+ * chunk, a scavenge in a few, so the median is the leak and ignores both the scavenges (low
+ * outliers) and JIT or GC bursts under load (high outliers). The zero-alloc.test.ts probe takes the
+ * median of its per-tick samples for the same reason. The warm-up is long because V8 can need up to ten
+ * thousand calls (concurrent Turbofan; a run that was still boxing about 80 bytes per call after 8,000 calls
+ * failed one in twenty) before a function stops boxing doubles.
  */
-export function quietestYoungOldGrowth(
+export function typicalYoungOldGrowth(
   run: () => void,
   iterations: number,
-  windows = 10,
-  warmup = 8000,
+  chunks = 21,
+  warmup = 30_000,
 ): number {
   for (let i = 0; i < warmup; i++) run();
   const cost = samplerCost();
-  let best = Infinity;
-  for (let w = 0; w < windows; w++) {
+  const growth: number[] = [];
+  for (let w = 0; w < chunks; w++) {
     const before = youngOldBytes();
     for (let i = 0; i < iterations; i++) run();
-    best = Math.min(best, Math.max(0, youngOldBytes() - before - cost));
+    growth.push(youngOldBytes() - before - cost);
   }
-  return best;
+  growth.sort((x, y) => x - y);
+  return Math.max(0, growth[growth.length >> 1] as number);
 }

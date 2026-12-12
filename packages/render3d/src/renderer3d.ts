@@ -297,7 +297,21 @@ export class Renderer3D implements ViewRenderer {
       }
       this.ensureFlatWorld();
     } catch (e) {
-      // the canvas and the GL context exist already: give them back before the host sees the error
+      // everything built so far goes back before the host sees the error; the layers are assigned
+      // in order inside the try, so any of them can still be missing
+      clearTimeout(this.lostTimer);
+      this.resizeObserver?.disconnect();
+      const built = this as unknown as Record<
+        'terrain' | 'ants' | 'decor',
+        { dispose(): void } | undefined
+      >;
+      const hs = this as unknown as Record<'onLost' | 'onRestored', EventListener | undefined>;
+      if (hs.onLost) this.canvas.removeEventListener('webglcontextlost', hs.onLost);
+      if (hs.onRestored) this.canvas.removeEventListener('webglcontextrestored', hs.onRestored);
+      built.terrain?.dispose();
+      built.ants?.dispose();
+      this.nests.dispose();
+      built.decor?.dispose();
       this.gl.dispose();
       this.canvas.remove();
       throw e;

@@ -4,7 +4,7 @@ import { COLORS } from '@formicarium/render/tokens';
 import { describe, expect, it } from 'vitest';
 import { DecorLayer } from './decor-layer.ts';
 import type { SliceFrame } from './picking.ts';
-import { quietestYoungOldGrowth } from './test-heap.ts';
+import { typicalYoungOldGrowth } from './test-heap.ts';
 
 interface Inside {
   sugar: InstancedMesh;
@@ -136,7 +136,7 @@ describe('DecorLayer slice marks', () => {
   it('allocates nothing per frame', () => {
     const d = new DecorLayer(false);
     const cell = { x: 20, y: 3 };
-    const grown = quietestYoungOldGrowth(() => d.setSliceMarks(f, bp, cell, 8), 2000);
+    const grown = typicalYoungOldGrowth(() => d.setSliceMarks(f, bp, cell, 8), 2000);
     expect(grown).toBeLessThan(100_000);
   });
 });
