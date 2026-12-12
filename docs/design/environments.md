@@ -3,7 +3,8 @@
 - Status: Draft for lane ENV-C of ADR-012 (terrain, environments and the 3D view, merged as
   `1779281` while this file was written; the brief called the lane ENV-D) and for the biome files
   of ADR-012 §3. Owner: game-designer.
-- Date: 2026-12-10; §11 (S-TER decisions) added 2026-12-11
+- Date: 2026-12-10; §11 (S-TER decisions) added 2026-12-11; §12 (*L. niger* founding in all four
+  environments, changes `forest_floor.json` and `steppe.json`) added 2026-12-12
 - Read with: `docs/adr/012-terrain-environments-3d-view.md` (cited as A12§x; binding for the
   structure: biome ids, feature kinds, planes, rules); `docs/spec.md` §3, §6, §7, §9;
   `docs/adr/001-time-scales.md` with its addenda; `docs/adr/005-data-schema-and-units.md` §3
@@ -462,6 +463,7 @@ and stones that also make rooms safe. The real nest is mostly above ground in th
 | Honeydew of tree aphids | `honeydew` pile at each trunk base (one per trunk), until arboreal movement | 4 piles × 93.8 mg per game day, cap 188 mg (2 × the garden sugar pile) | game days 2–18 (April to October) | seifert2017, enwiki2026a | rel (diet), des (amounts) | The main food: honeydew is 0.65 of the *F. rufa* group diet, prey 0.30 (`seifert2017` Table 8); foraging is 0.50 in shrubs and trees (same table). Wood ants favour prey in the canopies near the nest (`enwiki2026a`). |
 | Prey (caterpillars, sawfly larvae, spiders, beetles) | `prey` piles, one near each log and two in the litter | 4 piles × 34 mg per game day, cap 68 mg (1.5 × garden) | all season; a caterpillar pulse in game days 5–9 (May–June) at × 2 | seifert2017, enwiki2026a | rel (diet), des | Voracious predators and scavengers (`enwiki2026a`). |
 | Elaiosome seeds (violets, wood anemone) | `prey` at 2 small piles (fat and protein appendage) | 2 × 10 mg per game day | spring only, game days 1–5 | spec §6 | des | Seed dispersal by ants; a spring bonus. |
+| Near-nest herbs and litter for an *L. niger* founding (§12) | `nectar` 2 piles at 35–60 cm in the clearing (nectar and honeydew of aphids on clearing herbs, one game form); `prey` 3 piles at 40–70 cm (springtails, small arthropods in the litter) | nectar 2 × 46.9 mg per game day, cap 93.8 mg; prey 3 × 22.5 mg per game day, cap 45 mg (the garden's near piles) | all season (no calendar yet, §11.4 A2) | bwars2026a (aphid tending at the nest), design-env-numbers | des | Added 2026-12-12: without them the founding colony of *L. niger* starved in 19 of 20 seeds (§12). Removed or made `Formica`-only when the species picker (spec, after M5) gives the forest its own player. |
 | Resin (nest material, not food) | new item kind `resin` at conifer trunks | carried to the mound | all season | enwiki2026a | gen | Wood ants add conifer resin to the nest against microbes and for structure (`enwiki2026a`, citing Brütsch & Chapuisat 2014). Needs a carried type and a mechanic (Q8); cosmetic until then. |
 
 Supply: 375 mg sugar-equivalent honeydew and 136 mg prey per game day, about 2 × the garden.
@@ -601,6 +603,7 @@ the whole play of the nest. *Messor* nests are deep; no Central European depth f
 | Grass and herb seeds | `seeds` piles at tussock groups | 5 piles × 300 mg seed per game day, cap 1.5 g (M§5.2 pile, 5 instead of 3 because the steppe has no other food) | seed fall game days 7–16 (June to September) at × 1, game days 16–21 at × 0.3, otherwise 0; the granary carries the colony through | M§5.2 | des | Granivore (`steiner2018`, M§5.1). Out of season the colony lives from the granary, the core *Messor* game (spec §7 "drought-proof economy"). |
 | Insects (grasshoppers, beetles, dead insects) | `prey` | 2 piles × 15 mg dry prey per game day (M§5.2) | game days 3–18 | M§5.2 | des | Protein supplement (M§5.1 weight 0.5). |
 | Nectar, aphids on herbs | `nectar` | 1 pile × 10 mg per game day | flowering game days 2–14 | M§5.1 | des | Minor. |
+| Near-nest herbs and ground for an *L. niger* founding (§12) | `nectar` 2 piles at 35–60 cm (the row above, moved to the nest and sized for *L. niger*); `prey` 3 piles at 40–70 cm | nectar 2 × 46.9 mg per game day, cap 93.8 mg; prey 3 × 22.5 mg per game day, cap 45 mg | all season (§11.4 A2) | bwars2026a, design-env-numbers | des | Added 2026-12-12 (§12). *Messor* (M§) does not need them; they go with the species picker. |
 
 Supply in season: 1.5 g seed per game day, 4.3 × the 1,000-worker demand of M§5.2 (346 seeds of
 1 mg), so a colony can fill its granary (`granaryBufferGameDays` 10, M§4.2) over a summer and
@@ -1203,3 +1206,99 @@ strip faster. FLOOR exists only in `urban`, so the garden, forest and steppe num
 A wall that stops water is the real fix; it belongs with the area-weighted infiltration plane in
 M3.2 (§11.6).
 
+
+## 12. *L. niger* founding in all four environments (2026-12-12, lane `env-forest-bal`)
+
+E-ENV found that the founding colony of `env-forest` died before the game-day-13 storm on every
+seed it tried (ADR-012 addendum "E-ENV exit evidence" §4). The owner wants all four environments
+playable with *L. niger* (E4), so this is a balance bug, not intended difficulty.
+
+### 12.1 Cause: no food within a nanitic's reach
+
+Headless probe (`createScenarioSim`, census every half game day, pile takes counted as
+`PileTakeCounter` does), seed 1, before the change:
+
+| | `env-garden` | `env-forest` | `env-steppe` | `env-urban` |
+| --- | --- | --- | --- | --- |
+| Nearest sugar pile from the landing | 38 cm | 277 cm (honeydew at a trunk) | 224 cm (seeds) | 70 cm |
+| Nearest prey pile | 58 cm | 171 cm | 171 cm | 126 cm |
+| Furthest worker out, first game day after OPEN | 235 cm | 91 cm | 177 cm | 180 cm |
+| Food taken by game day 8 | 7.3 mg sugar, 3.2 mg prey | none | none | 5.0 mg sugar, 0.5 mg prey |
+| Outcome | grows | 10 nanitics starve in 1 game day, the queen at gd 7 | the same | grows |
+
+The founding itself is fine in every environment (`fm founding`, F1–F6 pass; F4a and F6w fail in
+the forest and the steppe only because the nanitics are already starving one day after OPEN).
+The nanitics leave the nest with about 7 µg in the crop and must find food within about a game
+day. The forest's piles were placed for the *Formica* design (§3.4: honeydew only at the 4 trunk
+bases, prey at 150–400 cm) and the steppe's for *Messor* (§4.4: seed and prey piles at 150–450 cm);
+neither has food a founding *L. niger* can find. In the forest the litter and the clearing's tall
+grass (walk 0.5–0.7) also halve the searched area. No drowning, cold or heat deaths were involved:
+every death was STARVATION (plus the founding hazard of N2§3.6 on seed 17, which kills the queen
+at gd 0.5 in all four environments, as N6 allows). This is a numbers problem, not a sim bug.
+
+### 12.2 Change (data only)
+
+Two pile rules appended to `forest_floor.json` and to `steppe.json` (appended, so the existing
+piles keep their draws and places):
+
+| Rule | Forest floor | Steppe | Why |
+| --- | --- | --- | --- |
+| `nectar`, 2 piles, 35–60 cm from the entrance, radius 15 cm, 46.9 mg per game day, cap 93.8 mg | region `clearing` | region `any` | Sugar at the nest: nectar and aphid honeydew on the herbs around a founding site, one game form (as the steppe row "Nectar, aphids on herbs" of §4.4 already does). *L. niger* tends aphids at and over its nest (`bwars2026a`). Amount and distance are the garden's near honeydew piles (§2.5), the numbers that are known to carry a founding. `nectar` rather than `honeydew` keeps "one honeydew pile per trunk" of the forest exact. |
+| `prey`, 3 piles, 40–70 cm, radius 40 cm, 22.5 mg per game day, cap 45 mg | `any` | `any` | Protein for the first brood: springtails and small arthropods in the litter or the sward. The garden's prey piles at a slightly wider ring (the garden has 55–70 cm). With 2 prey piles at 50–80 cm the forest colonies lived but took a tenth of the garden's prey and raised almost no brood (probe, seeds 1–3, 12 gd). |
+
+All values `des`, `verify: yes`, sources in the biome files. The far piles stay: they are the
+forest's and the steppe's large sources for a grown colony. Per game day the forest now offers
+469 mg sugar (375 + 94) and 204 mg prey; the steppe 1.59 g of seed-and-nectar sugar and 98 mg
+prey. Garden and urban are unchanged.
+
+Nothing else moved. Rejected levers: faster walking on litter (it is the forest's character and
+moves every forest number), a larger nanitic crop or slower starvation (species data shared by all
+four environments and the M2 founding bands), moving the landing next to a trunk (the honeydew
+piles sit at trunks 2–6 m from the clearing).
+
+### 12.3 Band and result
+
+**Proposed band E-S1:** a founding *L. niger* colony is alive at the end of its first game year
+(game day 28: the queen and at least one worker) in **at least 16 of 20 seeds in every
+environment** (80 %). It is looser than `m2-nest`'s F12b (19 of 20) because the environment
+worlds start from a lone queen, so the founding hazard (N2§3.6, about 3 % per run) and the
+nanitic phase come on top. A report-only companion: the median workers at game day 28.
+
+Seeds 1–20, 28 game days (201,600 ticks) each, same probe before and after. "Alive" = queen and
+≥ 1 worker at game day 28.
+
+| Environment | Alive before | Alive after | Median workers at gd 28 (alive seeds), after | Range | Deaths of the lost seeds |
+| --- | --- | --- | --- | --- | --- |
+| `env-garden` (unchanged) | 18 / 20 | 18 / 20 | 31.5 | 3–889 | seed 17 founding hazard (gd 0.5); seed 11 queen starved, 23 workers left |
+| `env-forest` | **3 / 20** (2–12 workers, no growth) | **19 / 20** | 37 | 15–464 | seed 17 founding hazard; before: 16 seeds starved out at gd 7 |
+| `env-steppe` | **3 / 20** (2–6 workers) | **19 / 20** | 145 | 9–1,116 | seed 17 founding hazard; before: 13 more starved out (gd 7 to 26.5), 3 kept workers but lost the queen |
+| `env-urban` (unchanged) | 17 / 20 | 17 / 20 | 78 | 7–406 | seed 17 founding hazard; seed 4 starved out at gd 26.5; seed 9 queen starved, 1 worker left |
+
+The project tool agrees seed for seed: `fm nest env-forest --seeds 20` and `fm nest env-steppe
+--seeds 20` report F12b "alive in 19/20" and an F7 median of 37 and 145 workers (F7 to F10 and
+F14 are `m2-nest` bands for an established colony and do not apply here). `fm nest <env>` F12b's
+alive count is how to re-check E-S1.
+
+All four meet E-S1. Seed 17 loses its queen to the founding hazard at gd 0.5 in every environment
+(the draw does not depend on the world).
+
+Findings for later passes, not changed here:
+
+1. **Steppe colonies now outgrow the garden** (median 145 against 31.5). The near piles only carry
+   the founding; the growth after that comes from the five seed piles at 1.5 g each, which renew
+   all year until M3.4's seed season and M3.2's dry-spell cut exist (§11.4 A2, A3). When those
+   land, recheck E-S1 on the steppe.
+2. **The garden colony grows slowly in the environment worlds**: median 31.5 workers at gd 28,
+   with a 3 to 889 spread, against `m2-nest`'s F7 band of 1,300–2,300 workers (`m2-nest` starts
+   with an established colony and fixed piles, so F7 does not apply to `env-*`). The growth is
+   held back by finding prey (prey takes are about a third of sugar takes, seed 1). An
+   environment growth band needs its own pass with the owner.
+3. Urban loses workers to drowning in the paved courtyard (3–35 per surviving seed): the storm ponds on
+   PAVING (§11.8). Not a survival problem at 17 of 20.
+
+Hashes: the four legacy hashes, the 28 legacy-canonical digests, the four terrain digests and the
+`env-garden` golden (`66689978bc35b7d6`) do not move (no garden, urban, surface, tuning or
+generator input changed). The rain pins of `env-forest` and `env-steppe` in
+`sim/src/terrain/rain-pin.test.ts` move, because their pile tables are part of the state hash:
+forest `798ea1f0194c62d7` → `dd944e538a9bec62`, steppe `f411e3010200d37b` → `cd98c29f59369cec`.
+`e2e/env-visual.spec.ts` now expects the forest colony at the storm (seed 3: 20 workers, 7 out).

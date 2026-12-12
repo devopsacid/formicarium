@@ -22,9 +22,9 @@ const shotDir = process.env['FM_SHOT_DIR'];
 
 const WORLDS = [
   { scenario: 'env-garden', biome: 'garden', index: 0, colonyAtStorm: true },
-  // the forest-floor colony of every seed tried (1 to 8) has died out before the day-13 storm
-  // (6 ants at tick 50,000, none at 90,000): its storm shot has puddles and no ants
-  { scenario: 'env-forest', biome: 'forest_floor', index: 1, colonyAtStorm: false },
+  // the forest-floor founding starved out before the day-13 storm until its near-nest piles
+  // (docs/design/environments.md section 12); seed 3 now has 20 workers at the storm
+  { scenario: 'env-forest', biome: 'forest_floor', index: 1, colonyAtStorm: true },
   { scenario: 'env-steppe', biome: 'steppe', index: 2, colonyAtStorm: true },
   { scenario: 'env-urban', biome: 'urban', index: 3, colonyAtStorm: true },
 ] as const;

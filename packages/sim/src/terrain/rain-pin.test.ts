@@ -2,6 +2,10 @@
  * ster-perf pin (ADR-012 addendum "terrain sim budget ruling"): the state hash of env-garden and
  * env-urban runs with the rain clock forced on, taken on main before the performance ideas and
  * required to stay bit for bit. The literals were taken on main `2df52ed` with the data hash zeroed.
+ * env-forest and env-steppe were re-pinned on 2026-12-12 (lane `env-forest-bal`) because their
+ * biome files gained near-nest pile rules (docs/design/environments.md section 12): a data move,
+ * not a terrain-code change (forest 798ea1f0194c62d7 -> dd944e538a9bec62, steppe f411e3010200d37b
+ * -> cd98c29f59369cec).
  */
 import { describe, expect, it } from 'vitest';
 import { createScenarioSim } from '../scenario.ts';
@@ -32,8 +36,8 @@ function rainHash(scenario: string, antCount: number | undefined, ticks: number)
 const PINS: readonly [string, number | undefined, number, string][] = [
   ['env-garden', undefined, 3000, '668831830d8041c2'],
   ['env-urban', undefined, 3000, 'ba97b7491aa31862'],
-  ['env-forest', undefined, 3000, '798ea1f0194c62d7'],
-  ['env-steppe', undefined, 3000, 'f411e3010200d37b'],
+  ['env-forest', undefined, 3000, 'dd944e538a9bec62'],
+  ['env-steppe', undefined, 3000, 'cd98c29f59369cec'],
   ['bench-20k-terrain', undefined, 1800, '6c4e7fdfde5f54bb'],
 ];
 

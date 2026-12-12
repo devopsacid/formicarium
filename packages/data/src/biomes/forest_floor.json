@@ -307,6 +307,30 @@
       "capUg": 68000,
       "qualityQ8": 220,
       "region": "any"
+    },
+    {
+      "food": "nectar",
+      "pileCount": 2,
+      "distanceMinCm": 35,
+      "distanceMaxCm": 60,
+      "radiusCm": 15,
+      "stockUg": 93750,
+      "renewUgPerGameDay": 46875,
+      "capUg": 93750,
+      "qualityQ8": 255,
+      "region": "clearing"
+    },
+    {
+      "food": "prey",
+      "pileCount": 3,
+      "distanceMinCm": 40,
+      "distanceMaxCm": 70,
+      "radiusCm": 40,
+      "stockUg": 45000,
+      "renewUgPerGameDay": 22500,
+      "capUg": 45000,
+      "qualityQ8": 220,
+      "region": "any"
     }
   ],
   "predators": [],
@@ -461,6 +485,16 @@
       "keys": ["design-env-numbers"],
       "conf": "des",
       "verify": false
+    },
+    "/pileRules/2": {
+      "keys": ["bwars2026a"],
+      "conf": "des",
+      "verify": true
+    },
+    "/pileRules/3": {
+      "keys": ["design-env-numbers"],
+      "conf": "des",
+      "verify": true
     }
   }
 }
