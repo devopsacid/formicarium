@@ -361,6 +361,16 @@
   align-content: flex-start;
   justify-content: flex-end;
 }
+/* band P with a hint card in the slot (at most 30 % tall): the zoom column stays in the lower
+   70 %, a second column opens to its left instead of growing up under the card */
+:root[data-band='P']:has(#mission-slot > *) .zoom-stack {
+  max-height: calc(70% - var(--phone-gap));
+}
+/* band L with a hint card in the slot: the zoom buttons wrap in the free width right of the
+   card (same width as the slot), never under it */
+:root[data-band='L']:has(#mission-slot > *) .zoom-stack {
+  max-width: calc(100% - min(45vw, 360px) - var(--gutter-l) - var(--gutter-r) - var(--phone-gap));
+}
 .tool-strip .blueprint {
   margin: 0;
   padding: 0;
@@ -527,11 +537,9 @@
   left: var(--gutter-l);
   width: min(45vw, 360px);
   max-width: none;
-  /* ends above the dock: --hud-bottom is the free rectangle's bottom inset */
-  max-height: calc(
-    100% - var(--gutter-t) - var(--target) - var(--phone-gap) - var(--hud-bottom, 0px) -
-      var(--phone-gap)
-  );
+  /* the containing block already ends at the dock (the free rectangle), so only the top offset
+     and one gap are taken off; taking --hud-bottom off as well clipped the card to ~2 lines */
+  max-height: calc(100% - var(--gutter-t) - var(--target) - var(--phone-gap) - var(--phone-gap));
 }
 :root[data-band='P'] .intro {
   top: auto;

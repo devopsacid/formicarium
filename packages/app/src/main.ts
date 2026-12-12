@@ -753,7 +753,9 @@ async function boot(): Promise<void> {
     const help = document.getElementById(CANVAS_HELP_ID);
     if (help !== null)
       help.textContent = canvasHelpText(store.get().nestLayer !== null, store.get().view === '3d');
-    renderer?.canvas.setAttribute('aria-label', t('app.canvasLabel'));
+    // both the flat canvas and the 3D one (a 3D canvas made later reads the live language)
+    for (const c of document.querySelectorAll(`canvas[aria-describedby='${CANVAS_HELP_ID}']`))
+      c.setAttribute('aria-label', t('app.canvasLabel'));
   });
   tutorial = createTutorialGlue({
     store,
