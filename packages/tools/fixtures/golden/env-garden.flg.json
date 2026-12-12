@@ -1,0 +1,8 @@
+{
+  "scenario": "env-golden",
+  "seed": 7,
+  "ticks": 9600,
+  "finalHash": "66689978bc35b7d6",
+  "capacity": 2048,
+  "antCount": 0
+}
