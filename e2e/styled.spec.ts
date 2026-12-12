@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   SHOT,
   closeMenu,
-  countColors,
+  pixelsAt,
   fillWorld,
   openMenu,
   pauseSim,
@@ -26,8 +26,20 @@ const SIZES = [
   [1366, 768],
   [1920, 1080],
 ] as const;
-/** Canvas grounds (render/src/tokens.ts) per theme. */
-const GROUND = { dark: 0x2a2216, light: 0xe3d8bd } as const;
+/** Mean brightness (0-255) of a grid of points over the middle of the view. */
+async function meanLuma(page: Page): Promise<number> {
+  const vp = page.viewportSize() ?? { width: 1280, height: 720 };
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i < 6; i++)
+    for (let j = 0; j < 6; j++)
+      pts.push({
+        x: vp.width * (0.3 + 0.08 * i),
+        y: vp.height * (0.3 + 0.08 * j),
+      });
+  const colours = await pixelsAt(page, await page.screenshot(SHOT), pts, vp.width);
+  const luma = colours.map((c) => 0.299 * (c >> 16) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255));
+  return luma.reduce((a, b) => a + b, 0) / luma.length;
+}
 
 async function open(
   page: Page,
@@ -132,17 +144,16 @@ test.describe('themes', () => {
     await open(page, TRAIL);
     await pauseSim(page);
     const nav = await page.evaluate(() => performance.getEntriesByType('navigation').length);
+    const dark = browserName === 'firefox' ? 0 : await meanLuma(page);
     await setTheme(page, 'light');
     expect(await themeAttr(page)).toBe('light');
     expect(await bodyBg(page)).toBe('rgb(239, 230, 208)');
     await expect.poll(() => canvasTheme(page)).toBe('light');
     if (browserName !== 'firefox') {
-      // the ground repaints in the paper colour (Firefox has no WebGL on this host)
-      await expect
-        .poll(
-          async () => (await countColors(page, await page.screenshot(SHOT), [GROUND.light], 6))[0],
-        )
-        .toBeGreaterThan(10_000);
+      // the ground repaints in the paper colours (the stub's terrain is drawn too, so the ground is
+      // not one flat colour: the mean brightness of the middle of the view rises). Firefox has no
+      // WebGL on this host.
+      await expect.poll(() => meanLuma(page)).toBeGreaterThan(dark + 40);
     }
     await setTheme(page, 'dark');
     await expect.poll(() => canvasTheme(page)).toBe('dark');

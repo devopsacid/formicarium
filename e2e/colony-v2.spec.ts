@@ -29,7 +29,10 @@ const CORPSE = 0xa8a8a8;
 const QUEEN_BODY = 0x6b2d8c;
 const SUGAR = 0x56b4e9;
 const PREY = 0xd55e00;
-const GROUND = 0x2a2216;
+
+/** Two 0xRRGGBB colours within `tol` per channel (the overlay and the stock shading tint a pile a little). */
+const near = (a: number, b: number, tol = 40): boolean =>
+  [16, 8, 0].every((sh) => Math.abs(((a >> sh) & 255) - ((b >> sh) & 255)) <= tol);
 
 interface Fm {
   client: {
@@ -206,8 +209,10 @@ for (const { mode, url } of STUB_V2_MODES) {
         ],
         200,
       );
-      expect(centre).not.toBe(GROUND);
-      expect(diag).toBe(GROUND); // outside the diamond, inside where a disc would be
+      // (the stub streams terrain, which the 2D view now draws under the piles: the ground is no
+      // longer one flat colour, so the piles are told from it by their own colours)
+      expect(near(centre, PREY)).toBe(true);
+      expect(near(diag, PREY)).toBe(false); // outside the diamond, inside where a disc would be
       await frame(page, 200, 60, 8);
       const shot2 = await page.screenshot({
         animations: 'allow',
@@ -216,7 +221,7 @@ for (const { mode, url } of STUB_V2_MODES) {
       });
       const offS = 0.65 * 12 * Math.sqrt(0.65) * 8;
       const [diagS] = await pixelsAt(page, shot2, [{ x: 100 + offS, y: 100 + offS }], 200);
-      expect(diagS).not.toBe(GROUND); // inside the sugar disc
+      expect(near(diagS, SUGAR)).toBe(true); // inside the sugar disc
     });
   });
 }
