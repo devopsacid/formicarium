@@ -97,6 +97,9 @@ jobs:
       # Reads everything from the log header; exits non-zero on the first diverging checkpoint.
       - run: pnpm fm replay packages/tools/fixtures/golden/trail-toy.flg
       - run: pnpm exec vitest run packages/tools/src/golden.test.ts
+      # ADR-012 E-ENV: the garden environment with a rain event and brush strokes over the pond and the paving.
+      - run: pnpm fm replay packages/tools/fixtures/golden/env-garden.flg
+      - run: pnpm exec vitest run packages/tools/src/env-golden.test.ts
 
   golden-replay:
     name: Golden replay (${{ matrix.browser }})
@@ -145,6 +148,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:emergence
+      # ADR-012 section 8: the same question on garden terrain, reported and never gated.
+      - name: Emergence on garden terrain (report only)
+        run: |
+          set -o pipefail
+          pnpm test:emergence:env | tee emergence-env.txt
+          { echo '### Emergence on garden terrain (report only)'; echo '```'; cat emergence-env.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # Disease band D3 (numbers file 14.2): the grooming pulse over 20 seeds, two arms; the corpse
   # room ratio D3b is printed, not judged.
@@ -169,7 +178,7 @@ jobs:
   benchmark:
     name: Benchmark (20,000 ants)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -190,6 +199,19 @@ jobs:
           set -o pipefail
           pnpm fm bench bench-20k-nest --ants 20000 --gate --max-ms 25 | tee nestbench.txt
           { echo '### Nest benchmark'; echo '```'; cat nestbench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # ADR-012 section 7 and the 2026-12-11 budget ruling: the same garden world with the terrain
+      # systems off and on, paired ABBA in one process family. The owner accepted an idle-host miss of
+      # +1.11 ms (target +1.0), so this step reports the delta and fails only over a generous bound
+      # (+3.0 ms: three times the accepted miss, because shared runners are noisy).
+      - name: Terrain cost, paired (reports; fails when the total delta is over 3.0 ms)
+        run: |
+          set -o pipefail
+          pnpm fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain --rounds 3 | tee terrainpair.txt
+          { echo '### Terrain cost (paired, terrain off then on)'; echo '```'; cat terrainpair.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          delta=$(sed -n 's/.*delta \(-\{0,1\}[0-9.]*\) ms;.*/\1/p' terrainpair.txt)
+          echo "total delta ${delta} ms (bound 3.0)"
+          test -n "$delta"
+          awk -v d="$delta" 'BEGIN { exit (d > 3.0) ? 1 : 0 }'
 
   # War slice gates (ADR-011): the 10-seed fairness gate of war-symmetric-watch (A's decisive win
   # share inside the band), the war-duel golden replay in Node, and the 2 x 5,000-ant benchmark
