@@ -1918,3 +1918,157 @@ points, best of 300, at load 5 to 20: `scaleSpeed` 0.65 to 0.58 ms, a crossing `
 The owner accepted the miss on 2026-12-12 and the remaining cost goes to the M3-SPEED WASM step. The
 branch merged as a no-hash-change cleanup (it saves the drown-hook calls and the sweep DDA, and lets the
 lattice be tuned).
+
+---
+
+## Addendum 2026-12-12: R3D as built (frontend-dev, lane `r3d`)
+
+`Renderer3D` exists and implements `ViewRenderer`. 2D stays the default and nothing in
+`packages/app/src/main.ts`, `packages/ui` or `packages/protocol` changed, so the 3D chunk is still
+only reachable from the dev and e2e page (`view3d-spike.html`); the toggle, the preset setting, the
+fallback toasts and the i18n keys are UI-3D's.
+
+### 1. What exists (`packages/render3d/src`)
+
+- `renderer3d.ts`: `Renderer3D` (`new Renderer3D(parent, options)` or `Renderer3D.create`, which
+  probes WebGL2 and throws without it), `hasWebGL2`, `Renderer3DInfo` (numbers for the HUD and the
+  tests). Beyond `ViewRenderer` it has the 2D `Renderer`'s extra methods that `main.ts` uses
+  (`setOverlayTypes`, `setOverlayColony`, `setWar`, `setWarNests`, `setNestStores`,
+  `setBlueprintPreview`, `setCellMarker`, `setSiteMarker`, `setCursorRing`, the stroke-preview acks,
+  `screenToCell`, `cellOfNestPoint`, `soilSection`, `cellToScreen`, `soilCellAt`,
+  `blueprintStats`, `roomAtCell`, `isFitted`, `canvasRect`, `info`), and the 3D ones: `rotateBy`,
+  `tiltBy`, `orbitByPx`, `adoptCamera(cam2d, yaw, pitch)` (the toggle: centre and zoom carry, pitch
+  89 degrees), `setQuality`, `setNestAxis`, `worldToScreen`, `rayAt`, `setOrbit`.
+- Pure and unit-tested: `camera3d.ts` (orbit limits, pan, orbit, rotate, tilt, zoom about the
+  cursor's ground point, 2D to 3D mapping), `footprint.ts`, `picking.ts` (height-field march and
+  slice plane), `lod.ts` (presets, ant band, tile level), `tiles.ts` (cull and level per chunk),
+  `tile-geometry.ts`, `ant-pack.ts`, `terrain-planes.ts`, `props.ts`, `overlay.ts`, `slice.ts`,
+  `ant-geometry.ts`. Three.js layers: `terrain-layer.ts`, `ant-layer.ts`, `nest-layer.ts`,
+  `decor-layer.ts`, `prop-geometry.ts`, `shaders.ts`. `controls3d.ts` is `attachControls3D`, the DOM
+  binding (the 2D `attachControls` takes a `Renderer`, so UI-3D picks one per view).
+- `packages/render/src/gestures.ts`: `Gestures.threeD` (default false) makes a two-finger pinch
+  also emit `{ kind: 'rotate', radians }` and `{ kind: 'tilt', dy }`. Tilt locks once the fingers
+  have moved 10 px together vertically with little twist or spread; after it, only `tilt` is
+  emitted. The 2D renderer never sets the flag, so its actions are unchanged.
+
+### 2. Decisions where the ADR left room
+
+- **Orientation.** The scene mirrors y (`sceneY = -y`) at the shader and matrix boundary, and yaw 0
+  looks toward -y, so the camera at pitch 89 degrees is the 2D camera and the world is not
+  mirrored. `fromCamera2D` and `toCamera2D` are exact inverses (a test); `Renderer3D.camera` returns
+  the 2D `CameraState` (target and px per cm at the target), so `main.ts`'s listener and zoom
+  readouts keep working. The zoom limit "whole world in view" is the 2D minimum zoom.
+- **Insets** (`setViewInsets`) use `PerspectiveCamera.setViewOffset`, so the canvas is the full
+  area and the camera view is the free rectangle, as in 2D.
+- **Focus.** `visibleRect` is the ground footprint, clipped to the 12-chunk square
+  (`FOCUS_MAX_CHUNKS` = 12, 1,536 cm) around the target and to the world. `main.ts` needs no change
+  to send `focus` from it.
+- **Terrain data.** `TerrainStore` is reused for the merge of parts, the object list, the held
+  early `water` message and `info`. The renderer copies the height and feature planes into its own
+  `TerrainPlanes` (the store keeps its mirror private) and recomputes `groundHq` (15 lines, the
+  sim's formula) because the store's copy is private as well; exposing both from `TerrainStore`
+  would remove the copy and is a one-line change for whoever next owns that file.
+- **Look.** One half-float height texture (cm above the lowest cell) and one `R8` feature texture;
+  the feature colour comes from `TERRAIN_COLORS` through a 19-entry palette uniform, with a per-cell
+  brightness variant from a hash and a hillshade from the height neighbours in the shader. So a
+  theme switch is a uniform change, and `terrain-colors.ts` stays the single colour source (ART
+  refines it). The 2D chunk RGBA bake is not used.
+- **Water** follows the P3 correction: one instanced quad per wet environment cell, flat at
+  `groundHq + waterHq` (`buildWaterInstances`), and the fragment shader discards where the fine
+  height map is above the level, so shorelines follow the terrain. Tint and alpha use the 2D values.
+- **Overlay.** One world `RGBA8` texture (terrain grid), updated per chunk through three's texture
+  update ranges. Types are composited per chunk with the 2D `fieldBytesToRgba` mapping and alpha,
+  and the CPU copy stays in sync, so a context restore re-uploads it whole.
+- **Ants.** One instance buffer of 16 bytes per ant (`x, y, heading, style`, style =
+  `colony + 16 carrying + 32 spriteClass`) rather than four normalised `Uint8` attributes; the
+  vertex shader reads z and the slope from the height texture. Bands follow the 2D zoom thresholds
+  (`lodBand`) on the px per cm at the target: close is the 118-triangle mesh (with a carried crumb
+  that only shows on a carrying ant), mid is a slope-aligned two-triangle quad (not camera-facing),
+  far is the `DensityGrid` heat drawn in the terrain shader (up to 3,000 ants stay billboards, as in
+  2D). `low` has billboards only, `medium` the mesh when close, `high` the mesh when close or mid.
+  An ant never draws shorter than about 3 px. The far heat is rebuilt only when a new snapshot
+  arrived.
+- **Presets.** `defaultPreset(coarsePointer)` is `low` on a coarse pointer and `medium` otherwise;
+  `setQuality` changes it live (pixel ratio cap, prop density, tile detail distances). Props are
+  thinned deterministically with a golden-ratio sequence.
+- **The nest slice** is a vertical quad under the entrance of the nest, along the section axis,
+  textured from `SoilStore` (rows from 0 to the depth; the 32 headroom rows are not drawn).
+  The wire carries no section axis yet (ADR-006 section 2), so the axis is east and
+  `setNestAxis(layer, bam)` lets the page say otherwise. `setViewLayer(layer >= 2)` selects the
+  nest: the terrain on the camera's side of the plane is discarded in the shader (props and water
+  too) and the camera eases (450 ms, instant with reduced motion) to face the slice; leaving
+  restores the surface camera. Ants of the layer are drawn on the plane in their own small draw;
+  the other nests show as faint outlines. `screenToCell` and `screenToWorld` use the slice plane
+  while a nest is selected.
+- **Picking.** `screenToWorld` marches the ray over the CPU height copy in 2 cm steps with
+  bisection (`marchHeightField`); a test projects the hit back to the pixel. Ants are then picked
+  by the page with the existing 2D `hit-test.ts` around that point.
+- **Context loss.** `webglcontextlost` is prevented and rendering pauses; `restored` resumes (three
+  re-uploads from the CPU copies). `onFallback('context-lost')` fires after 3 s without a restore,
+  and `onFallback('slow')` when the render CPU p95 is over 33 ms for 5 s on `low`; the page decides
+  what to do (UI-3D shows the toast). Layers keep their GPU buffers for their lifetime (the
+  decor layer first re-created its buffers for every `world` message, and in WebKit every such
+  `delete` after a restore logged `INVALID_OPERATION`: now only growth replaces a buffer).
+- **Test page.** `view3d-spike.html` now runs the real renderer over a real sim worker
+  (`?scenario=`, `?ants=`, `?quality=`, `?theme=`, `?pitch=`, `?yaw=`, `?dist=`, `?at=nest`,
+  `?slice=1`, `?tool=brush`, `?speed=`, `?paused=1`, `?webgl=off`). It routes the `terrain` and
+  `water` messages that `SimClient` still drops straight to the renderer; UI-3D replaces that with
+  a `SimClient` case. `e2e/view3d.spec.ts` is the section 8 suite (canvas fills seven viewports,
+  camera mapping, picking round trip, mouse and keys, touch pinch, twist and tilt, brush stroke
+  quantisation, footprint clip, presets, nest slice); `e2e/view3d-spike.spec.ts` keeps the CSP,
+  context loss and fallback checks and prints the numbers below.
+- Edits outside `packages/render3d` and `gestures.ts`, none of them behavioural:
+  `packages/render/package.json` gains subpath exports (`camera`, `gestures`, `terrain-store`,
+  `terrain-colors`, ... ) so that `render3d` never imports the package root, which pulls PixiJS;
+  `packages/app/src/view3d-spike.ts` and the two e2e specs above.
+
+### 3. Numbers (this host, software GL, 960 x 600, pixel ratio 1; render CPU ms per frame, not fps)
+
+Load average 8 to 12 from other lanes while measuring. CPU is `Renderer3D.render`: snapshot
+interpolation, packing, scene submission. Sim: `stub:20000` (20,000 random-walk ants over the 600 cm
+stub terrain) unless noted.
+
+| View | Chromium p50 / p95 | WebKit p50 / p95 | ants drawn | draw calls | triangles |
+| --- | --- | --- | --- | --- | --- |
+| whole world, medium (far band: density heat of 20,000) | 6.1 / 13.1 | 9.7 / 17.7 | heat | 7 | 22.7 k |
+| whole world, low | 6.6 / 17.4 | 10.7 / 21.5 | heat | 8 | 21.9 k |
+| zoom 1.9 px/cm, medium (billboards) | 2.9 / 6.2 | 14.4 / 24.5 | 4,064 | 8 | 54.6 k |
+| zoom 1.9 px/cm, high (mesh) | 3.2 / 13.9 | 140 / 214 | 4,057 | 10 | 596 k |
+| close (80 cm), high (mesh) | 2.5 / 5.1 | 18.3 / 31.9 | 602 | 9 | 124 k |
+| real sim `bench-20k-terrain`, 20,000 ants, medium, default view | 1.2 / 3.0 | 15.6 / 33.4 | 2,177 / 1,733 | 8 | 49 k |
+
+- Chromium runs the GPU work in its GPU process, so its figures are the CPU side of the 8 ms
+  budget: met in every row (the far band's 6 ms is the 20,000-ant interpolation, count and the 256 x
+  256 heat upload, done at snapshot rate). WebKit's software GL rasterises inside the render call,
+  so its figures measure the rasteriser (596 k triangles: 140 ms), as in the R3D-S addendum; the
+  budget has to be re-read on a real GPU. The 2 week software-GL report that section 7 asks for
+  starts from these rows; no ratio against 2D was gated here.
+- Draw calls 6 to 10 (budget 150); triangles at most 0.6 M (budget 1.5 M).
+- Memory: 3 textures and 12 geometries; JS heap 9.5 MB (Chromium). GPU memory by arithmetic for
+  the 600 cm world: height 0.18 MB, feature 0.09, overlay 0.36, density 0.26, ants 0.32 (20,000 x 16
+  B), about 1.3 MB; at 30 m (1,500 x 1,500 cells) the three world textures are 2.3 + 4.5 + 9 = 16
+  MB plus the ant buffer, well under 150 MB. Not measured on a device.
+- Bundle: the lazy 3D chunk (three, tree-shaken, plus this package and the pure `render` helpers) is
+  611,790 B raw, **153,773 B gzip -9** (limit 250 KB). The production main entry grew from 721,815
+  to 722,362 B raw (223,513 to 223,740 B gzip -9): +227 B gzip, from the two gesture actions
+  (limit 5 KB). `bundle.test.ts` still shows no three and no spike page in the production build.
+  No `eval` or `new Function` in the chunk; no CSP change.
+- Browsers: Chromium and WebKit pass the suite here, with no CSP violation (WebKit's known inline
+  stylesheet from `page.screenshot` excepted) and no console error. Firefox has no WebGL on this
+  host: the page falls back to 2D; CI's Firefox runs the suite.
+- Screenshots: `/home/claude/share/formicarium-m0/ter-3d/` (the four biomes in both themes in
+  Chromium and WebKit, the nest slice, the ant mesh close up).
+
+### 4. Not done, left for UI-3D and ART
+
+- The `high` preset's directional shadow map: the `shadow` flag is in the table but nothing draws
+  it. Lighting is a sun direction and an ambient level per theme (`look.ts`).
+- Drawn in 2D but not yet in 3D: canvas text (`setLabels` only stores the strings), the blueprint
+  rectangle preview and the inspected-cell marker (stored, readable through `blueprintPreview` and
+  `cellMarker`), the climate overlay of rooms, war nest rings and colony names, the store gauges.
+  The tools still work: `screenToCell` gives the cell and the page can draw its own overlay.
+- Props are plain shapes (icosphere, cylinders, crossed cards, box); decals, litter noise and the
+  wall door gaps are ART's. Biome palettes are the first-pass ones of `terrain-colors.ts`.
+- The page-level pieces of section 4.1: lazy `import()` from `main.ts`, the 60 s keep-alive after
+  switching back, the remembered choice, the unavailable-toggle state on Firefox, `?webgl=0` with
+  the toast, and the buttons for rotate and tilt (the actions and methods exist).
