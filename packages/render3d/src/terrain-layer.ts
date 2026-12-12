@@ -1,0 +1,488 @@
+/**
+ * The terrain of the 3D view (ADR-012 sections 4.2 to 4.4): one world height texture and one
+ * feature texture, chunk tiles at four grid levels displaced in the vertex shader, the water
+ * sheets, the pheromone overlay and density heat textures, and the props. The owner (`Renderer3D`)
+ * feeds it planes, water and fields and asks it to choose tiles each frame.
+ */
+import {
+  AmbientLight,
+  Box3,
+  BufferGeometry,
+  ClampToEdgeWrapping,
+  Color,
+  DataTexture,
+  DirectionalLight,
+  DoubleSide,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  Frustum,
+  Group,
+  HalfFloatType,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  LinearFilter,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  NearestFilter,
+  RGBAFormat,
+  RedFormat,
+  ShaderMaterial,
+  Uint16BufferAttribute,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  Vector4,
+} from 'three';
+import { TERRAIN_CHUNK_CELLS, type TerrainObject } from '@formicarium/protocol';
+import { TERRAIN_COLORS, WATER_TINT, terrainColor } from '@formicarium/render/terrain-colors';
+import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
+import { TILE_VERTS, type QualityPreset } from './lod.ts';
+import { HQ_CM } from './picking.ts';
+import { buildPropGeometry } from './prop-geometry.ts';
+import {
+  MATRIX_FLOATS,
+  PROP_MESHES,
+  buildProps,
+  countProps,
+  propColorKind,
+  type PropSet,
+} from './props.ts';
+import { ANT_SHARED_LIGHT, hexVec3 } from './look.ts';
+import { TERRAIN_FS, TERRAIN_VS, WATER_FS, WATER_VS } from './shaders.ts';
+import { buildTileGrid } from './tile-geometry.ts';
+import { createTileSet, selectTiles, type TileSet } from './tiles.ts';
+import {
+  CELL_CM,
+  ENV_CM,
+  WATER_STRIDE,
+  TerrainPlanes,
+  buildWaterInstances,
+} from './terrain-planes.ts';
+
+/** Uniforms shared with the ant and water shaders. */
+export interface SharedUniforms {
+  uHeight: { value: DataTexture | null };
+  uWorld: { value: Vector2 };
+  uTexel: { value: Vector2 };
+  uCell: { value: number };
+  uGain: { value: number };
+  uSunDir: { value: Vector3 };
+  uClip: { value: Vector4 };
+  uClipOn: { value: number };
+}
+
+export function makeSharedUniforms(): SharedUniforms {
+  return {
+    uHeight: { value: null },
+    uWorld: { value: new Vector2(1, 1) },
+    uTexel: { value: new Vector2(1, 1) },
+    uCell: { value: CELL_CM },
+    uGain: { value: 3 },
+    uSunDir: { value: new Vector3(-0.45, 0.4, 0.8).normalize() },
+    uClip: { value: new Vector4(0, 0, 0, 0) },
+    uClipOn: { value: 0 },
+  };
+}
+
+function rgbaTexture(w: number, h: number, data: Uint8Array, linear: boolean): DataTexture {
+  const t = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
+  t.minFilter = t.magFilter = linear ? LinearFilter : NearestFilter;
+  t.wrapS = t.wrapT = ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Tile geometry of one level: instanced over `iOff`. */
+function tileGeometry(n: number, offsets: Float32Array): InstancedBufferGeometry {
+  const grid = buildTileGrid(n);
+  const g = new InstancedBufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(grid.positions, 3));
+  g.setIndex(new Uint16BufferAttribute(grid.indices, 1));
+  const off = new InstancedBufferAttribute(offsets, 2);
+  off.setUsage(DynamicDrawUsage);
+  g.setAttribute('iOff', off);
+  g.instanceCount = 0;
+  return g;
+}
+
+export class TerrainLayer {
+  readonly group = new Group();
+  readonly shared: SharedUniforms;
+  planes: TerrainPlanes | null = null;
+  heightTex: DataTexture | null = null;
+  private featureTex: DataTexture | null = null;
+  private overlayTex: DataTexture | null = null;
+  private densityTex: DataTexture | null = null;
+  private tileMeshes: Mesh[] = [];
+  private tileSet: TileSet = createTileSet(1, 1);
+  private chunksX = 1;
+  private chunksY = 1;
+  private waterMesh: Mesh | null = null;
+  private waterBuf: Float32Array | null = null;
+  private waterAttr: InstancedBufferAttribute | null = null;
+  private propMeshes: InstancedMesh[] = [];
+  private propSet: PropSet | null = null;
+  private objects: readonly TerrainObject[] = [];
+  private readonly terrainMat: ShaderMaterial;
+  private readonly waterMat: ShaderMaterial;
+  private readonly propMats: MeshLambertMaterial[];
+  private readonly ambient = new AmbientLight(0xffffff, 1.4);
+  private readonly sun = new DirectionalLight(0xffffff, 1.6);
+  private readonly frustum = new Frustum();
+  private readonly pv = new Matrix4();
+  private readonly box = new Box3();
+  private readonly bmin = new Vector3();
+  private readonly bmax = new Vector3();
+  private zMax = 10;
+  private theme: CanvasTheme = 'dark';
+  /** Triangles and draw calls the last frame asked for (tile levels, water, props). */
+  tilesDrawn = 0;
+
+  constructor(shared: SharedUniforms) {
+    this.shared = shared;
+    const palette = Array.from({ length: 19 }, () => new Vector3());
+    this.terrainMat = new ShaderMaterial({
+      vertexShader: TERRAIN_VS,
+      fragmentShader: TERRAIN_FS,
+      side: DoubleSide,
+      uniforms: {
+        ...(shared as unknown as Record<string, { value: unknown }>),
+        uChunk: { value: TERRAIN_CHUNK_CELLS * CELL_CM },
+        uFeature: { value: null },
+        uOverlay: { value: null },
+        uDensity: { value: null },
+        uPalette: { value: palette },
+        uEdge: { value: new Vector3() },
+        uSun: { value: new Vector3(0.6, 0.6, 0.6) },
+        uAmbient: { value: new Vector3(0.55, 0.55, 0.55) },
+        uFogColor: { value: new Vector3() },
+        uFogDensity: { value: 0.00025 },
+        uDensityOn: { value: 0 },
+        uCells: { value: new Vector2(1, 1) },
+      },
+    });
+    this.waterMat = new ShaderMaterial({
+      vertexShader: WATER_VS,
+      fragmentShader: WATER_FS,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      uniforms: {
+        ...(shared as unknown as Record<string, { value: unknown }>),
+        uEnvCm: { value: ENV_CM },
+        uWaterTint: { value: new Vector3() },
+        uFogColor: { value: new Vector3() },
+        uFogDensity: { value: 0.00025 },
+      },
+    });
+    this.propMats = PROP_MESHES.map(
+      () => new MeshLambertMaterial({ side: DoubleSide, color: new Color(0x888888) }),
+    );
+    this.group.add(this.ambient, this.sun);
+    this.sun.position.set(-40, -50, 80);
+    this.applyTheme('dark');
+  }
+
+  get overlayTexture(): DataTexture | null {
+    return this.overlayTex;
+  }
+  get densityTexture(): DataTexture | null {
+    return this.densityTex;
+  }
+
+  /** Install the world planes: textures, tiles and the overlay are (re)built. */
+  setPlanes(planes: TerrainPlanes): void {
+    this.disposeWorld();
+    this.planes = planes;
+    const { tw, th } = planes;
+    const half = new Uint16Array(tw * th);
+    planes.fillHalfHeights(half);
+    const h = new DataTexture(half, tw, th, RedFormat, HalfFloatType);
+    h.minFilter = h.magFilter = LinearFilter;
+    h.wrapS = h.wrapT = ClampToEdgeWrapping;
+    h.unpackAlignment = 1;
+    h.generateMipmaps = false;
+    h.needsUpdate = true;
+    this.heightTex = h;
+    const f = new DataTexture(planes.feature, tw, th, RedFormat, UnsignedByteType);
+    f.minFilter = f.magFilter = NearestFilter;
+    f.wrapS = f.wrapT = ClampToEdgeWrapping;
+    f.unpackAlignment = 1;
+    f.generateMipmaps = false;
+    f.needsUpdate = true;
+    this.featureTex = f;
+    this.overlayTex = rgbaTexture(tw, th, new Uint8Array(tw * th * 4), true);
+    this.zMax = Math.max(1, (planes.maxHq - planes.minHq) * HQ_CM);
+    this.shared.uHeight.value = h;
+    this.shared.uWorld.value.set(planes.worldW, planes.worldH);
+    this.shared.uTexel.value.set(1 / tw, 1 / th);
+    const u = this.terrainMat.uniforms;
+    (u['uFeature'] as { value: unknown }).value = f;
+    (u['uOverlay'] as { value: unknown }).value = this.overlayTex;
+    (u['uCells'] as { value: Vector2 }).value.set(tw, th);
+    // tiles: one per 64 x 64 cell chunk
+    this.chunksX = Math.ceil(tw / TERRAIN_CHUNK_CELLS);
+    this.chunksY = Math.ceil(th / TERRAIN_CHUNK_CELLS);
+    this.tileSet = createTileSet(this.chunksX, this.chunksY);
+    this.tileMeshes = TILE_VERTS.map((n, lv) => {
+      const m = new Mesh(
+        tileGeometry(n, this.tileSet.offsets[lv] as Float32Array),
+        this.terrainMat,
+      );
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    });
+    // water
+    const envs = planes.ew * planes.eh;
+    this.waterBuf = new Float32Array(envs * WATER_STRIDE);
+    const quad = new InstancedBufferGeometry();
+    quad.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], 3),
+    );
+    quad.setIndex([0, 1, 2, 0, 2, 3]);
+    this.waterAttr = new InstancedBufferAttribute(this.waterBuf, WATER_STRIDE);
+    this.waterAttr.setUsage(DynamicDrawUsage);
+    quad.setAttribute('iWater', this.waterAttr);
+    quad.instanceCount = 0;
+    this.waterMesh = new Mesh(quad, this.waterMat);
+    this.waterMesh.frustumCulled = false;
+    this.waterMesh.renderOrder = 2;
+    this.group.add(this.waterMesh);
+    this.applyTheme(this.theme);
+    this.rebuildProps();
+  }
+
+  /** Water sheets from a `water` message (`waterHq` as the wire carries it). */
+  setWater(waterHq: Uint16Array): number {
+    const planes = this.planes;
+    if (
+      planes === null ||
+      this.waterBuf === null ||
+      this.waterAttr === null ||
+      this.waterMesh === null
+    )
+      return 0;
+    const n = buildWaterInstances(planes, waterHq, this.waterBuf);
+    this.waterAttr.clearUpdateRanges();
+    this.waterAttr.addUpdateRange(0, n * WATER_STRIDE);
+    this.waterAttr.needsUpdate = true;
+    (this.waterMesh.geometry as InstancedBufferGeometry).instanceCount = n;
+    return n;
+  }
+
+  setObjects(objects: readonly TerrainObject[]): void {
+    this.objects = objects;
+    this.rebuildProps();
+  }
+
+  private density = 0.5;
+  setPropDensity(d: number): void {
+    if (d === this.density) return;
+    this.density = d;
+    this.rebuildProps();
+  }
+
+  private rebuildProps(): void {
+    for (const m of this.propMeshes) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      m.dispose();
+    }
+    this.propMeshes = [];
+    this.propSet = null;
+    const planes = this.planes;
+    if (planes === null || this.objects.length === 0) return;
+    const caps = countProps(this.objects);
+    const set: PropSet = {
+      counts: PROP_MESHES.map(() => 0),
+      matrices: caps.map((c) => new Float32Array(Math.max(c, 0) * MATRIX_FLOATS)),
+    };
+    const zAt = (x: number, y: number): number => {
+      const tx = Math.min(planes.tw - 1, Math.max(0, Math.floor(x / CELL_CM)));
+      const ty = Math.min(planes.th - 1, Math.max(0, Math.floor(y / CELL_CM)));
+      return planes.zAt(tx, ty);
+    };
+    buildProps(this.objects, this.density, zAt, set);
+    this.propSet = set;
+    PROP_MESHES.forEach((kind, k) => {
+      const count = set.counts[k] as number;
+      if (count === 0) return;
+      const mesh = new InstancedMesh(
+        buildPropGeometry(kind),
+        this.propMats[k] as MeshLambertMaterial,
+        count,
+      );
+      (mesh.instanceMatrix.array as Float32Array).set(
+        (set.matrices[k] as Float32Array).subarray(0, count * MATRIX_FLOATS),
+      );
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.propMeshes.push(mesh);
+    });
+  }
+
+  /** Prop instances drawn (all kinds). */
+  get propCount(): number {
+    return this.propSet === null ? 0 : this.propSet.counts.reduce((a, b) => a + b, 0);
+  }
+
+  applyTheme(theme: CanvasTheme): void {
+    this.theme = theme;
+    const pal = this.terrainMat.uniforms['uPalette']!.value as Vector3[];
+    const colors = TERRAIN_COLORS[theme];
+    for (let i = 0; i < 19; i++) hexVec3(colors[i] ?? 0xff00ff, pal[i] as Vector3);
+    hexVec3(COLORS.border, this.terrainMat.uniforms['uEdge']!.value as Vector3);
+    hexVec3(COLORS.background, this.terrainMat.uniforms['uFogColor']!.value as Vector3);
+    hexVec3(COLORS.background, this.waterMat.uniforms['uFogColor']!.value as Vector3);
+    hexVec3(WATER_TINT[theme], this.waterMat.uniforms['uWaterTint']!.value as Vector3);
+    const light = ANT_SHARED_LIGHT[theme];
+    (this.terrainMat.uniforms['uAmbient']!.value as Vector3).setScalar(light.ambient);
+    (this.terrainMat.uniforms['uSun']!.value as Vector3).setScalar(light.sun);
+    this.ambient.intensity = light.ambient * 2.2;
+    this.sun.intensity = light.sun * 2.4;
+    PROP_MESHES.forEach((kind, k) => {
+      (this.propMats[k] as MeshLambertMaterial).color.setHex(
+        terrainColor(theme, propColorKind(kind)),
+      );
+    });
+  }
+
+  /** Fog thickness (per cm of view depth). */
+  setFog(density: number): void {
+    (this.terrainMat.uniforms['uFogDensity'] as { value: number }).value = density;
+    (this.waterMat.uniforms['uFogDensity'] as { value: number }).value = density;
+  }
+
+  /** The heat texture of the far band: `rgba` is the `DensityGrid` buffer, cols x rows texels. */
+  setDensity(cols: number, rows: number, rgba: Uint8Array): void {
+    if (
+      this.densityTex === null ||
+      this.densityTex.image.width !== cols ||
+      this.densityTex.image.height !== rows
+    ) {
+      this.densityTex?.dispose();
+      this.densityTex = rgbaTexture(cols, rows, rgba, true);
+      (this.terrainMat.uniforms['uDensity'] as { value: unknown }).value = this.densityTex;
+    }
+  }
+
+  densityOn(on: boolean, upload: boolean): void {
+    (this.terrainMat.uniforms['uDensityOn'] as { value: number }).value = on ? 1 : 0;
+    if (on && upload && this.densityTex !== null) this.densityTex.needsUpdate = true;
+  }
+
+  /** Copy one overlay chunk (64 x 64 RGBA) into the world overlay texture, as row updates. */
+  writeOverlayChunk(cx: number, cy: number, rgba: Uint8Array): void {
+    const t = this.overlayTex;
+    const planes = this.planes;
+    if (t === null || planes === null) return;
+    const data = t.image.data as Uint8Array;
+    const x0 = cx * TERRAIN_CHUNK_CELLS;
+    const y0 = cy * TERRAIN_CHUNK_CELLS;
+    if (x0 >= planes.tw || y0 >= planes.th) return;
+    const w = Math.min(TERRAIN_CHUNK_CELLS, planes.tw - x0);
+    const h = Math.min(TERRAIN_CHUNK_CELLS, planes.th - y0);
+    for (let y = 0; y < h; y++) {
+      const dst = ((y0 + y) * planes.tw + x0) * 4;
+      data.set(
+        rgba.subarray(y * TERRAIN_CHUNK_CELLS * 4, y * TERRAIN_CHUNK_CELLS * 4 + w * 4),
+        dst,
+      );
+      t.addUpdateRange(dst, w * 4);
+    }
+    t.needsUpdate = true;
+  }
+
+  setClip(plane: readonly [number, number, number, number] | null): void {
+    const s = this.shared;
+    if (plane === null) s.uClipOn.value = 0;
+    else {
+      s.uClip.value.set(plane[0], plane[1], plane[2], plane[3]);
+      s.uClipOn.value = 1;
+    }
+  }
+
+  /** Choose tiles for the camera. `projView` = projection x view. */
+  updateTiles(
+    projView: Matrix4,
+    eye: { x: number; y: number; z: number },
+    preset: QualityPreset,
+  ): void {
+    const planes = this.planes;
+    if (planes === null) return;
+    this.pv.copy(projView);
+    this.frustum.setFromProjectionMatrix(this.pv);
+    const { bmin, bmax, box, frustum, zMax } = this;
+    const visible = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      bmin.set(x0, -Math.min(y1, planes.worldH), -4);
+      bmax.set(Math.min(x1, planes.worldW), -y0, zMax + 4);
+      box.set(bmin, bmax);
+      return frustum.intersectsBox(box);
+    };
+    selectTiles(
+      this.chunksX,
+      this.chunksY,
+      TERRAIN_CHUNK_CELLS * CELL_CM,
+      eye,
+      preset,
+      visible,
+      this.tileSet,
+    );
+    let n = 0;
+    for (let lv = 0; lv < 4; lv++) {
+      const c = this.tileSet.counts[lv] as number;
+      const geo = (this.tileMeshes[lv] as Mesh).geometry as InstancedBufferGeometry;
+      geo.instanceCount = c;
+      const attr = geo.getAttribute('iOff') as InstancedBufferAttribute;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, c * 2);
+      attr.needsUpdate = true;
+      n += c;
+    }
+    this.tilesDrawn = n;
+  }
+
+  /** Tiles per grid level of the last frame. */
+  get tileCounts(): number[] {
+    return Array.from(this.tileSet.counts);
+  }
+
+  private disposeWorld(): void {
+    for (const m of this.tileMeshes) {
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
+    this.tileMeshes = [];
+    if (this.waterMesh !== null) {
+      this.group.remove(this.waterMesh);
+      this.waterMesh.geometry.dispose();
+      this.waterMesh = null;
+    }
+    for (const m of this.propMeshes) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      m.dispose();
+    }
+    this.propMeshes = [];
+    this.heightTex?.dispose();
+    this.featureTex?.dispose();
+    this.overlayTex?.dispose();
+    this.heightTex = this.featureTex = this.overlayTex = null;
+  }
+
+  dispose(): void {
+    this.disposeWorld();
+    this.densityTex?.dispose();
+    this.terrainMat.dispose();
+    this.waterMat.dispose();
+    for (const m of this.propMats) m.dispose();
+  }
+}
+
+export type { BufferGeometry };

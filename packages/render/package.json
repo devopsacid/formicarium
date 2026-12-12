@@ -5,7 +5,30 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./interpolate": "./src/interpolate.ts"
+    "./interpolate": "./src/interpolate.ts",
+    "./camera": "./src/camera.ts",
+    "./gestures": "./src/gestures.ts",
+    "./terrain-store": "./src/terrain-store.ts",
+    "./terrain-colors": "./src/terrain-colors.ts",
+    "./hit-test": "./src/hit-test.ts",
+    "./tokens": "./src/tokens.ts",
+    "./canvas-theme": "./src/canvas-theme.ts",
+    "./field-colors": "./src/field-colors.ts",
+    "./soil-store": "./src/soil-store.ts",
+    "./soil-colors": "./src/soil-colors.ts",
+    "./soil-geometry": "./src/soil-geometry.ts",
+    "./density": "./src/density.ts",
+    "./visual-style": "./src/visual-style.ts",
+    "./colony-palette": "./src/colony-palette.ts",
+    "./focus-throttle": "./src/focus-throttle.ts",
+    "./insets": "./src/insets.ts",
+    "./stroke-preview": "./src/stroke-preview.ts",
+    "./portrait-fit": "./src/portrait-fit.ts",
+    "./layer-camera": "./src/layer-camera.ts",
+    "./nest-geometry": "./src/nest-geometry.ts",
+    "./soil-view": "./src/soil-view.ts",
+    "./view-renderer": "./src/view-renderer.ts",
+    "./stroke-buffer": "./src/stroke-buffer.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

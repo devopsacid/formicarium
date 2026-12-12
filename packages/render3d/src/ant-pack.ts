@@ -1,3 +1,5 @@
+import { spriteClassOf } from '@formicarium/render/visual-style';
+import type { SliceFrame } from './picking.ts';
 import {
   EntityFlag,
   Hdr,
@@ -6,8 +8,18 @@ import {
   type SlotViews,
 } from '@formicarium/protocol';
 
-/** Floats per packed instance: x, y (cm), heading (rad), style (colony | carrying << 4). 16 bytes. */
+/**
+ * Floats per packed surface instance (16 bytes): x, y (cm), heading (rad) and the style word
+ * `colony + 16 * carrying + 32 * spriteClass` (colony 0..15, `spriteClass` as `SpriteClass`).
+ */
 export const ANT_STRIDE = 4;
+/** Floats per packed nest-slice instance: world x, y, z (cm), heading in the section plane (rad), style, 3 spare. */
+export const SLICE_ANT_STRIDE = 8;
+
+/** The style word of one ant. */
+export function antStyle(colony: number, carrying: number, visual: number): number {
+  return (colony & 15) + carrying * 16 + spriteClassOf(visual) * 32;
+}
 
 /** Two real-layout snapshot slots filled with `count` ants (synthetic stand-in for the worker). */
 export interface SyntheticSnapshot {
@@ -80,24 +92,68 @@ export function makeSyntheticSnapshot(
   };
 }
 
-/** Pack interpolated columns into the interleaved instance buffer; returns the count. */
-export function packAnts(
-  n: number,
-  cols: {
-    x: Float32Array;
-    y: Float32Array;
-    rot: Float32Array;
-    carrying: Uint8Array;
-    colony: Uint8Array;
-  },
-  out: Float32Array,
-): number {
-  for (let i = 0; i < n; i++) {
+/** Output columns of `interpolateAnts` that packing reads. */
+export interface PackColumns {
+  x: Float32Array;
+  y: Float32Array;
+  rot: Float32Array;
+  carrying: Uint8Array;
+  colony: Uint8Array;
+  visual: Uint8Array;
+}
+
+/** Pack interpolated columns into the surface instance buffer; returns the count. Allocates nothing. */
+export function packAnts(n: number, cols: PackColumns, out: Float32Array): number {
+  const cap = Math.min(n, Math.floor(out.length / ANT_STRIDE));
+  for (let i = 0; i < cap; i++) {
     const o = i * ANT_STRIDE;
     out[o] = cols.x[i] as number;
     out[o + 1] = cols.y[i] as number;
     out[o + 2] = cols.rot[i] as number;
-    out[o + 3] = (cols.colony[i] as number) + (cols.carrying[i] as number) * 16;
+    out[o + 3] = antStyle(
+      cols.colony[i] as number,
+      cols.carrying[i] as number,
+      cols.visual[i] as number,
+    );
   }
-  return n;
+  return cap;
+}
+
+/**
+ * Pack the ants of a nest layer onto their slice (ADR-012 section 4.6): section point `(x, y)`
+ * maps to the world point of `slicePoint`. Returns the count. Allocates nothing.
+ */
+export function packSliceAnts(
+  n: number,
+  cols: PackColumns,
+  frame: SliceFrame,
+  out: Float32Array,
+): number {
+  const cap = Math.min(n, Math.floor(out.length / SLICE_ANT_STRIDE));
+  const p = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < cap; i++) {
+    const o = i * SLICE_ANT_STRIDE;
+    slicePointInto(frame, cols.x[i] as number, cols.y[i] as number, p);
+    out[o] = p.x;
+    out[o + 1] = p.y;
+    out[o + 2] = p.z;
+    out[o + 3] = cols.rot[i] as number;
+    out[o + 4] = antStyle(
+      cols.colony[i] as number,
+      cols.carrying[i] as number,
+      cols.visual[i] as number,
+    );
+  }
+  return cap;
+}
+
+function slicePointInto(
+  f: SliceFrame,
+  sx: number,
+  sy: number,
+  out: { x: number; y: number; z: number },
+): void {
+  out.x = f.ax + sx * f.dirX;
+  out.y = f.ay + sx * f.dirY;
+  out.z = f.groundZ - sy;
 }
