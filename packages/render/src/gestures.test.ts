@@ -136,3 +136,62 @@ describe('Gestures', () => {
     });
   });
 });
+
+describe('Gestures in 3D mode (rotate and tilt, ADR-012 section 4.7)', () => {
+  const start = (): Gestures => {
+    const g = new Gestures('pan');
+    g.threeD = true;
+    g.down(touch(1, 100, 200));
+    g.down(touch(2, 200, 200));
+    return g;
+  };
+  const sum = (acts: GestureAction[], kind: 'rotate' | 'tilt'): number =>
+    acts.reduce(
+      (s, a) =>
+        s +
+        (a.kind === 'rotate' && kind === 'rotate' ? a.radians : 0) +
+        (a.kind === 'tilt' && kind === 'tilt' ? a.dy : 0),
+      0,
+    );
+
+  it('a twist of two fingers reports a rotation by the angle between them', () => {
+    const g = start();
+    // finger 2 moves up and finger 1 down: the line between them turns counter-clockwise on screen
+    const acts = [...g.move({ id: 2, x: 200, y: 180 }), ...g.move({ id: 1, x: 100, y: 220 })];
+    expect(kinds(acts)).toContain('rotate');
+    const total = sum(acts, 'rotate');
+    expect(total).toBeCloseTo(Math.atan2(-40, 100) - 0, 1);
+    expect(kinds(acts)).not.toContain('tilt');
+  });
+
+  it('two fingers dragging up together tilt, and do not pan or zoom', () => {
+    const g = start();
+    let acts: GestureAction[] = [];
+    for (let k = 1; k <= 6; k++) {
+      acts = acts.concat(g.move({ id: 1, x: 100, y: 200 - k * 6 }));
+      acts = acts.concat(g.move({ id: 2, x: 200, y: 200 - k * 6 }));
+    }
+    expect(kinds(acts)).toContain('tilt');
+    expect(sum(acts, 'tilt')).toBeLessThan(0);
+    // once locked, the later events carry no pan
+    const late = [...g.move({ id: 1, x: 100, y: 150 }), ...g.move({ id: 2, x: 200, y: 150 })];
+    expect(kinds(late)).not.toContain('pan');
+    expect(kinds(late)).not.toContain('zoom');
+  });
+
+  it('a pinch still zooms and never tilts', () => {
+    const g = start();
+    const acts = [...g.move({ id: 2, x: 260, y: 200 }), ...g.move({ id: 1, x: 40, y: 200 })];
+    expect(kinds(acts)).toContain('zoom');
+    expect(kinds(acts)).not.toContain('tilt');
+  });
+
+  it('the 2D mode emits neither rotate nor tilt', () => {
+    const g = new Gestures('pan');
+    g.down(touch(1, 100, 200));
+    g.down(touch(2, 200, 200));
+    const acts = [...g.move({ id: 2, x: 200, y: 150 }), ...g.move({ id: 1, x: 100, y: 250 })];
+    expect(kinds(acts)).not.toContain('rotate');
+    expect(kinds(acts)).not.toContain('tilt');
+  });
+});

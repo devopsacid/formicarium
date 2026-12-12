@@ -10,6 +10,10 @@ export type GestureAction =
   | { kind: 'strokeStart'; x: number; y: number }
   | { kind: 'strokeMove'; x: number; y: number }
   | { kind: 'strokeEnd' }
+  /** 3D only (`Gestures.threeD`): the two fingers turned by `radians` on screen (clockwise positive). */
+  | { kind: 'rotate'; radians: number }
+  /** 3D only: two fingers dragged together vertically by `dy` px (up is negative: the view tilts toward top-down). */
+  | { kind: 'tilt'; dy: number }
   | { kind: 'hover'; x: number; y: number };
 
 export interface PointerDown {
@@ -29,6 +33,9 @@ type Mode = 'none' | 'pan' | 'stroke' | 'pending' | 'pinch' | 'dead';
 
 /** A touch stroke starts once the finger has moved this far (px)... */
 export const STROKE_SLOP_PX = 6;
+/** 3D two-finger gestures: signed movement (px) after which the pinch is classed as a tilt. */
+export const TILT_LOCK_PX = 10;
+
 /** ...or has stayed down this long (ms) with no second finger (the page calls `holdElapsed`). */
 export const STROKE_HOLD_MS = 80;
 
@@ -41,6 +48,14 @@ export class Gestures {
   private primaryId = -1;
   private last = { x: 0, y: 0 };
   private start = { x: 0, y: 0 };
+  /**
+   * 3D mode: a two-finger pinch also reports `rotate` (twist) and `tilt` (both fingers dragged
+   * together vertically). The 2D renderer leaves this false and never sees either action.
+   */
+  threeD = false;
+  /** Signed sums since the pinch began: midpoint x and y, finger distance, twist angle. */
+  private acc = { mx: 0, my: 0, d: 0, ang: 0 };
+  private tiltLocked = false;
 
   constructor(public primary: PrimaryTool) {}
 
@@ -86,6 +101,26 @@ export class Gestures {
       const out: GestureAction[] = [];
       const dx = after.mx - before.mx;
       const dy = after.my - before.my;
+      if (this.threeD) {
+        const dang = wrapAngle(after.ang - before.ang);
+        const a = this.acc;
+        a.mx += dx;
+        a.my += dy;
+        a.d += after.d - before.d;
+        a.ang += dang;
+        if (!this.tiltLocked) {
+          const twist = Math.abs(a.ang) * (after.d / 2);
+          const spread = Math.abs(a.d);
+          if (
+            Math.abs(a.my) >= TILT_LOCK_PX &&
+            Math.abs(a.my) > Math.abs(a.mx) &&
+            Math.abs(a.my) > 1.2 * Math.max(twist, spread)
+          )
+            this.tiltLocked = true;
+        }
+        if (this.tiltLocked) return dy !== 0 ? [{ kind: 'tilt', dy }] : [];
+        if (dang !== 0) out.push({ kind: 'rotate', radians: dang });
+      }
       if (dx !== 0 || dy !== 0) out.push({ kind: 'pan', dx, dy });
       if (before.d > 0 && after.d !== before.d) {
         out.push({ kind: 'zoom', factor: after.d / before.d, x: after.mx, y: after.my });
@@ -159,10 +194,12 @@ export class Gestures {
   private enterPinch(): GestureAction[] {
     const out: GestureAction[] = this.mode === 'stroke' ? [{ kind: 'strokeEnd' }] : [];
     this.mode = 'pinch';
+    this.acc = { mx: 0, my: 0, d: 0, ang: 0 };
+    this.tiltLocked = false;
     return out;
   }
 
-  private pinchGeometry(): { mx: number; my: number; d: number } | null {
+  private pinchGeometry(): { mx: number; my: number; d: number; ang: number } | null {
     const pts = [...this.pointers.values()];
     const a = pts[0];
     const b = pts[1];
@@ -171,10 +208,16 @@ export class Gestures {
       mx: (a.x + b.x) / 2,
       my: (a.y + b.y) / 2,
       d: Math.hypot(a.x - b.x, a.y - b.y),
+      ang: Math.atan2(b.y - a.y, b.x - a.x),
     };
   }
 }
 
 function at(e: { x: number; y: number }): { x: number; y: number } {
   return { x: e.x, y: e.y };
+}
+
+function wrapAngle(a: number): number {
+  const t = Math.PI * 2;
+  return a - t * Math.round(a / t);
 }
