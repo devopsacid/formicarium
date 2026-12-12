@@ -20,7 +20,6 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   RingGeometry,
-  Vector3,
 } from 'three';
 import { PU_PER_CM, type FoodPile, type WorldObjects } from '@formicarium/protocol';
 import { COLORS } from '@formicarium/render/tokens';
@@ -37,9 +36,6 @@ const MIN_PILE_PX = 3;
 const MARK_BARS = 16;
 const m4 = new Matrix4();
 const col = new Color();
-const vu = new Vector3();
-const vv = new Vector3();
-const vn = new Vector3();
 /** Scratch: eight outline bars, then the box of the translucent fill (read back by offset, so no float is passed boxed). */
 const bars = new Float32Array(9 * BAR_STRIDE);
 const FILL_BAR = 8;
@@ -316,12 +312,7 @@ export class DecorLayer {
       bars[fo + 2] = x1 - x0;
       bars[fo + 3] = y1 - y0;
       this.placeBar(this.markFill, 0, f, FILL_BAR);
-      (this.markFill.instanceColor as InstancedBufferAttribute).setXYZ(
-        0,
-        markRgb[color * 3] as number,
-        markRgb[color * 3 + 1] as number,
-        markRgb[color * 3 + 2] as number,
-      );
+      this.setRgb(this.markFill, 0, color);
       (this.markFill.instanceColor as InstancedBufferAttribute).needsUpdate = true;
       this.markFill.instanceMatrix.needsUpdate = true;
       rectScratch[0] = x0;
@@ -352,15 +343,23 @@ export class DecorLayer {
 
   private markBar(i: number, f: SliceFrame, k: number, color: number): void {
     this.placeBar(this.markBars, i, f, k);
-    (this.markBars.instanceColor as InstancedBufferAttribute).setXYZ(
-      i,
-      markRgb[color * 3] as number,
-      markRgb[color * 3 + 1] as number,
-      markRgb[color * 3 + 2] as number,
-    );
+    this.setRgb(this.markBars, i, color);
   }
 
-  /** Instance `i` as the rectangle of scratch bar `k` (centre x, y, width, height in section cm), in the plane of the slice. */
+  /** Instance colour `i` of `mesh` from the mark palette, written straight into the buffer. */
+  private setRgb(mesh: InstancedMesh, i: number, color: number): void {
+    const out = (mesh.instanceColor as InstancedBufferAttribute).array as Float32Array;
+    out[i * 3] = markRgb[color * 3] as number;
+    out[i * 3 + 1] = markRgb[color * 3 + 1] as number;
+    out[i * 3 + 2] = markRgb[color * 3 + 2] as number;
+  }
+
+  /**
+   * Instance `i` as the rectangle of scratch bar `k` (centre x, y, width, height in section cm), in
+   * the plane of the slice. The matrix is written straight into the instance buffer: passing the
+   * doubles through Vector3.set, Matrix4.makeBasis and setPosition boxes each one in every V8 tier
+   * that does not inline those calls (about 1 KB per frame in some runs; see "allocates nothing per frame" in decor-layer.test.ts).
+   */
   private placeBar(mesh: InstancedMesh, i: number, f: SliceFrame, k: number): void {
     const o = k * BAR_STRIDE;
     const cx = bars[o] as number;
@@ -368,12 +367,24 @@ export class DecorLayer {
     const w = bars[o + 2] as number;
     const h = bars[o + 3] as number;
     // scene space mirrors y: along the axis is (dirX, -dirY, 0), down is -z, the normal is horizontal
-    vu.set(f.dirX * w, -f.dirY * w, 0);
-    vv.set(0, 0, -h);
-    vn.set(-f.dirY, -f.dirX, 0);
-    m4.makeBasis(vu, vv, vn);
-    m4.setPosition(f.ax + cx * f.dirX, -(f.ay + cx * f.dirY), f.groundZ - cy);
-    mesh.setMatrixAt(i, m4);
+    const e = mesh.instanceMatrix.array as Float32Array;
+    const q = i * 16;
+    e[q] = f.dirX * w;
+    e[q + 1] = -f.dirY * w;
+    e[q + 2] = 0;
+    e[q + 3] = 0;
+    e[q + 4] = 0;
+    e[q + 5] = 0;
+    e[q + 6] = -h;
+    e[q + 7] = 0;
+    e[q + 8] = -f.dirY;
+    e[q + 9] = -f.dirX;
+    e[q + 10] = 0;
+    e[q + 11] = 0;
+    e[q + 12] = f.ax + cx * f.dirX;
+    e[q + 13] = -(f.ay + cx * f.dirY);
+    e[q + 14] = f.groundZ - cy;
+    e[q + 15] = 1;
   }
 
   setSite(at: { x: number; y: number; z: number } | null): void {

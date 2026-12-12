@@ -4,7 +4,7 @@ import { COLORS } from '@formicarium/render/tokens';
 import { describe, expect, it } from 'vitest';
 import { DecorLayer } from './decor-layer.ts';
 import type { SliceFrame } from './picking.ts';
-import { minHeapGrowth } from './test-heap.ts';
+import { quietestYoungOldGrowth } from './test-heap.ts';
 
 interface Inside {
   sugar: InstancedMesh;
@@ -118,11 +118,25 @@ describe('DecorLayer slice marks', () => {
     expect(markBars.count).toBe(0);
   });
 
+  it('writes each bar as basis (axis, down, normal) plus position, straight into the buffer', () => {
+    const d = new DecorLayer(false);
+    const g: SliceFrame = { ...f, dirX: 0.6, dirY: 0.8 };
+    d.setSliceMarks(g, bp, { x: 20, y: 3 }, 8);
+    const { markBars } = inside(d);
+    const a = markBars.instanceMatrix.array;
+    // blueprint outline bar 0 (the 8 cm top edge, widened by the 3.5 px casing) and cell bar 8
+    const bar0 = [5.0625, -6.75, 0, 0, 0, 0, -0.4375, 0, -0.8, -0.6, 0, 0, 54.8, -46.4, 3, 1];
+    const bar8 = [0.8625, -1.15, 0, 0, 0, 0, -0.4375, 0, -0.8, -0.6, 0, 0, 62.3, -56.4, 2, 1];
+    for (let k = 0; k < 16; k++) {
+      expect(a[k] as number).toBeCloseTo(bar0[k] as number, 4);
+      expect(a[128 + k] as number).toBeCloseTo(bar8[k] as number, 4);
+    }
+  });
+
   it('allocates nothing per frame', () => {
     const d = new DecorLayer(false);
     const cell = { x: 20, y: 3 };
-    for (let i = 0; i < 3000; i++) d.setSliceMarks(f, bp, cell, 8); // let the JIT unbox the floats
-    const grown = minHeapGrowth(() => d.setSliceMarks(f, bp, cell, 8), 200);
+    const grown = quietestYoungOldGrowth(() => d.setSliceMarks(f, bp, cell, 8), 2000);
     expect(grown).toBeLessThan(100_000);
   });
 });
