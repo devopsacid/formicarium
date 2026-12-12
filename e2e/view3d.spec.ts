@@ -298,16 +298,27 @@ test.describe('3D view', () => {
     await page.mouse.down();
     await page.mouse.move(end[0], end[1], { steps: 8 });
     await page.mouse.up();
-    await expect
-      .poll(() => page.evaluate(() => (globalThis as unknown as G).__r3d.strokes.length))
-      .toBeGreaterThan(0);
-    const pts = (await page.evaluate(() => (globalThis as unknown as G).__r3d.strokes)).flat();
     const q = (cm: number): number => Math.round(cm * 256);
-    // pu pairs: the first point is where the button went down, the last where it came up
+    const strokePoints = async (): Promise<number[]> =>
+      (await page.evaluate(() => (globalThis as unknown as G).__r3d.strokes)).flat();
+    // one batch leaves per animation frame (a few per second on software GL), so wait for the
+    // last point to arrive: it is where the button came up
+    await expect
+      .poll(
+        async () => {
+          const p = await strokePoints();
+          return Math.max(
+            Math.abs((p[p.length - 2] as number) - q(expected[1]!.x)),
+            Math.abs((p[p.length - 1] as number) - q(expected[1]!.y)),
+          );
+        },
+        { timeout: 60_000 },
+      )
+      .toBeLessThanOrEqual(1);
+    const pts = await strokePoints();
+    // pu pairs: the first point is where the button went down
     expect(Math.abs((pts[0] as number) - q(expected[0]!.x))).toBeLessThanOrEqual(1);
     expect(Math.abs((pts[1] as number) - q(expected[0]!.y))).toBeLessThanOrEqual(1);
-    expect(Math.abs((pts[pts.length - 2] as number) - q(expected[1]!.x))).toBeLessThanOrEqual(1);
-    expect(Math.abs((pts[pts.length - 1] as number) - q(expected[1]!.y))).toBeLessThanOrEqual(1);
   });
 
   test('the footprint stays inside the 12-chunk focus square toward the horizon', async ({
