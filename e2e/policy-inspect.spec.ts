@@ -337,7 +337,7 @@ test.describe('inspect', () => {
     await expect(row(page, 'task')).toHaveText('Forage'); // the last known state stays readable
   });
 
-  test('a food pile reads from the world table; empty ground and Escape close the card', async ({
+  test('a food pile reads from the world table; empty ground shows the ground card and Escape closes the card', async ({
     page,
   }) => {
     await ready(page);
@@ -360,9 +360,11 @@ test.describe('inspect', () => {
     await expect(row(page, 'stock')).toHaveText('3.00 mg of 3.00 mg');
     // no worker round trip: nothing is being inspected on the worker side
     expect(await page.evaluate(() => g().client.inspected)).toBeNull();
-    // empty ground closes the card
+    // empty ground of a world with terrain shows the ground card (R3D-POLISH); Escape closes it
     await focusOn(page, 5, 190, 0, 6);
     await clickPoint(page, 5, 190);
+    await expect(page.locator('#inspect-card')).toHaveAttribute('data-kind', 'ground');
+    await page.keyboard.press('Escape');
     await expect(page.locator('#inspect-card')).toHaveCount(0);
     // Escape closes it too, and a second Escape leaves the tool
     await focusOn(page, p0.x / 256, p0.y / 256, 0, 6);

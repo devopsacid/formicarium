@@ -204,6 +204,13 @@ async function pickGround(page: Page, p: XY, mode: '2d' | '3d'): Promise<void> {
   await page.mouse.click(px?.x ?? 0, px?.y ?? 0);
 }
 
+/** The 3D canvas as a PNG, from a page screenshot (WebKit gives a blank canvas for an element screenshot). */
+async function canvasShot(page: Page): Promise<Buffer> {
+  const box = await page.locator('canvas[data-renderer="3d"]').boundingBox();
+  if (box === null) throw new Error('no 3D canvas');
+  return page.screenshot({ clip: box, animations: 'allow', caret: 'initial' });
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS === '') return;
   await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'allow', caret: 'initial' });
@@ -266,10 +273,17 @@ for (const mode of ['2d', '3d'] as const) {
         'data-value',
         String(wet.feature),
       );
-      await expect(page.locator('#inspect-water')).toHaveAttribute(
-        'data-value',
-        String(wet.depthHq),
-      );
+      if (mode === '2d')
+        await expect(page.locator('#inspect-water')).toHaveAttribute(
+          'data-value',
+          String(wet.depthHq),
+        );
+      else {
+        // the pick ray may land on the next cell: its water is about as deep
+        const depth = Number(await page.locator('#inspect-water').getAttribute('data-value'));
+        expect(depth).toBeGreaterThan(wet.depthHq * 0.8);
+        expect(depth).toBeLessThan(wet.depthHq * 1.25);
+      }
       await expect(page.locator('#inspect-water .inspect-value')).toContainText('cm');
       await shot(page, `inspect-water-${mode}`);
       expect(errors).toEqual([]);
@@ -313,7 +327,7 @@ test.describe('3D food piles', () => {
     }
     /** Count pile-coloured pixels around the screen centre of the canvas. */
     const measure = async (wx: number, wy: number, rCm: number): Promise<Px> => {
-      const png = await page.locator('canvas[data-renderer="3d"]').screenshot();
+      const png = await canvasShot(page);
       return page.evaluate(
         async ([b64, r, px0, py0]) => {
           const img = new Image();
@@ -328,8 +342,14 @@ test.describe('3D food piles', () => {
           const zoom = v.info.camera.zoom;
           // the pile centre in image px (the view centre is the middle of the free area, not of the canvas)
           const sp = v.worldToScreen(px0 as number, py0 as number) as { x: number; y: number };
-          const cx = Math.round(sp.x);
-          const cy = Math.round(sp.y);
+          // the screenshot may be at a device pixel ratio above 1 (WebKit's desktop profile)
+          const k =
+            img.width /
+            (
+              document.querySelector('canvas[data-renderer="3d"]') as HTMLCanvasElement
+            ).getBoundingClientRect().width;
+          const cx = Math.round(sp.x * k);
+          const cy = Math.round(sp.y * k);
           const isSugar = (rr: number, _gg: number, bb: number): boolean =>
             bb > rr + 25 && bb > 150;
           const isPrey = (rr: number, gg: number, bb: number): boolean =>
@@ -338,7 +358,7 @@ test.describe('3D food piles', () => {
             const d = g.getImageData(x, y, 1, 1).data;
             return [d[0] as number, d[1] as number, d[2] as number];
           };
-          const half = Math.ceil((r as number) * zoom * 1.6);
+          const half = Math.ceil((r as number) * zoom * 1.6 * k);
           let sugar = 0;
           let prey = 0;
           let x0 = 1e9;
@@ -357,13 +377,13 @@ test.describe('3D food piles', () => {
               }
               if (isPrey(rr, gg, bb)) prey++;
             }
-          const px = (f: number): number => Math.round((r as number) * zoom * f);
+          const px = (f: number): number => Math.round((r as number) * zoom * f * k);
           const p1 = at(cx + px(0.72), cy + px(0.72)); // on the diagonal: outside a diamond
           const p2 = at(cx + px(0.8), cy); // on the axis: inside it
           return {
             sugar,
             prey,
-            sugarW: x1 - x0 + 1,
+            sugarW: (x1 - x0 + 1) / k,
             cornerPrey: isPrey(...p1) ? 1 : 0,
             axisPrey: isPrey(...p2) ? 1 : 0,
             zoom,
@@ -374,6 +394,7 @@ test.describe('3D food piles', () => {
     };
 
     await look(200, 60);
+    await shot(page, 'piles-sugar');
     const s = await measure(200, 60, 12 * Math.sqrt(5200 / 8000));
     expect(s.sugar).toBeGreaterThan(300);
     expect(s.prey).toBe(0);
@@ -381,15 +402,14 @@ test.describe('3D food piles', () => {
     const wantW = 2 * 12 * Math.sqrt(5200 / 8000) * s.zoom;
     expect(s.sugarW).toBeGreaterThan(wantW * 0.8);
     expect(s.sugarW).toBeLessThan(wantW * 1.15);
-    await shot(page, 'piles-sugar');
 
     await look(220, 150);
+    await shot(page, 'piles-prey');
     const p = await measure(220, 150, 8);
     expect(p.prey).toBeGreaterThan(300);
     expect(p.sugar).toBe(0);
     expect(p.axisPrey).toBe(1);
     expect(p.cornerPrey).toBe(0);
-    await shot(page, 'piles-prey');
 
     // one instanced mesh per pile kind: the piles add two draw calls, entrances and the rest are as before
     const calls = await page.evaluate(
@@ -436,7 +456,7 @@ test.describe('3D nest slice marks', () => {
       );
     /** Pixels of the canvas in the box spanned by two cells that are close to `color`. */
     const countNear = async (a: XY, b: XY, color: number, tol: number): Promise<number> => {
-      const png = await page.locator('canvas[data-renderer="3d"]').screenshot();
+      const png = await canvasShot(page);
       return page.evaluate(
         async ([b64, ax, ay, bx, by, col, t]) => {
           const img = new Image();
@@ -447,15 +467,20 @@ test.describe('3D nest slice marks', () => {
           c.height = img.height;
           const g = c.getContext('2d') as CanvasRenderingContext2D;
           g.drawImage(img, 0, 0);
-          const x0 = Math.max(0, Math.floor(Math.min(ax as number, bx as number)) - 12);
-          const y0 = Math.max(0, Math.floor(Math.min(ay as number, by as number)) - 12);
+          const k =
+            img.width /
+            (
+              document.querySelector('canvas[data-renderer="3d"]') as HTMLCanvasElement
+            ).getBoundingClientRect().width;
+          const x0 = Math.max(0, Math.floor(Math.min(ax as number, bx as number) * k) - 12);
+          const y0 = Math.max(0, Math.floor(Math.min(ay as number, by as number) * k) - 12);
           const w = Math.min(
             img.width - x0,
-            Math.ceil(Math.abs((bx as number) - (ax as number))) + 24,
+            Math.ceil(Math.abs((bx as number) - (ax as number)) * k) + 24,
           );
           const h = Math.min(
             img.height - y0,
-            Math.ceil(Math.abs((by as number) - (ay as number))) + 24,
+            Math.ceil(Math.abs((by as number) - (ay as number)) * k) + 24,
           );
           const d = g.getImageData(x0, y0, w, h).data;
           let n = 0;
@@ -490,17 +515,32 @@ test.describe('3D nest slice marks', () => {
     await page.locator('#blueprint-confirm').click();
     await page.keyboard.press('Escape');
 
-    // the inspected cell: a white outline round one cell, against a cell of the same row without one
+    // the inspected cell: a white outline round it, against a same-size box of the same row without
+    // one. Zoom in on the middle of the section first: at the fitted zoom a cell is only 3 px wide.
+    const w = await page.evaluate(
+      () =>
+        (
+          globalThis as unknown as {
+            __formicarium: { view: { soilSection: { w: number } | null } };
+          }
+        ).__formicarium.view.soilSection?.w ?? 60,
+    );
+    await page.evaluate(() => {
+      const v = (globalThis as unknown as G).__formicarium.view;
+      v.setZoom(v.camera.zoom * 3);
+    });
+    await frames(page, 6);
+    const cx = Math.floor(w / 2);
     await page.keyboard.press('i');
-    const m = await cellPx(40.5, 70.5);
+    const m = await cellPx(cx, 6);
     const box = await page.locator('canvas[data-renderer="3d"]').boundingBox();
     await page.mouse.click((box?.x ?? 0) + m.x, (box?.y ?? 0) + m.y);
     await expect(page.locator('#inspect-card')).toHaveAttribute('data-kind', 'cell');
     await frames(page, 6);
-    const c0 = await cellPx(40, 70);
-    const c1 = await cellPx(41, 71);
-    const d0 = await cellPx(46, 70);
-    const d1 = await cellPx(47, 71);
+    const c0 = await cellPx(cx - 1, 5);
+    const c1 = await cellPx(cx + 1, 7);
+    const d0 = await cellPx(cx + 5, 5);
+    const d1 = await cellPx(cx + 7, 7);
     const marked = await countNear(c0, c1, 0xffffff, 12);
     const plain = await countNear(d0, d1, 0xffffff, 12);
     expect(marked - plain).toBeGreaterThan(8);
