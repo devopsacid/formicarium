@@ -66,9 +66,11 @@ English and Slovak (`EN` / `SK` in the ⋯ menu). The first visit follows the br
 
 | Parameter               | Meaning                                                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scenario=ID`           | `trail-toy` (default), `two-sources`, `bench-20k`; `stub:N` is the N-dot stub                                                                                         |
+| `scenario=ID`           | `trail-toy` (default), `two-sources`, `bench-20k`, `env-garden`, `env-forest`, `env-steppe`, `env-urban`; `stub:N` is the N-dot stub                                  |
 | `seed=N`                | Run seed, uint32 (default 1)                                                                                                                                          |
 | `ants=N`                | Initial ants, 1 to 20,000 (default: the scenario's own count)                                                                                                         |
+| `view=3d\|2d`           | Start in the 3D or the 2D view (the remembered choice is the default; 2D if nothing is stored). The tutorial always starts in 2D                                      |
+| `webgl=0`               | Never start the 3D view: the toggle says so and the page stays in 2D (tests and slow machines)                                                                        |
 | `bridge=copy`           | Force the transferable-copy bridge instead of `SharedArrayBuffer`                                                                                                     |
 | `dots=N`                | Shorthand for `scenario=stub:N` (bridge and frame-time tests)                                                                                                         |
 | `replay=/path.flg`      | Replay a same-origin FLG1 log headless in the worker and show the result                                                                                              |

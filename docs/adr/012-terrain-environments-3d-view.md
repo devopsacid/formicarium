@@ -2072,3 +2072,93 @@ stub terrain) unless noted.
 - The page-level pieces of section 4.1: lazy `import()` from `main.ts`, the 60 s keep-alive after
   switching back, the remembered choice, the unavailable-toggle state on Firefox, `?webgl=0` with
   the toast, and the buttons for rotate and tilt (the actions and methods exist).
+
+## Addendum 2026-12-12: UI-3D as built (frontend-dev, lane `ui-3d`)
+
+The page has the 2D/3D toggle, the quality setting, the rotate and tilt buttons, the fallback
+toasts, the four environments in the World dialog and the en and sk keys. `SimClient` routes
+`terrain` and `water`, so the `env-*` worlds show their terrain in 2D, which stays the default.
+
+### 1. What exists
+
+- **`packages/app/src/client/view-host.ts`: `ViewHost`.** One object that stands for "the renderer"
+  in `main.ts`, `tutorial-glue.ts` and the e2e hooks (`__formicarium.renderer` and `.view`). It
+  holds the 2D `Renderer` and, after first use, the `Renderer3D`, and forwards every `ViewRenderer`
+  call and the extra ones `main.ts` uses to the active one. What the worker and the page told the
+  view (world, terrain parts of the newest send, water, theme, climate, overlay types and colony,
+  war, nest stores, markers, blueprint preview, layer, insets, view listener) is remembered and
+  replayed into the renderer that takes over, so a switch needs no worker message. Two things are
+  not replayed: pheromone fields (the worker's 2 s full cycle refills them) and the nest soil (the
+  page subscribes again, `soilNest = -1`).
+- **Lazy 3D.** `load3d: () => import('@formicarium/render3d')` in `main.ts`; `bundle.test.ts` now
+  asserts the three.js chunk exists, is not the entry, is not preloaded by `index.html`, has no
+  `eval` or `new Function` and is under 250 KB gzip (it replaces the old "no three in the build"
+  check). The host imports only types from `render3d`.
+- **Switch.** To 3D: the Pixi canvas is hidden (`display: none`; its ticker was already stopped,
+  the page drives `render`), the 3D canvas is created in `#view`, the state is replayed, one frame is
+  drawn so the renderer takes its insets, then `adoptCamera(2D camera)` (centre and zoom carry, pitch
+  89 degrees, yaw 0). Back to 2D: `setZoom` then `lookAt(target)`, 3D canvas hidden, the instance kept
+  for 60 s (`KEEP_ALIVE_MS`), then `dispose()`. A flip inside the 60 s reuses the instance. In a nest
+  view (layer 2 or more) the layer carries and the camera does not (each view eases to its slice).
+  `main.ts` rebuilds its controls on every switch (`attachControls` or `attachControls3D`, the
+  inspect press listeners and the Escape handler, all on an `AbortController`), re-asks for the nest
+  soil, re-syncs insets and the canvas help text, and refocuses the canvas when focus fell to `body`.
+- **Fallbacks, all to 2D with a toast** (`view3d.toast.*`, shown through the saves toast area):
+  `unavailable` (no WebGL2, probed on first use), `forced` (`?webgl=0`, the chunk is never
+  fetched, the toggle shows `data-state="unavailable"` and the quality setting hides), `failed`
+  (chunk or context creation threw), `contextLost` and `slow` (the `onFallback` callbacks of
+  `Renderer3D`). Every reason but `forced` also resets the remembered choice to 2D.
+- **Remembered choice.** `localStorage` `formicarium.view.v1` (`2d` or `3d`, written only for the
+  player's own pick) and `formicarium.quality.v1`. `?view=3d|2d` overrides the stored view; the
+  tutorial starts in 2D whatever is stored (its spotlights are laid out for the flat view).
+- **Quality.** `low`, `medium`, `high` in the menu (`#menu-quality-*`, a segmented group like the
+  interface size). Default `low` on a coarse pointer and `medium` otherwise, raisable on a phone;
+  applied at once with `Renderer3D.setQuality`.
+- **Camera buttons.** `#btn-rotate-left/right` (15 degrees each) and `#btn-tilt-up/down` (8 degrees,
+  inside the 15 to 89 limits), shown in 3D only, in the view bar and in the phone zoom stack, at
+  least 44 px, with `aria-label`s; keys Q E R F (listed in the help dialog) do the same. The
+  buttons call `ViewHost.rotateStep` and `tiltStep`.
+- **Worlds.** `ENV_SCENARIO_TABLE` (`scenario-table.ts`) and `biome-table.ts` (scenario to biome id,
+  drift-tested against the data and `BIOME_IDS` in the worker folder). `env-garden`, `env-forest`,
+  `env-steppe` and `env-urban` are accepted in `?scenario=` and offered in the World dialog with
+  an "Environment" tag and the biome name (`biome.<id>.name`); the bench and golden rows are not
+  offered. `surface.<kind>` keys and `SURFACE_KEYS` (kind id to key) exist for the ground inspect
+  of a later lane; nothing shows them yet (the main thread has no height or feature plane: see
+  section 3).
+- **Tests.** Unit: `view-host.test.ts` (12), `sim-client.test.ts` (terrain and water routing),
+  `scenario-table.test.ts` and `biome-table.test.ts`, `view3d-settings.test.ts`,
+  `view3d-controls.test.ts`, `surface-names.test.ts`, `world-choices.test.ts`, `bundle.test.ts`.
+  e2e: `e2e/ui3d.spec.ts` (Chromium and WebKit; Firefox runs everything that does not need WebGL
+  and skips the 3D cases once the toggle refuses).
+
+### 2. Decisions where the ADR left room
+
+- **ViewHost, not a renderer swap inside `main.ts`.** `main.ts` is 1,600 lines and names its renderer
+  in about 100 places. One delegating object kept that diff small and gave the replay a home.
+- **One zoom surprise.** `Renderer3D.adoptCamera` turns the 2D zoom into a distance with the free
+  height it knows at that moment; the insets only apply at the next frame, so the first attempt
+  came out 22 percent off. The host draws one frame (`render(null, now)`) before `adoptCamera`. A
+  later change of the free height (a panel opening) still changes the 3D zoom, as the R3D addendum
+  describes; the 2D renderer keeps its zoom in that case.
+- **Toast area.** The fallback messages use the saves toast (`savesToast`), which is mounted in every
+  mode except replay.
+- **No new button for "3D" in the menu.** The toggle is in the view controls only; the menu has the
+  quality setting.
+
+### 3. Not done
+
+- Inspect of the ground (`surface.<kind>`): needs the height and feature mirror of `TerrainStore`
+  (render lane; one-line export, see the R3D addendum). Not touched.
+- The blueprint rectangle, the cell marker, canvas text and the war rings in 3D (R3D "not done").
+- Visual tests per biome (E-ENV).
+
+### 4. Numbers
+
+- Main entry (production build, `index-*.js`): 722,362 B raw, 223,741 B gzip -9 on main
+  (`c0caff5`) and 742,460 B, 229,996 B with this lane: **+20,098 B raw, +6,255 B gzip**. That is over
+  the 5 KB of the spike gate (§6.1 item 2, which measured the gesture change alone). Most of it is
+  the two catalogs (about 70 keys each, always loaded), the host and the controls. The lazy 3D
+  chunk is unchanged: 611,744 B raw, 153,757 B gzip -9 (limit 250 KB).
+- Slovak strings that need a review carry `TODO(sk-review)` in `sk.ts`: the biome names (Záhrada,
+  Lesná pôda, Step, Nádvorie), `surface.dry_crust`, `surface.log`, `view3d.tiltUp`, `help.key.tilt`
+  and the terms pohľad (view) and nakláňať (tilt), added to the glossary.

@@ -198,7 +198,12 @@ export class ViewHost {
     this.r2d.canvas.style.display = 'none';
     r3d.canvas.style.display = '';
     this.replay(r3d);
-    if (this.layer === 0) r3d.adoptCamera(this.r2d.camera);
+    if (this.layer === 0) {
+      // the renderer takes the insets (the free height) at its next frame: draw one now, so the
+      // zoom is turned into a distance for the real free area
+      r3d.render(null, performance.now());
+      r3d.adoptCamera(this.r2d.camera);
+    }
     this.r2d.setViewListener(null);
     this.view = '3d';
     this.o.onSwitch('3d');

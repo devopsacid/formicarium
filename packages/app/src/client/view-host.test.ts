@@ -131,6 +131,9 @@ describe('ViewHost', () => {
       ]),
     );
     expect(r3.calls.filter((c) => c.startsWith('setTerrain'))).toHaveLength(2);
+    expect(r3.calls.findIndex((c) => c.startsWith('render('))).toBeLessThan(
+      r3.calls.findIndex((c) => c.startsWith('adoptCamera')),
+    );
     expect(r2d.canvas.style.display).toBe('none');
     expect(events).toEqual(['prepare', 'switch:3d']);
     host.render(null, 1);
