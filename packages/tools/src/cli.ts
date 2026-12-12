@@ -5,6 +5,7 @@
  *          [--script intents.json] [--log out.flg]
  *   fm replay <log.flg>
  *   fm emergence <group> [--seeds N] [--warmup N] [--measure N] [--jobs N] [--no-controls]
+  fm emergence-env [--seeds N] [--warmup N] [--measure N] [--workers N]   shortest-path traffic share on garden terrain against a flat control (report only, ADR-012)
  *   fm first-delivery <scenario> [--seeds N] [--max-s N] [--ants N]
   fm bench <scenario> [--ants 5000,20000] [--ticks N] [--warmup N] [--gate] [--max-ms N]
  *   fm colony <living-scenario> [--seeds N] [--days D] [--jobs N] [--gate]   exit-test bands of ADR-008 k
@@ -48,6 +49,7 @@ import { formatDiseaseBands, runD2, runD3, runD3b } from './disease-bands.ts';
 import { dataReportCommand } from './data-report.ts';
 import { formatEmergence, noTrailTuning, runEmergence, runSeed } from './emergence.ts';
 import { runEmergenceParallel } from './emergence-parallel.ts';
+import { formatEnvEmergence, runEnvEmergence } from './emergence-env.ts';
 import { deliveryTimes, formatDelivery } from './first-delivery.ts';
 import { parseScript, replayCommand, runCommand } from './run.ts';
 import { continueCommand } from './load.ts';
@@ -257,6 +259,19 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         io.out(formatEmergence(r));
         return r.ok ? 0 : 1;
       });
+    }
+    if (command === 'emergence-env') {
+      io.out(
+        formatEnvEmergence(
+          runEnvEmergence({
+            seeds: intFlag(flags, 'seeds', 10),
+            warmupTicks: intFlag(flags, 'warmup', 3000),
+            measureTicks: intFlag(flags, 'measure', 3000),
+            workers: intFlag(flags, 'workers', 600),
+          }),
+        ),
+      );
+      return 0;
     }
     if (command === 'emergence-seed') {
       // internal: one (layout, seed) job of `emergence --jobs N`; prints JSON

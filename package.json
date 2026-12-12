@@ -20,6 +20,7 @@
     "gen:data": "tsx packages/tools/src/gen-data-types.ts",
     "gen:data:check": "tsx packages/tools/src/gen-data-types.ts --check",
     "fm": "tsx packages/tools/src/cli.ts",
+    "test:emergence:env": "tsx packages/tools/src/cli.ts emergence-env --seeds 10",
     "test:emergence": "tsx packages/tools/src/cli.ts emergence two-sources --seeds 20 --jobs 8",
     "bench": "tsx packages/tools/src/cli.ts bench bench-20k",
     "bench:war": "tsx packages/tools/src/cli.ts bench war-bench-10k --ants 10000 --warmup 600 --ticks 2400 --gate --gate-ants 10000 --max-ms 25",
