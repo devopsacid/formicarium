@@ -28,6 +28,7 @@ import type { MessageKey } from './en.ts';
  *   alarm (pheromone) -> poplach  territory -> územie          colony -> kolónia
  *   pavement ants -> mravce dláždicové (TODO(sk-review))
  *   tutorial -> tutoriál          tip (hint) -> tip            berry -> bobuľa
+ *   3D view -> 3D pohľad         tilt -> nakláňať             steppe -> step   (TODO(sk-review))
  *   crumb -> omrvinka             step -> krok                 recruitment -> nábor   (TODO(sk-review))
  * Plural messages are `one|few|many` ("1 | 2 až 4 | 0 a 5+"), see `plural()` in index.ts.
  */
@@ -940,4 +941,67 @@ export const sk: Record<MessageKey, string> = {
   'hint.close': 'Zavrieť tip',
   'hint.region': 'Tipy a správy z tutoriálu',
   'tutorial.end.dialog': 'Tutoriál',
+  // 3D view, quality, environments (ADR-012 section 4, lane UI-3D).
+  // TODO(sk-review): pohľad (view), nakláňať (tilt), step (steppe), spraš (loess), nádvorie (courtyard),
+  // lesná pôda (forest floor), suchá kôra (dry crust), kmeň na zemi (log) are first-pass terms.
+  'view3d.toggle': '3D pohľad',
+  'view3d.short': '3D',
+  'view3d.toggleOff': 'Zobraziť 3D pohľad',
+  'view3d.toggleOn': '3D pohľad je zapnutý. Vrátiť sa k plochému 2D pohľadu',
+  'view3d.loading': 'Načítava sa 3D pohľad...',
+  'view3d.group': 'Uhol kamery',
+  'view3d.rotateLeft': 'Otočiť pohľad doľava',
+  'view3d.rotateRight': 'Otočiť pohľad doprava',
+  'view3d.tiltUp': 'Sklopiť nahor, pohľad zhora', // TODO(sk-review)
+  'view3d.tiltDown': 'Sklopiť nadol, pohľad k obzoru',
+  'view3d.quality': 'Kvalita 3D',
+  'view3d.quality.low': 'Nízka',
+  'view3d.quality.medium': 'Stredná',
+  'view3d.quality.high': 'Vysoká',
+  'view3d.canvasHelp':
+    'V 3D pohľade otáčajú Q a E, nakláňajú R a F a pravé tlačidlo myši ťahaním krúži okolo stredu.',
+  'view3d.toast.unavailable':
+    '3D pohľad potrebuje WebGL 2, ktoré tento prehliadač nemá. Zostávaš v 2D.',
+  'view3d.toast.forced': '3D pohľad je pre túto stránku vypnutý (webgl=0). Zostávaš v 2D.',
+  'view3d.toast.failed': '3D pohľad sa nepodarilo spustiť. Zostávaš v 2D.',
+  'view3d.toast.contextLost': 'Grafická karta sa resetovala a 3D pohľad sa neobnovil. Späť v 2D.',
+  'view3d.toast.slow': '3D pohľad je na tomto zariadení príliš pomalý. Späť v 2D.',
+  'help.key.rotate': 'Otáčať 3D pohľad',
+  'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol', // TODO(sk-review)
+  'world.tag.env': 'Prostredie',
+  'biome.garden.name': 'Záhrada',
+  'biome.forest_floor.name': 'Lesná pôda', // TODO(sk-review)
+  'biome.steppe.name': 'Step', // TODO(sk-review)
+  'biome.urban.name': 'Nádvorie', // TODO(sk-review)
+  'world.scenario.env-garden': 'Kolónia v záhrade',
+  'world.desc.env-garden':
+    'Trávnik s kvetinovými záhonmi, kameňmi, dláždeným chodníkom s prasklinami a jazierkom. Dážď robí kaluže.',
+  'world.scenario.env-forest': 'Kolónia na lesnej pôde',
+  'world.desc.env-forest':
+    'Ihličnatý les so slnečnou čistinou, kmeňmi, koreňmi a machom. Koruny stromov tienia väčšinu zeme.',
+  'world.scenario.env-steppe': 'Kolónia na stepi',
+  'world.desc.env-steppe':
+    'Suchý trávnatý porast na spraši a piesku, s holou kôrou a zriedkavým silným dažďom. Otvorené a horúce.',
+  'world.scenario.env-urban': 'Kolónia na nádvorí',
+  'world.desc.env-urban':
+    'Dlažba a múry vedľa kuchyne. Málo pôdy, veľa hrán a omrvinky na nájdenie.',
+  'surface.bare': 'Holá zem',
+  'surface.short_grass': 'Nízka tráva',
+  'surface.tall_grass': 'Vysoká tráva',
+  'surface.leaf_litter': 'Opadané lístie',
+  'surface.needle_litter': 'Ihličie',
+  'surface.moss': 'Mach',
+  'surface.stone': 'Kameň',
+  'surface.gravel': 'Štrk',
+  'surface.sand': 'Piesok',
+  'surface.log': 'Kmeň na zemi', // TODO(sk-review)
+  'surface.root': 'Koreň',
+  'surface.plant': 'Rastlina',
+  'surface.paving': 'Dlažba',
+  'surface.crack': 'Prasklina',
+  'surface.wall': 'Múr',
+  'surface.floor': 'Podlaha',
+  'surface.water': 'Voda',
+  'surface.dry_crust': 'Suchá kôra', // TODO(sk-review)
+  'surface.trunk': 'Kmeň stromu',
 };

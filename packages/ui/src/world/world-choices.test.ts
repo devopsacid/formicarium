@@ -27,6 +27,24 @@ describe('worldChoices', () => {
     expect(on.indexOf('m1-colony')).toBeLessThan(on.indexOf('m2-founding'));
     expect(on.indexOf('m2-nest')).toBeLessThan(on.indexOf('war-symmetric'));
   });
+  it('adds the four environments after the founding runs only when the terrain sim is enabled', () => {
+    expect(worldChoices(true, true, true, false).map((c) => c.id)).not.toContain('env-garden');
+    const on = worldChoices(true, true, true, true);
+    const ids = on.map((c) => c.id);
+    expect(ids).toEqual(
+      expect.arrayContaining(['env-garden', 'env-forest', 'env-steppe', 'env-urban']),
+    );
+    expect(ids).not.toContain('env-golden');
+    expect(ids).not.toContain('bench-20k-terrain');
+    expect(ids.indexOf('m2-nest')).toBeLessThan(ids.indexOf('env-garden'));
+    expect(ids.indexOf('env-urban')).toBeLessThan(ids.indexOf('war-symmetric'));
+    expect(on.filter((c) => c.tag === 'env').map((c) => c.biome)).toEqual([
+      'garden',
+      'forest_floor',
+      'steppe',
+      'urban',
+    ]);
+  });
   it('tags the watched wars and the benchmark', () => {
     const by = Object.fromEntries(worldChoices(true, true).map((c) => [c.id, c.tag]));
     expect(by['war-symmetric']).toBe('war');
@@ -40,6 +58,7 @@ describe('worldChoices', () => {
       expect(en).toHaveProperty(c.title);
       expect(en).toHaveProperty(c.desc);
       expect(en).toHaveProperty(TAG_KEY[c.tag]);
+      if (c.biome !== undefined) expect(en).toHaveProperty(`biome.${c.biome}.name`);
     }
   });
 });

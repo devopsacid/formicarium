@@ -1,0 +1,17 @@
+/* The 2D / 3D switch and the rotate and tilt buttons (ADR-012 section 4.7 and 4.1). The pressed
+   look comes from the global `button[aria-pressed='true']` rule. Touch targets are at least 44 px. */
+.view3d-toggle,
+.view3d-camera {
+  min-width: max(44px, var(--target));
+  min-height: max(44px, var(--target));
+}
+.view3d-toggle[data-state='unavailable'] {
+  opacity: 0.65;
+}
+.view3d-toggle[aria-busy='true'] {
+  cursor: progress;
+}
+.view3d-camera {
+  font-size: 1.25em;
+  line-height: 1;
+}

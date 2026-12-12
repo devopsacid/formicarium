@@ -8,6 +8,8 @@ import {
   decodeInspectWords,
   decodeWorldObjects,
   readSoil,
+  readTerrain,
+  readWater,
   snapshotByteLength,
   type BridgeMode,
   type CellInfo,
@@ -21,7 +23,9 @@ import {
   type PolicyKey,
   type SoilReader,
   type SpeedLevel,
+  type TerrainReader,
   type ToWorker,
+  type WaterMessage,
   type WorldObjects,
 } from '@formicarium/protocol';
 import {
@@ -124,6 +128,11 @@ export class SimClient {
   private readonly fieldEmitter = new Emitter<[number, FieldChunkEntry[]]>();
   private readonly worldEmitter = new Emitter<[WorldObjects]>();
   private lastWorld: WorldObjects | null = null;
+  private readonly terrainEmitter = new Emitter<[TerrainReader]>();
+  private readonly waterEmitter = new Emitter<[WaterMessage]>();
+  /** The parts of the newest `terrain` send, in order (a part 0 starts a new send). */
+  private heldTerrain: TerrainReader[] = [];
+  private lastWater: WaterMessage | null = null;
   private readonly panelEmitter = new Emitter<[ColonyPanelData]>();
   private lastPanel: ColonyPanelData | null = null;
   private readonly inspectEmitter = new Emitter<[InspectResult]>();
@@ -359,6 +368,30 @@ export class SimClient {
     return this.soilEmitter.on(listener);
   }
 
+  /**
+   * Every `terrain` part (ADR-012 section 5), as the view's `setTerrain` takes it. The readers are
+   * views into their messages and stay valid, so a view created later can be given the parts
+   * from `terrainParts`.
+   */
+  onTerrain(listener: (part: TerrainReader) => void): Unsubscribe {
+    return this.terrainEmitter.on(listener);
+  }
+
+  /** Every `water` message (at most 2 per second while water exists). */
+  onWater(listener: (water: WaterMessage) => void): Unsubscribe {
+    return this.waterEmitter.on(listener);
+  }
+
+  /** The parts of the newest terrain send received so far, in order (empty without a biome). */
+  get terrainParts(): readonly TerrainReader[] {
+    return this.heldTerrain;
+  }
+
+  /** The newest `water` message, or null. */
+  get water(): WaterMessage | null {
+    return this.lastWater;
+  }
+
   /** Every `cellInfo` answer. */
   onCellInfo(listener: (result: CellInfoResult) => void): Unsubscribe {
     return this.cellInfoEmitter.on(listener);
@@ -446,6 +479,24 @@ export class SimClient {
         break;
       case 'fields':
         this.fieldEmitter.emit(msg.tick, decodeFieldMessage(msg.buffer));
+        break;
+      case 'terrain':
+        try {
+          const part = readTerrain(msg.buffer);
+          if (part.partIndex === 0) this.heldTerrain = [];
+          this.heldTerrain.push(part);
+          this.terrainEmitter.emit(part);
+        } catch (e) {
+          this.errorEmitter.emit('bad_terrain', e instanceof Error ? e.message : String(e));
+        }
+        break;
+      case 'water':
+        try {
+          this.lastWater = readWater(msg.buffer);
+          this.waterEmitter.emit(this.lastWater);
+        } catch (e) {
+          this.errorEmitter.emit('bad_water', e instanceof Error ? e.message : String(e));
+        }
         break;
       case 'world':
         this.lastWorld = decodeWorldObjects(msg.buffer);

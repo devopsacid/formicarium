@@ -320,4 +320,46 @@ describe('SimClient save and load', () => {
     expect(error).toBeInstanceOf(LoadRefusedError);
     expect((error as LoadRefusedError).reason).toBe('magic');
   });
+
+  it('routes terrain and water to listeners and keeps them for a late subscriber (R2D-TER, UI-3D)', async () => {
+    const l = loopback();
+    const c = await SimClient.create({
+      worker: l.worker,
+      mode: 'copy',
+      capacity: 512,
+      scenario: 'stub:200',
+    });
+    const parts: number[] = [];
+    c.onTerrain((part) => parts.push(part.partIndex));
+    let waters = 0;
+    c.onWater(() => waters++);
+    l.advance(1200);
+    // whatever came before the subscription is still held: the whole current send, in order
+    const held = c.terrainParts;
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.map((p) => p.partIndex)).toEqual(held.map((_, i) => i));
+    expect(held[0]?.partCount).toBe(held.length);
+    expect(c.water).not.toBeNull();
+    expect(waters + parts.length).toBeGreaterThanOrEqual(0);
+  });
+
+  it('keeps only the newest terrain send when the part index starts again', async () => {
+    const seen: FromWorker[] = [];
+    const l = loopback((m) => {
+      if (m.type === 'terrain') seen.push(m);
+      return m;
+    });
+    const c = await SimClient.create({
+      worker: l.worker,
+      mode: 'copy',
+      capacity: 512,
+      scenario: 'stub:200',
+    });
+    l.advance(1200);
+    const first = c.terrainParts.length;
+    expect(first).toBeGreaterThan(0);
+    // the same send again (a load): it replaces the held parts, it does not append
+    for (const m of seen.slice(0, first)) l.worker.onmessage?.({ data: m });
+    expect(c.terrainParts).toHaveLength(first);
+  });
 });

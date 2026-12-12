@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { STUB_BACKEND_MARKER } from './worker/stub-backend.ts';
@@ -55,10 +56,24 @@ describe('stub backend in the bundle', () => {
     expect(e2e).toContain(STUB_BACKEND_MARKER);
   });
 
-  it('leaves the R3D spike page and its three.js chunk out of the production build', async () => {
+  it('keeps the spike page out of the production build and three.js in a lazy chunk (ADR-012 4.1)', async () => {
     const out = await emit(false);
     expect(existsSync(join(out, 'view3d-spike.html'))).toBe(false);
-    expect(bundleText(out)).not.toContain('THREE.WebGLRenderer');
+    const html = readFileSync(join(out, 'index.html'), 'utf8');
+    const entryFile = /<script[^>]*src="\/assets\/([^"]+\.js)"/.exec(html)?.[1];
+    expect(entryFile).toBeDefined();
+    const files = readdirSync(join(out, 'assets')).filter((f) => f.endsWith('.js'));
+    const text = (f: string): string => readFileSync(join(out, 'assets', f), 'utf8');
+    const holders = files.filter((f) => text(f).includes('THREE.WebGLRenderer'));
+    // the 3D chunk exists, is not the entry and is not preloaded by it
+    expect(holders.length).toBeGreaterThan(0);
+    expect(holders).not.toContain(entryFile);
+    expect(html).not.toContain(holders[0] as string);
+    // no eval or new Function in it (CSP, ADR-012 6.1)
+    for (const f of holders) expect(text(f)).not.toMatch(/\bnew Function\(|\beval\(/);
+    // and it stays inside the budget of the spike gate: 250 KB gzip
+    const chunkGz = holders.reduce((n, f) => n + gzipSync(text(f), { level: 9 }).length, 0);
+    expect(chunkGz).toBeLessThan(250 * 1024);
   });
 
   it('copies _headers next to the build', async () => {

@@ -29,6 +29,7 @@ import {
   type RendererOptions,
   type WarNestView,
   attachControls,
+  type ControlsOptions,
   cssColor,
   nestLayerOf,
   storeLevel,
@@ -64,8 +65,15 @@ import {
   applyAnswer,
   clearInspect,
   createColonyStore,
+  defaultQuality,
   detectLocale,
   getLocale,
+  rememberQuality,
+  rememberView,
+  savedQuality,
+  savedView,
+  type QualityId,
+  type ViewMode,
   createInspectStore,
   createWarStore,
   isWar,
@@ -102,7 +110,9 @@ import {
 import { createFrameLoop } from './client/frame-loop.ts';
 import { createTutorialGlue, type TutorialGlue } from './tutorial-glue.ts';
 import { replayInWorker } from './client/replay-client.ts';
+import { ViewHost, type FallbackReason } from './client/view-host.ts';
 import {
+  ENV_SCENARIOS_ENABLED,
   LIVING_SCENARIOS_ENABLED,
   NEST_SCENARIOS_ENABLED,
   WAR_SCENARIOS_ENABLED,
@@ -193,9 +203,10 @@ function rendererLabels(): NonNullable<RendererOptions['labels']> {
 }
 
 /** Screen-reader help of the canvas: the surface text, plus the nest text when there is a nest. */
-function canvasHelpText(hasNest: boolean): string {
+function canvasHelpText(hasNest: boolean, threeD = false): string {
   const parts = [t('app.canvasHelp'), t('inspect.canvasHelp')];
   if (hasNest) parts.push(t('app.canvasHelpNest'), t('blueprint.canvasHelp'));
+  if (threeD) parts.push(t('view3d.canvasHelp'));
   return parts.reduce((a, b) => t('text.join', { a, b }));
 }
 
@@ -330,6 +341,8 @@ async function boot(): Promise<void> {
   setLocale(detectLocale(savedLocale(storage), navigator.languages));
   applyDocumentLocale();
   const params = parseWorldParams(location.search);
+  /** `?webgl=0`: the 3D view is never started (the toggle says so). */
+  const forced2d = new URLSearchParams(location.search).get('webgl') === '0';
   const debugOpen = debugRequested(location.search);
   const store = createHudStore({
     ...initialHudState,
@@ -338,6 +351,10 @@ async function boot(): Promise<void> {
     warScenarios: WAR_SCENARIOS_ENABLED,
     livingScenarios: LIVING_SCENARIOS_ENABLED,
     nestScenarios: NEST_SCENARIOS_ENABLED,
+    envScenarios: ENV_SCENARIOS_ENABLED,
+    view3d: forced2d ? 'unavailable' : 'ready',
+    quality:
+      savedQuality(storage) ?? defaultQuality(window.matchMedia('(pointer: coarse)').matches),
     // the developer panel is hidden unless asked for: `?debug=1` (here) or the menu item
     developerPanel: debugOpen,
     debugOpen,
@@ -351,7 +368,7 @@ async function boot(): Promise<void> {
   let client: SimClient | null = null;
   /** The tutorial and tips (created once the client is up); saves and the HUD call it late-bound. */
   let tutorial: TutorialGlue | null = null;
-  let renderer: Renderer | null = null;
+  let renderer: ViewHost | null = null;
   themeController().subscribe((theme) => renderer?.setTheme(theme));
   // Saves (ADR-007): storage, panel and the service that joins them to the worker.
   const savesStore = createSavesStore();
@@ -526,6 +543,24 @@ async function boot(): Promise<void> {
     syncInsets();
   });
   let afterLayer: () => void = () => undefined;
+  /** The view switched between 2D and 3D (set once the client is up; it rebinds the controls). */
+  let onViewSwitched: (view: ViewMode) => void = () => undefined;
+  /** 3D was wanted but the page is in 2D: say why, and forget a choice that cannot work here. */
+  const onViewFallback = (reason: FallbackReason): void => {
+    const key = {
+      unavailable: 'view3d.toast.unavailable',
+      forced: 'view3d.toast.forced',
+      failed: 'view3d.toast.failed',
+      'context-lost': 'view3d.toast.contextLost',
+      slow: 'view3d.toast.slow',
+    } as const;
+    store.set({
+      view: '2d',
+      view3d: reason === 'unavailable' || reason === 'forced' ? 'unavailable' : 'ready',
+    });
+    if (reason !== 'forced') rememberView(storage, '2d');
+    savesToast(savesStore, 'info', { key: key[reason] });
+  };
   const showLayer = (layer: number): void => {
     if (renderer === null || renderer.currentViewLayer === layer) return;
     syncInsets();
@@ -535,6 +570,18 @@ async function boot(): Promise<void> {
   };
   /** Founding state changes the banner needs (set once the client is up). */
   let updateFounding: () => void = () => undefined;
+  /**
+   * Show the 2D or the 3D view. The 3D chunk loads on first use; where it cannot run the host
+   * stays in 2D and `onViewFallback` tells the player. Only the player's own pick is remembered.
+   */
+  const setView = async (want: ViewMode, remember: boolean): Promise<void> => {
+    const host = renderer;
+    if (host === null) return;
+    if (want === '3d' && host.mode !== '3d') store.set({ view3d: 'loading' });
+    const got = await host.setMode(want);
+    if (store.get().view3d === 'loading') store.set({ view3d: 'ready' });
+    if (remember && got === want) rememberView(storage, got);
+  };
   const toggleView = (): void => {
     const nest = store.get().nestLayer;
     if (renderer === null || nest === null) return;
@@ -546,7 +593,7 @@ async function boot(): Promise<void> {
     store.set({ nestLayer: nest, ...(nest === null ? { viewLayer: 0 } : {}) });
     if (nest === null) showLayer(0);
     const help = document.getElementById(CANVAS_HELP_ID);
-    if (help !== null) help.textContent = canvasHelpText(nest !== null);
+    if (help !== null) help.textContent = canvasHelpText(nest !== null, store.get().view === '3d');
     updateFounding();
   };
   const showWorld = (scenario: string, seed: number, ants: number | undefined): void =>
@@ -681,7 +728,8 @@ async function boot(): Promise<void> {
     applyDocumentLocale();
     renderer?.setLabels(rendererLabels());
     const help = document.getElementById(CANVAS_HELP_ID);
-    if (help !== null) help.textContent = canvasHelpText(store.get().nestLayer !== null);
+    if (help !== null)
+      help.textContent = canvasHelpText(store.get().nestLayer !== null, store.get().view === '3d');
     renderer?.canvas.setAttribute('aria-label', t('app.canvasLabel'));
   });
   tutorial = createTutorialGlue({
@@ -733,6 +781,13 @@ async function boot(): Promise<void> {
         rememberUiScale(storage, percent as UiScale);
       },
       onToggleView: () => toggleView(),
+      onView: (view) => void setView(view, true),
+      onRotate: (dir) => renderer?.rotateStep(dir),
+      onTilt: (dir) => renderer?.tiltStep(dir),
+      onQuality: (quality: QualityId) => {
+        renderer?.setQuality(quality);
+        rememberQuality(storage, quality);
+      },
       onStartTutorial: () => {
         if (store.get().introOpen) rememberIntroDismissed(storage);
         if (store.get().introOpen || !needsNewWorldConfirm(store.get().tick)) {
@@ -895,13 +950,28 @@ async function boot(): Promise<void> {
     const world = await c.whenWorld();
     // A renderer that cannot start (no WebGL) must not take the HUD, the worker or the clock
     // with it: the sim keeps running and the message is shown over the canvas area only.
-    let r: Renderer | null = null;
+    let r: ViewHost | null = null;
     try {
-      r = await Renderer.create(view, {
+      const r2d = await Renderer.create(view, {
         worldWidthCm: world.widthPu / PU_PER_CM,
         worldHeightCm: world.heightPu / PU_PER_CM,
         labels: rendererLabels(),
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      });
+      r = new ViewHost({
+        renderer2d: r2d,
+        // the three.js chunk is fetched on first use only (ADR-012 section 4.1)
+        load3d: () => import('@formicarium/render3d'),
+        parent: view,
+        worldWidthCm: world.widthPu / PU_PER_CM,
+        worldHeightCm: world.heightPu / PU_PER_CM,
+        quality: store.get().quality,
+        forced2d,
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        labels: rendererLabels,
+        prepareCanvas: (canvas) => makeCanvasReachable(view, canvas),
+        onSwitch: (v) => onViewSwitched(v),
+        onFallback: (reason) => onViewFallback(reason),
       });
     } catch (error) {
       store.set({
@@ -913,6 +983,13 @@ async function boot(): Promise<void> {
     }
     renderer = r;
     r?.setWorld(world);
+    // terrain and water (ADR-012 section 5): what arrived before the view existed, then the rest
+    if (r !== null) {
+      for (const part of c.terrainParts) r.setTerrain(part);
+      if (c.water !== null) r.setWater(c.water);
+    }
+    c.onTerrain((part) => r?.setTerrain(part));
+    c.onWater((water) => r?.setWater(water));
     if (r) makeCanvasReachable(view, r.canvas);
     applyNest(world);
     if (r !== null && window.matchMedia(PHONE_QUERY).matches) {
@@ -927,27 +1004,29 @@ async function boot(): Promise<void> {
         }),
       );
     }
-    r?.canvas.addEventListener('keydown', (e) => {
-      const hasNest = store.get().nestLayer !== null;
-      // Tab is never taken (it moves focus, WCAG 2.1.2); N switches the view (window handler).
-      // Escape leaves the canvas for the tools toggle.
-      if (
-        hasNest &&
-        e.key === 'Escape' &&
-        inspect.get().target === null &&
-        store.get().tool !== 'inspect' &&
-        store.get().tool !== 'blueprint'
-      ) {
-        // (with an inspect card open, or the inspect or blueprint tool on, Escape is the tool's first)
-        (
-          document.getElementById('btn-tools-toggle') ?? document.getElementById('btn-menu')
-        )?.focus();
-      }
-    });
+    const bindEscape = (canvas: HTMLCanvasElement, signal: AbortSignal): void =>
+      listenOn(canvas, signal, 'keydown', (e) => {
+        const hasNest = store.get().nestLayer !== null;
+        // Tab is never taken (it moves focus, WCAG 2.1.2); N switches the view (window handler).
+        // Escape leaves the canvas for the tools toggle.
+        if (
+          hasNest &&
+          e.key === 'Escape' &&
+          inspect.get().target === null &&
+          store.get().tool !== 'inspect' &&
+          store.get().tool !== 'blueprint'
+        ) {
+          // (with an inspect card open, or the inspect or blueprint tool on, Escape is the tool's first)
+          (
+            document.getElementById('btn-tools-toggle') ?? document.getElementById('btn-menu')
+          )?.focus();
+        }
+      });
     Object.assign(globalThis, {
       __formicarium: {
         client: c,
         renderer: r,
+        view: r,
         stats,
         store,
         colony,
@@ -1011,7 +1090,7 @@ async function boot(): Promise<void> {
       store.set({ founding: model, foundingInput: input });
       if (!model.siteChosen) r?.setSiteMarker(null);
       const help = document.getElementById(CANVAS_HELP_ID);
-      if (help !== null) help.textContent = canvasHelpText(st.nestLayer !== null);
+      if (help !== null) help.textContent = canvasHelpText(st.nestLayer !== null, st.view === '3d');
     };
     const pickSiteAt = (xCm: number, yCm: number): void => {
       const w = c.world;
@@ -1191,71 +1270,63 @@ async function boot(): Promise<void> {
     store.subscribe((s) => syncOverlays(s.overlays));
     war.subscribe(() => syncOverlays(store.get().overlays));
 
-    const controls =
-      r === null
-        ? null
-        : attachControls({
-            target: (r as Renderer).canvas,
-            renderer: r as Renderer,
-            // the brush paints the surface fields: in the nest view the primary pointer pans
-            getTool: () =>
-              r?.currentViewLayer === 0 && store.get().tool === 'brush'
-                ? 'brush'
-                : store.get().tool === 'blueprint' && r?.currentViewLayer !== 0
-                  ? 'select'
-                  : 'pan',
-            onSelect: (phase, x, y) => {
-              const sec = r?.soilSection;
-              if (r === null || sec === null || sec === undefined) return;
-              const cell = r.screenToCell(x, y, phase !== 'start');
-              if (cell === null) return;
-              const s = bp.get();
-              if (phase === 'start')
-                bp.set({ ...discarded(), status: { kind: 'idle' }, drag: { a: cell, b: cell } });
-              else if (phase === 'move') {
-                if (s.drag !== null) bp.set({ drag: { a: s.drag.a, b: cell } });
-              } else {
-                const a = s.drag?.a ?? cell;
-                bp.set({ drag: null });
-                makeDraft(a, cell);
-              }
-            },
-            getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
-            onStroke: (points) => {
-              const s = store.get();
-              if (s.warObserver) return; // watching: there is no colony of yours to paint for
-              const intent: IntentPayload = {
-                kind: 'brush',
-                pheromone: s.brushType,
-                colony: playerColonyOf(war.get().panel) ?? COLONY,
-                layer: 0,
-                strength: s.brushStrength,
-                radiusCells: s.brushRadius,
-                points,
-              };
-              c.send(intent);
-              tutorial?.noteStroke(s.brushType, s.brushRadius, points);
-              // Show the stroke at once: it only reaches the field when its tick runs (never, while
-              // paused). The preview fades out when the real field has caught up.
-              (r as Renderer).addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
-              stats.brushIntents++;
-            },
-            onSpaceTap: () => c.setPaused(!store.get().paused),
-            onTap: (x, y) => {
-              if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
-              const st = store.get();
-              if (
-                (r as Renderer).currentViewLayer === 0 &&
-                canPickSite(st.foundingInput, st.founding)
-              ) {
-                const w = (r as Renderer).screenToWorld(x, y);
-                pickSiteAt(w.x, w.y); // the queen waits for a site: a click on the ground picks it
-                return;
-              }
-              const layer = (r as Renderer).layerAtPoint(x, y);
-              if (layer !== null) showLayer(layer);
-            },
-          });
+    const controlOptions = (): Omit<ControlsOptions, 'target' | 'renderer'> => ({
+      // the brush paints the surface fields: in the nest view the primary pointer pans
+      getTool: () =>
+        r?.currentViewLayer === 0 && store.get().tool === 'brush'
+          ? 'brush'
+          : store.get().tool === 'blueprint' && r?.currentViewLayer !== 0
+            ? 'select'
+            : 'pan',
+      onSelect: (phase, x, y) => {
+        const sec = r?.soilSection;
+        if (r === null || sec === null || sec === undefined) return;
+        const cell = r.screenToCell(x, y, phase !== 'start');
+        if (cell === null) return;
+        const s = bp.get();
+        if (phase === 'start')
+          bp.set({ ...discarded(), status: { kind: 'idle' }, drag: { a: cell, b: cell } });
+        else if (phase === 'move') {
+          if (s.drag !== null) bp.set({ drag: { a: s.drag.a, b: cell } });
+        } else {
+          const a = s.drag?.a ?? cell;
+          bp.set({ drag: null });
+          makeDraft(a, cell);
+        }
+      },
+      getBrushRadiusCm: () => store.get().brushRadius * FIELD_CELL_CM,
+      onStroke: (points) => {
+        const s = store.get();
+        if (s.warObserver) return; // watching: there is no colony of yours to paint for
+        const intent: IntentPayload = {
+          kind: 'brush',
+          pheromone: s.brushType,
+          colony: playerColonyOf(war.get().panel) ?? COLONY,
+          layer: 0,
+          strength: s.brushStrength,
+          radiusCells: s.brushRadius,
+          points,
+        };
+        c.send(intent);
+        tutorial?.noteStroke(s.brushType, s.brushRadius, points);
+        // Show the stroke at once: it only reaches the field when its tick runs (never, while
+        // paused). The preview fades out when the real field has caught up.
+        (r as ViewHost).addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
+        stats.brushIntents++;
+      },
+      onSpaceTap: () => c.setPaused(!store.get().paused),
+      onTap: (x, y) => {
+        if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
+        const st = store.get();
+        if ((r as ViewHost).currentViewLayer === 0 && canPickSite(st.foundingInput, st.founding)) {
+          const w = (r as ViewHost).screenToWorld(x, y);
+          pickSiteAt(w.x, w.y); // the queen waits for a site: a click on the ground picks it
+          return;
+        }
+        const layer = (r as ViewHost).layerAtPoint(x, y);
+        if (layer !== null) showLayer(layer);
+      },
+    });
 
     // Inspect: a click (not a drag) with the inspect tool, or Enter at the view centre, picks the
     // nearest entity of the viewed layer, else a food pile, else a nest zone; empty ground closes.
@@ -1284,7 +1355,7 @@ async function boot(): Promise<void> {
     });
     let pendingPick: { xCm: number; yCm: number; radiusCm: number } | null = null;
     const requestPick = (xCm: number, yCm: number, radiusPx: number): void => {
-      pendingPick = { xCm, yCm, radiusCm: radiusPx / (r as Renderer).camera.zoom };
+      pendingPick = { xCm, yCm, radiusCm: radiusPx / (r as ViewHost).camera.zoom };
     };
     // On a phone the inspect card takes the bottom (or the left) of the view: bring the picked
     // thing into the free area that is left, once the card has been laid out and measured.
@@ -1331,8 +1402,7 @@ async function boot(): Promise<void> {
       closeInspect();
     };
     pickSink = resolvePick;
-    if (r !== null) {
-      const canvas = r.canvas;
+    const bindPicking = (canvas: HTMLCanvasElement, signal: AbortSignal): void => {
       let press: {
         id: number;
         x: number;
@@ -1344,10 +1414,10 @@ async function boot(): Promise<void> {
       let pressTimer: ReturnType<typeof setTimeout> | undefined;
       const pickAtClient = (cx: number, cy: number, kind: 'mouse' | 'touch'): void => {
         const box = canvas.getBoundingClientRect();
-        const w = (r as Renderer).screenToWorld(cx - box.left, cy - box.top);
+        const w = (r as ViewHost).screenToWorld(cx - box.left, cy - box.top);
         requestPick(w.x, w.y, PICK_RADIUS_PX[kind]);
       };
-      canvas.addEventListener('pointerdown', (e) => {
+      listenOn(canvas, signal, 'pointerdown', (e) => {
         if (!e.isPrimary) {
           if (press) press.moved = true; // a second finger: a pinch, not a click
           clearTimeout(pressTimer);
@@ -1377,7 +1447,7 @@ async function boot(): Promise<void> {
           }, LONG_PRESS_MS);
         }
       });
-      canvas.addEventListener('pointermove', (e) => {
+      listenOn(canvas, signal, 'pointermove', (e) => {
         if (
           press?.id === e.pointerId &&
           Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_SLOP_PX
@@ -1386,11 +1456,11 @@ async function boot(): Promise<void> {
           clearTimeout(pressTimer);
         }
       });
-      canvas.addEventListener('pointercancel', () => {
+      listenOn(canvas, signal, 'pointercancel', () => {
         press = null;
         clearTimeout(pressTimer);
       });
-      canvas.addEventListener('pointerup', (e) => {
+      listenOn(canvas, signal, 'pointerup', (e) => {
         const p = press;
         press = null;
         clearTimeout(pressTimer);
@@ -1399,7 +1469,48 @@ async function boot(): Promise<void> {
         if (store.get().tool !== 'inspect') return;
         pickAtClient(e.clientX, e.clientY, e.pointerType === 'touch' ? 'touch' : 'mouse');
       });
-    }
+    };
+
+    /** Controls and listeners of the canvas that is shown; rebuilt when the view switches. */
+    let controls: { frame(dtMs: number): void; dispose(): void } | null = null;
+    let bound: AbortController | null = null;
+    const bindView = (): void => {
+      controls?.dispose();
+      bound?.abort();
+      bound = new AbortController();
+      controls = null;
+      if (r === null) return;
+      const three = r.active3d;
+      controls =
+        three !== null && r.module3d !== null
+          ? r.module3d.attachControls3D({
+              ...controlOptions(),
+              target: three.canvas,
+              renderer: three,
+            })
+          : attachControls({ ...controlOptions(), target: r.canvas, renderer: r.renderer2d });
+      bindPicking(r.canvas, bound.signal);
+      bindEscape(r.canvas, bound.signal);
+    };
+    bindView();
+    onViewSwitched = (view) => {
+      store.set({ view, view3d: 'ready' });
+      bindView();
+      // the nest soil goes to the active renderer only: ask for it again
+      soilNest = -1;
+      syncSoil();
+      syncBlueprintPreview();
+      syncInsets();
+      const help = document.getElementById(CANVAS_HELP_ID);
+      if (help !== null)
+        help.textContent = canvasHelpText(store.get().nestLayer !== null, view === '3d');
+      if (document.activeElement === document.body) focusCanvas();
+    };
+    // The remembered view (or `?view=3d|2d`, for links and tests). The tutorial's spotlights are
+    // laid out for the flat view, so it starts in 2D.
+    const asked = new URLSearchParams(location.search).get('view');
+    const startView = asked === '3d' || asked === '2d' ? asked : savedView(storage);
+    if (startView === '3d' && params.tutorial === null) void setView('3d', false);
 
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;
@@ -1555,13 +1666,25 @@ async function boot(): Promise<void> {
   }
 }
 
+/** `addEventListener` that goes away with the signal (the controls of a canvas that is hidden). */
+function listenOn<K extends keyof HTMLElementEventMap>(
+  target: HTMLElement,
+  signal: AbortSignal,
+  type: K,
+  listener: (e: HTMLElementEventMap[K]) => void,
+): void {
+  target.addEventListener(type, listener, { signal });
+}
+
 /** The canvas takes keyboard focus and says what it is and how to drive it. */
 function makeCanvasReachable(view: HTMLElement, canvas: HTMLCanvasElement): void {
-  const help = document.createElement('p');
-  help.id = CANVAS_HELP_ID;
-  help.className = 'sr-only';
-  help.textContent = `${t('app.canvasHelp')} ${t('inspect.canvasHelp')}`;
-  view.appendChild(help);
+  if (document.getElementById(CANVAS_HELP_ID) === null) {
+    const help = document.createElement('p');
+    help.id = CANVAS_HELP_ID;
+    help.className = 'sr-only';
+    help.textContent = `${t('app.canvasHelp')} ${t('inspect.canvasHelp')}`;
+    view.appendChild(help);
+  }
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'application');
   canvas.setAttribute('aria-label', t('app.canvasLabel'));

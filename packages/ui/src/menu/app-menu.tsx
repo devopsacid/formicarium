@@ -5,6 +5,8 @@ import { focusableIn, type FocusHandlers } from '../release-focus.ts';
 import { LanguageSwitch } from './language-switch.tsx';
 import { ThemeSwitch } from '../theme/theme-switch.tsx';
 import { UI_SCALES } from './ui-scale.ts';
+import type { QualityId } from '../view3d/view3d-settings.ts';
+import { QUALITIES } from '../view3d/view3d-settings.ts';
 import { useBand } from '../layout/band.ts';
 import { Sheet } from '../layout/phone.tsx';
 import './menu.css';
@@ -21,6 +23,8 @@ export interface MenuHandlers extends FocusHandlers {
   onRestartTutorial?(): void;
   onTips?(on: boolean): void;
   onTipsReset?(): void;
+  /** The 3D quality preset changed (the app applies it to the 3D view and remembers it). */
+  onQuality?(quality: QualityId): void;
 }
 
 /**
@@ -132,6 +136,31 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
           </span>
         </div>
       </div>
+      {handlers.onQuality && state.view3d !== 'unavailable' && (
+        <div class="menu-row" id="quality-setting">
+          <div class="seg" role="group" aria-labelledby="menu-quality-label">
+            <span id="menu-quality-label" class="seg-label">
+              {t('view3d.quality')}
+            </span>
+            <span class="seg-buttons">
+              {QUALITIES.map((q) => (
+                <button
+                  type="button"
+                  key={q}
+                  id={`menu-quality-${q}`}
+                  aria-pressed={state.quality === q}
+                  onClick={() => {
+                    store.set({ quality: q });
+                    handlers.onQuality?.(q);
+                  }}
+                >
+                  {t(`view3d.quality.${q}`)}
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
+      )}
       {handlers.onStartTutorial && (
         <div class="menu-row" id="tutorial-menu">
           {state.tutorialStatus === 'never' || state.tutorialStatus === 'done' ? (

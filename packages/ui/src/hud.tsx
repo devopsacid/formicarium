@@ -37,6 +37,7 @@ import {
 import { BRUSH_TYPES, OVERLAY_VAR, overlayDescKey, overlayLabelKey } from './overlay-meta.ts';
 import { aliveSummary } from './war/war-format.ts';
 import { ViewToggle } from './view-toggle.tsx';
+import { CameraButtons, ViewModeToggle, type View3dHandlers } from './view3d/view3d-controls.tsx';
 import { WarBanner, WarDrawer, WarNotice, WarOverlayColony } from './war/war-panel.tsx';
 import type { WarStore } from './war/war-store.ts';
 
@@ -45,7 +46,7 @@ export interface TimeHandlers extends FocusHandlers {
   onSpeed(level: SpeedLevel): void;
 }
 
-export interface HudHandlers extends TimeHandlers, MenuHandlers {
+export interface HudHandlers extends TimeHandlers, MenuHandlers, View3dHandlers {
   /** Download the input log of the run (FLG1). */
   onExportLog(): void;
   /** Start another world (the page reloads with the choice in its URL). */
@@ -193,6 +194,8 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
           handlers.onToggleView?.();
         }}
       />
+      <ViewModeToggle state={state} handlers={handlers} />
+      <CameraButtons state={state} handlers={handlers} />
       <button
         type="button"
         id="btn-reset-view"

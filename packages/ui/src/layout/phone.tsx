@@ -16,6 +16,7 @@ import { t, tt, type MessageKey } from '../i18n/index.ts';
 import { BRUSH_TYPES, OVERLAY_VAR, overlayDescKey, overlayLabelKey } from '../overlay-meta.ts';
 import { releaseFocus, type FocusHandlers } from '../release-focus.ts';
 import { ViewToggle } from '../view-toggle.tsx';
+import { CameraButtons, ViewModeToggle, type View3dHandlers } from '../view3d/view3d-controls.tsx';
 import './phone.css';
 
 /** Brush size and strength steppers move by these amounts (the sliders of the desktop panel). */
@@ -264,11 +265,12 @@ export function LayersButton(props: { state: HudState; store: HudStore; handlers
 export function ZoomStack(props: {
   state: HudState;
   store: HudStore;
-  handlers: FocusHandlers & {
-    onZoom?(factor: number): void;
-    onResetView(): void;
-    onToggleView?(): void;
-  };
+  handlers: FocusHandlers &
+    View3dHandlers & {
+      onZoom?(factor: number): void;
+      onResetView(): void;
+      onToggleView?(): void;
+    };
 }) {
   const { state, store, handlers } = props;
   return (
@@ -309,6 +311,8 @@ export function ZoomStack(props: {
       >
         {t('view.resetShort')}
       </button>
+      <ViewModeToggle state={state} handlers={handlers} />
+      <CameraButtons state={state} handlers={handlers} />
       <ViewToggle
         state={state}
         onToggle={(e) => {

@@ -79,6 +79,24 @@ export const WAR_SCENARIOS_ENABLED = true;
 export const LIVING_SCENARIOS_ENABLED = true;
 
 /**
+ * ENV scenarios (`scenarios-env.json`, ADR-012 section 3.3): L. niger on a biome's terrain. `app`
+ * ones are accepted in `?scenario=` and offered in the World dialog; the bench and golden ones are
+ * for the tools. The scenario-table test keeps ids, capacities and biomes equal to the data
+ * package's `ENV_SCENARIOS`.
+ */
+export const ENV_SCENARIO_TABLE = [
+  { id: 'env-garden', capacity: 8192, biome: 'garden', app: true },
+  { id: 'env-forest', capacity: 8192, biome: 'forest_floor', app: true },
+  { id: 'env-steppe', capacity: 8192, biome: 'steppe', app: true },
+  { id: 'env-urban', capacity: 8192, biome: 'urban', app: true },
+  { id: 'bench-20k-terrain', capacity: 65_536, biome: 'garden', app: false },
+  { id: 'env-golden', capacity: 2048, biome: 'garden', app: false },
+] as const;
+
+/** The terrain sim is merged (S-TER) and the views draw it: the four environments are offered. */
+export const ENV_SCENARIOS_ENABLED = true;
+
+/**
  * The tutorial's two worlds (docs/design/tutorial-and-hints.md section 1.6). `?scenario=` accepts
  * them, but the World menu does not list them.
  */
@@ -90,6 +108,7 @@ export const KNOWN_SCENARIOS: readonly string[] = [
   ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIO_TABLE.map((s) => s.id) : []),
   ...(WAR_SCENARIOS_ENABLED ? WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
   ...(NEST_SCENARIOS_ENABLED ? NEST_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
+  ...(ENV_SCENARIOS_ENABLED ? ENV_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id) : []),
   ...TUTORIAL_SCENARIOS,
 ];
 
@@ -107,7 +126,8 @@ export function capacityFor(scenario: string, antCount: number | undefined): num
     SCENARIO_TABLE.find((s) => s.id === scenario) ??
     LIVING_SCENARIO_TABLE.find((s) => s.id === scenario) ??
     WAR_SCENARIO_TABLE.find((s) => s.id === scenario) ??
-    NEST_SCENARIO_TABLE.find((s) => s.id === scenario);
+    NEST_SCENARIO_TABLE.find((s) => s.id === scenario) ??
+    ENV_SCENARIO_TABLE.find((s) => s.id === scenario);
   const own = row?.capacity ?? FALLBACK_CAPACITY;
   const wanted = antCount === undefined ? 0 : Math.ceil(antCount * 1.25);
   return Math.min(MAX_CAPACITY, Math.max(own, wanted));

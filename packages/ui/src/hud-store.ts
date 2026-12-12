@@ -7,6 +7,7 @@ import {
   type SpeedLevel,
 } from '@formicarium/protocol';
 
+import type { QualityId, ViewMode } from './view3d/view3d-settings.ts';
 import type { ChapterId, StepId, TutorialStatus } from './tutorial/types.ts';
 import {
   initialFounding,
@@ -74,6 +75,12 @@ export interface HudState {
   layersOpen: boolean;
   /** UI scale in percent (80, 100, 125 or 150), applied by the app as `--ui-scale`. */
   uiScale: number;
+  /** The view shown: 2D (default) or the three.js 3D view (ADR-012 section 4.1). */
+  view: ViewMode;
+  /** The 3D chunk: `ready` (or not asked for yet), `loading`, or `unavailable` (no WebGL2, `?webgl=0`). */
+  view3d: 'ready' | 'loading' | 'unavailable';
+  /** The 3D quality preset (low on a coarse pointer unless the player raised it). */
+  quality: QualityId;
   /** Intents the worker has acknowledged (stroke feedback). */
   acks: number;
   /** Ants carrying food, food delivered and remaining (units), active field chunks. */
@@ -115,6 +122,8 @@ export interface HudState {
   livingScenarios: boolean;
   /** The menu offers the founding runs (`m2-founding`, `m2-nest`). */
   nestScenarios: boolean;
+  /** Offer the four environments (`env-*`, ADR-012) in the World dialog. */
+  envScenarios: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -158,6 +167,9 @@ export const initialHudState: HudState = {
   helpOpen: false,
   layersOpen: false,
   uiScale: 100,
+  view: '2d',
+  view3d: 'ready',
+  quality: 'medium',
   acks: 0,
   carrying: 0,
   delivered: 0,
@@ -182,6 +194,7 @@ export const initialHudState: HudState = {
   warScenarios: false,
   livingScenarios: false,
   nestScenarios: false,
+  envScenarios: false,
   scenario: 'trail-toy',
   seed: 1,
   draftScenario: 'trail-toy',

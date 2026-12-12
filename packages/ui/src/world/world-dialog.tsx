@@ -83,34 +83,42 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
           </div>
           <fieldset class="world-cards">
             <legend>{t('world.scenario')}</legend>
-            {worldChoices(state.warScenarios, state.livingScenarios, state.nestScenarios).map(
-              (c) => (
-                <label
-                  class="world-card"
-                  key={c.id}
-                  data-scenario={c.id}
-                  data-current={running === c.id}
-                  data-selected={state.draftScenario === c.id}
-                >
-                  <input
-                    type="radio"
-                    name="world-scenario"
-                    id={`world-scenario-${c.id}`}
-                    value={c.id}
-                    checked={state.draftScenario === c.id}
-                    onChange={() => store.set({ draftScenario: c.id })}
-                  />
-                  <span class="world-card-title">
-                    {t(c.title)}
-                    <span class={`world-tag world-tag-${c.tag}`}>{t(TAG_KEY[c.tag])}</span>
-                    {running === c.id && (
-                      <span class="world-tag world-tag-current">{t('world.current')}</span>
-                    )}
-                  </span>
-                  <span class="world-card-desc">{t(c.desc)}</span>
-                </label>
-              ),
-            )}
+            {worldChoices(
+              state.warScenarios,
+              state.livingScenarios,
+              state.nestScenarios,
+              state.envScenarios,
+            ).map((c) => (
+              <label
+                class="world-card"
+                key={c.id}
+                data-scenario={c.id}
+                data-current={running === c.id}
+                data-selected={state.draftScenario === c.id}
+              >
+                <input
+                  type="radio"
+                  name="world-scenario"
+                  id={`world-scenario-${c.id}`}
+                  value={c.id}
+                  checked={state.draftScenario === c.id}
+                  onChange={() => store.set({ draftScenario: c.id })}
+                />
+                <span class="world-card-title">
+                  {t(c.title)}
+                  <span class={`world-tag world-tag-${c.tag}`}>{t(TAG_KEY[c.tag])}</span>
+                  {c.biome !== undefined && (
+                    <span class="world-tag world-tag-biome" data-biome={c.biome}>
+                      {t(`biome.${c.biome}.name`)}
+                    </span>
+                  )}
+                  {running === c.id && (
+                    <span class="world-tag world-tag-current">{t('world.current')}</span>
+                  )}
+                </span>
+                <span class="world-card-desc">{t(c.desc)}</span>
+              </label>
+            ))}
           </fieldset>
           <details class="world-advanced">
             <summary>{t('world.advanced')}</summary>

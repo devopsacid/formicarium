@@ -6,7 +6,6 @@ import {
   type SlotViews,
   type WorldObjects,
 } from '@formicarium/protocol';
-import type { Renderer } from '@formicarium/render';
 import {
   continueTarget,
   createHintEngine,
@@ -35,6 +34,13 @@ import {
 } from '@formicarium/ui';
 import { CHAPTERS, PHONE_QUERY } from '@formicarium/ui';
 import type { SimClient } from './client/sim-client.ts';
+import type { ViewHost } from './client/view-host.ts';
+
+/** The part of the view the tutorial reads: both renderers have it (ADR-012 section 4.1). */
+type Renderer = Pick<
+  ViewHost,
+  'canvas' | 'camera' | 'currentViewLayer' | 'lookAt' | 'screenToWorld'
+>;
 import { safeRect } from './safe-rect.ts';
 
 /** CSS selectors of the anchor ids of docs/design/tutorial-and-hints.md section 2.4. */

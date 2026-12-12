@@ -34,6 +34,19 @@ export type {
 export { PHONE_QUERY, SHORT_QUERY, bandOf, currentBand, matchesQuery } from './layout/band.ts';
 export type { Band } from './layout/band.ts';
 export { ViewToggle, viewToggleLabel } from './view-toggle.tsx';
+export { CameraButtons, ViewModeToggle } from './view3d/view3d-controls.tsx';
+export type { View3dHandlers } from './view3d/view3d-controls.tsx';
+export {
+  QUALITIES,
+  ROTATE_STEP_DEG,
+  defaultQuality,
+  rememberQuality,
+  rememberView,
+  savedQuality,
+  savedView,
+  stepPitchDeg,
+} from './view3d/view3d-settings.ts';
+export type { QualityId, ViewMode } from './view3d/view3d-settings.ts';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
 export { ColonyDrawer } from './panel/colony-panel.tsx';
@@ -161,3 +174,4 @@ export type {
   TutorialStatus,
 } from './tutorial/types.ts';
 export type { HintFacts } from './hints/types.ts';
+export { SURFACE_KEYS, surfaceKey } from './view3d/surface-names.ts';

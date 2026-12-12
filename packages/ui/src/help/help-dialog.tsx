@@ -17,6 +17,8 @@ const SHORTCUTS: readonly { caps: readonly Cap[]; what: MessageKey }[] = [
   { caps: [{ key: 'help.cap.space' }], what: 'help.key.pause' },
   { caps: [{ key: 'help.cap.arrows' }, { text: 'WASD' }, { text: '+ −' }], what: 'help.key.move' },
   { caps: [{ text: '0' }, { key: 'help.cap.home' }], what: 'help.key.fit' },
+  { caps: [{ text: 'Q' }, { text: 'E' }], what: 'help.key.rotate' },
+  { caps: [{ text: 'R' }, { text: 'F' }], what: 'help.key.tilt' },
   { caps: [{ text: '1–4' }], what: 'help.key.overlays' },
   { caps: [{ text: 'V' }], what: 'help.key.pan' },
   { caps: [{ text: 'B' }], what: 'help.key.brush' },

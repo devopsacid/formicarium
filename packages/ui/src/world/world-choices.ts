@@ -1,12 +1,17 @@
 import type { MessageKey } from '../i18n/index.ts';
 
-export type WorldTag = 'toy' | 'war' | 'watch' | 'bench' | 'colony';
+export type WorldTag = 'toy' | 'war' | 'watch' | 'bench' | 'colony' | 'env';
+
+/** Biome ids, as `BIOME_IDS` of the protocol (ADR-012 section 5); their names are `biome.<id>.name`. */
+export type BiomeName = 'garden' | 'forest_floor' | 'steppe' | 'urban';
 
 export interface WorldChoiceDef {
   id: string;
   title: MessageKey;
   desc: MessageKey;
   tag: WorldTag;
+  /** The environment of the world (shown by its name on the card). */
+  biome?: BiomeName;
 }
 
 const TOYS: readonly WorldChoiceDef[] = [
@@ -53,6 +58,38 @@ const NESTS: readonly WorldChoiceDef[] = [
     title: 'world.scenario.m2-nest',
     desc: 'world.desc.m2-nest',
     tag: 'colony',
+  },
+];
+
+/** The four environments (ADR-012 section 3.2), each a colony of L. niger on its own terrain. */
+const ENVS: readonly WorldChoiceDef[] = [
+  {
+    id: 'env-garden',
+    title: 'world.scenario.env-garden',
+    desc: 'world.desc.env-garden',
+    tag: 'env',
+    biome: 'garden',
+  },
+  {
+    id: 'env-forest',
+    title: 'world.scenario.env-forest',
+    desc: 'world.desc.env-forest',
+    tag: 'env',
+    biome: 'forest_floor',
+  },
+  {
+    id: 'env-steppe',
+    title: 'world.scenario.env-steppe',
+    desc: 'world.desc.env-steppe',
+    tag: 'env',
+    biome: 'steppe',
+  },
+  {
+    id: 'env-urban',
+    title: 'world.scenario.env-urban',
+    desc: 'world.desc.env-urban',
+    tag: 'env',
+    biome: 'urban',
   },
 ];
 
@@ -107,11 +144,13 @@ export function worldChoices(
   warScenarios: boolean,
   livingScenarios = false,
   nestScenarios = false,
+  envScenarios = false,
 ): readonly WorldChoiceDef[] {
   return [
     ...TOYS,
     ...(livingScenarios ? LIVING : []),
     ...(nestScenarios ? NESTS : []),
+    ...(envScenarios ? ENVS : []),
     ...(warScenarios ? WARS : []),
   ];
 }
@@ -122,4 +161,5 @@ export const TAG_KEY: Record<WorldTag, MessageKey> = {
   watch: 'world.tag.watch',
   bench: 'world.tag.bench',
   colony: 'world.tag.colony',
+  env: 'world.tag.env',
 };

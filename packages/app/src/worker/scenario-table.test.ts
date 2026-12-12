@@ -1,5 +1,7 @@
 import {
   ALL_SCENARIOS,
+  BIOMES,
+  ENV_SCENARIOS,
   LIVING_SCENARIOS,
   NEST_SCENARIOS,
   SCENARIOS,
@@ -8,6 +10,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   FALLBACK_CAPACITY,
+  ENV_SCENARIOS_ENABLED,
+  ENV_SCENARIO_TABLE,
   KNOWN_SCENARIOS,
   LIVING_SCENARIOS_ENABLED,
   LIVING_SCENARIO_TABLE,
@@ -32,6 +36,7 @@ describe('scenario table (main thread copy of data facts)', () => {
       ...(LIVING_SCENARIOS_ENABLED ? LIVING_SCENARIOS.map((s) => s.id) : []),
       ...WAR_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
       ...NEST_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
+      ...ENV_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id),
       ...TUTORIAL_SCENARIOS,
     ]);
   });
@@ -88,6 +93,24 @@ describe('scenario table (main thread copy of data facts)', () => {
     }
     for (const t of NEST_SCENARIO_TABLE)
       expect(KNOWN_SCENARIOS.includes(t.id)).toBe(NEST_SCENARIOS_ENABLED && t.app);
+  });
+
+  it('matches the environment scenarios of the data package and offers the four playable ones', () => {
+    expect(ENV_SCENARIO_TABLE.map((s) => s.id)).toEqual(ENV_SCENARIOS.map((s) => s.id));
+    for (const s of ENV_SCENARIOS) {
+      const row = ENV_SCENARIO_TABLE.find((t) => t.id === s.id);
+      expect(row?.capacity, s.id).toBe(s.capacityAnts);
+      expect(row?.biome, s.id).toBe(s.biome);
+      expect(capacityFor(s.id, undefined)).toBe(s.capacityAnts);
+      expect(KNOWN_SCENARIOS.includes(s.id)).toBe(ENV_SCENARIOS_ENABLED && row?.app === true);
+    }
+    expect(ENV_SCENARIO_TABLE.filter((s) => s.app).map((s) => s.id)).toEqual([
+      'env-garden',
+      'env-forest',
+      'env-steppe',
+      'env-urban',
+    ]);
+    for (const b of BIOMES) expect(b.status).toBe('playable');
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {
