@@ -28,7 +28,10 @@ import type { MessageKey } from './en.ts';
  *   alarm (pheromone) -> poplach  territory -> územie          colony -> kolónia
  *   pavement ants -> mravce dláždicové (TODO(sk-review))
  *   tutorial -> tutoriál          tip (hint) -> tip            berry -> bobuľa
- *   3D view -> 3D pohľad         tilt -> nakláňať             steppe -> step   (TODO(sk-review))
+ *   3D view -> 3D pohľad         tilt -> nakláňať             steppe -> step   (approved 2026-12-12)
+ *   view (setting) -> pohľad     ground (inspect card) -> terén (not "zem")   water depth -> hĺbka vody
+ *   courtyard (urban biome) -> nádvorie      forest floor -> lesná pôda      dry crust -> suchá kôra
+ *   log (on the ground) -> kmeň na zemi      (these view, terrain and biome terms: approved 2026-12-12)
  *   crumb -> omrvinka             step -> krok                 recruitment -> nábor   (TODO(sk-review))
  * Plural messages are `one|few|many` ("1 | 2 až 4 | 0 a 5+"), see `plural()` in index.ts.
  */
@@ -337,9 +340,9 @@ export const sk: Record<MessageKey, string> = {
   'inspect.zone.kind': 'Druh',
   'inspect.zone.size': 'Veľkosť',
   'inspect.zone.sizeValue': '{w} × {h} cm',
-  'inspect.ground.title': 'Terén', // TODO(sk-review): ground (the inspected spot of the terrain); alternative "Zem"
+  'inspect.ground.title': 'Terén',
   'inspect.ground.surface': 'Povrch',
-  'inspect.ground.water': 'Hĺbka vody', // TODO(sk-review): water depth
+  'inspect.ground.water': 'Hĺbka vody',
   'inspect.ground.depthValue': '{value} cm',
   'inspect.zone.0': 'Všeobecná',
   'inspect.zone.1': 'Komora kráľovnej',
@@ -946,8 +949,10 @@ export const sk: Record<MessageKey, string> = {
   'hint.region': 'Tipy a správy z tutoriálu',
   'tutorial.end.dialog': 'Tutoriál',
   // 3D view, quality, environments (ADR-012 section 4, lane UI-3D).
-  // TODO(sk-review): pohľad (view), nakláňať (tilt), step (steppe), spraš (loess), nádvorie (courtyard),
-  // lesná pôda (forest floor), suchá kôra (dry crust), kmeň na zemi (log) are first-pass terms.
+  // Approved by the owner's native review 2026-12-12: pohľad (view), nakláňať (tilt), step (steppe),
+  // nádvorie (courtyard), lesná pôda (forest floor), suchá kôra (dry crust), kmeň na zemi (log),
+  // terén (ground card), povrch (surface), hĺbka vody (water depth).
+  // TODO(sk-review): spraš (loess, in world.desc.env-steppe) is still a first-pass term.
   'view3d.toggle': '3D pohľad',
   'view3d.short': '3D',
   'view3d.toggleOff': 'Zobraziť 3D pohľad',
@@ -956,7 +961,7 @@ export const sk: Record<MessageKey, string> = {
   'view3d.group': 'Uhol kamery',
   'view3d.rotateLeft': 'Otočiť pohľad doľava',
   'view3d.rotateRight': 'Otočiť pohľad doprava',
-  'view3d.tiltUp': 'Sklopiť nahor, pohľad zhora', // TODO(sk-review)
+  'view3d.tiltUp': 'Sklopiť nahor, pohľad zhora',
   'view3d.tiltDown': 'Sklopiť nadol, pohľad k obzoru',
   'view3d.setting': 'Pohľad',
   'view3d.setting.3d': '3D',
@@ -974,12 +979,12 @@ export const sk: Record<MessageKey, string> = {
   'view3d.toast.contextLost': 'Grafická karta sa resetovala a 3D pohľad sa neobnovil. Späť v 2D.',
   'view3d.toast.slow': '3D pohľad je na tomto zariadení príliš pomalý. Späť v 2D.',
   'help.key.rotate': 'Otáčať 3D pohľad',
-  'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol', // TODO(sk-review)
+  'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol',
   'world.tag.env': 'Prostredie',
   'biome.garden.name': 'Záhrada',
-  'biome.forest_floor.name': 'Lesná pôda', // TODO(sk-review)
-  'biome.steppe.name': 'Step', // TODO(sk-review)
-  'biome.urban.name': 'Nádvorie', // TODO(sk-review)
+  'biome.forest_floor.name': 'Lesná pôda',
+  'biome.steppe.name': 'Step',
+  'biome.urban.name': 'Nádvorie',
   'world.scenario.env-garden': 'Kolónia v záhrade',
   'world.desc.env-garden':
     'Trávnik s kvetinovými záhonmi, kameňmi, dláždeným chodníkom s prasklinami a jazierkom. Dážď robí kaluže.',
@@ -1001,7 +1006,7 @@ export const sk: Record<MessageKey, string> = {
   'surface.stone': 'Kameň',
   'surface.gravel': 'Štrk',
   'surface.sand': 'Piesok',
-  'surface.log': 'Kmeň na zemi', // TODO(sk-review)
+  'surface.log': 'Kmeň na zemi',
   'surface.root': 'Koreň',
   'surface.plant': 'Rastlina',
   'surface.paving': 'Dlažba',
@@ -1009,6 +1014,6 @@ export const sk: Record<MessageKey, string> = {
   'surface.wall': 'Múr',
   'surface.floor': 'Podlaha',
   'surface.water': 'Voda',
-  'surface.dry_crust': 'Suchá kôra', // TODO(sk-review)
+  'surface.dry_crust': 'Suchá kôra',
   'surface.trunk': 'Kmeň stromu',
 };

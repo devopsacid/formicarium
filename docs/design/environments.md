@@ -828,7 +828,7 @@ sýpka (granary), hrabanka (forest litter), superkolónia (supercolony). Rows ma
 | --- | --- | --- |
 | `biome.garden.name` | Garden and meadow | Záhrada a lúka |
 | `biome.garden.blurb` | A Central European lawn with flower beds, stones and plants full of aphids: mild weather, easy digging, plenty of neighbours. | Stredoeurópsky trávnik so záhonmi, kameňmi a rastlinami plnými vošiek: mierne počasie, ľahké kopanie a veľa susedov. |
-| `biome.forest_floor.name` | Forest floor | Lesná hrabanka (TODO(sk-review)) |
+| `biome.forest_floor.name` | Forest floor | Lesná hrabanka (proposal; shipped as "Lesná pôda", see the note below) |
 | `biome.forest_floor.blurb` | Shady conifer forest with logs, roots and deep needle litter, where wood ants build sun-warmed mounds and farm aphids high in the trees. | Tienistý ihličnatý les s kmeňmi, koreňmi a hrubou vrstvou ihličia, kde si lesné mravce stavajú slnkom vyhrievané kopce a chovajú vošky vysoko v korunách stromov. |
 | `biome.steppe.name` | Dry steppe | Suchá step |
 | `biome.steppe.blurb` | Hot, open grassland on loess and sand: seeds fall in summer, the midday sun burns, and a storm can bring shallow tunnels down. | Horúca otvorená step na spraši a piesku: v lete padajú semená, napoludnie páli slnko a búrka dokáže zrútiť plytké chodby. |
@@ -840,6 +840,13 @@ Notes for the client lane: "spraš" is Slovak for loess; "hrabanka" is the fores
 glossary has "kopček" for the small soil mound of the garden. The SK blurbs use "hniezda" in the
 urban line as "nest sites" in general; if the glossary's "mravenisko" is wanted, use "škáry na
 mraveniská" (TODO(sk-review)).
+
+Resolved 2026-12-12 (owner's native review): the shipped biome names in `sk.ts` are approved as
+they are: "Záhrada", "Lesná pôda" (forest floor, in place of the "Lesná hrabanka" proposed
+above), "Step" and "Nádvorie" (urban). Also approved: the surface names "Suchá kôra" and
+"Kmeň na zemi", the ground card "Terén" (kept over "Zem"), "Povrch", "Hĺbka vody", the 3D tilt
+wording and "Pohľad" (view setting). The blurbs above are not in the catalog yet and stay open,
+as do "spraš" and "kopec".
 
 ---
 
@@ -954,7 +961,8 @@ mraveniská" (TODO(sk-review)).
       Argentine ant's lower temperature limits outdoors.
 - [ ] Wood-ant mound: heat-core threshold (2,000 workers) and 22 °C; typical mound size in
       Central Europe.
-- [ ] SK names and blurbs (§8), especially "Lesná hrabanka" and "kopec".
+- [x] SK biome names (§8): approved 2026-12-12 as shipped ("Lesná pôda", "Step", "Nádvorie").
+- [ ] SK blurbs (§8), "spraš" and "kopec".
 - [ ] Storm-time infiltration per kind (§11.6) and the 2 mm flow threshold of `runoffFlowFraction` (§11.1).
 - [ ] Wall footing depth 100 cm (§11.2).
 
