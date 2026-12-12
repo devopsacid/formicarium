@@ -459,7 +459,7 @@ async function boot(): Promise<void> {
     } else if (loadParamRejected(location.search)) loadNote = { key: 'saves.toast.empty' };
   }
   /** Called with each frame's slot views while a pick is pending (set once the client is up). */
-  let pickSink: ((views: SlotViews) => void) | null = null;
+  let pickSink: ((views: SlotViews | null) => void) | null = null;
   /** A phone's first framing runs two frames after the renderer is up (the tutorial waits for it). */
   let cameraFramingPending = false;
   const focusCanvas = (): void => renderer?.canvas.focus({ preventScroll: true });
@@ -1381,7 +1381,7 @@ async function boot(): Promise<void> {
         }),
       );
     };
-    const resolvePick = (views: SlotViews): void => {
+    const resolvePick = (views: SlotViews | null): void => {
       const p = pendingPick;
       pendingPick = null;
       if (p === null || r === null) return;
@@ -1390,7 +1390,8 @@ async function boot(): Promise<void> {
         keepInView(p.xCm, p.yCm);
       };
       const layer = r.currentViewLayer;
-      const hit = pickEntity(views, layer, p.xCm, p.yCm, p.radiusCm);
+      // before the first snapshot (a world still waiting for its founding) there is no entity to pick
+      const hit = views === null ? null : pickEntity(views, layer, p.xCm, p.yCm, p.radiusCm);
       if (hit !== null) return pickTarget({ kind: 'entity', id: hit.id });
       const world = c.world;
       const pile = pickPile(world?.piles ?? [], layer, p.xCm, p.yCm, p.radiusCm);
@@ -1633,10 +1634,8 @@ async function boot(): Promise<void> {
       acquire: () => c.reader.acquire(),
       render: (frame, now) => {
         r?.render(frame, now);
-        if (frame !== null) {
-          pickSink?.(frame.latest);
-          tutorial?.noteFrame(frame.latest);
-        }
+        pickSink?.(frame === null ? null : frame.latest);
+        if (frame !== null) tutorial?.noteFrame(frame.latest);
       },
       release: () => c.reader.release(),
       before: (now) => {

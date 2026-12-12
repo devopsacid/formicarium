@@ -337,9 +337,9 @@ export const sk: Record<MessageKey, string> = {
   'inspect.zone.kind': 'Druh',
   'inspect.zone.size': 'Veľkosť',
   'inspect.zone.sizeValue': '{w} × {h} cm',
-  'inspect.ground.title': 'Terén',
+  'inspect.ground.title': 'Terén', // TODO(sk-review): ground (the inspected spot of the terrain); alternative "Zem"
   'inspect.ground.surface': 'Povrch',
-  'inspect.ground.water': 'Hĺbka vody',
+  'inspect.ground.water': 'Hĺbka vody', // TODO(sk-review): water depth
   'inspect.ground.depthValue': '{value} cm',
   'inspect.zone.0': 'Všeobecná',
   'inspect.zone.1': 'Komora kráľovnej',
