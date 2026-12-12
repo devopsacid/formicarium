@@ -38,6 +38,12 @@ export { CameraButtons, ViewModeToggle } from './view3d/view3d-controls.tsx';
 export type { View3dHandlers } from './view3d/view3d-controls.tsx';
 export {
   QUALITIES,
+  clearFallback,
+  rememberFallback,
+  savedFallback,
+  VIEW_MODES,
+  DEFAULT_VIEW,
+  chosenView,
   ROTATE_STEP_DEG,
   defaultQuality,
   rememberQuality,

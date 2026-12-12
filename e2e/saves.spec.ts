@@ -355,6 +355,7 @@ test.describe('saves in Slovak', () => {
           localStorage: [
             { name: 'formicarium.intro.dismissed.v1', value: '1' },
             { name: LOCALE_KEY, value: 'sk' },
+            { name: 'formicarium.view.v1', value: '2d' },
           ],
         },
       ],

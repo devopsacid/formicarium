@@ -274,6 +274,7 @@ test.describe('layout', () => {
       hasTouch: true,
       isMobile: true,
     });
+    await ctx.addInitScript(() => localStorage.setItem('formicarium.view.v1', '2d')); // flat view
     const page = await ctx.newPage();
     await page.goto('/');
     await expect(page.locator('#btn-pause')).toBeVisible();

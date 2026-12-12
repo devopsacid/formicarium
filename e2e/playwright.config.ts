@@ -33,6 +33,10 @@ export default defineConfig({
           localStorage: [
             { name: 'formicarium.intro.dismissed.v1', value: '1' },
             { name: 'formicarium.hints.v1', value: JSON.stringify({ enabled: false }) },
+            // 3D is the default view (owner decision 2026-12-12). The specs written for the flat
+            // view pin the player's setting to 2D here; view-default.spec.ts and the 3D cases of
+            // ui3d.spec.ts opt out or choose 3D themselves.
+            { name: 'formicarium.view.v1', value: '2d' },
           ],
         },
       ],

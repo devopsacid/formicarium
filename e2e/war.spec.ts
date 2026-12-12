@@ -528,6 +528,7 @@ test('screenshots for review', async ({ browser, browserName }) => {
               origin: new URL(process.env['E2E_BASE'] ?? 'http://localhost:4173').origin,
               localStorage: [
                 { name: 'formicarium.intro.dismissed.v1', value: '1' },
+                { name: 'formicarium.view.v1', value: '2d' },
                 { name: 'formicarium.locale.v1', value: lang },
               ],
             },

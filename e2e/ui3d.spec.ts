@@ -187,7 +187,9 @@ test.describe('terrain and water in the real app (2D, the default)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('2D is the default and nothing of the 3D view has loaded', async ({ page }) => {
+  test('a player who chose 2D starts flat and nothing of the 3D view has loaded', async ({
+    page,
+  }) => {
     const scripts: string[] = [];
     page.on('response', (r) => {
       if (r.request().resourceType() === 'script') scripts.push(r.url());
@@ -197,7 +199,7 @@ test.describe('terrain and water in the real app (2D, the default)', () => {
     expect(await host(page, (h) => h.mode)).toBe('2d');
     expect(await host(page, (h) => h.renderer3d === null)).toBe(true);
     expect(await page.locator('canvas[data-renderer="3d"]').count()).toBe(0);
-    expect(await page.evaluate((k) => localStorage.getItem(k), KEYS.view)).toBeNull();
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEYS.view)).toBe('2d');
     const before = scripts.length;
     await to3d(page);
     // the chunk came over the network on first use
@@ -366,7 +368,12 @@ test.describe('2D / 3D toggle', () => {
     await expect.poll(() => host(page, (h) => h.mode), { timeout: 20_000 }).toBe('2d');
     await expect(page.locator('#saves-toast-text')).toContainText('graphics card was reset');
     await expect(page.locator('#btn-view-3d')).toHaveAttribute('aria-pressed', 'false');
-    expect(await page.evaluate((k) => localStorage.getItem(k), KEYS.view)).toBe('2d');
+    // a lost context leaves the device note, so the next visit starts flat and silent
+    expect(await page.evaluate(() => localStorage.getItem('formicarium.view.fallback.v1'))).toBe(
+      'context-lost',
+    );
+    // a fallback is not the player's pick: their saved 3D choice stays (ADR-012 addendum 2026-12-12)
+    expect(await page.evaluate((k) => localStorage.getItem(k), KEYS.view)).toBe('3d');
   });
 });
 

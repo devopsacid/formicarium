@@ -958,6 +958,9 @@ export const sk: Record<MessageKey, string> = {
   'view3d.rotateRight': 'Otočiť pohľad doprava',
   'view3d.tiltUp': 'Sklopiť nahor, pohľad zhora', // TODO(sk-review)
   'view3d.tiltDown': 'Sklopiť nadol, pohľad k obzoru',
+  'view3d.setting': 'Pohľad',
+  'view3d.setting.3d': '3D',
+  'view3d.setting.2d': '2D',
   'view3d.quality': 'Kvalita 3D',
   'view3d.quality.low': 'Nízka',
   'view3d.quality.medium': 'Stredná',

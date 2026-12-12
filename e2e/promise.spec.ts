@@ -59,6 +59,7 @@ test('a painted food trail to a pile brings more pickups there than the same run
   test.skip(browserName === 'firefox', 'a sim property, checked in chromium and webkit');
   test.setTimeout(240_000);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await ctx.addInitScript(() => localStorage.setItem('formicarium.view.v1', '2d')); // flat-view test
 
   // control: nothing painted
   const control = await ctx.newPage();

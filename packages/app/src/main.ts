@@ -72,6 +72,10 @@ import {
   rememberView,
   savedQuality,
   savedView,
+  chosenView,
+  clearFallback,
+  rememberFallback,
+  savedFallback,
   type QualityId,
   type ViewMode,
   createInspectStore,
@@ -545,7 +549,17 @@ async function boot(): Promise<void> {
   let afterLayer: () => void = () => undefined;
   /** The view switched between 2D and 3D (set once the client is up; it rebinds the controls). */
   let onViewSwitched: (view: ViewMode) => void = () => undefined;
-  /** 3D was wanted but the page is in 2D: say why, and forget a choice that cannot work here. */
+  /**
+   * True while the start-up attempt at the default 3D runs for a player who never chose a view:
+   * a browser that cannot do WebGL2 then starts in 2D without a toast on every visit.
+   */
+  let implicitStart = false;
+  /**
+   * 3D was wanted but the page is in 2D: say why. The saved choice is never overwritten (owner
+   * decision 2026-12-12: 3D is the default and a device problem is not the player's pick), so
+   * a slow or context-lost fallback leaves a separate device note so later visits start in 2D
+   * silently until the player picks 3D again.
+   */
   const onViewFallback = (reason: FallbackReason): void => {
     const key = {
       unavailable: 'view3d.toast.unavailable',
@@ -558,7 +572,8 @@ async function boot(): Promise<void> {
       view: '2d',
       view3d: reason === 'unavailable' || reason === 'forced' ? 'unavailable' : 'ready',
     });
-    if (reason !== 'forced') rememberView(storage, '2d');
+    if (reason === 'slow' || reason === 'context-lost') rememberFallback(storage, reason);
+    if (implicitStart && (reason === 'unavailable' || reason === 'forced')) return;
     savesToast(savesStore, 'info', { key: key[reason] });
   };
   const showLayer = (layer: number): void => {
@@ -580,7 +595,10 @@ async function boot(): Promise<void> {
     if (want === '3d' && host.mode !== '3d') store.set({ view3d: 'loading' });
     const got = await host.setMode(want);
     if (store.get().view3d === 'loading') store.set({ view3d: 'ready' });
-    if (remember && got === want) rememberView(storage, got);
+    if (remember && got === want) {
+      rememberView(storage, got);
+      if (got === '3d') clearFallback(storage);
+    }
   };
   const toggleView = (): void => {
     const nest = store.get().nestLayer;
@@ -1520,8 +1538,19 @@ async function boot(): Promise<void> {
     // The remembered view (or `?view=3d|2d`, for links and tests). The tutorial's spotlights are
     // laid out for the flat view, so it starts in 2D.
     const asked = new URLSearchParams(location.search).get('view');
-    const startView = asked === '3d' || asked === '2d' ? asked : savedView(storage);
-    if (startView === '3d' && params.tutorial === null) void setView('3d', false);
+    // a slow or context-lost fallback left a device note: start flat and silent until 3D is picked
+    const startView =
+      asked === '3d' || asked === '2d'
+        ? asked
+        : savedFallback(storage) !== null
+          ? '2d'
+          : savedView(storage);
+    if (startView === '3d' && params.tutorial === null) {
+      implicitStart = asked === null && chosenView(storage) === null;
+      void setView('3d', false).finally(() => {
+        implicitStart = false;
+      });
+    }
 
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !wantsShortcuts(e.target)) return;

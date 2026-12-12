@@ -5,8 +5,8 @@ import { focusableIn, type FocusHandlers } from '../release-focus.ts';
 import { LanguageSwitch } from './language-switch.tsx';
 import { ThemeSwitch } from '../theme/theme-switch.tsx';
 import { UI_SCALES } from './ui-scale.ts';
-import type { QualityId } from '../view3d/view3d-settings.ts';
-import { QUALITIES } from '../view3d/view3d-settings.ts';
+import type { QualityId, ViewMode } from '../view3d/view3d-settings.ts';
+import { QUALITIES, VIEW_MODES } from '../view3d/view3d-settings.ts';
 import { useBand } from '../layout/band.ts';
 import { Sheet } from '../layout/phone.tsx';
 import './menu.css';
@@ -25,6 +25,8 @@ export interface MenuHandlers extends FocusHandlers {
   onTipsReset?(): void;
   /** The 3D quality preset changed (the app applies it to the 3D view and remembers it). */
   onQuality?(quality: QualityId): void;
+  /** The player picked the 3D or 2D view in the settings (the app switches and remembers it). */
+  onView?(view: ViewMode): void;
 }
 
 /**
@@ -136,6 +138,29 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
           </span>
         </div>
       </div>
+      {handlers.onView && state.view3d !== 'unavailable' && (
+        <div class="menu-row" id="view-setting">
+          <div class="seg" role="group" aria-labelledby="menu-view-label">
+            <span id="menu-view-label" class="seg-label">
+              {t('view3d.setting')}
+            </span>
+            <span class="seg-buttons">
+              {VIEW_MODES.map((v) => (
+                <button
+                  type="button"
+                  key={v}
+                  id={`menu-view-${v}`}
+                  aria-pressed={state.view === v}
+                  disabled={state.view3d === 'loading'}
+                  onClick={() => handlers.onView?.(v)}
+                >
+                  {t(`view3d.setting.${v}`)}
+                </button>
+              ))}
+            </span>
+          </div>
+        </div>
+      )}
       {handlers.onQuality && state.view3d !== 'unavailable' && (
         <div class="menu-row" id="quality-setting">
           <div class="seg" role="group" aria-labelledby="menu-quality-label">

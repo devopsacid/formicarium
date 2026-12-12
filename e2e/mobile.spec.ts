@@ -51,6 +51,7 @@ async function device(
   });
   // (not storageState: Firefox races its own navigation to the origin) seed the keys once per context
   const seed: [string, string][] = [
+    ['formicarium.view.v1', '2d'], // these specs test the flat view
     ...(opts.intro ? [] : ([['formicarium.intro.dismissed.v1', '1']] as [string, string][])),
     ...(opts.lang ? ([['formicarium.locale.v1', opts.lang]] as [string, string][]) : []),
   ];

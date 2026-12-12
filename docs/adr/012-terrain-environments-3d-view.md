@@ -2377,3 +2377,42 @@ the golden hash.
 - Screenshots: `/home/claude/share/formicarium-m0/r3d-polish/` (garden piles close up in both
   themes, the ground card in 2D and 3D on dry and wet ground, the slice with a blueprint and a
   marked cell).
+
+## Addendum 2026-12-12: 3D default by owner decision (frontend-dev, lane `view-default`)
+
+The owner replaced "2D default, 3D opt-in" with "let the person choose in settings, 3D (default) or 2D".
+This addendum supersedes the sentences of "UI-3D as built" that say 2D is the default, that
+the remembered choice starts at 2D, and that a fallback resets the remembered choice.
+
+- **Default.** With no remembered choice (and no `?view=`) the page starts in 3D on desktop and on
+  phones (`DEFAULT_VIEW` in `view3d-settings.ts`; `savedView` returns it, the new `chosenView` returns the
+  stored pick or null). The 2D canvas is up first and the 3D chunk (lazy, about 154 KB gzip) loads behind it, so the
+  first paint is the flat view and the toggle shows its busy state while the chunk loads. Phones keep
+  the `low` quality preset by default and can raise it.
+- **Setting.** The menu has a "View" row (`#view-setting`, buttons `#menu-view-3d` and `#menu-view-2d`,
+  keys `view3d.setting*`) next to the quality row. It calls the same `onView` handler as the quick toggle
+  and reads `HudState.view`, so the two stay in sync; both write `formicarium.view.v1`. The row hides where
+  3D is unavailable (like the quality row) and is disabled while the chunk loads.
+- **Fallbacks** (no WebGL2, `?webgl=0`, failed start, context lost, slow) still return to 2D with the
+  existing toast, with one change: **a fallback never writes `formicarium.view.v1`.** The key now holds
+  only what the player picked, and a device problem is not a pick; overwriting it would turn a default
+  or an explicit 3D into a silent 2D. A slow or context-lost fallback instead leaves
+  a separate device note, `formicarium.view.fallback.v1` (`slow` or `context-lost`), so later visits
+  start in 2D silently; an explicit 3D pick (menu or toggle) clears the note and tries 3D again, and
+  `?view=3d` ignores the note (lead's ruling, same day). Second
+  change: for a player with no stored choice and no `?view=`, the start-up attempt that fails for
+  `unavailable` or `forced` is silent (a toast on every visit to a browser without WebGL would be
+  noise; the toggle shows its unavailable state and the View row is hidden). An explicit choice
+  (stored 3D, `?view=3d`, a click on the toggle) still gets the toast.
+- **Tutorial.** Still starts in 2D whatever is stored and never writes the key. Leaving the tutorial
+  goes through a page load of an ordinary world, which applies the stored or default view, so the
+  player's view returns without extra code.
+- **Tests.** Unit: `view3d-settings.test.ts` (default 3D, `chosenView`, unreadable storage).
+  e2e: new `e2e/view-default.spec.ts`; `e2e/playwright.config.ts` now pins `formicarium.view.v1 = 2d` in the
+  default storage state so the specs written for the flat view keep testing it, and `ui3d.spec.ts`
+  asserts the pin and that a fallback leaves a saved 3D choice in place.
+- **Main-entry size rule (owner decision 2026-12-12).** The owner accepted the growth of the main
+  entry to about 231 KB gzip (+7.5 KB over c0caff5, above the old 5 KB spike gate). New rule: the
+  main entry may grow by at most +5 KB gzip per lane from here, measured against the previous main;
+  the baseline is the size after this lane. This lane's own growth: 231,286 to 231,428 bytes gzip,
+  +142 bytes (the View row, one setting helper, two toast conditions).

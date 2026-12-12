@@ -117,6 +117,7 @@ test.describe('themes', () => {
   test('follow prefers-color-scheme when nothing is chosen', async ({ browser }) => {
     for (const scheme of ['light', 'dark'] as const) {
       const ctx = await browser.newContext({ colorScheme: scheme });
+      await ctx.addInitScript(() => localStorage.setItem('formicarium.view.v1', '2d')); // 2D canvas theme
       const page = await ctx.newPage();
       await open(page, TRAIL);
       expect(await themeAttr(page)).toBeNull();
