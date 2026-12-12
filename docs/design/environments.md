@@ -461,7 +461,7 @@ and stones that also make rooms safe. The real nest is mostly above ground in th
 | Source | Game form | Value (design) | Renewal and season | source | conf | note |
 | --- | --- | --- | --- | --- | --- | --- |
 | Honeydew of tree aphids | `honeydew` pile at each trunk base (one per trunk), until arboreal movement | 4 piles × 93.8 mg per game day, cap 188 mg (2 × the garden sugar pile) | game days 2–18 (April to October) | seifert2017, enwiki2026a | rel (diet), des (amounts) | The main food: honeydew is 0.65 of the *F. rufa* group diet, prey 0.30 (`seifert2017` Table 8); foraging is 0.50 in shrubs and trees (same table). Wood ants favour prey in the canopies near the nest (`enwiki2026a`). |
-| Prey (caterpillars, sawfly larvae, spiders, beetles) | `prey` piles, one near each log and two in the litter | 4 piles × 34 mg per game day, cap 68 mg (1.5 × garden) | all season; a caterpillar pulse in game days 5–9 (May–June) at × 2 | seifert2017, enwiki2026a | rel (diet), des | Voracious predators and scavengers (`enwiki2026a`). |
+| Prey (caterpillars, sawfly larvae, spiders, beetles) | `prey` piles, one near each log and two in the litter | 4 piles × 34 mg per game day, cap 68 mg (1.5 × garden), radius 15 cm (§12.5) | all season; a caterpillar pulse in game days 5–9 (May–June) at × 2 | seifert2017, enwiki2026a | rel (diet), des | Voracious predators and scavengers (`enwiki2026a`). |
 | Elaiosome seeds (violets, wood anemone) | `prey` at 2 small piles (fat and protein appendage) | 2 × 10 mg per game day | spring only, game days 1–5 | spec §6 | des | Seed dispersal by ants; a spring bonus. |
 | Near-nest herbs and litter for an *L. niger* founding (§12) | `nectar` 2 piles at 35–60 cm in the clearing (nectar and honeydew of aphids on clearing herbs, one game form); `prey` 3 piles at 40–70 cm, radius 20 cm (springtails, small arthropods in the litter) | nectar 2 × 46.9 mg per game day, cap 93.8 mg; prey 3 × 22.5 mg per game day, cap 45 mg (the garden's near piles) | all season (no calendar yet, §11.4 A2) | bwars2026a (aphid tending at the nest), design-env-numbers | des | Added 2026-12-12: without them the founding colony of *L. niger* starved in 19 of 20 seeds (§12). Removed or made `Formica`-only when the species picker (spec, after M5) gives the forest its own player. |
 | Resin (nest material, not food) | new item kind `resin` at conifer trunks | carried to the mound | all season | enwiki2026a | gen | Wood ants add conifer resin to the nest against microbes and for structure (`enwiki2026a`, citing Brütsch & Chapuisat 2014). Needs a carried type and a mechanic (Q8); cosmetic until then. |
@@ -1270,7 +1270,7 @@ Seeds 1–20, 28 game days (201,600 ticks) each, same probe before and after. "A
 | Environment | Alive before | Alive after | Median workers at gd 28 (alive seeds), after | Range | Deaths of the lost seeds |
 | --- | --- | --- | --- | --- | --- |
 | `env-garden` (unchanged) | 18 / 20 | 18 / 20 | 31.5 | 3–889 | seed 17 founding hazard (gd 0.5); seed 11 queen starved, 23 workers left |
-| `env-forest` | **3 / 20** (2–12 workers, no growth) | **19 / 20** | 74 | 20–604 | seed 17 founding hazard; before: 16 seeds starved out at gd 7 |
+| `env-forest` | **3 / 20** (2–12 workers, no growth) | **19 / 20** | 48 | 17–733 | seed 17 founding hazard; before: 16 seeds starved out at gd 7 |
 | `env-steppe` | **3 / 20** (2–6 workers) | **19 / 20** | 145 | 9–1,116 | seed 17 founding hazard; before: 13 more starved out (gd 7 to 26.5), 3 kept workers but lost the queen |
 | `env-urban` (unchanged) | 17 / 20 | 17 / 20 | 78 | 7–406 | seed 17 founding hazard; seed 4 starved out at gd 26.5; seed 9 queen starved, 1 worker left |
 
@@ -1300,7 +1300,7 @@ Hashes: the four legacy hashes, the 28 legacy-canonical digests, the four terrai
 `env-garden` golden (`66689978bc35b7d6`) do not move (no garden, urban, surface, tuning or
 generator input changed). The rain pins of `env-forest` and `env-steppe` in
 `sim/src/terrain/rain-pin.test.ts` move, because their pile tables are part of the state hash:
-forest `798ea1f0194c62d7` → `ff8e50213d07563b`, steppe `f411e3010200d37b` → `cd98c29f59369cec`.
+forest `798ea1f0194c62d7` → `7fb1e410ddb8c4ab`, steppe `f411e3010200d37b` → `cd98c29f59369cec`.
 `e2e/env-visual.spec.ts` now expects the forest colony at the storm (seed 3: 43 workers, 12 out,
 with the 20 cm prey patches of §12.4).
 
@@ -1325,5 +1325,44 @@ placeholder. The steppe keeps 40 cm. Balance, same probe, seeds 1–20, game day
 
 Smaller patches did not hurt; the colonies grew faster. A likely reading is that a small pile
 keeps the recruits' trail on one spot, so the trail holds, where a 40 cm pile spreads them; that
-is a guess, not measured. The `env-forest` rain pin moves again: `ff8e50213d07563b`.
+is a guess, not measured. The `env-forest` rain pin moved to `ff8e50213d07563b` (superseded in §12.5).
+
+### 12.5 Second follow-up: the far prey piles at 15 cm (2026-12-12)
+
+With `env-visual.spec.ts` fixed after 3D became the default view (main `343f58e`), the dark-theme
+3D gap garden/forest floor still measured **5.7** (Chromium, bound 6, owner target ≥ 6.5). Local
+measurements of the same test (Chromium, seed 3, tick 0, dark 3D, garden/forest floor):
+
+| Forest piles | Gap |
+| --- | --- |
+| no near piles (the far piles of §3.4 only) | 6.8 |
+| near prey only (3 × 20 cm) | 6.3 |
+| near nectar only (2 × 15 cm) | 6.1 |
+| both near rules (`40984e1`) | 5.7 |
+| near nectar 8 cm, near prey 10 cm | 6.5 |
+| near nectar 6 cm, near prey 8 cm | 6.6 |
+| both near rules, far prey 20 cm | 6.7 |
+| **both near rules, far prey 15 cm (this change)** | **7.1** |
+
+The start view is zoomed around the nest, so every pile marker in it counts, and the forest's
+large orange prey diamonds were what made it read like the garden. Shrinking the near piles does
+not work for play: at 6/8 cm the forest kept 16 of 20 colonies and at 8/10 cm also 16 (seeds 7,
+10, 19 lost or queenless), because the nanitics no longer find them. Shrinking the **far** prey
+piles (§3.4: caterpillars and sawfly larvae near logs and in the litter, 40 → **15 cm**; stock and
+renewal unchanged) does not touch the founding and keeps the gap well clear:
+
+| Far prey radius | Alive at gd 28 (seeds 1–20) | Median workers (alive) | Range | Seed 3 workers at the storm |
+| --- | --- | --- | --- | --- |
+| 40 cm (`40984e1`) | 19 / 20 | 74 | 20–604 | 43 |
+| 20 cm | 19 / 20 | 62 | 17–733 | 43 |
+| **15 cm (this change)** | **19 / 20** | **48** | 17–733 | 43 |
+
+Growth is a little slower (grown colonies find the small far piles less often), still above the
+garden's median of 31.5. The `env-forest` rain pin moves again: `7fb1e410ddb8c4ab`. A different
+marker look for prey per biome would be the art-side fix; it is not needed for the gate now.
+
+Full `env-visual.spec.ts` under the host lock, Chromium and WebKit: 36 passed. Smallest pair gap
+per view (Chromium; WebKit within 0.1): 2D dark 8.0 (garden/forest floor), 2D light 12.5
+(garden/steppe), 3D dark 7.1 (garden/forest floor), 3D light 9.0 (forest floor/steppe). Forest
+storm shot (seed 3): 58 ants. `fm nest env-forest --seeds 20`: F12b alive 19/20, F7 median 48.
 
