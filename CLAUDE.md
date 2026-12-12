@@ -21,6 +21,7 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 | `docs/adr/009-species-and-biomes.md`            | Playable species, biomes, New Game flow                                                                                                               |
 | `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                             |
 | `docs/adr/012-terrain-environments-3d-view.md`  | Terrain height map, biome files (garden, forest floor, steppe, urban), optional three.js 3D view (accepted, after M2)                                 |
+| `docs/adr/013-wasm-hot-path.md`                 | WASM hot path (M3-SPEED step W): Rust kernels over a shared arena, TS reference and fallback, differential test, CSP `'wasm-unsafe-eval'`             |
 | `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                       |
 
 Each ADR ends with dated addenda that record how the code deviates from the original text.
