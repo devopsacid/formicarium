@@ -18,7 +18,7 @@ const seed = async (page: Page, view: '2d' | '3d', lang: 'en' | 'sk' = 'en'): Pr
       localStorage.setItem('formicarium.quality.v1', 'low');
       localStorage.setItem('formicarium.locale.v1', l);
     },
-    [view, lang],
+    [view, lang] as [string, string],
   );
 };
 
