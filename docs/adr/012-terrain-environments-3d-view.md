@@ -2416,3 +2416,22 @@ the remembered choice starts at 2D, and that a fallback resets the remembered ch
   main entry may grow by at most +5 KB gzip per lane from here, measured against the previous main;
   the baseline is the size after this lane. This lane's own growth: 231,286 to 231,428 bytes gzip,
   +142 bytes (the View row, one setting helper, two toast conditions).
+
+## Addendum 2026-12-12: Slovak environment and 3D strings approved (architect, lane `adr-013`)
+
+The `TODO(sk-review)` items that the UI-3D addendum (§4, "Slovak strings that need a review") and
+the E-ENV exit evidence (item 3) list as open are closed for these terms. The owner approved them
+on 2026-12-12 after a native review, and commit `56447eb` removed their markers in
+`packages/ui/src/i18n/sk.ts` and recorded them in the glossary and in `docs/design/environments.md`
+(no translation text changed):
+
+- biome names "Záhrada", "Lesná pôda" (shipped in place of the proposal "Lesná hrabanka"), "Step"
+  and "Nádvorie";
+- surface names "Suchá kôra" (`surface.dry_crust`) and "Kmeň na zemi" (`surface.log`);
+- the ground card "Terén" (`inspect.ground.title`, kept over "Zem"), "Povrch" and "Hĺbka vody"
+  (`inspect.ground.water`);
+- the tilt wording (`view3d.tiltUp`, `help.key.tilt`, "nakláňať") and "Pohľad" for the view setting.
+
+Still open: "spraš" (loess, in `world.desc.env-steppe`, still marked in `sk.ts`), the biome blurbs
+(not in the catalog yet) and "kopec" (the wood-ant mound term), as `docs/design/environments.md`
+lists them.
