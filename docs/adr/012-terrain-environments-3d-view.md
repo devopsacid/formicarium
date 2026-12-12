@@ -2162,3 +2162,134 @@ toasts, the four environments in the World dialog and the en and sk keys. `SimCl
 - Slovak strings that need a review carry `TODO(sk-review)` in `sk.ts`: the biome names (Záhrada,
   Lesná pôda, Step, Nádvorie), `surface.dry_crust`, `surface.log`, `view3d.tiltUp`, `help.key.tilt`
   and the terms pohľad (view) and nakláňať (tilt), added to the glossary.
+
+## Addendum 2026-12-12: E-ENV exit evidence (developer, lane `e-env`)
+
+Checked on main `c2e6cac` plus this lane. Where this addendum and §10 differ, this addendum wins.
+
+### 1. What was built
+
+| Piece | Where |
+| --- | --- |
+| `env-garden` golden: scenario `env-golden` (already in `scenarios-env.json`, so no data row was added), seed 7, 9,600 ticks, capacity 2,048, no initial ants (one founding queen). Script `env-garden.script.json`: focus, two strokes over the pond (x 468 to 548 cm, y 469 cm) and over the paving (x 2 to 40 cm, y 375 cm) before the rain, speed 3x, pause and resume, then two strokes over the same pond and paving **during** the rain (ticks 7,400 and 7,800 of the rain's 7,200 to 8,640), focus. | `packages/tools/fixtures/golden/env-garden.{flg,flg.json,script.json}`; `pnpm golden:update:env`, chained into `pnpm golden:update` |
+| Node leg | `packages/tools/src/env-golden.test.ts`: replay from the header with every checkpoint, byte-for-byte rerun of the script, the run spans the rain with strokes before and during it, and the strokes are in the hash |
+| Browser leg | `e2e/env-golden.spec.ts` (`@golden`): the log is served by the test, the hash is read from the sidecar; Chromium, WebKit and Firefox |
+| Visual and rain pass | `e2e/env-visual.spec.ts` (section 4) |
+| Report-only emergence | `fm emergence-env`, `pnpm test:emergence:env`, `packages/tools/src/emergence-env.ts` (section 3) |
+| CI | `.github/workflows/ci.yml` (section 2) |
+| Zero allocation | `zero-alloc.test.ts`: the rain probe now runs `env-forest`, `env-steppe` and `env-urban` as well as `env-garden` and `bench-20k-terrain`; no bound changed (median under 300 B, p90 under 3,000 B per tick) and all five pass |
+
+**The `env-garden` final hash is `66689978bc35b7d6`** (97 checkpoints, data hash of `env-golden`).
+`pnpm golden:update` was run once and added only the three `env-garden.*` files: `git status` showed
+no other golden file touched, so the four legacy hashes are unchanged (trail-toy `cfcf824cd9eee1f0`,
+war-duel `e7cb84d54d7172a1`, m1-colony seed 3 `f04fd50efbf24d3e`, the m2-nest save). The browser run
+printed the same hash in all three browsers: `env golden replay chromium|firefox|webkit:
+{"ok":true,"checkpointsChecked":97,"endTick":9600,"finalHash":"66689978bc35b7d6"}` (about 0.4 s of
+worker time each). Firefox has no WebGL here, but the golden runs in the worker, so it needs none.
+
+### 2. CI
+
+- `Golden replay (Node)` also runs `fm replay .../env-garden.flg` and `env-golden.test.ts`; the three
+  `Golden replay (browser)` jobs pick the new spec up through `--grep @golden`.
+- The `Benchmark` job has a new step `Terrain cost, paired`: `fm bench-pair bench-20k-terrain
+  bench-20k-terrain --baseline-no-terrain --rounds 3`, written to the step summary. It fails only when
+  the median total delta is over **3.0 ms**. Proposed bound and why: the owner accepted +1.11 ms
+  (target +1.0), the idle-host runs scatter by about 0.3 ms, and a shared runner's pair showed single
+  rounds of +6 and +23 ms on this busy host; the median of three damps that, and three times the
+  accepted miss is far from a real regression (a doubled terrain cost would be +2 to +3 ms). Job
+  timeout 15 to 30 minutes for the extra three rounds. The bound is a proposal for the owner to move.
+- `Emergence`: `pnpm test:emergence:env` after the gate, report only (always exits 0).
+- The 3D and visual e2e suites (`view3d`, `ui3d`, `env-visual`) already run in the three-browser
+  `e2e` matrix job, which has no `continue-on-error`: they gate in all three browsers on CI, as §10
+  says. "Chromium gated, WebKit reported" from the lane brief is **not** how the matrix is set up;
+  `env-visual.spec.ts` follows it inside the spec instead: the pixel checks (not blank, biomes differ,
+  light brighter than dark) assert in Chromium only and are annotated and logged in WebKit and
+  Firefox, while the state checks (wet cells rise in the storm, workers out, no console or CSP error)
+  assert everywhere. Flip the matrix instead if WebKit should only be reported.
+
+### 3. Report-only emergence on garden terrain
+
+`fm emergence-env [--seeds N] [--warmup N] [--measure N] [--workers N]`. The terrain only exists for
+living scenarios, so the legacy two-source layouts cannot take a biome. The variant is
+`bench-20k-terrain` cut to 600 workers without brood, with two equal sugar piles at 80 cm (near) and
+160 cm (far) from the entrance line, placed over two of the four nest entrances. After 3,000 ticks of
+warm-up it counts the stock taken from each pile in the next 3,000, once on the garden terrain and
+once on the same world with the terrain systems off (`noTerrain`, the flat control). Seeds 1 to 10:
+
+| | pooled near share | mean | near pile wins |
+| --- | --- | --- | --- |
+| garden terrain | 43 % | 44 % | 5 of 10 |
+| flat control | 47 % | 48 % | 4 of 10 |
+
+So the terrain moves the share by -4 points, inside the seed scatter (the per-seed shares run from 2 %
+to 97 % in both rows). The finding is not about terrain: the living colony does **not** concentrate on
+the nearer pile in this layout even on flat ground (the legacy toy ants reach 95 %). The living
+colony's foraging has no shortest-path trail effect at this size and warm-up that this test can see.
+Reported, not gated, as §8 says. It should be read with the caveat that the nest's four entrances sit
+along one line, so "near" is only near the second entrance; a cleaner layout (one entrance) needs a
+scenario row, which this lane did not add. Open for the owner and the game designer.
+
+### 4. Browser pass (`e2e/env-visual.spec.ts`, screenshots in `/home/claude/share/formicarium-m0/e-env/`)
+
+Run in Chromium, WebKit and Firefox under the host lock: **52 passed, 2 skipped** (the two Firefox 3D
+cases, no WebGL), no console or CSP error. Seed 3, paused, whole 600 cm world framed.
+
+- **Four environments, both themes, 2D and 3D** (`<browser>-<biome>-<theme>-<2d|3d>.png`). Mean-colour
+  distance between every pair of biomes (RGB, 0 to 441), Chromium: 2D dark 8.8 to 27.3, 2D light 13.4
+  to 28.2, 3D dark 6.3 to 31.4, 3D light 10.9 to 14.6; the gate is more than 6. The closest pair is
+  garden and forest floor in the dark theme. WebKit's numbers match to the decimal. The dark theme
+  has a mean luma under 110 and the light theme over 110 in all four views.
+- **Rain, from saves the tools write** (`fm save` mid-way through each biome's heaviest default storm,
+  `<biome>-<theme>-rain-<2d|3d>.png`, loaded in the page and paused). Wet 16 cm cells at tick 0 and
+  in the storm: garden 48 and 391 (tick 94,896, 63 ants), forest floor 0 and 277 (tick 94,896),
+  steppe 0 and 3,192 (tick 120,816, 5 ants), urban 0 and 1,294 (tick 120,096, 72 ants); the garden
+  pond is the 48. The sim-side evidence that ants avoid or wade is the sweep, wading and drowning
+  tests of S-TER; the pass shows that the puddles exist and are drawn in the browser, and that the
+  workers are out in the same view. **The puddles are subtle on screen** (a tint over the ground in
+  2D, a darker, glossy patch in 3D); the owner may want a stronger water look from ART.
+- **Forest floor.** The founding colony of the forest floor has died out before the day-13 storm on
+  every seed tried (1 to 8): 13 ants at tick 20,000, 6 at 50,000, none at 90,000. Its storm shot
+  shows the puddles and the end-of-colony dialog (`forest_floor-<theme>-rain-dialog.png`), and a second
+  save at tick 20,000 shows its workers (`forest_floor-<theme>-workers-*.png`). This is a balance
+  finding for the game designer (food or climate of the forest floor, ADR-009), not an E-ENV change.
+- **Phone (390 x 844) and tablet (820 x 1180) emulation, both themes**, garden in 2D and 3D
+  (`device-<phone|tablet>-<theme>-<2d|3d>.png`): the 3D canvas fills the viewport width, no console
+  error. The existing `ui3d.spec.ts` covers the breakpoint bands and the 44 px buttons.
+- This was a scripted browser pass by the developer, not a separate `tester-ui` agent run; a
+  `tester-ui` review of the screenshots is still advised before the owner's look at the four worlds.
+
+### 5. §10 exit gate, item by item
+
+| §10 item | Result | Evidence |
+| --- | --- | --- |
+| Four environments run in the browser in 2D and 3D, visibly distinct terrain, rain makes puddles ants avoid or wade | **Met**, with the forest-floor colony note | section 4; sim half in S-TER (`sweep`, `wading`, `drowning` tests) |
+| `bench-20k-terrain` within budget (ruling: same world off and on, Code at most +0.5, Behaviour at most +0.5, Total at most +1.0 ms) | **Missed, accepted by the owner on 2026-12-12**; not fixed here | `fm bench-pair bench-20k-terrain bench-20k-terrain --baseline-no-terrain --rounds 5` on this host with the lock held and other lanes' processes around (load 2.0 before, 1.3 after): rounds +23.27, +1.47, +0.44, +6.14, +1.00 ms; **median +1.47 ms** (16.20 off, 17.67 on); phases: movement +0.80, decision +0.58, fields +0.06, physiology +0.03, interactions +0.02, so Code about +0.83 and Behaviour about +0.60. Rounds 1 and 4 are noise from the busy host. The ster-perf idle-host measurement of record is Code +0.67, Behaviour +0.39, Total +1.11 ms; this run is above it because the host was busy and is consistent with it within the scatter. The remaining cost goes to the M3-SPEED WASM step. CI reports the delta and fails over 3.0 ms (section 2) |
+| `env-garden` golden replays identically in Node and three browsers; four legacy hashes unchanged | **Met** | section 1; `legacy-hashes.test.ts`, `golden.test.ts`, `war-golden.test.ts`, `golden-save.test.ts` green in `pnpm check` |
+| Save, load and continue gives the same hash on `env-garden` during rain (ADR-007 §7) | **Met** (existing test, rerun) | `save-continue.test.ts`: `env-golden with saves before, during and after the rain` |
+| 3D e2e and visual suites green in Chromium and WebKit here; all three on CI | **Met here** (Chromium and WebKit full e2e run under the lock, see the lane report); CI runs all three, Firefox's 3D cases skip on this host and run the fallback test on CI | `view3d.spec.ts`, `ui3d.spec.ts`, `env-visual.spec.ts`. **Firefox without WebGL on CI**: GitHub's Firefox may have software WebGL; the specs skip the 3D cases when the browser has none, and the Firefox golden does not need it |
+| 3D chunk at most 250 KB gzip and lazy | **Met** | production build: `src-*.js` 617,482 B raw, **156,187 B gzip -9**; "nothing of the 3D view has loaded in 2D" asserted in `ui3d.spec.ts` |
+| tester-ui pass, desktop, tablet and phone, both themes | **Partly**: scripted pass done (section 4), no `tester-ui` agent run | `device-*` and `*-<theme>-*` screenshots |
+
+### 6. Deviations and items for the owner
+
+1. **Terrain speed budget: accepted miss** (Code +0.67, Total +1.11 ms idle; +1.47 ms median on the busy
+   host today). Nothing was tuned in this lane.
+2. **Main bundle +6 KB gzip over the old 5 KB spike gate, pending owner.** Production entry
+   `index-*.js` is now 745,080 B raw, **231,286 B gzip -9**, +7,545 B over main `c0caff5` (223,741 B);
+   UI-3D recorded +6,255 B, and the rest came in with ART and the later lanes. The lazy 3D chunk is
+   156,187 B against the 250 KB limit. The 5 KB figure measured the gesture change alone (§6.1 item 2);
+   the owner has not yet accepted the larger number.
+3. **R3D's "not done" list is still open** (R3D addendum §4): the `high` preset's shadow map; canvas
+   text, the blueprint rectangle preview, the inspected-cell marker, the climate overlay of rooms, war
+   rings and the store gauges in 3D; ground inspect (`surface.<kind>`). The 3D e2e covers what exists.
+   UI-3D's list (section 3 there) and its `TODO(sk-review)` Slovak strings are also open.
+4. **Firefox has no WebGL on this host.** On CI, 3D cases run when the Firefox build has WebGL and skip
+   with a reason otherwise; the owner may want the CI Firefox result checked once by hand.
+5. **Zero-alloc probe widened, not loosened** (all four environments now). **The CI terrain bound of
+   3.0 ms** and **the matrix gating of WebKit** (section 2) are proposals.
+6. **Forest-floor colony dies before the first heavy storm** and **the living colony shows no
+   shortest-path concentration on a flat or garden world** (section 3): both are for the game designer.
+7. Ownership: this lane also touched `package.json` (the `golden:update:env` and
+   `test:emergence:env` scripts), `packages/tools/src/{cli,emergence-env}.ts` and
+   `packages/tools/src/zero-alloc.test.ts`, which the brief did not list, because the emergence
+   variant and the probe rows live there. No data, sim, render, ui or protocol file changed.
