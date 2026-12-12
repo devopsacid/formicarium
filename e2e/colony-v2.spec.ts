@@ -211,8 +211,8 @@ for (const { mode, url } of STUB_V2_MODES) {
       );
       // (the stub streams terrain, which the 2D view now draws under the piles: the ground is no
       // longer one flat colour, so the piles are told from it by their own colours)
-      expect(near(centre, PREY)).toBe(true);
-      expect(near(diag, PREY)).toBe(false); // outside the diamond, inside where a disc would be
+      expect(near(centre ?? 0, PREY)).toBe(true);
+      expect(near(diag ?? 0, PREY)).toBe(false); // outside the diamond, inside where a disc would be
       await frame(page, 200, 60, 8);
       const shot2 = await page.screenshot({
         animations: 'allow',
@@ -221,7 +221,7 @@ for (const { mode, url } of STUB_V2_MODES) {
       });
       const offS = 0.65 * 12 * Math.sqrt(0.65) * 8;
       const [diagS] = await pixelsAt(page, shot2, [{ x: 100 + offS, y: 100 + offS }], 200);
-      expect(near(diagS, SUGAR)).toBe(true); // inside the sugar disc
+      expect(near(diagS ?? 0, SUGAR)).toBe(true); // inside the sugar disc
     });
   });
 }
