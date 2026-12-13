@@ -94,6 +94,7 @@ import {
   savesKeyFor,
   savesToast,
   onLocaleChange,
+  plural,
   rememberIntroDismissed,
   selectInspect,
   rememberLocale,
@@ -115,6 +116,7 @@ import {
   type StepId,
 } from '@formicarium/ui';
 import { createFrameLoop } from './client/frame-loop.ts';
+import { NestDetail } from './nest-detail.ts';
 import { createTutorialGlue, type TutorialGlue } from './tutorial-glue.ts';
 import { replayInWorker } from './client/replay-client.ts';
 import { ViewHost, type FallbackReason } from './client/view-host.ts';
@@ -661,6 +663,8 @@ async function boot(): Promise<void> {
     });
   };
   const colony = createColonyStore();
+  /** Room table, occupancy rows and task history of the nest view (nest-detail-view, ADR-014). */
+  const nestDetail = new NestDetail();
   // The war panel and the end banner start folded on a phone, like the other panels.
   const war = createWarStore({ open: !window.matchMedia(PHONE_QUERY).matches });
   const inspect = createInspectStore();
@@ -855,7 +859,21 @@ async function boot(): Promise<void> {
       policy: { onPolicy: (key, value) => client?.setPolicy(key, value) },
       inspect: {
         store: inspect,
-        handlers: { onClose: closeInspect, onLocate: (x, y) => renderer?.lookAt(x, y) },
+        handlers: {
+          onClose: closeInspect,
+          onLocate: (x, y) => renderer?.lookAt(x, y),
+          onLocateRoom: () => {
+            const target = inspect.get().target;
+            const mid = target?.kind === 'room' ? nestDetail.roomCentre(target.room) : null;
+            if (mid !== null && renderer?.mode === '2d') renderer.lookAt(mid.x, mid.y);
+          },
+          // Tag room: the Blueprint tool in room mode, then a click in the room tags it
+          onTagRoom: () => {
+            closeInspect();
+            store.set({ tool: 'blueprint' });
+            bp.set({ mode: 'room', ...discarded() });
+          },
+        },
       },
       blueprint: {
         store: bp,
@@ -1031,6 +1049,11 @@ async function boot(): Promise<void> {
               return name === undefined ? t('nest.room') : t(`nest.zone.${name}` as MessageKey);
             },
             groupLabel: () => t('room.chipsGroup'),
+            countOf: (id) => nestDetail.occupancy.antsIn(id),
+            observedOf: (id) => nestDetail.observedOf(id, performance.now()),
+            labelOf: (name, count) =>
+              count === null ? name : plural('room.chipLabel', count, { name }),
+            onActivate: (id) => openRoom(id, { keyboard: true }),
           });
     r?.setWorld(world);
     // terrain and water (ADR-012 section 5): what arrived before the view existed, then the rest
@@ -1089,11 +1112,18 @@ async function boot(): Promise<void> {
     });
     // Soil of the viewed nest (protocol 5): streamed while its view is open, drawn by the renderer.
     let soilNest = -1;
+    let openRoom: (
+      id: number,
+      opts: { keyboard: boolean; cell?: { x: number; y: number } },
+    ) => void = () => undefined;
+    let syncRoomViews: () => void = () => undefined;
     const syncSoil = (): void => {
       const layer = r?.currentViewLayer ?? 0;
       const want = layer === 0 ? -1 : layer - 2;
       if (want !== soilNest) {
         soilNest = want;
+        nestDetail.setNest(want);
+        if (want < 0) colony.set({ where: null });
         if (want < 0) c.stopSoil();
         else c.subscribeSoil(want);
       }
@@ -1106,12 +1136,23 @@ async function boot(): Promise<void> {
     };
     c.onSoil((soil) => {
       r?.setSoil(soil);
+      nestDetail.setSoil(soil);
       syncSoil();
       syncBlueprintPreview();
     });
     // Work marks (nest-detail-view 3.2): on in the nest view, off on the surface, remembered per view
     const workSync = new WorkMarksSync(storage);
     const badgePx = window.matchMedia('(pointer: coarse)').matches ? 12 : 11;
+    // per-room counts of the viewed nest (ADR-014): the chips read them each frame, the room
+    // card and the colony panel are refreshed here (the worker sends at most 2 per second)
+    c.onOccupancy((occ, tick) => {
+      nestDetail.applyOccupancy(occ, performance.now(), tick);
+      syncRoomViews();
+    });
+    c.onLoaded(() => {
+      nestDetail.history.clear();
+      colony.set({ history: [] });
+    });
     store.subscribe((st) => {
       r?.setClimateMode(st.roomColour);
       r?.setWorkMarks({ on: st.workMarks, isolate: st.workIsolate, badgePx });
@@ -1270,6 +1311,9 @@ async function boot(): Promise<void> {
     // Colony panel (protocol v3): shown only while a living colony runs. Inspect: `client.inspect(id)`.
     c.onColonyPanel((d) => {
       colony.set({ panel: d.living ? d.panel : null });
+      if (d.living && nestDetail.offerPanel(d.tick, d.panel))
+        colony.set({ history: nestDetail.chartHistory() });
+      syncRoomViews();
       if (d.living !== living) {
         living = d.living;
         updateFounding();
@@ -1391,9 +1435,16 @@ async function boot(): Promise<void> {
       inspect.set({ ...selectInspect(inspect.get(), target), ...(tables ? tablesOf(tables) : {}) });
       if (target.kind === 'entity') void c.inspect(target.id);
       else c.stopInspect();
-      if (target.kind === 'cell') c.inspectCell(target.nest, target.x, target.y);
+      // a room card keeps the clicked cell for its "Cell details" disclosure
+      const cellAt =
+        target.kind === 'cell'
+          ? target
+          : target.kind === 'room' && target.cell !== undefined
+            ? { nest: target.nest, ...target.cell }
+            : null;
+      if (cellAt !== null) c.inspectCell(cellAt.nest, cellAt.x, cellAt.y);
       else c.stopInspectCell();
-      r?.setCellMarker(target.kind === 'cell' ? { x: target.x, y: target.y } : null);
+      r?.setCellMarker(cellAt === null ? null : { x: cellAt.x, y: cellAt.y });
       if (window.matchMedia(PHONE_QUERY).matches) store.set({ debugOpen: false });
     };
     c.onInspect((res) => {
@@ -1437,6 +1488,43 @@ async function boot(): Promise<void> {
         }),
       );
     };
+    // Room card (nest-detail-view 3.3): a room of the viewed nest, from a click in it or Enter on its chip.
+    const refreshRoomCard = (): void => {
+      const target = inspect.get().target;
+      if (target === null || target.kind !== 'room') return;
+      const input = nestDetail.roomCardInput(target.room, colony.get().panel, performance.now());
+      if (input === null)
+        closeInspect(); // the room went away with a rebuild of the nest
+      else inspect.set({ room: input });
+    };
+    openRoom = (id, opts) => {
+      const layer = r?.currentViewLayer ?? 0;
+      if (r === null || layer === 0) return;
+      const input = nestDetail.roomCardInput(id, colony.get().panel, performance.now());
+      if (input === null) return;
+      select({
+        kind: 'room',
+        nest: layer - 2,
+        room: id,
+        ...(opts.cell === undefined ? {} : { cell: opts.cell }),
+      });
+      inspect.set({ room: input, focusCard: opts.keyboard });
+      // Centre the room (2D only: the 3D camera's lookAt moves over the ground, not along the
+      // slice, so there the slice stays framed as it is).
+      const mid = nestDetail.roomCentre(id);
+      if (mid !== null && r.mode === '2d') {
+        if (opts.keyboard) r.lookAt(mid.x, mid.y);
+        else keepInView(mid.x, mid.y);
+      }
+    };
+    const syncWhere = (): void => {
+      const w = nestDetail.whereView(colony.get().panel?.workersOutside ?? 0);
+      if (JSON.stringify(w) !== JSON.stringify(colony.get().where)) colony.set({ where: w });
+    };
+    syncRoomViews = () => {
+      syncWhere();
+      refreshRoomCard();
+    };
     const resolvePick = (views: SlotViews | null): void => {
       const p = pendingPick;
       pendingPick = null;
@@ -1452,6 +1540,20 @@ async function boot(): Promise<void> {
       const world = c.world;
       const pile = pickPile(world?.piles ?? [], layer, p.xCm, p.yCm, p.radiusCm);
       if (pile !== null) return pickTarget({ kind: 'pile', index: pile });
+      // a click inside a room of the viewed nest opens the room card (the cell rows move into it)
+      if (layer !== 0) {
+        const cell = r.cellOfNestPoint(p.xCm, p.yCm);
+        const room = cell === null ? null : r.roomAtCell(cell.x, cell.y);
+        if (
+          cell !== null &&
+          room !== null &&
+          isAirCell(cell.x, cell.y) &&
+          nestDetail.room(room.id)
+        ) {
+          openRoom(room.id, { keyboard: false, cell });
+          return;
+        }
+      }
       const zone = pickZone(world?.nests ?? [], layer, p.xCm, p.yCm);
       if (zone !== null) return pickTarget({ kind: 'zone', nest: zone.nest, zone: zone.zone });
       const cell = layer === 0 ? null : r.cellOfNestPoint(p.xCm, p.yCm);

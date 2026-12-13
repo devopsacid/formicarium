@@ -56,6 +56,10 @@ export interface RoomChipsOptions {
   countOf?: (roomId: number) => number | null;
   /** Observed uses that the tag does not name (dashed glyph squares), per room. */
   observedOf?: (roomId: number) => readonly GlyphName[];
+  /** Accessible name of a chip: the department name and, when known, the ants in the room. */
+  labelOf?: (name: string, count: number | null) => string;
+  /** Enter (or Space) on a focused chip: open that room. Chips never take the pointer. */
+  onActivate?: (roomId: number) => void;
 }
 
 interface Chip {
@@ -230,6 +234,7 @@ export class RoomChipsLayer {
       const count = document.createElement('span');
       count.className = 'chip-count';
       el.append(glyphSquare(glyphOfTag(r.tag), false), extra, name, count);
+      el.addEventListener('click', () => this.o.onActivate?.(r.id));
       this.root.appendChild(el);
       this.chips.set(r.id, { el, name, count, extra, tag: r.tag, paint: '' });
       this.widths.clear(); // a new chip: measure again
@@ -275,7 +280,8 @@ export class RoomChipsLayer {
     if (c.extra.childElementCount !== observed.length) {
       c.extra.replaceChildren(...observed.map((g) => glyphSquare(g, true)));
     }
-    c.el.setAttribute('aria-label', count === null ? name : `${name}: ${count}`);
+    const label = this.o.labelOf?.(name, count) ?? (count === null ? name : `${name}: ${count}`);
+    if (c.el.getAttribute('aria-label') !== label) c.el.setAttribute('aria-label', label);
   }
 
   private paintChip(c: Chip, p: PlacedChip | undefined): void {

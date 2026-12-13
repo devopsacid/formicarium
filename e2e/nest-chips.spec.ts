@@ -196,7 +196,7 @@ test.describe('room chips: geometry in the nest view', () => {
           expect(all[0]?.bg).toBe(scheme === 'dark' ? 'rgb(23, 19, 14)' : 'rgb(251, 246, 234)');
           // a full chip shows the department's name
           const full = all.filter((c) => c.level === 'full').map((c) => c.text.trim());
-          for (const t of full) expect(['Queen', 'Brood', 'Store']).toContain(t);
+          for (const t of full) expect(t).toMatch(/^(Queen|Brood|Store)\d*$/);
           if (SHOTS !== undefined) {
             mkdirSync(SHOTS, { recursive: true });
             await page.screenshot({
@@ -322,11 +322,12 @@ test('room chips: the names follow the language live', async ({ browser, browser
   await openNest(page, '2d');
   const label = (tag: number): Promise<string | null> =>
     page.locator(`.room-chip[data-tag="${tag}"]`).getAttribute('aria-label');
-  await expect.poll(() => label(2)).toBe('Brood');
+  // the worker's occupancy adds the ants of the room: "Brood: 3 ants"
+  await expect.poll(() => label(2)).toMatch(/^Brood(: \d+ ants?)?$/);
   await setLang(page, 'sk');
-  await expect.poll(() => label(2)).toBe('Plod');
-  await expect.poll(() => label(1)).toBe('Kráľovná');
+  await expect.poll(() => label(2)).toMatch(/^Plod(: \d+ mravc(ov|e|ec))?$/);
+  await expect.poll(() => label(1)).toMatch(/^Kráľovná/);
   await setLang(page, 'en');
-  await expect.poll(() => label(3)).toBe('Store');
+  await expect.poll(() => label(3)).toMatch(/^Store/);
   await ctx.close();
 });
