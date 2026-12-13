@@ -262,6 +262,7 @@ export const sk: Record<MessageKey, string> = {
   'nest.zone.entry': 'Vchod',
   'nest.zone.pupa': 'Kukly',
   'nest.zone.guard': 'Stráž',
+  'nest.zone.granary': 'Sýpka', // TODO(sk-review)
   'nest.surface': 'Povrch',
   'nest.sugar': 'Cukor',
   'nest.prey': 'Korisť',
@@ -352,6 +353,7 @@ export const sk: Record<MessageKey, string> = {
   'inspect.zone.5': 'Vchod',
   'inspect.zone.6': 'Komora kukiel',
   'inspect.zone.7': 'Strážne stanovište',
+  'inspect.zone.8': 'Sýpka', // TODO(sk-review)
   'app.title': 'Formicarium: mravčia kolónia',
   'text.join': '{a} {b}',
   'lang.group': 'Jazyk',
@@ -980,6 +982,11 @@ export const sk: Record<MessageKey, string> = {
   'view3d.toast.slow': '3D pohľad je na tomto zariadení príliš pomalý. Späť v 2D.',
   'help.key.rotate': 'Otáčať 3D pohľad',
   'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol',
+  'help.key.rooms': 'Prechádzať komorami mraveniska',
+  'nestview.roomColour': 'Farba komôr',
+  'nestview.departments': 'Účel komôr', // TODO(sk-review)
+  'nestview.departmentsHint': 'Každá komora má názov a farbu podľa toho, načo slúži.',
+  'room.chipsGroup': 'Komory mraveniska',
   'world.tag.env': 'Prostredie',
   'biome.garden.name': 'Záhrada',
   'biome.forest_floor.name': 'Lesná pôda',

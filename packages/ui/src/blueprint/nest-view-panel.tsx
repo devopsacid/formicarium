@@ -1,4 +1,9 @@
-import { CLIMATE_CHOICES, type ClimateChoice, type HudState, type HudStore } from '../hud-store.ts';
+import {
+  ROOM_COLOUR_CHOICES,
+  type HudState,
+  type HudStore,
+  type RoomColourChoice,
+} from '../hud-store.ts';
 import { t, type MessageKey } from '../i18n/index.ts';
 import { GuideNote } from '../founding/guide-note.tsx';
 import './blueprint-panel.css';
@@ -14,7 +19,8 @@ const LEGEND: readonly { id: number; name: string }[] = [
   { id: 8, name: 'bedrock' },
 ];
 
-const CLIMATE_LABEL: Record<ClimateChoice, MessageKey> = {
+const ROOM_COLOUR_LABEL: Record<RoomColourChoice, MessageKey> = {
+  departments: 'nestview.departments',
   none: 'climate.none',
   temperature: 'climate.temperature',
   humidity: 'climate.humidity',
@@ -22,45 +28,52 @@ const CLIMATE_LABEL: Record<ClimateChoice, MessageKey> = {
 };
 
 /**
- * Nest-view options of the tool panel: the climate overlay of the rooms and the soil key. The
+ * Nest-view options of the tool panel: the colour of the rooms and the soil key. The
  * swatches read `--soil-<id>` and `--climate-<mode>` custom properties that the page sets from
  * the renderer's colour tables, so the key can never drift from what is drawn.
  */
 export function NestViewPanel(props: {
-  state: Pick<HudState, 'climate'>;
+  state: Pick<HudState, 'roomColour'>;
   store: HudStore;
   onReleaseFocus?: () => void;
 }) {
   const { state, store } = props;
   return (
     <fieldset class="nest-view" id="nest-view-panel">
-      <legend>{t('climate.group')}</legend>
-      <div class="climate-row" role="group" aria-label={t('climate.group')}>
-        {CLIMATE_CHOICES.map((c) => (
+      <legend>{t('nestview.roomColour')}</legend>
+      <div class="climate-row" role="group" aria-label={t('nestview.roomColour')}>
+        {ROOM_COLOUR_CHOICES.map((c) => (
           <button
             type="button"
-            id={`climate-${c}`}
+            id={`room-colour-${c}`}
             key={c}
-            aria-pressed={state.climate === c}
+            aria-pressed={state.roomColour === c}
             onClick={(e) => {
-              store.set({ climate: c });
+              store.set({ roomColour: c });
               if (e.detail > 0) props.onReleaseFocus?.();
             }}
           >
-            {t(CLIMATE_LABEL[c])}
+            {t(ROOM_COLOUR_LABEL[c])}
           </button>
         ))}
       </div>
-      {state.climate !== 'none' && (
+      {state.roomColour === 'departments' && (
+        <p class="panel-hint" id="room-colour-hint">
+          {t('nestview.departmentsHint')}
+        </p>
+      )}
+      {(state.roomColour === 'temperature' ||
+        state.roomColour === 'humidity' ||
+        state.roomColour === 'co2') && (
         <>
           <div
             class="climate-scale"
             id="climate-scale"
             role="img"
-            aria-label={t(`climate.scale.${state.climate}` as MessageKey)}
-            style={{ background: `var(--climate-${state.climate})` }}
+            aria-label={t(`climate.scale.${state.roomColour}` as MessageKey)}
+            style={{ background: `var(--climate-${state.roomColour})` }}
           />
-          <p class="panel-hint">{t(`climate.scale.${state.climate}` as MessageKey)}</p>
+          <p class="panel-hint">{t(`climate.scale.${state.roomColour}` as MessageKey)}</p>
           <GuideNote id="nestClimate" />
         </>
       )}

@@ -16,9 +16,15 @@ import {
 } from './founding/founding-state.ts';
 
 export type ToolId = 'pan' | 'brush' | 'inspect' | 'blueprint';
-/** Climate overlay of the nest rooms (the renderer's `ClimateMode`). */
-export type ClimateChoice = 'none' | 'temperature' | 'humidity' | 'co2';
-export const CLIMATE_CHOICES: readonly ClimateChoice[] = ['none', 'temperature', 'humidity', 'co2'];
+/** Room colour of the nest view, one exclusive choice (the renderer's `RoomColourMode`). */
+export type RoomColourChoice = 'departments' | 'temperature' | 'humidity' | 'co2' | 'none';
+export const ROOM_COLOUR_CHOICES: readonly RoomColourChoice[] = [
+  'departments',
+  'temperature',
+  'humidity',
+  'co2',
+  'none',
+];
 /** What the visible error panel is about. `unknownScenario` means nothing runs; `noWebgl` only means nothing is drawn (the sim, HUD and time bar keep working). */
 export type ProblemKind = 'noWebgl' | 'unknownScenario' | 'worker' | 'render';
 export interface Problem {
@@ -106,9 +112,9 @@ export interface HudState {
   viewLayer: number;
   /** Nest-building aggregates (words 448..470) of the player colony; null before the first update. */
   nestBuild: NestBuildPanel | null;
-  /** Soil of the nest has arrived (protocol 5): the blueprint tool, the climate overlay and cell inspect need it. */
+  /** Soil of the nest has arrived (protocol 5): the blueprint tool, the room colour and cell inspect need it. */
   soilReady: boolean;
-  climate: ClimateChoice;
+  roomColour: RoomColourChoice;
   /** Founding story: the model and the facts it reads (aggregates, living model, nest in the world). */
   founding: FoundingModel;
   foundingInput: FoundingInput;
@@ -186,7 +192,7 @@ export const initialHudState: HudState = {
   viewLayer: 0,
   nestBuild: null,
   soilReady: false,
-  climate: 'none',
+  roomColour: 'departments',
   founding: initialFounding,
   foundingInput: { panel: null, living: false, nestAvailable: false },
   warActive: false,

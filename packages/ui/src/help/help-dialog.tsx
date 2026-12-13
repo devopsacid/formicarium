@@ -26,6 +26,7 @@ const SHORTCUTS: readonly { caps: readonly Cap[]; what: MessageKey }[] = [
   { caps: [{ text: 'P' }], what: 'help.key.blueprint' },
   { caps: [{ text: 'C' }], what: 'help.key.colony' },
   { caps: [{ text: 'N' }], what: 'help.key.nest' },
+  { caps: [{ text: '[' }, { text: ']' }], what: 'help.key.rooms' },
   { caps: [{ text: QUICKSAVE_KEY }, { text: QUICKLOAD_KEY }], what: 'help.key.quick' },
   { caps: [{ key: 'help.cap.esc' }], what: 'help.key.escape' },
   { caps: [{ key: 'help.cap.tab' }], what: 'help.key.tab' },

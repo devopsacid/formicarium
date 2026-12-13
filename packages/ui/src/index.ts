@@ -17,11 +17,11 @@ export {
   initialHudState,
   shortcutFor,
   toggleOverlay,
-  CLIMATE_CHOICES,
+  ROOM_COLOUR_CHOICES,
 } from './hud-store.ts';
 export type {
   BrushType,
-  ClimateChoice,
+  RoomColourChoice,
   HudState,
   HudStore,
   KeyValueStore,
