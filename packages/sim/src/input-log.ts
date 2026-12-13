@@ -6,6 +6,7 @@ import {
   LOG_CHECKPOINT_INTERVAL_TICKS,
   LOG_RECORD_HEADER_BYTES,
   LogKind,
+  LogHeaderOffset,
   LogPayloadBytes,
   PROTOCOL_VERSION,
   SNAPSHOT_LAYOUT_VERSION,
@@ -13,6 +14,7 @@ import {
   brushPayloadBytes,
   decodeLogHeader,
   encodeLogHeader,
+  isCompatibleProtocol,
   isSpeedLevel,
   readBlueprintPayload,
   readNestSitePayload,
@@ -110,6 +112,8 @@ export class InputLogWriter {
     w.#reserve(keep);
     w.#bytes.set(bytes.subarray(0, keep));
     w.#len = keep;
+    // the resumed log is written by this build: stamp its protocol (ADR-007 addendum 2026-12-13)
+    w.#view.setUint16(LogHeaderOffset.PROTOCOL_VERSION, PROTOCOL_VERSION, true);
     return w;
   }
 
@@ -382,7 +386,7 @@ export function readInputLog(bytes: Uint8Array): InputLog {
   } catch (error) {
     throw new InputLogError(error instanceof Error ? error.message : String(error));
   }
-  if (header.protocolVersion !== PROTOCOL_VERSION) {
+  if (!isCompatibleProtocol(header.protocolVersion)) {
     throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
   }
   if (header.entityLayoutVersion !== SIM_ENTITY_LAYOUT_VERSION) {

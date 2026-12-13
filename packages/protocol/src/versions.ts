@@ -36,11 +36,26 @@
  * `ready.terrain` flag. The snapshot layout (5), the input log (5), the entity layout (3), the
  * save container (1) and world objects format 4 do not change.
  *
+ * Protocol 7 (ADR-014, lane O1) adds the `occupancy` message (per-room counts of the subscribed
+ * nest, `occupancy.ts`) and `taskOfVisual`. Nothing else changes, so files of protocol 6 stay
+ * readable (`COMPATIBLE_PROTOCOLS`).
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
-export const PROTOCOL_VERSION = 6 as const;
+export const PROTOCOL_VERSION = 7 as const;
+/**
+ * Wire protocols whose saves and input logs this build reads (ADR-007 addendum 2026-12-13). Protocol
+ * 7 adds only the `occupancy` message; the save body, snapshot layout 5, entity layout 3 and input
+ * log 5 are the same as protocol 6, so a protocol 6 file is valid. The `ready` handshake between
+ * client and worker stays strict equality with `PROTOCOL_VERSION`. Add a protocol here only when
+ * its files are byte-compatible in everything but the header word.
+ */
+export const COMPATIBLE_PROTOCOLS: readonly number[] = [6, 7];
+export function isCompatibleProtocol(protocol: number): boolean {
+  return COMPATIBLE_PROTOCOLS.includes(protocol);
+}
 export const SNAPSHOT_LAYOUT_VERSION = 5 as const;
 export const INPUT_LOG_VERSION = 5 as const;
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */

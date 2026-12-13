@@ -23,7 +23,7 @@
  */
 import { SetupKind } from './input-log.ts';
 import { isDifficulty, parseSetupId } from './setup.ts';
-import { SAVE_FORMAT_VERSION } from './versions.ts';
+import { SAVE_FORMAT_VERSION, isCompatibleProtocol } from './versions.ts';
 
 export const SAVE_MAGIC = 0x31565346; // "FSV1" little-endian
 export const SAVE_HEADER_BYTES = 64;
@@ -273,6 +273,11 @@ export interface SaveBuild {
   capacity?: number;
 }
 
+/** A save's protocol is accepted when equal to the build's or both are in `COMPATIBLE_PROTOCOLS`. */
+function protocolAccepted(saved: number, build: number): boolean {
+  return saved === build || (isCompatibleProtocol(saved) && isCompatibleProtocol(build));
+}
+
 /**
  * Load step 1: the first failing reason, or null. Order: `version` (any of the build versions),
  * `capacity` (above the client cap, or different from `build.capacity`), `too_large` (declared
@@ -287,7 +292,7 @@ export function checkSaveHeader(
   build: SaveBuild,
 ): LoadRefusal | null {
   if (
-    h.protocolVersion !== build.protocolVersion ||
+    !protocolAccepted(h.protocolVersion, build.protocolVersion) ||
     h.entityLayoutVersion !== build.entityLayoutVersion ||
     h.inputLogVersion !== build.inputLogVersion ||
     h.snapshotLayoutVersion !== build.snapshotLayoutVersion

@@ -120,13 +120,13 @@ import {
 } from './index.ts';
 
 describe('versions (ADR-006 section 11.6)', () => {
-  it('are the protocol 6 values', () => {
+  it('are the protocol 7 values', () => {
     expect([
       PROTOCOL_VERSION,
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([6, 5, 3, 5]);
+    ]).toEqual([7, 5, 3, 5]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(SAVE_FORMAT_VERSION).toBe(1);
   });
@@ -368,7 +368,7 @@ describe('blueprint intent and log record', () => {
       antCount: 3,
       scenario: 'm2-nest',
     });
-    expect(decodeLogHeader(bytes).header).toMatchObject({ logVersion: 5, protocolVersion: 6 });
+    expect(decodeLogHeader(bytes).header).toMatchObject({ logVersion: 5, protocolVersion: 7 });
   });
 });
 
@@ -565,7 +565,7 @@ describe('save container', () => {
     expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('FSV1');
     expect(v.getUint16(4, true)).toBe(1);
     expect(v.getUint16(6, true)).toBe(1);
-    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([6, 3, 5, 5]);
+    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([7, 3, 5, 5]);
     expect(v.getUint32(16, true)).toBe(0xdeadbeef);
     expect(v.getUint32(20, true)).toBe(42);
     expect(v.getUint32(24, true)).toBe(7200);
@@ -631,7 +631,7 @@ describe('save container', () => {
   });
   it('checks the header against the build in the ADR order', () => {
     const build = {
-      protocolVersion: 6,
+      protocolVersion: 7,
       entityLayoutVersion: 3,
       inputLogVersion: 5,
       snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
@@ -643,8 +643,17 @@ describe('save container', () => {
     const total = length + h.storedBytes;
     expect(checkSaveHeader(h, length, total, build)).toBeNull();
     expect(checkSaveHeader({ ...h, protocolVersion: 4 }, length, total, build)).toBe('version');
-    // a save written by a protocol 5 build is refused by protocol 6 (ADR-012 section 5)
+    // a save written by a protocol 5 build is refused (ADR-012 section 5)
     expect(checkSaveHeader({ ...h, protocolVersion: 5 }, length, total, build)).toBe('version');
+    // protocol 6 saves stay readable by protocol 7 (ADR-007 addendum 2026-12-13); nothing else does
+    expect(checkSaveHeader({ ...h, protocolVersion: 6 }, length, total, build)).toBeNull();
+    expect(checkSaveHeader({ ...h, protocolVersion: 7 }, length, total, build)).toBeNull();
+    for (const bad of [0, 8, 255, 65_535])
+      expect(checkSaveHeader({ ...h, protocolVersion: bad }, length, total, build)).toBe('version');
+    // the compatible set never excuses another version
+    expect(
+      checkSaveHeader({ ...h, protocolVersion: 6, snapshotLayoutVersion: 4 }, length, total, build),
+    ).toBe('version');
     expect(checkSaveHeader({ ...h, snapshotLayoutVersion: 3 }, length, total, build)).toBe(
       'version',
     );
@@ -663,7 +672,7 @@ describe('save container', () => {
     expect(checkSaveHeader({ ...h, flags: 0 }, length, total, build)).toBe('corrupt'); // uncompressed but stored 400 != body 1000
     expect(checkSaveHeader(h, length, total, { ...build, dataHash: 1 })).toBe('data_hash');
     const noHash = {
-      protocolVersion: 6,
+      protocolVersion: 7,
       entityLayoutVersion: 3,
       inputLogVersion: 5,
       snapshotLayoutVersion: SNAPSHOT_LAYOUT_VERSION,
