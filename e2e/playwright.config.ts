@@ -1,7 +1,14 @@
+import { createHash } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-// E2E_PORT lets parallel worktrees (and a busy port 4173) run their own preview server.
-const PORT = Number(process.env['E2E_PORT'] ?? 4173);
+// Parallel worktrees must never test each other's build. Locally the preview port is derived
+// from the repo root path (stable, 20000-29999) unless E2E_PORT is set; CI keeps 4173.
+// Specs that read E2E_PORT / E2E_BASE see the same value because workers inherit process.env.
+const root = new URL('..', import.meta.url).pathname;
+const derived = 20000 + (createHash('sha1').update(root).digest().readUInt32BE(0) % 10000);
+const PORT = Number(process.env['E2E_PORT'] ?? (process.env['CI'] ? 4173 : derived));
+process.env['E2E_PORT'] = String(PORT);
+process.env['E2E_BASE'] ??= `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: '.',
@@ -46,7 +53,9 @@ export default defineConfig({
     // Serves the already built app (pnpm build); `pnpm e2e` builds first.
     command: `pnpm --filter @formicarium/app exec vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env['CI'],
+    // Never reuse: a server already on this port is not ours (it may serve another lane's build).
+    // With --strictPort a busy port fails fast.
+    reuseExistingServer: false,
     timeout: 60_000,
   },
   projects: [

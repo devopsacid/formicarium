@@ -95,6 +95,7 @@ The README has the URL parameters, the input-log format and what each gate prove
 
 ## Environment quirks (this host)
 
+- **e2e port.** Locally `pnpm e2e` serves its preview on a port derived from the worktree path (20000-29999; CI uses 4173), never reuses a running server and fails fast if the port is busy. `E2E_PORT=<n>` overrides it.
 - **WebKit** needs `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`. Two system libraries are
   copied into the Playwright cache because there is no sudo here.
   `sudo pnpm exec playwright install-deps webkit` would fix it properly.
