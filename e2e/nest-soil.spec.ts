@@ -216,7 +216,11 @@ test.describe('soil in the nest view', () => {
     await readyNest(page);
     await pauseSim(page);
     // the room names are DOM chips now (nest-chips.spec.ts covers their geometry)
-    await expect(page.locator('.room-chip[data-tag="2"]')).toHaveAttribute('aria-label', 'Brood');
+    // (with the worker's occupancy the label carries the ants of the room: "Brood: 3 ants")
+    await expect(page.locator('.room-chip[data-tag="2"]')).toHaveAttribute(
+      'aria-label',
+      /^Brood(: \d+ ants?)?$/,
+    );
     // work badges (on by default in the nest, work-marks.spec.ts) would sit on the probed cell
     await page.evaluate(() => {
       (
@@ -408,11 +412,14 @@ test.describe('cell inspect', () => {
     await expect(card.locator('#inspect-material')).toContainText('Dug air');
     await expect(card.locator('#inspect-exit')).toContainText('cm');
     await expect(card.locator('#inspect-position')).toContainText('61 cm across, 10 cm down');
-    // a brood-room cell shows the room and its climate
+    // a cell of a room opens the room card; the cell's rows are in its "Cell details" disclosure
     await clickCell(page, 75, 26);
-    await expect(card.locator('#inspect-tag')).toContainText('Brood chamber');
-    await expect(card.locator('#inspect-room')).toContainText('Room 2');
-    await expect(card.locator('#inspect-temperature')).toContainText('°C');
+    const roomCard = page.locator('#room-card');
+    await expect(roomCard).toHaveAttribute('data-room', '2', { timeout: 30_000 });
+    await roomCard.locator('summary').click();
+    await expect(roomCard.locator('#inspect-tag')).toContainText('Brood chamber');
+    await expect(roomCard.locator('#inspect-room')).toContainText('Room 2');
+    await expect(roomCard.locator('#inspect-temperature')).toContainText('°C');
     // solid soil: material and grains
     await clickCell(page, 75, 45);
     await expect(card.locator('#inspect-material')).toContainText('Clay');
