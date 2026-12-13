@@ -20,6 +20,12 @@ import {
 /** `ZoneKind` ids are 0..15 (`RoomMap` keeps 16 tag counters per room). */
 const TAG_COUNT = 16;
 const W = OCCUPANCY_ROW_WORDS;
+/** 1 for a carried type that counts as food (sugar, prey load, prey portion, seed), by carried-type byte. */
+const FOOD_CARRIED = new Uint8Array(256);
+FOOD_CARRIED[CarriedType.SUGAR_LOAD] = 1;
+FOOD_CARRIED[CarriedType.PREY_LOAD] = 1;
+FOOD_CARRIED[CarriedType.PREY_PORTION] = 1;
+FOOD_CARRIED[CarriedType.SEED] = 1;
 
 /**
  * Per-room occupancy of one nest (ADR-014 section 3; protocol 7). Lives in the worker path and
@@ -80,10 +86,6 @@ export class OccupancyStream {
   }
 
   /** Fill `#counts` for nest `row`; returns the row count. Used by `read` and the tests. */
-  #bump(i: number): void {
-    this.#counts[i] = (this.#counts[i] as number) + 1;
-  }
-
   #count(row: number): number {
     const c = this.#colony;
     const nav = c.nav as NonNullable<Colony['nav']>;
@@ -111,9 +113,8 @@ export class OccupancyStream {
       for (let t = 0; t < TAG_COUNT; t++) if (rooms.tagCount(row, id, t) > 0) mask |= 1 << t;
       counts[at + OccWord.TAG_MASK] = mask;
     }
-    // `RoomMap.roomAt` inlined (one method call per entity is the pass's main cost): the id plane has
-    // `SOIL_HEADROOM_CELLS` rows above the section (the sim's `SOIL_HEADROOM`, 32); a test compares
-    // the result with `roomAt`.
+    // `RoomMap.roomAt` inlined (one method call per ant was the main cost): the id plane has `SOIL_HEADROOM_CELLS`
+    // rows above the section (the sim's `SOIL_HEADROOM`, 32); a test compares with `roomAt`.
     const ids = rooms.ids(row);
     const stride = nav.soil.stride;
     const sw = nav.soil.width(row);
@@ -123,65 +124,85 @@ export class OccupancyStream {
     const ants = c.sim.world.ants;
     const k = ants.cols;
     const n = ants.hwm;
+    // columns and constants in locals: one property load each, outside the loop
+    const kLayer = k.layer;
+    const kFlags = k.flags;
+    const kKind = k.kind;
+    const kColony = k.colony;
+    const kPosX = k.posX;
+    const kPosY = k.posY;
+    const kTask = k.task;
+    const kBrood = k.broodStage;
+    const kState = k.taskState;
+    const kCarried = k.carriedType;
+    const planeBase = SOIL_HEADROOM_CELLS * stride;
+    const ALIVE = Flag.ALIVE;
+    const KIND_WORKER = Kind.WORKER;
+    const KIND_BROOD = Kind.BROOD;
     for (let i = 0; i < n; i++) {
-      const f = k.flags[i] as number;
-      if ((f & Flag.ALIVE) === 0 || k.layer[i] !== layer) continue;
-      const cx = (k.posX[i] as number) >> 8;
-      const cy = (k.posY[i] as number) >> 8;
-      const room =
-        cx < 0 || cy < 0 || cx >= sw || cy >= sd
-          ? 0
-          : (ids[(cy + SOIL_HEADROOM_CELLS) * stride + cx] as number);
+      if (kLayer[i] !== layer) continue;
+      const f = kFlags[i] as number;
+      if ((f & ALIVE) === 0) continue;
+      const cx = (kPosX[i] as number) >> 8;
+      const cy = (kPosY[i] as number) >> 8;
+      // unsigned compare: a negative cell fails `< sw` as a huge number
+      let room = 0;
+      if (cx >>> 0 < sw && cy >>> 0 < sd) room = ids[planeBase + cy * stride + cx] as number;
       const at = (room <= MAX_ROOMS_PER_NEST ? (rowOfRoom[room] as number) : 0) * W;
-      const kind = k.kind[i] as number;
-      if (kind === Kind.CORPSE) {
-        this.#bump(at + OccWord.CORPSES);
-        continue;
-      }
-      // the nest layer is one colony's; adults and brood of another colony are not counted
-      if (k.colony[i] !== own) continue;
-      if (kind === Kind.WORKER) {
-        const task = k.task[i] as number;
-        if (task <= TaskId.FIGHT) this.#bump(at + OccWord.TASK_FIRST + task);
+      const kind = kKind[i] as number;
+      if (kind === KIND_BROOD) {
+        if (kColony[i] !== own) continue;
+        const stage = kBrood[i] as number;
+        if (stage <= 2)
+          counts[at + OccWord.EGGS + stage] = (counts[at + OccWord.EGGS + stage] as number) + 1;
+        if ((f & Flag.CARRIED) !== 0)
+          counts[at + OccWord.BROOD_CARRIED] = (counts[at + OccWord.BROOD_CARRIED] as number) + 1;
+      } else if (kind === KIND_WORKER) {
+        if (kColony[i] !== own) continue;
+        const task = kTask[i] as number;
+        if (task <= TaskId.FIGHT)
+          counts[at + OccWord.TASK_FIRST + task] =
+            (counts[at + OccWord.TASK_FIRST + task] as number) + 1;
         if (task === TaskId.IDLE) {
-          const s = k.taskState[i];
-          if (s === IdleState.REST) this.#bump(at + OccWord.IDLE_REST);
-          else if (s === IdleState.MILL) this.#bump(at + OccWord.IDLE_MILL);
-          else if (s === IdleState.FEED) this.#bump(at + OccWord.IDLE_FEED);
+          const st = kState[i];
+          if (st === IdleState.REST)
+            counts[at + OccWord.IDLE_REST] = (counts[at + OccWord.IDLE_REST] as number) + 1;
+          else if (st === IdleState.MILL)
+            counts[at + OccWord.IDLE_MILL] = (counts[at + OccWord.IDLE_MILL] as number) + 1;
+          else if (st === IdleState.FEED)
+            counts[at + OccWord.IDLE_FEED] = (counts[at + OccWord.IDLE_FEED] as number) + 1;
+        } else if (task === TaskId.NURSE && this.#attendsQueen(i, n)) {
+          counts[at + OccWord.QUEEN_ATTENDANTS] =
+            (counts[at + OccWord.QUEEN_ATTENDANTS] as number) + 1;
         }
-        const ct = k.carriedType[i] as number;
-        if (
-          ct === CarriedType.SUGAR_LOAD ||
-          ct === CarriedType.PREY_LOAD ||
-          ct === CarriedType.PREY_PORTION ||
-          ct === CarriedType.SEED
-        )
-          this.#bump(at + OccWord.CARRYING_FOOD);
-        if (task === TaskId.NURSE) {
-          const target = k.taskTarget[i] as number;
-          const slot = target & ((1 << ENTITY_INDEX_BITS) - 1);
-          if (
-            target !== 0 &&
-            slot < n &&
-            ((k.flags[slot] as number) & Flag.ALIVE) !== 0 &&
-            k.kind[slot] === Kind.QUEEN &&
-            k.gen[slot] === target >>> ENTITY_INDEX_BITS
-          )
-            this.#bump(at + OccWord.QUEEN_ATTENDANTS);
-        }
+        counts[at + OccWord.CARRYING_FOOD] =
+          (counts[at + OccWord.CARRYING_FOOD] as number) +
+          (FOOD_CARRIED[kCarried[i] as number] as number);
+      } else if (kind === Kind.CORPSE) {
+        counts[at + OccWord.CORPSES] = (counts[at + OccWord.CORPSES] as number) + 1;
+      } else if (kColony[i] !== own) {
+        continue;
       } else if (kind === Kind.QUEEN) {
-        this.#bump(at + OccWord.QUEENS);
+        counts[at + OccWord.QUEENS] = (counts[at + OccWord.QUEENS] as number) + 1;
       } else if (kind === Kind.MALE || kind === Kind.GYNE) {
-        this.#bump(at + OccWord.ALATES);
-      } else if (kind === Kind.BROOD) {
-        const stage = k.broodStage[i] as number;
-        if (stage === 0) this.#bump(at + OccWord.EGGS);
-        else if (stage === 1) this.#bump(at + OccWord.LARVAE);
-        else if (stage === 2) this.#bump(at + OccWord.PUPAE);
-        if ((f & Flag.CARRIED) !== 0) this.#bump(at + OccWord.BROOD_CARRIED);
+        counts[at + OccWord.ALATES] = (counts[at + OccWord.ALATES] as number) + 1;
       }
     }
     return rows;
+  }
+
+  /** A NURSE worker whose target is a live queen of the same generation (rare, so out of the loop). */
+  #attendsQueen(i: number, n: number): boolean {
+    const k = this.#colony.sim.world.ants.cols;
+    const target = k.taskTarget[i] as number;
+    const slot = target & ((1 << ENTITY_INDEX_BITS) - 1);
+    return (
+      target !== 0 &&
+      slot < n &&
+      ((k.flags[slot] as number) & Flag.ALIVE) !== 0 &&
+      k.kind[slot] === Kind.QUEEN &&
+      k.gen[slot] === target >>> ENTITY_INDEX_BITS
+    );
   }
 
   /**

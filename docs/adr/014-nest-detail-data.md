@@ -372,3 +372,30 @@ O3), tester (O1's hash and guard tests), tester-ui (O3).
   second at this size, 1.2 % of the worker. The estimate in §7 (0.1 ms) was low by a factor of
   about 50, mostly because it assumed 24,000 slots, not 45,741, and a lighter loop body. No other
   cut was made. Inlining `roomAt` changed nothing measurable (5.8 against 6.0 ms).
+
+## Addendum 2026-12-13 (occ-speed): the occupancy pass, 3.3 times faster
+
+- **Profile** (`node --cpu-prof`, `bench-20k-nest` tick 600, 44,865 of 45,741 live ants in the
+  nest layer): all of the pass was the per-ant loop in `#count` (about 10 ms under load 12); the
+  change check and the encode are 1.6 K words and a 1.6 KB buffer, unmeasurable. The loop read
+  every column through `k.x` (a property load per access), called a private `#bump` per counter,
+  looked the room up in two steps, and tested the four food types by comparison.
+- **Change** (`occupancy-stream.ts` only; no sim, protocol or data change, so no accessor was
+  added and all hashes are unchanged): columns and constants hoisted into locals; the layer test
+  first; the cell bounds test as one unsigned compare per axis; the counters bumped inline; the
+  food flag from a 256-byte table; brood, then workers, then the rare kinds; the queen-attendant
+  check moved out of the loop (`#attendsQueen`, NURSE only). A per-pass row plane (cell to row)
+  was tried and dropped: sweeping 102,400 cells costs 0.4 ms, more than it saves on 45 K ants,
+  and the sim exposes no room-map revision to cache it on. Output is byte-identical:
+  `occupancy-stream.test.ts` compares every word of every row with a plain `roomAt` reference on
+  `bench-20k-nest` (ticks 300, 600) and `m1-colony` (ticks 300, 900), next to the existing
+  hash-equality, task-guard and direct-count tests. No allocation per pass.
+- **Measured** (same process and state, old and new class interleaved ABBA, 150 passes each,
+  median; `bench-20k-nest` tick 600, load average 3.7 to 5.0 on 8 cores, shared host): count plus
+  change check **5.2 to 6.0 ms before, 1.65 ms after**; with encode (forced send) 6.3 against
+  1.64 ms. This does not reach the 0.5 ms budget: a bare two-column loop (layer and flags only)
+  over the same 45,741 slots takes 0.32 ms on this host, and the position, room and kind reads
+  with counter writes put the floor of the full pass near 1.2 ms. `OCCUPANCY_EVERY` stays 2
+  (about 3.3 ms per wall second, 0.3 % of the worker); 4 Hz needs a pass under 0.5 ms.
+- **Open:** a pass under 0.5 ms needs incremental counts (a dirty list or per-room membership
+  maintained by the sim), which touches the tick path and is not worth it at this cost.
