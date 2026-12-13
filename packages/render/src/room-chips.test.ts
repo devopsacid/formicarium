@@ -120,6 +120,14 @@ describe('room stepping', () => {
     expect(stepRoom(order, 4, 1)).toBe(2);
     expect(stepRoom(order, 2, -1)).toBe(4);
     expect(stepRoom([], 1, 1)).toBeNull();
+    // chips that are not on screen are skipped, both ways, wrapping
+    const shown = (id: number): boolean => id !== 7;
+    expect(stepRoom(order, 2, 1, shown)).toBe(4);
+    expect(stepRoom(order, 4, -1, shown)).toBe(2);
+    expect(stepRoom(order, null, 1, (id) => id === 4)).toBe(4);
+    expect(stepRoom(order, null, -1, (id) => id === 2)).toBe(2);
+    expect(stepRoom(order, 2, 1, () => false)).toBeNull();
+    expect(stepRoom(order, 2, 1, (id) => id === 2)).toBe(2); // only itself: stays
   });
 });
 

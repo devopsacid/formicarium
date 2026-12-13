@@ -27,7 +27,7 @@
   color: var(--ink-muted);
   font-size: var(--fs-xs);
 }
-.work-legend {
+.work-key {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 6px;
 }

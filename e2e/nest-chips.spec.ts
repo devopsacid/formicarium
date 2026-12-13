@@ -322,10 +322,10 @@ test('room chips: the names follow the language live', async ({ browser, browser
   await openNest(page, '2d');
   const label = (tag: number): Promise<string | null> =>
     page.locator(`.room-chip[data-tag="${tag}"]`).getAttribute('aria-label');
-  // the worker's occupancy adds the ants of the room: "Brood: 3 ants"
-  await expect.poll(() => label(2)).toMatch(/^Brood(: \d+ ants?)?$/);
+  // the worker's occupancy adds the workers of the room: "Brood: 3 workers"
+  await expect.poll(() => label(2)).toMatch(/^Brood(: \d+ workers?)?$/);
   await setLang(page, 'sk');
-  await expect.poll(() => label(2)).toMatch(/^Plod(: \d+ mravc(ov|e|ec))?$/);
+  await expect.poll(() => label(2)).toMatch(/^Plod(: \d+ robotn(ica|ice|íc))?$/);
   await expect.poll(() => label(1)).toMatch(/^Kráľovná/);
   await setLang(page, 'en');
   await expect.poll(() => label(3)).toMatch(/^Store/);

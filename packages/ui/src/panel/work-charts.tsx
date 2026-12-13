@@ -36,7 +36,7 @@ const zoneName = (tag: number): string =>
  * paths only; the colours are CSS series). The chart is a picture of the data, so it has a text
  * summary as its accessible name and a visually hidden table of the last day's hours.
  */
-function WorkHistory(props: { history: readonly HistorySample[] }) {
+function WorkHistory(props: { history: readonly HistorySample[]; now: readonly number[] }) {
   const chart = workChart(props.history);
   const last = props.history[props.history.length - 1];
   const shortHistory = props.history.length < WINDOW_SAMPLES;
@@ -68,12 +68,14 @@ function WorkHistory(props: { history: readonly HistorySample[] }) {
         </>
       ) : null}
       {last !== undefined && (
-        <ul class="colony-legend work-legend" aria-hidden="true">
+        <ul class="colony-legend work-key" aria-hidden="true">
           {SERIES_ORDER.map((id) => (
-            <li key={id} data-task={id} data-value={last.tasks[id] ?? 0}>
+            <li key={id} data-task={id} data-value={props.now[id] ?? last.tasks[id] ?? 0}>
               <span class="colony-swatch" data-series={`task-${id}`} />
               <span class="colony-legend-name">{t(`colony.task.${id}` as MessageKey)}</span>
-              <span class="colony-legend-n">{formatNumber(last.tasks[id] ?? 0)}</span>
+              <span class="colony-legend-n">
+                {formatNumber(props.now[id] ?? last.tasks[id] ?? 0)}
+              </span>
             </li>
           ))}
         </ul>
@@ -166,11 +168,13 @@ function WhereWorkers(props: { where: WhereView }) {
 /** Both charts of the Population section (a lazy chunk). */
 export default function WorkCharts(props: {
   history: readonly HistorySample[];
+  /** Live colony-wide ants per task (the panel's `taskCount`): the key's numbers are the chart's "now". */
+  now: readonly number[];
   where: WhereView | null;
 }) {
   return (
     <>
-      {props.history.length > 0 && <WorkHistory history={props.history} />}
+      {props.history.length > 0 && <WorkHistory history={props.history} now={props.now} />}
       {props.where !== null && <WhereWorkers where={props.where} />}
     </>
   );

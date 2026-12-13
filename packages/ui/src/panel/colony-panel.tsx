@@ -322,7 +322,9 @@ function PopulationSection(props: {
           ])}
         />
       </figure>
-      {Charts !== null && <Charts.default history={props.history} where={props.where} />}
+      {Charts !== null && (
+        <Charts.default history={props.history} now={props.panel.taskCount} where={props.where} />
+      )}
     </Section>
   );
 }

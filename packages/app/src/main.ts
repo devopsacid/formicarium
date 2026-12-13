@@ -509,6 +509,11 @@ async function boot(): Promise<void> {
     document.documentElement.style.setProperty(name, `${v}px`);
   };
   const insetWatcher = new ResizeObserver(() => syncInsets());
+  /**
+   * A room just centred from the keyboard: the card that opens beside it changes the free area a
+   * moment later, so the centring is repeated for that long.
+   */
+  let centreHold: { x: number; y: number; until: number } | null = null;
   const syncInsets = (): void => {
     // (re)observe what is on the page now: the dock and the drawers come and go
     for (const el of hud.querySelectorAll(
@@ -549,6 +554,10 @@ async function boot(): Promise<void> {
     };
     publishInsets(insets);
     renderer?.setViewInsets(insets);
+    if (centreHold !== null) {
+      if (performance.now() > centreHold.until) centreHold = null;
+      else renderer?.lookAt(centreHold.x, centreHold.y);
+    }
   };
   insetWatcher.observe(hud);
   watchKeyboard((px) => {
@@ -668,13 +677,19 @@ async function boot(): Promise<void> {
   // The war panel and the end banner start folded on a phone, like the other panels.
   const war = createWarStore({ open: !window.matchMedia(PHONE_QUERY).matches });
   const inspect = createInspectStore();
+  /** The control that had the focus when the card opened (a room chip, say): Escape gives it back. */
+  let inspectReturn: HTMLElement | null = null;
   const closeInspect = (): void => {
     if (inspect.get().target === null) return;
     inspect.set(clearInspect(inspect.get()));
     client?.stopInspect();
     client?.stopInspectCell();
     renderer?.setCellMarker(null);
-    focusCanvas();
+    const back = inspectReturn;
+    inspectReturn = null;
+    if (back !== null && back.isConnected && !back.hidden && back.style.visibility !== 'hidden') {
+      back.focus({ preventScroll: true });
+    } else focusCanvas();
   };
   // Blueprint tool (protocol 5): a drag or click becomes a draft, Confirm sends the intents.
   const bp = createBlueprintStore();
@@ -865,7 +880,7 @@ async function boot(): Promise<void> {
           onLocateRoom: () => {
             const target = inspect.get().target;
             const mid = target?.kind === 'room' ? nestDetail.roomCentre(target.room) : null;
-            if (mid !== null && renderer?.mode === '2d') renderer.lookAt(mid.x, mid.y);
+            if (mid !== null) renderer?.lookAt(mid.x, mid.y);
           },
           // Tag room: the Blueprint tool in room mode, then a click in the room tags it
           onTagRoom: () => {
@@ -1049,7 +1064,7 @@ async function boot(): Promise<void> {
               return name === undefined ? t('nest.room') : t(`nest.zone.${name}` as MessageKey);
             },
             groupLabel: () => t('room.chipsGroup'),
-            countOf: (id) => nestDetail.occupancy.antsIn(id),
+            countOf: (id) => nestDetail.occupancy.workersIn(id),
             observedOf: (id) => nestDetail.observedOf(id, performance.now()),
             labelOf: (name, count) =>
               count === null ? name : plural('room.chipLabel', count, { name }),
@@ -1431,6 +1446,11 @@ async function boot(): Promise<void> {
     // Inspect: a click (not a drag) with the inspect tool, or Enter at the view centre, picks the
     // nearest entity of the viewed layer, else a food pile, else a nest zone; empty ground closes.
     const select = (target: InspectTarget): void => {
+      if (inspect.get().target === null) {
+        const a = document.activeElement;
+        inspectReturn =
+          a instanceof HTMLElement && a !== document.body && a !== r?.canvas ? a : null;
+      }
       const tables = c.colonyPanel;
       inspect.set({ ...selectInspect(inspect.get(), target), ...(tables ? tablesOf(tables) : {}) });
       if (target.kind === 'entity') void c.inspect(target.id);
@@ -1509,12 +1529,13 @@ async function boot(): Promise<void> {
         ...(opts.cell === undefined ? {} : { cell: opts.cell }),
       });
       inspect.set({ room: input, focusCard: opts.keyboard });
-      // Centre the room (2D only: the 3D camera's lookAt moves over the ground, not along the
-      // slice, so there the slice stays framed as it is).
+      // Centre the room (in 3D the camera moves along the slice and keeps facing it).
       const mid = nestDetail.roomCentre(id);
-      if (mid !== null && r.mode === '2d') {
-        if (opts.keyboard) r.lookAt(mid.x, mid.y);
-        else keepInView(mid.x, mid.y);
+      if (mid !== null) {
+        if (opts.keyboard) {
+          r.lookAt(mid.x, mid.y);
+          centreHold = { x: mid.x, y: mid.y, until: performance.now() + 1500 };
+        } else keepInView(mid.x, mid.y);
       }
     };
     const syncWhere = (): void => {

@@ -257,7 +257,10 @@ test.describe('room card', () => {
     // the stub sends 1 + (id % 4) workers into each room: the chip has a count and a counted name
     const chip = page.locator(`.room-chip[data-room="${brood?.id}"]`);
     const n = 1 + ((brood?.id ?? 0) % 4);
-    await expect(chip).toHaveAttribute('aria-label', n === 1 ? 'Brood: 1 ant' : `Brood: ${n} ants`);
+    await expect(chip).toHaveAttribute(
+      'aria-label',
+      n === 1 ? 'Brood: 1 worker' : `Brood: ${n} workers`,
+    );
     await expect(chip.locator('.chip-count')).toHaveText(String(n));
     await chip.focus();
     await page.keyboard.press('Enter');
@@ -267,7 +270,7 @@ test.describe('room card', () => {
     await expect(page.locator('#room-card-title')).toHaveText('Komora plodu');
     await expect(page.locator('#room-ants-title')).toHaveText('Mravce tu');
     await expect(page.locator('#room-brood-title')).toHaveText('Plod tu');
-    await expect(chip).toHaveAttribute('aria-label', /^Plod: \d+ mravc/);
+    await expect(chip).toHaveAttribute('aria-label', /^Plod: \d+ robotn/);
     await setLang(page, 'en');
     await expect(page.locator('#room-ants-title')).toHaveText('Ants here');
     await ctx.close();

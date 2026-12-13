@@ -183,7 +183,7 @@ The Fight row appears in the legend only during a war.
 
 **On the map: the chip's occupancy bar.** A 2.5 px bar inside the bottom edge of the chip,
 split by work class in legend order, proportional to the ants in the room. The count on the chip
-is the total. It is on whenever marks are on.
+is the workers in the room (the bar's total; the queen shows as the glyph and on the card). It is on whenever marks are on.
 
 **Room card** (Inspect tool, tap or click inside a room). It replaces the soil-cell card when the
 cell is inside a room; the cell details move into a closed "Cell details" disclosure at its
@@ -291,7 +291,6 @@ titles), `colony.task.*` (work classes), `colony.brood.eggs/larvae/pupae`, `colo
 | `nestview.isolateHint`       | Pick a task to show only those ants.                          | Vyber úlohu a uvidíš len tieto mravce.                                     |                                          |
 | `nestview.zoomHint`          | Zoom in to see each ant's work.                               | Priblíž si pohľad a uvidíš prácu každého mravca.                           | over 400 ants                            |
 | `nestview.legendRow`         | {task}: {n} in this nest                                      | {task}: {n} v mravenisku                                                   | legend row aria-label                    |
-| `nestview.keyHelp`           | M marks ants by work. [ and ] step through the rooms.         | M označí mravce podľa práce. [ a ] prechádzajú komorami.                   | Help dialog key list                     |
 | `colony.task.8`              | Fight                                                         | Bojujúce                                                                   | ADR-014; sk TODO(sk-review)              |
 | `room.alsoTagged`            | Also tagged: {tags}                                           | Označené aj ako: {tags}                                                    | `{tags}` = zone names via `Intl.ListFormat` |
 | `room.attendants`            | Attending the queen                                           | Pri kráľovnej                                                              | queen room row                           |
@@ -312,7 +311,7 @@ titles), `colony.task.*` (work classes), `colony.brood.eggs/larvae/pupae`, `colo
 | `room.nestStore`             | Food in the nest store                                        | Potrava v zásobách mraveniska                                              | store/granary cards; nest-level          |
 | `room.climate`               | Climate: {t} · {h} · CO₂ {c}                                   | Podnebie: {t} · {h} · CO₂ {c}                                               | values via the `climate.value.*` keys    |
 | `room.cellDetails`           | Cell details                                                  | Podrobnosti bunky                                                          | disclosure                               |
-| `room.chipLabel`             | {name}: {n} ant\|{name}: {n} ants                             | {name}: {n} mravec\|{name}: {n} mravce\|{name}: {n} mravcov                | chip accessible name (D1 = DOM)          |
+| `room.chipLabel`             | {name}: {n} worker\|{name}: {n} workers                       | {name}: {n} robotnica\|{name}: {n} robotnice\|{name}: {n} robotníc        | chip accessible name (D1 = DOM)          |
 | `colony.pop.overTime`        | Work over the last {n} day\|Work over the last {n} days       | Práca za posledný {n} deň\|Práca za posledné {n} dni\|Práca za posledných {n} dní |                                    |
 | `colony.pop.daysAgo`         | {n} day ago\|{n} days ago                                     | pred {n} dňom\|pred {n} dňami\|pred {n} dňami                              | axis caption                             |
 | `colony.pop.now`             | now                                                           | teraz                                                                      | axis caption                             |

@@ -51,10 +51,10 @@ describe('NestDetail', () => {
     d.setNest(0);
     d.setSoil(soil());
     const rooms = roomsOf();
-    expect(d.occupancy.antsIn(rooms[0]?.id ?? -1)).toBeNull();
+    expect(d.occupancy.workersIn(rooms[0]?.id ?? -1)).toBeNull();
     d.applyOccupancy(occupancy(), 0, 100);
-    rooms.forEach((room, i) => expect(d.occupancy.antsIn(room.id)).toBe(i + 1));
-    expect(d.occupancy.antsIn(0)).toBe(2);
+    rooms.forEach((room, i) => expect(d.occupancy.workersIn(room.id)).toBe(i + 1));
+    expect(d.occupancy.workersIn(0)).toBe(2);
   });
 
   it('builds the room card input from a fixture occupancy buffer', () => {

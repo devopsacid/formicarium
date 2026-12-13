@@ -112,16 +112,25 @@ export function roomStepOrder(rooms: readonly { id: number; cells: number }[]): 
   return [...rooms].sort((a, b) => b.cells - a.cells || a.id - b.id).map((r) => r.id);
 }
 
-/** The next (`dir` 1) or previous (-1) room id after `current`, wrapping; null without rooms. */
+/**
+ * The next (`dir` 1) or previous (-1) room id after `current`, wrapping; null without rooms. With
+ * `usable`, rooms it refuses (a chip that is not on screen) are skipped; null when none is usable.
+ */
 export function stepRoom(
   order: readonly number[],
   current: number | null,
   dir: 1 | -1,
+  usable: (id: number) => boolean = () => true,
 ): number | null {
-  if (order.length === 0) return null;
+  const n = order.length;
+  if (n === 0) return null;
   const at = current === null ? -1 : order.indexOf(current);
-  if (at < 0) return order[dir === 1 ? 0 : order.length - 1] as number;
-  return order[(at + dir + order.length) % order.length] as number;
+  for (let i = 1; i <= n; i++) {
+    const k = at < 0 ? (dir === 1 ? i - 1 : n - i) : (at + dir * i + n * n) % n;
+    const id = order[k] as number;
+    if (usable(id)) return id;
+  }
+  return null;
 }
 
 /** Glyph of a department (key of the DOM layer's symbol table); a general room has a dashed square. */

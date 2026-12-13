@@ -313,6 +313,18 @@ button[aria-pressed='false'] > .swatch {
   overflow-y: auto;
   padding: var(--sp-1);
 }
+/* The heading stays put when the long nest-view panel scrolls under it. */
+.tool-panel > .panel-toggle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: 100%;
+  text-align: left;
+  background: var(--surface-panel);
+}
 .tool-panel[data-open='false'] {
   width: auto;
 }

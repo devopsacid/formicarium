@@ -101,11 +101,13 @@ export class OccupancyStore {
     return room !== undefined && room.cells === row[OccWord.CELLS] ? row : null;
   }
 
-  /** Ants in a room (workers, queens, alates), or null while it is unknown. */
-  antsIn(roomId: number): number | null {
+  /**
+   * Workers in a room, or null while it is unknown. The chip's number: it agrees with the "Where
+   * the workers are" list and the card's "Ants here" by task (the queen shows as the glyph and the card).
+   */
+  workersIn(roomId: number): number | null {
     const row = this.rowOf(roomId);
-    if (row === null) return null;
-    return workersOf(row) + (row[OccWord.QUEENS] as number) + (row[OccWord.ALATES] as number);
+    return row === null ? null : workersOf(row);
   }
 
   /** Eggs, larvae and pupae of the whole nest layer (every row). */

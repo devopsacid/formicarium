@@ -216,10 +216,10 @@ test.describe('soil in the nest view', () => {
     await readyNest(page);
     await pauseSim(page);
     // the room names are DOM chips now (nest-chips.spec.ts covers their geometry)
-    // (with the worker's occupancy the label carries the ants of the room: "Brood: 3 ants")
+    // (with the worker's occupancy the label carries the workers of the room: "Brood: 3 workers")
     await expect(page.locator('.room-chip[data-tag="2"]')).toHaveAttribute(
       'aria-label',
-      /^Brood(: \d+ ants?)?$/,
+      /^Brood(: \d+ workers?)?$/,
     );
     // work badges (on by default in the nest, work-marks.spec.ts) would sit on the probed cell
     await page.evaluate(() => {

@@ -209,7 +209,6 @@ export const sk: Record<MessageKey, string> = {
   'colony.pop.where': 'Kde sú robotnice',
   'nest.tunnels': 'Chodby', // TODO(sk-review)
   'nest.digFront': 'Kopanie',
-  'nestview.keyHelp': 'M označí mravce podľa práce. [ a ] prechádzajú komorami.',
   'room.alsoTagged': 'Označené aj ako: {tags}',
   'room.attendants': 'Pri kráľovnej',
   'room.idle.rest': 'odpočívajú {n}',
@@ -228,7 +227,7 @@ export const sk: Record<MessageKey, string> = {
   'room.foodLine': 'Cukor {sugar} · Korisť {prey}',
   'room.climate': 'Podnebie: {t} · {h} · CO₂ {c}',
   'room.cellDetails': 'Podrobnosti bunky',
-  'room.chipLabel': '{name}: {n} mravec|{name}: {n} mravce|{name}: {n} mravcov',
+  'room.chipLabel': '{name}: {n} robotnica|{name}: {n} robotnice|{name}: {n} robotníc',
   'room.card': 'Karta komory',
   'room.tag': 'Označiť komoru…',
   'colony.food.title': 'Zásoby potravy',
@@ -1018,7 +1017,7 @@ export const sk: Record<MessageKey, string> = {
   'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol',
   'help.key.rooms': 'Prechádzať komorami mraveniska',
   'help.key.workMarks': 'Označiť mravce podľa práce',
-  'work.group': 'Mravce',
+  'work.group': 'Mravce v mravenisku',
   'work.marks': 'Označiť mravce podľa práce',
   'work.isolateHint': 'Vyber úlohu a uvidíš len tieto mravce.',
   'work.zoomHint': 'Priblíž, aby si videl, čo robí každý mravec', // TODO(sk-review)

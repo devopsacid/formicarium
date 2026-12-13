@@ -3,8 +3,8 @@
  * axis, the cut-away plane that removes the terrain on the camera's side, and the camera that
  * faces the slice. Pure.
  */
-import { FOV_Y, PITCH_MAX, type OrbitState } from './camera3d.ts';
-import type { SliceFrame } from './picking.ts';
+import { eyeOf, FOV_Y, PITCH_MAX, type OrbitState } from './camera3d.ts';
+import { slicePoint, type SliceFrame } from './picking.ts';
 
 const BAM_TO_RAD = (Math.PI * 2) / 65536;
 /** The section axis is east unless the page knows better (the wire carries no axis yet). */
@@ -56,4 +56,39 @@ export function faceSlice(f: SliceFrame, side: 1 | -1, viewW: number, viewH: num
     pitch: Math.min(pitch, PITCH_MAX),
     dist: viewH / (2 * Math.tan(FOV_Y / 2) * pxPerCm),
   };
+}
+
+/**
+ * The camera state that puts the section point (`sx` along the axis, `sy` down from the ground
+ * line, cm) at the centre of the view. The orbit pivots on the ground plane, so the pivot moves
+ * toward the eye by `depth / tan(pitch)` (the eye ray through a point below ground meets the
+ * ground that much earlier). A camera that looks along the slice (more than 60
+ * degrees off the normal) is turned to face it from the side the eye is on. Pitch and distance
+ * are kept. `groundAt` is the terrain height (the pivot's plane follows it).
+ */
+export function centreOnSlice(
+  o: OrbitState,
+  f: SliceFrame,
+  sx: number,
+  sy: number,
+  groundAt: (x: number, y: number) => number,
+): OrbitState {
+  const e = eyeOf(o);
+  const side = eyeSide(f, e.x, e.y);
+  let yaw = o.yaw;
+  if (Math.abs(Math.sin(yaw) * -f.dirY + -Math.cos(yaw) * f.dirX) < 0.5) {
+    yaw = faceSlice(f, side, 1, 1).yaw;
+  }
+  const fx = Math.sin(yaw);
+  const fy = -Math.cos(yaw);
+  const p = slicePoint(f, sx, sy);
+  const run = 1 / Math.tan(o.pitch);
+  let tx = p.x;
+  let ty = p.y;
+  for (let i = 0; i < 6; i++) {
+    const d = groundAt(tx, ty) - p.z; // the point's depth below the pivot plane
+    tx = p.x - fx * d * run;
+    ty = p.y - fy * d * run;
+  }
+  return { ...o, tx, ty, yaw };
 }

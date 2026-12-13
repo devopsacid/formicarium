@@ -93,7 +93,14 @@ import {
   type HeightField,
   type SliceFrame,
 } from './picking.ts';
-import { DEFAULT_AXIS_BAM, cutPlane, eyeSide, faceSlice, sliceFrameOf } from './slice.ts';
+import {
+  DEFAULT_AXIS_BAM,
+  centreOnSlice,
+  cutPlane,
+  eyeSide,
+  faceSlice,
+  sliceFrameOf,
+} from './slice.ts';
 import { CELL_CM, TerrainPlanes } from './terrain-planes.ts';
 import { TerrainLayer, makeSharedUniforms } from './terrain-layer.ts';
 
@@ -478,8 +485,21 @@ export class Renderer3D implements ViewRenderer {
     this.resetView();
   }
 
+  /**
+   * Centre the view on a point of the viewed layer. On the surface that is the ground point; in a
+   * nest it is a section point (`xCm` along the slice, `yCm` down from the ground line), brought to
+   * the middle of the view with the slice still facing the camera (the ground-plane pivot moves
+   * past the slice). The camera eases there.
+   */
   lookAt(xCm: number, yCm: number): void {
-    this.setOrbit({ ...this.orbit, tx: xCm, ty: yCm });
+    const f = this.selected;
+    if (this.viewLayer === 0 || f === null) {
+      this.setOrbit({ ...this.orbit, tx: xCm, ty: yCm });
+      return;
+    }
+    this.startEase(
+      centreOnSlice(this.ease?.to ?? this.orbit, f, xCm, yCm, (x, y) => this.groundZAt(x, y)),
+    );
   }
 
   setZoom(zoom: number): void {

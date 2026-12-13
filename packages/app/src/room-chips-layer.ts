@@ -135,11 +135,18 @@ export class RoomChipsLayer {
     return null;
   }
 
-  /** Move the focus to the next or previous room chip (`]` / `[`); false when there is none. */
+  /**
+   * Move the focus to the next or previous room chip that shows (`]` / `[`), skipping hidden ones;
+   * false (and nothing happens) when none shows.
+   */
   step(dir: 1 | -1): boolean {
-    const id = stepRoom(this.order, this.focusedRoom, dir);
+    const shown = (id: number): boolean => {
+      const el = this.chips.get(id)?.el;
+      return el !== undefined && !el.hidden && el.style.visibility !== 'hidden';
+    };
+    const id = stepRoom(this.order, this.focusedRoom, dir, shown);
     const chip = id === null ? undefined : this.chips.get(id);
-    if (chip === undefined || chip.el.hidden) return false;
+    if (chip === undefined) return false;
     chip.el.focus({ preventScroll: true });
     return true;
   }

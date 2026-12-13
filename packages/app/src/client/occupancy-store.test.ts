@@ -34,7 +34,7 @@ const roomRow = (id: number, extra: Record<number, number> = {}): Record<number,
 });
 
 describe('OccupancyStore', () => {
-  it('counts the ants of a room: workers by task, queens and alates', () => {
+  it('counts the workers of a room by task, not the queens and alates', () => {
     const s = new OccupancyStore();
     s.setRooms(ROOMS);
     s.apply(
@@ -45,22 +45,22 @@ describe('OccupancyStore', () => {
       ]),
       0,
     );
-    expect(s.antsIn(2)).toBe(8);
-    expect(s.antsIn(1)).toBe(5);
-    expect(s.antsIn(0)).toBe(2);
-    expect(s.antsIn(3)).toBeNull(); // no row for it
-    expect(s.antsIn(99)).toBeNull();
+    expect(s.workersIn(2)).toBe(8);
+    expect(s.workersIn(1)).toBe(4); // the queen is not counted
+    expect(s.workersIn(0)).toBe(2);
+    expect(s.workersIn(3)).toBeNull(); // no row for it
+    expect(s.workersIn(99)).toBeNull();
   });
 
   it('drops a row whose cells differ from the room table (a stale row)', () => {
     const s = new OccupancyStore();
     s.setRooms(ROOMS);
     s.apply(message([{}, roomRow(2, { [OccWord.TASK_FIRST]: 3 })]), 0);
-    expect(s.antsIn(2)).toBe(3);
+    expect(s.workersIn(2)).toBe(3);
     s.setRooms([{ id: 2, tag: ZoneKind.BROOD, cells: 61 }]); // the room grew
-    expect(s.antsIn(2)).toBeNull();
+    expect(s.workersIn(2)).toBeNull();
     expect(s.rowOf(2)).toBeNull();
-    expect(s.antsIn(0)).toBe(0); // tunnels have no room to disagree with
+    expect(s.workersIn(0)).toBe(0); // tunnels have no room to disagree with
   });
 
   it('forgets everything on clear and ignores a message for another nest', () => {
@@ -68,11 +68,11 @@ describe('OccupancyStore', () => {
     s.setRooms(ROOMS);
     s.setNest(0);
     s.apply(message([{}, roomRow(2, { [OccWord.TASK_FIRST]: 3 })]), 0);
-    expect(s.antsIn(2)).toBe(3);
+    expect(s.workersIn(2)).toBe(3);
     s.setNest(1);
-    expect(s.antsIn(2)).toBeNull();
+    expect(s.workersIn(2)).toBeNull();
     s.apply(message([{}, roomRow(2, { [OccWord.TASK_FIRST]: 3 })]), 0); // nest row 0 again
-    expect(s.antsIn(2)).toBeNull();
+    expect(s.workersIn(2)).toBeNull();
   });
 
   it('ignores every message while no nest is viewed', () => {
@@ -80,7 +80,7 @@ describe('OccupancyStore', () => {
     s.setRooms(ROOMS);
     s.setNest(OCC_NO_NEST);
     s.apply(message([{}, roomRow(2, { [OccWord.TASK_FIRST]: 3 })]), 0);
-    expect(s.antsIn(2)).toBeNull();
+    expect(s.workersIn(2)).toBeNull();
   });
 
   it('copies the rows (the message buffer may go)', () => {
@@ -89,7 +89,7 @@ describe('OccupancyStore', () => {
     const m = message([{}, roomRow(2, { [OccWord.TASK_FIRST]: 3 })]);
     s.apply(m, 0);
     m.row(1)[OccWord.TASK_FIRST] = 99;
-    expect(s.antsIn(2)).toBe(3);
+    expect(s.workersIn(2)).toBe(3);
   });
 
   it('sums the workers of each tag, tunnels and digging apart', () => {

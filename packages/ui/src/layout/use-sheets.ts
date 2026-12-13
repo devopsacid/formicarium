@@ -103,6 +103,11 @@ export function useSheets(
       if (document.querySelector('[aria-modal="true"]') !== null) return;
       e.preventDefault();
       e.stopPropagation();
+      // like the desktop: the first Escape clears the work filter (nest-detail-view 3.2), the next closes
+      if (store.get().workIsolate !== null) {
+        store.set({ workIsolate: null });
+        return;
+      }
       const opener = lastOpen.current === null ? null : OPENER_ID[lastOpen.current];
       closeAll();
       if (opener !== null) requestAnimationFrame(() => document.getElementById(opener)?.focus());
