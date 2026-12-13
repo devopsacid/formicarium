@@ -209,7 +209,7 @@ export const sk: Record<MessageKey, string> = {
   'colony.pop.where': 'Kde sú robotnice',
   'nest.tunnels': 'Chodby', // TODO(sk-review)
   'nest.digFront': 'Kopanie',
-  'nestview.keyHelp': 'W označí mravce podľa práce. [ a ] prechádzajú komorami.',
+  'nestview.keyHelp': 'M označí mravce podľa práce. [ a ] prechádzajú komorami.',
   'room.alsoTagged': 'Označené aj ako: {tags}',
   'room.attendants': 'Pri kráľovnej',
   'room.idle.rest': 'odpočívajú {n}',

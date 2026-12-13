@@ -171,7 +171,7 @@ export const en = {
   'colony.pop.where': 'Where the workers are',
   'nest.tunnels': 'Tunnels',
   'nest.digFront': 'Digging',
-  'nestview.keyHelp': 'W marks ants by work. [ and ] step through the rooms.',
+  'nestview.keyHelp': 'M marks ants by work. [ and ] step through the rooms.',
   'room.alsoTagged': 'Also tagged: {tags}',
   'room.attendants': 'Attending the queen',
   'room.idle.rest': 'resting {n}',
