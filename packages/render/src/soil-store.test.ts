@@ -70,4 +70,34 @@ describe('soil store', () => {
     expect(s.chunkCount(3)).toBe(0);
     expect(s.mirror(3)!.sectionW).toBe(128);
   });
+
+  it('drops the department tint of dug air and brings it back, rebuilding every chunk', () => {
+    const s = new SoilStore();
+    s.apply(read(fixtureSoilMessage('full')));
+    const brood = s.rooms(2).find((r) => r.tag === 2)!;
+    const cx = Math.floor((brood.x0 + 2) / 64);
+    const texel = (rgba: Uint8Array): number[] => {
+      const lx = (brood.x0 + 2) % 64;
+      const ly = (brood.y0 + 2 + 32) % 64;
+      const i = (ly * 64 + lx) * 4;
+      return [rgba[i]!, rgba[i + 1]!, rgba[i + 2]!];
+    };
+    const tinted = s.setTint(true);
+    expect(tinted).toEqual([]); // already on
+    const off = s.setTint(false);
+    expect(off).toHaveLength(4);
+    expect(s.tinted).toBe(false);
+    const plain = texel(
+      off.find((u) => u.cx === cx && u.cy === Math.floor((brood.y0 + 34) / 64))!.rgba,
+    );
+    expect(plain).toEqual([
+      (SOIL_COLORS[Material.AIR]! >> 16) & 255,
+      (SOIL_COLORS[Material.AIR]! >> 8) & 255,
+      SOIL_COLORS[Material.AIR]! & 255,
+    ]);
+    const on = s.setTint(true);
+    expect(
+      texel(on.find((u) => u.cx === cx && u.cy === Math.floor((brood.y0 + 34) / 64))!.rgba),
+    ).not.toEqual(plain);
+  });
 });

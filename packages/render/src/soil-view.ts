@@ -6,13 +6,14 @@
 import { BufferImageSource, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { SOIL_CHUNK_CELLS, SOIL_HEADROOM_CELLS, type SoilReader } from '@formicarium/protocol';
 import { ZONE_COLORS } from './nest-geometry.ts';
-import type { SoilStore } from './soil-store.ts';
+import type { ChunkUpdate, SoilStore } from './soil-store.ts';
 import {
   climateColor,
   climateWord,
   roomAirRuns,
   type CellRect,
-  type ClimateMode,
+  type RoomColourMode,
+  climateOf,
 } from './soil-geometry.ts';
 
 /** A blueprint rectangle shown on the soil: a drag in progress, or a draft waiting for its commit. */
@@ -32,7 +33,8 @@ export interface SoilInfo {
   revision: number;
 }
 
-const ROOM_OUTLINE = 0xffffff;
+/** Outline of a room without a department: the dug-air light of the nest. */
+const GENERAL_OUTLINE = 0xe8d9b5;
 const CLIMATE_ALPHA = 0.6;
 
 export class SoilView {
@@ -49,7 +51,12 @@ export class SoilView {
   }
 
   apply(reader: SoilReader): void {
-    for (const u of this.store.apply(reader)) {
+    this.upload(this.store.apply(reader));
+  }
+
+  /** Upload chunk buffers that changed (a message, or the department tint switching). */
+  upload(updates: readonly ChunkUpdate[]): void {
+    for (const u of updates) {
       const key = `${u.layer}:${u.cx},${u.cy}`;
       let e = this.sprites.get(key);
       if (e === undefined) {
@@ -95,30 +102,34 @@ export class SoilView {
     };
   }
 
-  /** Room outlines and the climate fill, redrawn when the soil, the mode or the zoom changes. */
-  drawRooms(layer: number, mode: ClimateMode, zoom: number): void {
+  /**
+   * Room outlines and the climate fill, redrawn when the soil, the mode or the zoom changes. The
+   * department tint is part of the soil texture; `departments` and `none` add only the outlines. A
+   * room without a department gets a dashed light outline (nest-detail-view 3.1).
+   */
+  drawRooms(layer: number, mode: RoomColourMode, zoom: number): void {
     const g = this.roomGfx;
     g.clear();
     const m = this.store.mirror(layer);
     if (m === undefined) return;
     const px = 1 / zoom;
+    const scale = climateOf(mode);
     for (const room of m.rooms) {
-      if (mode !== 'none') {
-        const color = climateColor(mode, climateWord(mode, room));
+      if (scale !== null) {
+        const color = climateColor(scale, climateWord(scale, room));
         for (const run of roomAirRuns(m, room)) g.rect(run.x, run.y, run.w, 1);
         g.fill({ color, alpha: CLIMATE_ALPHA });
       }
-      const tint = ZONE_COLORS[room.tag] ?? ROOM_OUTLINE;
-      g.rect(room.x0, room.y0, room.x1 - room.x0, room.y1 - room.y0).stroke({
-        width: 2.5 * px,
-        color: 0x000000,
-        alpha: 0.5,
-      });
-      g.rect(room.x0, room.y0, room.x1 - room.x0, room.y1 - room.y0).stroke({
-        width: 1.2 * px,
-        color: tint,
-        alpha: 0.95,
-      });
+      const w = room.x1 - room.x0;
+      const h = room.y1 - room.y0;
+      const tint = ZONE_COLORS[room.tag];
+      g.rect(room.x0, room.y0, w, h).stroke({ width: 2.5 * px, color: 0x000000, alpha: 0.5 });
+      if (tint === undefined) {
+        dashedRect(g, room.x0, room.y0, w, h, 6 * px, 4 * px);
+        g.stroke({ width: 1.2 * px, color: GENERAL_OUTLINE, alpha: 0.7 });
+      } else {
+        g.rect(room.x0, room.y0, w, h).stroke({ width: 1.2 * px, color: tint, alpha: 0.95 });
+      }
     }
   }
 
@@ -126,4 +137,26 @@ export class SoilView {
     for (const e of this.sprites.values()) e.sprite.destroy({ texture: true, textureSource: true });
     this.sprites.clear();
   }
+}
+
+/** Add the four sides of a rectangle to `g` as dashes of `dash` and gaps of `gap` (world units). */
+function dashedRect(
+  g: Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  dash: number,
+  gap: number,
+): void {
+  const side = (x0: number, y0: number, dx: number, dy: number, len: number): void => {
+    for (let t = 0; t < len; t += dash + gap) {
+      const e = Math.min(len, t + dash);
+      g.moveTo(x0 + dx * t, y0 + dy * t).lineTo(x0 + dx * e, y0 + dy * e);
+    }
+  };
+  side(x, y, 1, 0, w);
+  side(x + w, y, 0, 1, h);
+  side(x + w, y + h, -1, 0, w);
+  side(x, y + h, 0, -1, h);
 }

@@ -13,7 +13,7 @@ import {
   type SoilReader,
   type SoilRoom,
 } from '@formicarium/protocol';
-import { buildChunkRgba } from './soil-colors.ts';
+import { buildChunkRgba, type SoilTexelOptions } from './soil-colors.ts';
 
 export interface ChunkUpdate {
   layer: number;
@@ -28,6 +28,8 @@ export class SoilStore {
   private readonly buffers = new Map<string, Uint8Array>();
   /** Bumped by every applied message: overlays redraw when it changes. */
   revision = 0;
+  /** Whether dug air carries the department tint (the `departments` room colour). */
+  private tint = true;
 
   has(layer: number): boolean {
     return this.mirrors.has(layer);
@@ -72,10 +74,7 @@ export class SoilStore {
         rgba = new Uint8Array(SOIL_CHUNK_AREA * 4);
         this.buffers.set(key, rgba);
       }
-      buildChunkRgba(c.soil, c.mark, c.cx, c.cy, rgba, {
-        sectionW: mirror.sectionW,
-        sectionD: mirror.sectionD,
-      });
+      buildChunkRgba(c.soil, c.mark, c.cx, c.cy, rgba, this.texelOptions(mirror));
       updates.push({ layer, cx: c.cx, cy: c.cy, rgba });
     }
     const rooms: SoilRoom[] = [];
@@ -83,6 +82,46 @@ export class SoilStore {
     mirror.rooms = rooms;
     this.revision++;
     return updates;
+  }
+
+  private texelOptions(mirror: SoilMirror): SoilTexelOptions {
+    return this.tint
+      ? { sectionW: mirror.sectionW, sectionD: mirror.sectionD }
+      : { sectionW: mirror.sectionW, sectionD: mirror.sectionD, tagColor: () => undefined };
+  }
+
+  get tinted(): boolean {
+    return this.tint;
+  }
+
+  /**
+   * Switch the department tint of dug air on or off and rebuild every held chunk from the
+   * mirror; returns the chunks to upload (none when nothing changed).
+   */
+  setTint(on: boolean): ChunkUpdate[] {
+    if (on === this.tint) return [];
+    this.tint = on;
+    const out: ChunkUpdate[] = [];
+    const soil = new Uint8Array(SOIL_CHUNK_AREA);
+    const mark = new Uint8Array(SOIL_CHUNK_AREA);
+    for (const [key, rgba] of this.buffers) {
+      const [l, rest] = key.split(':') as [string, string];
+      const [cxs, cys] = rest.split(',') as [string, string];
+      const layer = Number(l);
+      const cx = Number(cxs);
+      const cy = Number(cys);
+      const m = this.mirrors.get(layer);
+      if (m === undefined) continue;
+      for (let row = 0; row < SOIL_CHUNK_CELLS; row++) {
+        const src = (cy * SOIL_CHUNK_CELLS + row) * m.wa + cx * SOIL_CHUNK_CELLS;
+        soil.set(m.soil.subarray(src, src + SOIL_CHUNK_CELLS), row * SOIL_CHUNK_CELLS);
+        mark.set(m.mark.subarray(src, src + SOIL_CHUNK_CELLS), row * SOIL_CHUNK_CELLS);
+      }
+      buildChunkRgba(soil, mark, cx, cy, rgba, this.texelOptions(m));
+      out.push({ layer, cx, cy, rgba });
+    }
+    this.revision++;
+    return out;
   }
 
   /** Chunk textures held for a layer (at most 32 per nest). */

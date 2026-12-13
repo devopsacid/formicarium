@@ -63,6 +63,7 @@ export const ZONE_COLORS: Readonly<Record<number, number>> = {
   [ZoneKind.ENTRY]: COLORS.zoneEntry,
   [ZoneKind.PUPA]: COLORS.zonePupa,
   [ZoneKind.GUARD]: COLORS.zoneGuard,
+  [ZoneKind.GRANARY]: COLORS.zoneGranary,
 };
 
 /** i18n key suffix of a zone kind (`nest.zone.<name>`). */
@@ -74,6 +75,7 @@ export const ZONE_NAMES: Readonly<Record<number, string>> = {
   [ZoneKind.ENTRY]: 'entry',
   [ZoneKind.PUPA]: 'pupa',
   [ZoneKind.GUARD]: 'guard',
+  [ZoneKind.GRANARY]: 'granary',
 };
 
 export interface ZoneRect {

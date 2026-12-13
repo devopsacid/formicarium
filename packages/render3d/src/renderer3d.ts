@@ -40,8 +40,9 @@ import {
   roomAt,
   type BlueprintStats,
   type CellRect,
-  type ClimateMode,
+  type RoomColourMode,
 } from '@formicarium/render/soil-geometry';
+import { boxOfCorners, type RoomScreenRect } from '@formicarium/render/room-chips';
 import type { BlueprintPreview } from '@formicarium/render/soil-view';
 import { TerrainStore, type SurfaceInfo } from '@formicarium/render/terrain-store';
 import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
@@ -79,6 +80,7 @@ import {
   marchHeightField,
   pickSliceCell,
   sliceCoords,
+  slicePoint,
   type HeightField,
   type SliceFrame,
 } from './picking.ts';
@@ -179,7 +181,9 @@ export class Renderer3D implements ViewRenderer {
   private theme: CanvasTheme;
   private preset: QualityPreset;
   private labels: ViewLabels = { nest: '' };
-  private climate: ClimateMode = 'none';
+  private climate: RoomColourMode = 'departments';
+  /** Soil revision, layer and colour mode of the room layer last painted. */
+  private roomPaintKey = '';
   private insets: Insets = NO_INSETS;
   private canvasW = 1;
   private canvasH = 1;
@@ -744,8 +748,59 @@ export class Renderer3D implements ViewRenderer {
     this.decorKey = '';
   }
 
-  setClimateMode(mode: ClimateMode): void {
+  setClimateMode(mode: RoomColourMode): void {
     this.climate = mode;
+    for (const u of this.soil.setTint(mode === 'departments')) this.nests.write(u);
+  }
+
+  /** Repaint the room layer of the slice when the soil, the layer or the room colour changed. */
+  private syncRoomLayer(): void {
+    const layer = this.viewLayer;
+    if (layer === 0 || this.nests.shown !== layer) return;
+    const key = `${this.soil.revision}|${layer}|${this.climate}|${this.nests.shown}`;
+    if (key === this.roomPaintKey) return;
+    const m = this.soil.mirror(layer);
+    if (m === undefined) return;
+    this.roomPaintKey = key;
+    this.nests.paintRooms(layer, m, this.climate);
+  }
+
+  /**
+   * The rooms of the viewed nest as boxes on the canvas: each room's four corners on the slice
+   * plane projected, with their bounding box. Empty when the slice faces away from the camera by
+   * more than 60 degrees (text on a grazing plane misleads).
+   */
+  roomRects(): RoomScreenRect[] {
+    const f = this.selected;
+    if (this.viewLayer === 0 || f === null || this.nests.shown !== this.viewLayer) return [];
+    const c = slicePoint(f, f.sectionW / 2, f.sectionD / 2);
+    const nx = -f.dirY;
+    const ny = f.dirX;
+    // plane normal in scene axes (x, -y, z) against the direction to the eye
+    const ex = this.cam.position.x - c.x;
+    const ey = this.cam.position.y + c.y;
+    const ez = this.cam.position.z - c.z;
+    const cos = Math.abs(ex * nx + ey * -ny) / (Math.hypot(ex, ey, ez) || 1);
+    if (cos < 0.5) return [];
+    const out: RoomScreenRect[] = [];
+    for (const room of this.soil.rooms(this.viewLayer)) {
+      const pts: { x: number; y: number }[] = [];
+      for (const [sx, sy] of [
+        [room.x0, room.y0],
+        [room.x1, room.y0],
+        [room.x1, room.y1],
+        [room.x0, room.y1],
+      ] as const) {
+        const p = slicePoint(f, sx, sy);
+        const s = this.worldToScreen(p.x, p.y, p.z);
+        if (s !== null) pts.push(s);
+      }
+      if (pts.length < 4) continue;
+      const box = boxOfCorners(pts);
+      if (box === null) continue;
+      out.push({ id: room.id, tag: room.tag, flags: room.flags, cells: room.cells, ...box });
+    }
+    return out;
   }
 
   setLabels(labels: ViewLabels): void {
@@ -871,6 +926,7 @@ export class Renderer3D implements ViewRenderer {
     this.stepEase(nowMs);
     this.installPending();
     this.flushData();
+    this.syncRoomLayer();
     const gz = this.groundZAt(this.orbit.tx, this.orbit.ty);
     this.groundZ = gz;
     this.placeCamera();
@@ -1183,7 +1239,7 @@ export class Renderer3D implements ViewRenderer {
     return this.labels;
   }
 
-  get climateMode(): ClimateMode {
+  get climateMode(): RoomColourMode {
     return this.climate;
   }
 

@@ -86,6 +86,7 @@ import { SoilStore } from './soil-store.ts';
 import { TerrainStore, type SurfaceInfo, type TerrainInfo } from './terrain-store.ts';
 import { TerrainView } from './terrain-view.ts';
 import type { ViewRenderer } from './view-renderer.ts';
+import type { RoomScreenRect } from './room-chips.ts';
 import { SoilView, type BlueprintPreview, type SoilInfo } from './soil-view.ts';
 import {
   blueprintStats,
@@ -96,6 +97,8 @@ import {
   type BlueprintStats,
   type CellRect,
   type ClimateMode,
+  type RoomColourMode,
+  climateOf,
 } from './soil-geometry.ts';
 import {
   CLASS_LENGTH_FACTOR,
@@ -171,7 +174,7 @@ export interface RenderInfo {
   soil: SoilInfo | null;
   /** Terrain (protocol 6), null until a `terrain` message arrived. */
   terrain: (TerrainInfo & { sprites: number }) | null;
-  climate: ClimateMode;
+  climate: RoomColourMode;
   /** War (layout 5): colonies tinted (0 = no war), ants drawn per colony, fighting and injured ants drawn. */
   war: {
     colonies: number;
@@ -334,7 +337,7 @@ export class Renderer implements ViewRenderer {
   private readonly terrainStore = new TerrainStore();
   private readonly terrainView: TerrainView;
   private readonly markGfx = new Graphics();
-  private climate: ClimateMode = 'none';
+  private climate: RoomColourMode = 'departments';
   private bpPreview: BlueprintPreview | null = null;
   private cellMarker: { x: number; y: number } | null = null;
   private siteMarker: { x: number; y: number } | null = null;
@@ -801,9 +804,11 @@ export class Renderer implements ViewRenderer {
   }
 
   /** Climate overlay of the rooms (none, temperature, humidity, CO2). */
-  setClimateMode(mode: ClimateMode): void {
+  setClimateMode(mode: RoomColourMode): void {
     if (mode === this.climate) return;
     this.climate = mode;
+    // the department tint is part of the soil texture: only `departments` has it
+    this.soilView.upload(this.soilStore.setTint(mode === 'departments'));
     this.roomsKey = '';
   }
 
@@ -848,6 +853,25 @@ export class Renderer implements ViewRenderer {
   get soilSection(): { w: number; d: number } | null {
     const m = this.frame?.soil === true ? this.soilStore.mirror(this.viewLayer) : undefined;
     return m === undefined ? null : { w: m.sectionW, d: m.sectionD };
+  }
+
+  /** The rooms of the viewed nest as boxes on screen (canvas px), for the DOM room chips. */
+  roomRects(): RoomScreenRect[] {
+    if (this.viewLayer === 0 || this.frame?.soil !== true) return [];
+    return this.soilStore.rooms(this.viewLayer).map((room) => {
+      const a = this.toScreen(room.x0 + this.offX, room.y0 + this.offY);
+      const b = this.toScreen(room.x1 + this.offX, room.y1 + this.offY);
+      return {
+        id: room.id,
+        tag: room.tag,
+        flags: room.flags,
+        cells: room.cells,
+        x: a.x,
+        y: a.y,
+        w: b.x - a.x,
+        h: b.y - a.y,
+      };
+    });
   }
 
   /** Canvas px of the centre of a soil cell of the viewed nest. */
@@ -1863,26 +1887,17 @@ export class Renderer implements ViewRenderer {
     ) => void,
   ): void {
     const zoom = this.cam.zoom;
+    // the room names are the DOM chips now (nest-detail-view 3.1); the climate value stays here
+    const mode = climateOf(this.climate);
     for (const room of this.soilStore.rooms(this.viewLayer)) {
-      const w = (room.x1 - room.x0) * zoom - 8;
-      const name = ZONE_NAMES[room.tag];
-      place(
-        `room${room.id}`,
-        (name === undefined ? undefined : this.labels.zones?.[name]) ?? this.labels.room,
-        12,
-        room.x0,
-        room.y0,
-        w,
-      );
-      if (this.climate !== 'none' && this.labels.climateText !== undefined) {
+      if (mode !== null && this.labels.climateText !== undefined) {
         place(
           `roomc${room.id}`,
-          this.labels.climateText(this.climate, climateWord(this.climate, room)),
+          this.labels.climateText(mode, climateWord(mode, room)),
           11,
           room.x0,
           room.y0,
-          w,
-          16,
+          (room.x1 - room.x0) * zoom - 8,
         );
       }
     }

@@ -156,9 +156,11 @@ void main() {
 
 export const SLICE_FS = `
 uniform sampler2D uSoil;
+uniform sampler2D uRooms;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(uSoil, vUv);
   if (c.a < 0.5) discard;
-  gl_FragColor = vec4(c.rgb, 1.0);
+  vec4 o = texture2D(uRooms, vUv);
+  gl_FragColor = vec4(mix(c.rgb, o.rgb, o.a), 1.0);
 }`;

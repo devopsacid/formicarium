@@ -19,14 +19,18 @@ import {
   Uint16BufferAttribute,
   UnsignedByteType,
 } from 'three';
-import { SOIL_CHUNK_CELLS, SOIL_HEADROOM_CELLS } from '@formicarium/protocol';
+import { SOIL_CHUNK_CELLS, SOIL_HEADROOM_CELLS, type SoilMirror } from '@formicarium/protocol';
+import type { RoomColourMode } from '@formicarium/render/soil-geometry';
 import { COLORS } from '@formicarium/render/tokens';
 import type { ChunkUpdate } from '@formicarium/render/soil-store';
 import { slicePoint, type SliceFrame } from './picking.ts';
+import { paintRoomOverlay } from './room-overlay.ts';
 import { SLICE_FS, SLICE_VS } from './shaders.ts';
 
 interface SoilRes {
   tex: DataTexture;
+  /** Room layer (climate fill and outlines), same size as `tex`. */
+  rooms: DataTexture;
   wa: number;
   ha: number;
 }
@@ -49,12 +53,30 @@ export class NestLayer {
     const r = this.res.get(layer);
     if (r !== undefined && r.wa === wa && r.ha === ha) return;
     r?.tex.dispose();
-    const tex = new DataTexture(new Uint8Array(wa * ha * 4), wa, ha, RGBAFormat, UnsignedByteType);
-    tex.minFilter = tex.magFilter = NearestFilter;
-    tex.wrapS = tex.wrapT = ClampToEdgeWrapping;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    this.res.set(layer, { tex, wa, ha });
+    r?.rooms.dispose();
+    const make = (): DataTexture => {
+      const tex = new DataTexture(
+        new Uint8Array(wa * ha * 4),
+        wa,
+        ha,
+        RGBAFormat,
+        UnsignedByteType,
+      );
+      tex.minFilter = tex.magFilter = NearestFilter;
+      tex.wrapS = tex.wrapT = ClampToEdgeWrapping;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      return tex;
+    };
+    this.res.set(layer, { tex: make(), rooms: make(), wa, ha });
+  }
+
+  /** Repaint the room layer of `layer` (climate fill and outlines) for a room colour mode. */
+  paintRooms(layer: number, m: SoilMirror, mode: RoomColourMode): void {
+    const r = this.res.get(layer);
+    if (r === undefined || r.wa !== m.wa || r.ha !== m.ha) return;
+    paintRoomOverlay(m, mode, r.rooms.image.data as Uint8Array);
+    r.rooms.needsUpdate = true;
   }
 
   has(layer: number): boolean {
@@ -108,7 +130,7 @@ export class NestLayer {
       vertexShader: SLICE_VS,
       fragmentShader: SLICE_FS,
       side: DoubleSide,
-      uniforms: { uSoil: { value: r.tex } },
+      uniforms: { uSoil: { value: r.tex }, uRooms: { value: r.rooms } },
     });
     this.slice = new Mesh(g, m);
     this.slice.frustumCulled = false;
@@ -152,7 +174,10 @@ export class NestLayer {
   dispose(): void {
     this.show(null, null);
     this.setOutlines([]);
-    for (const r of this.res.values()) r.tex.dispose();
+    for (const r of this.res.values()) {
+      r.tex.dispose();
+      r.rooms.dispose();
+    }
     this.res.clear();
     this.lineMat.dispose();
   }

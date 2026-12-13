@@ -137,6 +137,17 @@ export function roomAirRuns(mirror: SoilMirror, room: SoilRoom): CellRun[] {
 export type ClimateMode = 'none' | 'temperature' | 'humidity' | 'co2';
 export const CLIMATE_MODES: readonly ClimateMode[] = ['none', 'temperature', 'humidity', 'co2'];
 
+/**
+ * What colours the rooms (one exclusive choice): the department tint that the soil texture
+ * already carries (`departments`), a climate scale, or nothing but the outlines (`none`).
+ */
+export type RoomColourMode = 'departments' | ClimateMode;
+
+/** The climate scale of a room colour mode, or null for `departments` and `none`. */
+export function climateOf(mode: RoomColourMode): Exclude<ClimateMode, 'none'> | null {
+  return mode === 'temperature' || mode === 'humidity' || mode === 'co2' ? mode : null;
+}
+
 /** Raw room value of a climate mode (Q8 words; temperature in degrees C x 256). */
 export function climateWord(mode: ClimateMode, room: SoilRoom): number {
   switch (mode) {

@@ -59,6 +59,7 @@ export interface CanvasPalette {
   zoneEntry: number;
   zonePupa: number;
   zoneGuard: number;
+  zoneGranary: number;
   ring: number;
   ringOutline: number;
   /** Pheromone overlays (glow fields). */
@@ -106,6 +107,7 @@ const NEST = {
   zoneEntry: 0xe69f00,
   zonePupa: 0x009e73,
   zoneGuard: 0xd55e00,
+  zoneGranary: 0x0072b2,
 } as const;
 
 export const PALETTES: Readonly<Record<CanvasTheme, Readonly<CanvasPalette>>> = {

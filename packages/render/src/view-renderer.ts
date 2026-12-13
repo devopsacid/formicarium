@@ -17,7 +17,8 @@ import type {
 import type { CameraState, RectCm } from './camera.ts';
 import type { RendererOptions } from './renderer.ts';
 import type { SurfaceInfo } from './terrain-store.ts';
-import type { ClimateMode } from './soil-geometry.ts';
+import type { RoomScreenRect } from './room-chips.ts';
+import type { RoomColourMode } from './soil-geometry.ts';
 import type { CanvasTheme } from './tokens.ts';
 
 /** Text the view draws itself; the page passes translated strings (see `Renderer.setLabels`). */
@@ -47,6 +48,13 @@ export interface ViewRenderer {
   /** Surface kind and water depth of the ground under a surface point (cm); null outside the world or before the terrain. */
   surfaceAt(xCm: number, yCm: number): SurfaceInfo | null;
 
+  /**
+   * The rooms of the viewed nest as boxes on the canvas (CSS px; the top-left corner is the
+   * anchor of the room chip). Empty on the surface, before the soil, or (3D) when the slice faces
+   * away from the camera. The DOM chip layer reads it each frame.
+   */
+  roomRects(): RoomScreenRect[];
+
   // layers (0 = surface, 2 and up = nest cross-sections)
   setViewLayer(layer: number): void;
   layerAtPoint(sxPx: number, syPx: number): number | null;
@@ -62,7 +70,8 @@ export interface ViewRenderer {
 
   // look and tools
   setTheme(theme: CanvasTheme): void;
-  setClimateMode(mode: ClimateMode): void;
+  /** Room colour: departments, a climate scale or off (the room outlines stay). */
+  setClimateMode(mode: RoomColourMode): void;
   setLabels(labels: ViewLabels): void;
   addStrokePreview(pointsPu: Int32Array, radiusCm: number, type: number): void;
 
