@@ -695,7 +695,7 @@ for (const d of PHONES) {
 
 test.describe('the nest view on a phone (360x740)', () => {
   const d = { w: 360, h: 740 };
-  test('the surface and nest switch is in the zoom stack; the blueprint strip and bar sit in the dock; Layers holds the climate', async ({
+  test('the surface and nest switch is in the zoom stack; the blueprint strip and bar sit in the dock; Layers holds the room colour', async ({
     browser,
     browserName,
   }) => {
@@ -720,9 +720,9 @@ test.describe('the nest view on a phone (360x740)', () => {
     expect(dock.y).toBeGreaterThan(d.h * 0.45); // the strip and the bar do not swallow the view
     expect(await smallTargets(page)).toEqual([]);
     expect(await noHScroll(page)).toBe(true);
-    // Layers: the climate overlay and the soil key are there in the nest view
+    // Layers: the room colour and the soil key are there in the nest view
     await page.locator('#btn-layers').click();
-    await expect(page.locator('#climate-temperature')).toBeVisible();
+    await expect(page.locator('#room-colour-temperature')).toBeVisible();
     await expect(page.locator('#soil-legend')).toBeVisible();
     await ctx.close();
   });

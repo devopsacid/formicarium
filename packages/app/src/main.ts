@@ -25,7 +25,6 @@ import {
   WET_COLOR,
   climateColor,
   climateValue,
-  type ClimateMode,
   type RendererOptions,
   type WarNestView,
   attachControls,
@@ -37,7 +36,9 @@ import {
   pickEntity,
   pickPile,
   pickZone,
+  ZONE_NAMES,
 } from '@formicarium/render';
+import { RoomChipsLayer } from './room-chips-layer.ts';
 import {
   PHONE_QUERY,
   applyCellAnswer,
@@ -101,6 +102,7 @@ import {
   setLocale,
   shortcutFor,
   t,
+  type MessageKey,
   themeController,
   toggleOverlay,
   type HudStore,
@@ -145,6 +147,7 @@ import '@formicarium/ui/tokens.css';
 import '@formicarium/ui/guide.css';
 import '@formicarium/ui/saves.css';
 import './style.css';
+import './room-chips.css';
 
 const FPS_WINDOW_MS = 250;
 const COLONY = 0;
@@ -188,6 +191,7 @@ function rendererLabels(): NonNullable<RendererOptions['labels']> {
       entry: t('nest.zone.entry'),
       pupa: t('nest.zone.pupa'),
       guard: t('nest.zone.guard'),
+      granary: t('nest.zone.granary'),
     },
     surface: t('nest.surface'),
     sugar: t('nest.sugar'),
@@ -1007,6 +1011,24 @@ async function boot(): Promise<void> {
       });
     }
     renderer = r;
+    // room chips: one DOM layer over both renderers (nest-detail-view 3.1, decision D1)
+    const roomChips =
+      r === null
+        ? null
+        : new RoomChipsLayer({
+            parent: view,
+            rects: () => (r as ViewHost).roomRects(),
+            canvas: () => ({
+              w: (r as ViewHost).canvas.clientWidth,
+              h: (r as ViewHost).canvas.clientHeight,
+            }),
+            insets: () => (r as ViewHost).viewInsets,
+            nameOf: (tag) => {
+              const name = ZONE_NAMES[tag];
+              return name === undefined ? t('nest.room') : t(`nest.zone.${name}` as MessageKey);
+            },
+            groupLabel: () => t('room.chipsGroup'),
+          });
     r?.setWorld(world);
     // terrain and water (ADR-012 section 5): what arrived before the view existed, then the rest
     if (r !== null) {
@@ -1085,7 +1107,7 @@ async function boot(): Promise<void> {
       syncBlueprintPreview();
     });
     store.subscribe((st) => {
-      r?.setClimateMode(st.climate as ClimateMode);
+      r?.setClimateMode(st.roomColour);
       // the blueprint tool exists only in a nest view that has soil
       if (st.tool === 'blueprint' && !(st.viewLayer !== 0 && st.soilReady))
         store.set({ tool: 'pan' });
@@ -1631,6 +1653,11 @@ async function boot(): Promise<void> {
         requestPick((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, PICK_RADIUS_PX.key);
         return;
       }
+      if ((e.key === '[' || e.key === ']') && roomChips !== null && r !== null) {
+        // step through the rooms of the nest view (focus moves to the room chip)
+        if (r.currentViewLayer !== 0 && roomChips.step(e.key === ']' ? 1 : -1)) e.preventDefault();
+        return;
+      }
       const action = shortcutFor(e.key);
       if (action === null) return;
       if (action.kind === 'overlay') {
@@ -1670,6 +1697,7 @@ async function boot(): Promise<void> {
       acquire: () => c.reader.acquire(),
       render: (frame, now) => {
         r?.render(frame, now);
+        roomChips?.update();
         pickSink?.(frame === null ? null : frame.latest);
         if (frame !== null) tutorial?.noteFrame(frame.latest);
       },

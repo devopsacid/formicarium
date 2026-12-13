@@ -215,13 +215,14 @@ test.describe('soil in the nest view', () => {
   }) => {
     await readyNest(page);
     await pauseSim(page);
-    await expect.poll(async () => (await nest(page)).nestLabels).toContain('Brood');
+    // the room names are DOM chips now (nest-chips.spec.ts covers their geometry)
+    await expect(page.locator('.room-chip[data-tag="2"]')).toHaveAttribute('aria-label', 'Brood');
     const off = await colorAtCell(page, 76, 27);
     await page.locator('#btn-tools-toggle').isVisible();
     if (await page.locator('#tool-panel-body').isHidden())
       await page.locator('#btn-tools-toggle').click();
-    await page.locator('#climate-temperature').click();
-    await expect(page.locator('#climate-temperature')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#room-colour-temperature').click();
+    await expect(page.locator('#room-colour-temperature')).toHaveAttribute('aria-pressed', 'true');
     expect((await nest(page)).climate).toBe('temperature');
     // the room is filled with the scale colour now
     await expect.poll(async () => close(await colorAtCell(page, 76, 27), off, 6)).toBe(false);
@@ -235,7 +236,7 @@ test.describe('soil in the nest view', () => {
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /°C/.test(l)))
       .toBe(true);
-    await page.locator('#climate-co2').click();
+    await page.locator('#room-colour-co2').click();
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /CO₂ /.test(l)))
       .toBe(true);
@@ -544,12 +545,12 @@ test.describe('Slovak nest UI', () => {
       .poll(async () => (await nest(page)).nestLabels.some((l) => l === 'Vykopať 80 buniek'))
       .toBe(true);
     await page.keyboard.press('Escape');
-    await page.locator('#climate-humidity').click();
-    await expect(page.locator('#climate-humidity')).toHaveText('Vlhkosť');
+    await page.locator('#room-colour-humidity').click();
+    await expect(page.locator('#room-colour-humidity')).toHaveText('Vlhkosť');
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /^\d+ %$/.test(l)))
       .toBe(true);
-    await page.locator('#climate-temperature').click();
+    await page.locator('#room-colour-temperature').click();
     await expect
       .poll(async () => (await nest(page)).nestLabels.some((l) => /^\d+,\d °C$/.test(l)))
       .toBe(true);

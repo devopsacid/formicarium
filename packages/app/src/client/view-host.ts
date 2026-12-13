@@ -21,7 +21,8 @@ import type {
   CameraState,
   RectCm,
   BlueprintPreview,
-  ClimateMode,
+  RoomColourMode,
+  RoomScreenRect,
   ViewLabels,
 } from '@formicarium/render';
 import type {
@@ -97,7 +98,7 @@ export class ViewHost {
   private terrain: TerrainReader[] = [];
   private water: WaterMessage | null = null;
   private theme: CanvasTheme | null = null;
-  private climate: ClimateMode | null = null;
+  private climate: RoomColourMode | null = null;
   private overlayTypes: readonly number[] | null = null;
   private overlayColony: number | null = null;
   private warColonies: number | null = null;
@@ -370,6 +371,11 @@ export class ViewHost {
   setZoom(zoom: number): void {
     this.active.setZoom(zoom);
   }
+  /** The insets last given to the renderer (CSS px; a missing side is 0). */
+  get viewInsets(): Required<Insets> {
+    const i = this.insets;
+    return { left: i.left ?? 0, right: i.right ?? 0, top: i.top ?? 0, bottom: i.bottom ?? 0 };
+  }
   setViewInsets(insets: Insets): void {
     this.insets = insets;
     this.active.setViewInsets(insets);
@@ -396,6 +402,10 @@ export class ViewHost {
     rect: Parameters<Renderer['blueprintStats']>[0],
   ): ReturnType<Renderer['blueprintStats']> {
     return this.active.blueprintStats(rect);
+  }
+  /** The rooms of the viewed nest as boxes on the canvas (px), for the DOM room chips. */
+  roomRects(): RoomScreenRect[] {
+    return this.active.roomRects();
   }
   roomAtCell(x: number, y: number): ReturnType<Renderer['roomAtCell']> {
     return this.active.roomAtCell(x, y);
@@ -439,7 +449,7 @@ export class ViewHost {
     // the kept 3D renderer would show the old theme for a moment when it comes back: set it now
     if (this.r3d !== null && this.view === '2d') this.r3d.setTheme(theme);
   }
-  setClimateMode(mode: ClimateMode): void {
+  setClimateMode(mode: RoomColourMode): void {
     this.climate = mode;
     this.active.setClimateMode(mode);
   }
