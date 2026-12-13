@@ -22,6 +22,7 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 | `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                                                                                             |
 | `docs/adr/012-terrain-environments-3d-view.md`  | Terrain height map, biome files (garden, forest floor, steppe, urban), optional three.js 3D view (accepted, after M2)                                                                                                 |
 | `docs/adr/013-wasm-hot-path.md`                 | WASM rejected by owner 2026-12-13 (JS only); still binding: the X1 measurement protocol (decision 10), the §2 profile, the JS lead plan and the rule that nest features are never cut for speed (addendum 2026-12-13) |
+| `docs/adr/014-nest-detail-data.md`              | Nest detail data: per-ant task from the visual byte, room departments from tags, the `occupancy` message (protocol 7), the client task history; no sim change                                                         |
 | `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                                                                                       |
 
 Each ADR ends with dated addenda that record how the code deviates from the original text.

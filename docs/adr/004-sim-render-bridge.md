@@ -519,3 +519,12 @@ protocol 6 (codecs in `packages/protocol/src/terrain.ts`). P3 shipped the codecs
 either message, and no log, save or message byte changes. Both are transferred (the buffer is in
 the transfer list). Order and the `waterHq` content rules are in the ADR-012 addendum of this
 date.
+
+## Addendum 2026-12-13: protocol 7 planned, `occupancy` message (ADR-014)
+
+ADR-014 adds `FromWorker { type: 'occupancy'; tick; buffer }` (per-room counts of the subscribed
+nest, computed in the worker outside `sim.step`, codec `occupancy.ts`) and the pure helper
+`taskOfVisual` in `visual.ts`. `PROTOCOL_VERSION` 6 → 7 when lane O1 lands; the snapshot layout
+(5), input log (5), entity layout (3), save format (1) and world objects format (4) do not change.
+The golden logs and the golden save are rewritten format-only with unchanged hashes, as for
+protocol 6. ADR-014 §3 has the wire layout; O1 records the as-built here.
