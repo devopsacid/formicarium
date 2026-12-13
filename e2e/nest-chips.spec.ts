@@ -261,9 +261,25 @@ test.describe('room chips: keyboard and room colour', () => {
       for (const id of ['departments', 'temperature', 'humidity', 'co2', 'none'])
         await expect(page.locator(`#room-colour-${id}`)).toBeVisible();
       await expect.poll(async () => (await chips(page)).length).toBe(3);
-      const brood = (await host(page, (h) => h.roomRects())).find((r) => r.tag === 2) as Rect;
+      // the 3D camera eases into place: wait until the brood room stopped moving
+      const broodRect = async (): Promise<Rect> =>
+        (await host(page, (h) => h.roomRects())).find((r) => r.tag === 2) as Rect;
+      let last = '';
+      await expect
+        .poll(
+          async () => {
+            const k = JSON.stringify(await broodRect().catch(() => null));
+            const same = k === last;
+            last = k;
+            await page.waitForTimeout(400);
+            return same;
+          },
+          { timeout: 30_000, intervals: [100] },
+        )
+        .toBe(true);
       const probe = async (): Promise<number> => {
         await page.waitForTimeout(600);
+        const brood = await broodRect();
         const png = await page.screenshot({
           ...SHOT,
           clip: {
