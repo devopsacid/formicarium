@@ -174,9 +174,22 @@ export class NurseTask {
   readonly #inboundTick: Int32Array;
   readonly #inbound: Int32Array;
   readonly #roomHungry = new Int32Array(MAX_ROOMS_PER_NEST + 1);
+  /**
+   * `#seekRoom`'s memo of `BroodHooks.hungry` per slot: 0 unknown, 1 hungry, 2 not, valid while the
+   * slot's `broodFed` and `broodProgress` equal `#hungryFed` and `#hungryProg` (the answer is a pure
+   * function of those two for a larva with `size` 0; founding brood is always asked). Derived only,
+   * never hashed or saved: a fresh task starts empty.
+   */
+  readonly #hungryMemo: Uint8Array;
+  readonly #hungryFed: Float64Array;
+  readonly #hungryProg: Float64Array;
 
   constructor(o: NurseOptions) {
     this.#o = o;
+    const slots = o.ants.cols.kind.length;
+    this.#hungryMemo = new Uint8Array(slots);
+    this.#hungryFed = new Float64Array(slots);
+    this.#hungryProg = new Float64Array(slots);
     this.#inboundTick = new Int32Array(o.ledger.colonyCount).fill(-1);
     this.#inbound = new Int32Array(o.ledger.colonyCount);
     const ct = o.rt.tuning.colony;
@@ -411,7 +424,10 @@ export class NurseTask {
     if (brood !== null) {
       // locals: the scan runs over every slot, once per tick and nest; the cheap column tests come
       // first (brood is a small share of the slots) and `roomAt` is read from the id plane
-      const { layer: lay, kind, broodStage, flags, posX, posY } = c;
+      const { layer: lay, kind, broodStage, flags, posX, posY, broodFed, broodProgress, size } = c;
+      const memo = this.#hungryMemo;
+      const memoFed = this.#hungryFed;
+      const memoProg = this.#hungryProg;
       const ids = rooms.ids(nest);
       const soil = nests.soil;
       const w = soil.width(nest);
@@ -422,10 +438,19 @@ export class NurseTask {
           kind[i] !== Kind.BROOD ||
           broodStage[i] !== 1 ||
           lay[i] !== layer ||
-          ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
-          !brood.hungry(i)
+          ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE
         )
           continue;
+        const fed = broodFed[i] as number;
+        const prog = broodProgress[i] as number;
+        let h = memo[i] as number;
+        if (h === 0 || size[i] !== 0 || memoFed[i] !== fed || memoProg[i] !== prog) {
+          h = brood.hungry(i) ? 1 : 2;
+          memo[i] = h;
+          memoFed[i] = fed;
+          memoProg[i] = prog;
+        }
+        if (h !== 1) continue;
         const cx = (posX[i] as number) >> 8;
         const cy = (posY[i] as number) >> 8;
         if (cx < 0 || cy < 0 || cx >= w || cy >= d) continue;
