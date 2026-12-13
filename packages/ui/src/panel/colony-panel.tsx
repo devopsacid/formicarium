@@ -20,7 +20,11 @@ import {
 } from './colony-format.ts';
 import type { ColonyState, ColonyStore } from './colony-store.ts';
 import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
+import { lazyModule } from '../lazy-module.ts';
 import './colony-panel.css';
+
+/** The two work charts are their own chunk: fetched the first time the panel has history or a nest to show. */
+const chartsModule = lazyModule(() => import('./work-charts.tsx'));
 
 const n = (v: number): string => formatNumber(v);
 const mass = massText;
@@ -48,7 +52,7 @@ export function ColonyDrawer(props: {
   policy?: PolicyHandlers;
 }) {
   const { store } = props;
-  const { panel, open } = useColonyState(store);
+  const { panel, open, history, where } = useColonyState(store);
   useLocale();
   const toggle = useRef<HTMLButtonElement>(null);
   if (panel === null) return null;
@@ -111,7 +115,7 @@ export function ColonyDrawer(props: {
           </p>
         )}
         <QueenSection panel={panel} />
-        <PopulationSection panel={panel} />
+        <PopulationSection panel={panel} history={history} where={where} open={open} />
         {props.policy && <PolicySection panel={panel} handlers={props.policy} />}
         <FoodSection panel={panel} />
         <BroodSection panel={panel} />
@@ -238,7 +242,14 @@ function SrTable(props: { caption: string; rows: [string, string, string?][]; sh
   );
 }
 
-function PopulationSection({ panel }: { panel: ColonyPanel }) {
+function PopulationSection(props: {
+  panel: ColonyPanel;
+  history: ColonyState['history'];
+  where: ColonyState['where'];
+  open: boolean;
+}) {
+  const { panel } = props;
+  const Charts = chartsModule.use(props.open && (props.history.length > 0 || props.where !== null));
   const rows = pyramidRows(panel);
   const tasks = taskSlices(panel);
   const idle = idleShare(panel);
@@ -311,6 +322,7 @@ function PopulationSection({ panel }: { panel: ColonyPanel }) {
           ])}
         />
       </figure>
+      {Charts !== null && <Charts.default history={props.history} where={props.where} />}
     </Section>
   );
 }

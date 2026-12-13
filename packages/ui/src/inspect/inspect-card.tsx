@@ -1,6 +1,7 @@
 import { PU_PER_CM } from '@formicarium/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
+import { lazyModule } from '../lazy-module.ts';
 import { cellView } from './cell-format.ts';
 import {
   groundView,
@@ -13,11 +14,18 @@ import {
 import type { InspectState, InspectStore } from './inspect-store.ts';
 import './inspect-card.css';
 
+/** The room card is its own chunk: fetched the first time a room is inspected. */
+const roomCardModule = lazyModule(() => import('./room-card.tsx'));
+
 export interface InspectHandlers {
   /** Esc, the close button or a click on empty ground. */
   onClose(): void;
   /** Centre the view on a point in the frame of the viewed layer (cm). */
   onLocate?(xCm: number, yCm: number): void;
+  /** Centre the view on the room being inspected (room card). */
+  onLocateRoom?(): void;
+  /** Open the Blueprint tag tool for the room being inspected (room card). */
+  onTagRoom?(): void;
 }
 
 export function useInspectState(store: InspectStore): InspectState {
@@ -106,7 +114,29 @@ function shownFor(state: InspectState): Shown | null {
 export function InspectCard(props: { store: InspectStore; handlers: InspectHandlers }) {
   const state = useInspectState(props.store);
   const { handlers } = props;
+  const roomCard = roomCardModule.use(state.target?.kind === 'room');
   if (state.target === null) return null;
+  if (state.target.kind === 'room') {
+    // the room card is a view of one room and one occupancy row (nothing to show until both are known)
+    if (roomCard === null || state.room === null) return null;
+    const RoomCard = roomCard.default;
+    const cellRows =
+      state.cell !== null && state.target.cell !== undefined
+        ? cellView(state.cell, state.target.cell.x, state.target.cell.y).rows
+        : null;
+    return (
+      <RoomCard
+        input={state.room}
+        cellRows={cellRows}
+        focusOnOpen={state.focusCard}
+        handlers={{
+          onClose: handlers.onClose,
+          ...(handlers.onLocateRoom ? { onLocate: handlers.onLocateRoom } : {}),
+          ...(handlers.onTagRoom ? { onTag: handlers.onTagRoom } : {}),
+        }}
+      />
+    );
+  }
   const shown = shownFor(state);
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;

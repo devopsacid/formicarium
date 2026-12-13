@@ -1,0 +1,153 @@
+/* Room card (nest-detail-view 3.3). It sits in the inspect card's slot, so the column, the phone
+   peek sheet (P) and the left side sheet (L) place it; this file only styles its insides. */
+.room-card:focus-visible,
+.room-card:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.room-head {
+  align-items: flex-start;
+}
+.room-head .dept-sq {
+  margin-top: 2px;
+}
+.room-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.room-titles h3 {
+  margin: 0;
+  font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
+}
+.room-meta {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+}
+.room-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.room-flag {
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-xs);
+}
+.room-cols {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.room-sec h4 {
+  margin: 0 0 4px;
+  color: var(--ink-muted);
+  font: 600 var(--fs-xs) / var(--lh-tight) var(--font-label);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.room-sec + .room-sec {
+  margin-top: 0;
+}
+.room-stack {
+  height: 10px;
+}
+.room-tasks {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+.room-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.room-task-n {
+  margin-left: auto;
+}
+.room-idle-split {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding-left: 16px;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+}
+.room-idle-split span + span::before {
+  content: '· ';
+}
+.room-attendants {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+}
+.room-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.room-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: var(--fs-xs);
+}
+.room-tile strong {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-tight);
+}
+.room-warn {
+  color: var(--warn);
+}
+.room-line {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+}
+.room-muted {
+  margin: 6px 0 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+}
+.room-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.room-actions:empty {
+  display: none;
+}
+.cell-details {
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+}
+.cell-details summary {
+  min-height: var(--target-dense);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+.cell-details summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* phones in portrait: the two sections side by side in the peek sheet */
+:root[data-band='P'] .room-cols {
+  grid-template-columns: 1fr 1fr;
+}

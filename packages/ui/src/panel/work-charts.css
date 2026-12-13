@@ -1,0 +1,109 @@
+/* Colony charts: "Work over the last 3 days" and "Where the workers are". Series colours are the
+   colony panel's tokens (the same key as the bar above), set by `data-series`. */
+.work-chart {
+  display: block;
+  width: 100%;
+  height: 96px;
+  border-radius: 3px;
+  background: var(--surface-track);
+  box-shadow: inset 0 0 0 1px var(--bar-edge);
+}
+.work-chart path {
+  fill: var(--series, var(--ink));
+  stroke: var(--surface-panel);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+.work-day {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.work-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-xs);
+}
+.work-legend {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 6px;
+}
+.work-note {
+  margin: 6px 0 0;
+}
+.where-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+}
+.where-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.where-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.where-n {
+  margin-left: auto;
+}
+.where-mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid var(--bar-edge);
+}
+/* department colours on the stacked bar; tunnels, digging and outside have their own look */
+[data-where='queen'] {
+  --series: var(--dept-queen);
+}
+[data-where='brood'] {
+  --series: var(--dept-brood);
+}
+[data-where='pupa'] {
+  --series: var(--dept-pupa);
+}
+[data-where='store'] {
+  --series: var(--dept-store);
+}
+[data-where='granary'] {
+  --series: var(--dept-granary);
+}
+[data-where='midden'] {
+  --series: var(--dept-midden);
+}
+[data-where='entry'] {
+  --series: var(--dept-entry);
+}
+[data-where='guard'] {
+  --series: var(--dept-guard);
+}
+[data-where='general'] {
+  --series: var(--series-idle);
+}
+[data-where='tunnels'] {
+  --series: var(--ink-muted);
+}
+[data-where='digging'] {
+  --series: var(--series-dig);
+}
+.where-mark[data-where] {
+  background: var(--series);
+}
+/* outside the nest: hatched, so it never reads as a department */
+[data-where='outside'] {
+  --series: transparent;
+  background: repeating-linear-gradient(45deg, var(--ink-muted) 0 2px, transparent 2px 5px);
+}

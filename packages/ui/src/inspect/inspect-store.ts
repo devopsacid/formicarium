@@ -1,11 +1,17 @@
 import type { CellInfo, InspectInfo, Nest } from '@formicarium/protocol';
 import type { PileCardInput } from './inspect-format.ts';
+import type { RoomCardInput } from './room-card-format.ts';
 
 /** What the card is about. Piles and zones are table rows, so they need no worker round-trip. */
 export type InspectTarget =
   | { kind: 'entity'; id: number }
   | { kind: 'pile'; index: number }
   | { kind: 'zone'; nest: number; zone: number }
+  /**
+   * A room of the viewed nest (nest-detail-view 3.3): by room id, as the `soil` room table lists
+   * it. `cell` is the cell that was clicked, when there was one: its rows go in "Cell details".
+   */
+  | { kind: 'room'; nest: number; room: number; cell?: { x: number; y: number } }
   /** A soil cell of a nest row (protocol 5, `inspectCell`); `y` is negative above the ground line. */
   | { kind: 'cell'; nest: number; x: number; y: number }
   /** A ground cell of an environment world (ADR-012); the kind and water depth are read when picked. */
@@ -32,6 +38,10 @@ export interface InspectState {
   /** Tables the pile and zone cards read (refreshed at 4 Hz by the page). */
   piles: PileCardInput[];
   nests: Nest[];
+  /** The room target's data (room, occupancy row, nest numbers), refreshed by the page. */
+  room: RoomCardInput | null;
+  /** The room card was opened from the keyboard: move the focus into it. */
+  focusCard: boolean;
 }
 
 export interface InspectStore {
@@ -47,6 +57,8 @@ export const initialInspectState: InspectState = {
   cell: null,
   piles: [],
   nests: [],
+  room: null,
+  focusCard: false,
 };
 
 export function createInspectStore(initial: Partial<InspectState> = {}): InspectStore {
@@ -72,20 +84,36 @@ export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): bo
   if (a.kind === 'ground') return b.kind === 'ground' && a.tx === b.tx && a.ty === b.ty;
   if (a.kind === 'cell')
     return b.kind === 'cell' && a.nest === b.nest && a.x === b.x && a.y === b.y;
+  if (a.kind === 'room')
+    return (
+      b.kind === 'room' &&
+      a.nest === b.nest &&
+      a.room === b.room &&
+      a.cell?.x === b.cell?.x &&
+      a.cell?.y === b.cell?.y
+    );
   return b.kind === 'zone' && a.nest === b.nest && a.zone === b.zone;
 };
 
 /** Start inspecting `target`: the previous answers are forgotten. */
 export function select(state: InspectState, target: InspectTarget): InspectState {
   if (sameTarget(state.target, target)) return state;
-  return { ...state, target, answer: null, lastAlive: null, cell: null };
+  return { ...state, target, answer: null, lastAlive: null, cell: null, room: null };
 }
 
 /** Stop inspecting. */
 export function clear(state: InspectState): InspectState {
   return state.target === null
     ? state
-    : { ...state, target: null, answer: null, lastAlive: null, cell: null };
+    : {
+        ...state,
+        target: null,
+        answer: null,
+        lastAlive: null,
+        cell: null,
+        room: null,
+        focusCard: false,
+      };
 }
 
 /** Take a worker answer; one for another entity than the target (a late message) is dropped. */
@@ -102,7 +130,10 @@ export function applyCellAnswer(
   info: CellInfo,
 ): InspectState {
   const t = state.target;
-  if (t === null || t.kind !== 'cell' || t.nest !== at.nest || t.x !== at.x || t.y !== at.y)
+  if (t === null) return state;
+  const wanted = t.kind === 'room' ? t.cell : t.kind === 'cell' ? t : undefined;
+  const nest = t.kind === 'room' || t.kind === 'cell' ? t.nest : -1;
+  if (wanted === undefined || nest !== at.nest || wanted.x !== at.x || wanted.y !== at.y)
     return state;
   return { ...state, cell: info };
 }

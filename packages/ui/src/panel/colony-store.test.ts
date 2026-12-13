@@ -4,7 +4,12 @@ import { createColonyStore } from './colony-store.ts';
 
 describe('createColonyStore', () => {
   it('starts with no colony and folded', () => {
-    expect(createColonyStore().get()).toEqual({ panel: null, open: false });
+    expect(createColonyStore().get()).toEqual({
+      panel: null,
+      open: false,
+      history: [],
+      where: null,
+    });
   });
   it('merges patches and notifies subscribers until they unsubscribe', () => {
     const store = createColonyStore();
@@ -13,7 +18,7 @@ describe('createColonyStore', () => {
     store.set({ open: true });
     const panel = fixtureColonyPanel() as ColonyPanel;
     store.set({ panel });
-    expect(store.get()).toEqual({ panel, open: true });
+    expect(store.get()).toEqual({ panel, open: true, history: [], where: null });
     off();
     store.set({ open: false });
     expect(seen).toEqual([true, true]);

@@ -1,0 +1,45 @@
+/* The department square of the room card and of "Where the workers are": the same look as the
+   room chip's (tokens only; the nest keeps its department colours in both themes). */
+.dept-sq {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--dept-ink);
+  border-radius: 3px;
+  color: var(--dept-ink);
+}
+.dept-sq svg {
+  width: 13px;
+  height: 13px;
+  fill: currentcolor;
+}
+.dept-sq[data-dept='general'] {
+  border: 1px dashed var(--ink-muted);
+}
+.dept-sq[data-dept='queen'] {
+  background: var(--dept-queen);
+}
+.dept-sq[data-dept='brood'] {
+  background: var(--dept-brood);
+}
+.dept-sq[data-dept='pupa'] {
+  background: var(--dept-pupa);
+}
+.dept-sq[data-dept='store'] {
+  background: var(--dept-store);
+}
+.dept-sq[data-dept='granary'] {
+  background: var(--dept-granary);
+}
+.dept-sq[data-dept='midden'] {
+  background: var(--dept-midden);
+}
+.dept-sq[data-dept='entry'] {
+  background: var(--dept-entry);
+}
+.dept-sq[data-dept='guard'] {
+  background: var(--dept-guard);
+}

@@ -74,7 +74,7 @@ export interface TutorialFacts {
   piles: readonly { x: number; y: number; r: number }[];
   strokes: readonly AckedStroke[];
   speedIntents: readonly SpeedIntent[];
-  inspectOpen: { kind: 'entity' | 'pile' | 'zone' | 'cell' | 'ground' } | null;
+  inspectOpen: { kind: 'entity' | 'pile' | 'zone' | 'cell' | 'ground' | 'room' } | null;
   savesPanelOpen: boolean;
   savedToasts: number;
   war: WarPanel | null;

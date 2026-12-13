@@ -75,7 +75,8 @@ export type {
   InspectTarget,
 } from './inspect/inspect-store.ts';
 export type { PileCardInput } from './inspect/inspect-format.ts';
-export type { ColonyState, ColonyStore } from './panel/colony-store.ts';
+export type { RoomCardInput, RoomCardRoom } from './inspect/room-card-format.ts';
+export type { ColonyState, ColonyStore, HistorySample, WhereView } from './panel/colony-store.ts';
 export {
   LOCALES,
   LOCALE_KEY,

@@ -352,6 +352,9 @@
 [data-series='task-7'] {
   --series: var(--series-scout);
 }
+[data-series='task-8'] {
+  --series: var(--danger);
+}
 [data-series^='cause-'] {
   --series: var(--cause-other);
 }
