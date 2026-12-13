@@ -45,14 +45,21 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: Playwright (${{ matrix.browser }})
+    name: Playwright (${{ matrix.browser }} ${{ matrix.shard }})
     # Pinned: Playwright 1.65 `--with-deps` has no package set for Ubuntu 26.04 (ubuntu-latest rolling there).
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Chromium runs the most tests (about 16 min on one runner against the 25 min cap), so it
+        # is split in two shards. fullyParallel splits per test; the serial perf spec is not in
+        # this project.
+        browser: [firefox, webkit]
+        shard: ['1/1']
+        include:
+          - { browser: chromium, shard: '1/2' }
+          - { browser: chromium, shard: '2/2' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,11 +75,11 @@ jobs:
       - run: pnpm --filter @formicarium/app run build:e2e
       # Build already done above; call playwright directly instead of `pnpm e2e` (which rebuilds).
       # The golden replay has its own job below.
-      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --grep-invert @golden
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }} --grep-invert @golden
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.browser }}-${{ strategy.job-index }}
           path: |
             playwright-report
             test-results
