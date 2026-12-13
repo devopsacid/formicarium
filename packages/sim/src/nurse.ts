@@ -16,6 +16,7 @@
 import { WorkerVisual, ZoneKind } from '@formicarium/protocol';
 import { MAX_NESTS, type NestTable } from './nest.ts';
 import { MAX_ROOMS_PER_NEST } from './rooms.ts';
+import { SOIL_HEADROOM } from './soil.ts';
 import type { NestWalker } from './nest-walk.ts';
 import type { ColonyLedger } from './queen.ts';
 import { EGG_Q24, queenBufferCapNg } from './queen.ts';
@@ -408,18 +409,27 @@ export class NurseTask {
     const layer = nests.layer[nest] as number;
     const brood = hooks.brood;
     if (brood !== null) {
-      // locals: the scan runs over every slot, once per tick and nest
+      // locals: the scan runs over every slot, once per tick and nest; the cheap column tests come
+      // first (brood is a small share of the slots) and `roomAt` is read from the id plane
       const { layer: lay, kind, broodStage, flags, posX, posY } = c;
+      const ids = rooms.ids(nest);
+      const soil = nests.soil;
+      const w = soil.width(nest);
+      const d = soil.depth(nest);
+      const stride = soil.stride;
       for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
         if (
-          lay[i] !== layer ||
           kind[i] !== Kind.BROOD ||
           broodStage[i] !== 1 ||
+          lay[i] !== layer ||
           ((flags[i] as number) & (Flag.ALIVE | Flag.DYING)) !== Flag.ALIVE ||
           !brood.hungry(i)
         )
           continue;
-        const r = rooms.roomAt(nest, (posX[i] as number) >> 8, (posY[i] as number) >> 8);
+        const cx = (posX[i] as number) >> 8;
+        const cy = (posY[i] as number) >> 8;
+        if (cx < 0 || cy < 0 || cx >= w || cy >= d) continue;
+        const r = ids[(cy + SOIL_HEADROOM) * stride + cx] as number;
         if (r > 0) per[r] = (per[r] as number) + 1;
       }
     }
