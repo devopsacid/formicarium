@@ -22,6 +22,8 @@ import {
   type PheromoneType,
   type PolicyKey,
   type SoilReader,
+  type OccupancyReader,
+  readOccupancy,
   type SpeedLevel,
   type TerrainReader,
   type ToWorker,
@@ -139,6 +141,7 @@ export class SimClient {
   private lastInspect: InspectResult | null = null;
   private inspectWaiters: { id: number; resolve: (r: InspectResult) => void }[] = [];
   private readonly soilEmitter = new Emitter<[SoilReader, number]>();
+  private readonly occupancyEmitter = new Emitter<[OccupancyReader, number]>();
   private readonly cellInfoEmitter = new Emitter<[CellInfoResult]>();
   private readonly loadedEmitter = new Emitter<[number, boolean]>();
   private lastLoaded: { tick: number; rebased: boolean } | null = null;
@@ -369,6 +372,15 @@ export class SimClient {
   }
 
   /**
+   * Every `occupancy` message of the subscribed nest (ADR-014 section 3, protocol 7): per-room
+   * counts, sent right after the `soil` message whose room list it follows. The reader is valid
+   * for that message only.
+   */
+  onOccupancy(listener: (occupancy: OccupancyReader, tick: number) => void): Unsubscribe {
+    return this.occupancyEmitter.on(listener);
+  }
+
+  /**
    * Every `terrain` part (ADR-012 section 5), as the view's `setTerrain` takes it. The readers are
    * views into their messages and stay valid, so a view created later can be given the parts
    * from `terrainParts`.
@@ -510,6 +522,13 @@ export class SimClient {
           this.soilEmitter.emit(readSoil(msg.buffer), msg.tick);
         } catch (e) {
           this.errorEmitter.emit('bad_soil', e instanceof Error ? e.message : String(e));
+        }
+        break;
+      case 'occupancy':
+        try {
+          this.occupancyEmitter.emit(readOccupancy(msg.buffer), msg.tick);
+        } catch (e) {
+          this.errorEmitter.emit('bad_occupancy', e instanceof Error ? e.message : String(e));
         }
         break;
       case 'cellInfo':

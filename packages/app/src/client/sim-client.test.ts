@@ -276,6 +276,47 @@ describe.each(['shared', 'copy'] as const)('SimClient against the v2 stub (%s)',
   });
 });
 
+describe('SimClient occupancy (ADR-014)', () => {
+  it('delivers the occupancy of a subscribed nest right after its soil', async () => {
+    const l = loopback(undefined, true);
+    const c = await SimClient.create({
+      worker: l.worker,
+      mode: 'copy',
+      capacity: 512,
+      scenario: 'stub:v4',
+    });
+    const order: string[] = [];
+    const rows: number[] = [];
+    c.onSoil(() => order.push('soil'));
+    c.onOccupancy((occ) => {
+      order.push('occupancy');
+      rows.push(occ.rowCount);
+    });
+    c.subscribeSoil(0);
+    l.advance(400);
+    expect(order.slice(0, 2)).toEqual(['soil', 'occupancy']);
+    expect(rows[0]).toBeGreaterThan(1); // tunnels and the rooms of the fixture
+  });
+
+  it('reports a malformed occupancy buffer as an error, not an exception', async () => {
+    const l = loopback(
+      (m) => (m.type === 'occupancy' ? { ...m, buffer: new ArrayBuffer(12) } : m),
+      true,
+    );
+    const c = await SimClient.create({
+      worker: l.worker,
+      mode: 'copy',
+      capacity: 512,
+      scenario: 'stub:v4',
+    });
+    const errors: string[] = [];
+    c.onError((code) => errors.push(code));
+    c.subscribeSoil(0);
+    l.advance(400);
+    expect(errors).toContain('bad_occupancy');
+  });
+});
+
 describe('SimClient save and load', () => {
   const waitFor = async (cond: () => boolean): Promise<void> => {
     for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
