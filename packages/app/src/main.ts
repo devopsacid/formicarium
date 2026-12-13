@@ -1493,10 +1493,17 @@ async function boot(): Promise<void> {
           const rr = r;
           if (rr === null) return;
           syncInsets();
-          const cam = rr.camera;
-          const c = rr.viewCentre;
-          const sx = (xCm - cam.x) * cam.zoom + c.x;
-          const sy = (yCm - cam.y) * cam.zoom + c.y;
+          // in a nest the point is a cell: 3D has to project it onto the slice
+          let sx: number;
+          let sy: number;
+          if (rr.currentViewLayer !== 0) {
+            ({ x: sx, y: sy } = rr.cellToScreen(xCm, yCm));
+          } else {
+            const cam = rr.camera;
+            const c = rr.viewCentre;
+            sx = (xCm - cam.x) * cam.zoom + c.x;
+            sy = (yCm - cam.y) * cam.zoom + c.y;
+          }
           const i = published;
           const pad = 24;
           const inside =
