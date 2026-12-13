@@ -110,6 +110,8 @@ export type FromWorker =
   | { type: 'inspect'; tick: number; id: number; alive: boolean; words: Int32Array }
   /** Soil chunks and rooms of one nest (`soil.ts`, protocol 5). */
   | { type: 'soil'; tick: number; buffer: ArrayBuffer }
+  /** Per-room counts of the subscribed nest, posted after `soil` (`occupancy.ts`, protocol 7). */
+  | { type: 'occupancy'; tick: number; buffer: ArrayBuffer }
   /** Cell words (`cell-info.ts`), 4 Hz while an `inspectCell` is set (protocol 5). */
   | { type: 'cellInfo'; tick: number; nest: number; x: number; y: number; words: Int32Array }
   /** A save file, transferred (ADR-007 section 8.1). */

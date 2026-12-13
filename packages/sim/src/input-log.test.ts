@@ -211,7 +211,7 @@ describe('InputLogWriter and readInputLog', () => {
       const a = old.slice();
       const b = resumed.slice();
       a[6] = b[6] = 0;
-      expect(Buffer.from(b).equals(Buffer.from(a))).toBe(true);
+      expect([...b]).toEqual([...a]);
     });
   });
 });

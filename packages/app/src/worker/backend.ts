@@ -135,6 +135,12 @@ export interface SimBackend {
    */
   readSoil?(nest: number, full: boolean): ArrayBuffer | null;
   /**
+   * Per-room occupancy of nest row `nest` as an encoded `occupancy` message (`encodeOccupancy`,
+   * protocol 7, ADR-014). Null for a nest without a section and, unless `force`, when nothing
+   * changed since the last message. Read-only; computed outside the tick. Optional.
+   */
+  readOccupancy?(nest: number, force: boolean): ArrayBuffer | null;
+  /**
    * Read-only terrain of the run (ADR-012 section 5), the same object every call, or null when
    * the run has no biome. Optional (protocol 6): backends without it send no `terrain`/`water`.
    * The host streams it (`terrain-stream.ts`) and never writes to it.

@@ -58,6 +58,9 @@ function sameFocus(a: FocusIntent | null, b: FocusIntent): boolean {
   );
 }
 
+/** ADR-014 section 7: above 0.5 ms per pass the occupancy cadence drops to every second status round. */
+const OCCUPANCY_EVERY = 2;
+
 /**
  * The worker's logic without the worker globals, so it runs under Node tests: owns the
  * backend, paces ticks, stamps intents, publishes snapshots. `worker.ts` wires it to
@@ -82,6 +85,8 @@ export class SimHost {
   private inspectId = 0;
   /** Nest row whose soil is streamed (`SOIL_NO_NEST` = none). */
   private soilNest: number = SOIL_NO_NEST;
+  /** Status rounds since the last occupancy check (it runs every `OCCUPANCY_EVERY` rounds). */
+  private occupancyRounds = 0;
   /** Cell under `inspectCell`, answered at the status rate. */
   private cellProbe: { nest: number; x: number; y: number } | null = null;
   /** A publish found no free buffer (copy mode); retry when one is back, also while paused. */
@@ -429,7 +434,11 @@ export class SimHost {
       return;
     }
     this.soilNest = nest;
-    if (nest !== SOIL_NO_NEST) this.postSoil(true);
+    if (nest !== SOIL_NO_NEST) {
+      this.postSoil(true);
+      this.occupancyRounds = 0;
+      this.postOccupancy(true);
+    }
   }
 
   private postSoil(full: boolean): void {
@@ -437,6 +446,19 @@ export class SimHost {
     if (backend === null || this.soilNest === SOIL_NO_NEST) return;
     const buffer = backend.readSoil?.(this.soilNest, full) ?? null;
     if (buffer !== null) this.io.post({ type: 'soil', tick: backend.nextTick, buffer }, [buffer]);
+  }
+
+  /**
+   * ADR-014 section 3: the per-room counts of the subscribed nest, right after the `soil` message
+   * of the same moment (no tick runs between them, so room ids match). Sent on subscribe and,
+   * when the counts changed, every `OCCUPANCY_EVERY` status rounds (2 Hz; measured cost, ADR-014 addendum).
+   */
+  private postOccupancy(force: boolean): void {
+    const backend = this.backend;
+    if (backend === null || this.soilNest === SOIL_NO_NEST) return;
+    const buffer = backend.readOccupancy?.(this.soilNest, force) ?? null;
+    if (buffer !== null)
+      this.io.post({ type: 'occupancy', tick: backend.nextTick, buffer }, [buffer]);
   }
 
   /** `inspectCell`: `SOIL_NO_NEST` stops; otherwise answer now and then at every status message. */
@@ -563,6 +585,10 @@ export class SimHost {
   private postStatus(): void {
     this.pumpWorld();
     this.postSoil(false);
+    if (++this.occupancyRounds >= OCCUPANCY_EVERY) {
+      this.occupancyRounds = 0;
+      this.postOccupancy(false);
+    }
     this.postInspect();
     this.postCellInfo();
     this.io.post({

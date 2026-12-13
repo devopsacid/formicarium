@@ -23,6 +23,10 @@ import {
   createSlotViewsV4,
   encodeCellInfo,
   encodeSoil,
+  encodeOccupancy,
+  OCCUPANCY_ROW_WORDS,
+  OccWord,
+  ZoneKind,
   fixtureCellInfo,
   fixtureNestBuildPanel,
   fixtureNestRowsV4,
@@ -345,6 +349,30 @@ export class StubV2Backend extends StubBackend {
     if (nest === 1) return encodeSoil(fixtureSoilMessage('founding'));
     const kind = full ? (parity === 0 ? 'full' : 'full1') : parity === 0 ? 'delta0' : 'delta';
     return encodeSoil(fixtureSoilMessage(kind));
+  }
+
+  /**
+   * v4 only: a fixed occupancy for nest 0 that follows the soil fixture's rooms (protocol 7, e2e
+   * and stories): every room holds ids-dependent counts that do not change, so it is sent on
+   * subscribe only.
+   */
+  readOccupancy(nest: number, force: boolean): ArrayBuffer | null {
+    if (this.variant !== 4 || nest !== 0 || !force) return null;
+    const rooms = fixtureSoilMessage('full').rooms;
+    const rows = new Int32Array((rooms.length + 1) * OCCUPANCY_ROW_WORDS);
+    rows[OccWord.TASK_FIRST] = 2; // row 0 (tunnels): two idle workers walking
+    rows[OccWord.IDLE_MILL] = 2;
+    rooms.forEach((room, i) => {
+      const at = (i + 1) * OCCUPANCY_ROW_WORDS;
+      rows[at + OccWord.ROOM_ID] = room.id;
+      rows[at + OccWord.CELLS] = room.cells;
+      rows[at + OccWord.TAG_MASK] = 1 << room.tag;
+      rows[at + OccWord.TASK_FIRST + (room.id % 6)] = 1 + (room.id % 4);
+      rows[at + OccWord.EGGS] = room.tag === ZoneKind.BROOD ? 4 : 0;
+      rows[at + OccWord.LARVAE] = room.tag === ZoneKind.BROOD ? 3 : 0;
+      rows[at + OccWord.QUEENS] = room.tag === ZoneKind.QUEEN ? 1 : 0;
+    });
+    return encodeOccupancy(0, 2, 0, rows, rooms.length + 1);
   }
 
   /** v4 only: cell words of nest 0 from the soil fixture. */

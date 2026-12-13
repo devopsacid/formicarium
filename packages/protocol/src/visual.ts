@@ -2,6 +2,9 @@
  * Visual codes (ADR-008 section i.3): the snapshot `visual` byte is `kindCode << 4 | detail`.
  * The sim helper `visualCode(i)` produces it; renderers decode it with the functions below.
  */
+import { TaskId } from './aggregates-v2.ts';
+import { EntityFlag } from './snapshot-layout.ts';
+
 export const KindCode = {
   WORKER: 0,
   QUEEN: 1,
@@ -103,4 +106,44 @@ export function isBroodCarriedVisual(visual: number): boolean {
     (k === KindCode.EGG || k === KindCode.LARVA || k === KindCode.PUPA) &&
     (visualDetail(visual) & BroodVisual.CARRIED) !== 0
   );
+}
+
+/** `taskOfVisual` result for an entity that is not a worker (ADR-014 section 1.3). */
+export const TASK_NONE = 255;
+
+const TASK_OF_WORKER_DETAIL: readonly number[] = [
+  TaskId.IDLE, // 0 IDLE
+  TaskId.FORAGE, // 1 FORAGE_OUTBOUND
+  TaskId.FORAGE, // 2 CARRYING_SUGAR
+  TaskId.FORAGE, // 3 CARRYING_PREY
+  TaskId.FORAGE, // 4 RETURNING_EMPTY
+  TaskId.NURSE, // 5 NURSE
+  TaskId.NURSE, // 6 NURSE_WITH_PORTION
+  TaskId.UNDERTAKE, // 7 UNDERTAKER
+  TaskId.UNDERTAKE, // 8 UNDERTAKER_WITH_CORPSE
+  TaskId.GUARD, // 9 GUARD
+  TaskId.DIG, // 10 DIG
+  TaskId.IDLE, // 11 TROPHALLAXIS
+  TaskId.IDLE, // 12 CALLOW
+  TaskId.FORAGE, // 13 CARRYING_SEED
+  TaskId.STORE, // 14 PROCESSING
+  TaskId.IDLE, // 15 RELOCATING (emigration is not a task, ADR-009)
+];
+
+/** 256 entries, built once: visual byte to `TaskId`, or `TASK_NONE` for anything but a worker. */
+const TASK_OF_VISUAL: Uint8Array = (() => {
+  const t = new Uint8Array(256).fill(TASK_NONE);
+  for (let d = 0; d < 16; d++) t[(KindCode.WORKER << 4) | d] = TASK_OF_WORKER_DETAIL[d] as number;
+  return t;
+})();
+
+/**
+ * Task of an entity from its snapshot bytes (ADR-014 section 1.3): a `TaskId` 0..8 for a worker,
+ * `TASK_NONE` for the queen, brood, corpses and alates. `flags` FIGHTING on a worker gives FIGHT.
+ * Pure table lookup: no allocation.
+ */
+export function taskOfVisual(visual: number, flags: number): number {
+  const t = TASK_OF_VISUAL[visual & 255] as number;
+  if (t !== TASK_NONE && (flags & EntityFlag.FIGHTING) !== 0) return TaskId.FIGHT;
+  return t;
 }

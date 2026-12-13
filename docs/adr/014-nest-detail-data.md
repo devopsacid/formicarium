@@ -337,3 +337,38 @@ O3), tester (O1's hash and guard tests), tester-ui (O3).
   the count stays right.
 - **Owner item:** if a protocol 6 build reaches production before O1 merges, the protocol 7 bump
   refuses saves a second time. Recommendation: land O1 first or hold the deploy.
+
+## Addendum 2026-12-13: O1 as built (lane `nest-occ-proto`)
+
+- **Versions.** `PROTOCOL_VERSION` 7; snapshot layout 5, input log 5, entity layout 3, save
+  format 1, world objects 4, soil format 1 unchanged; `OCCUPANCY_FORMAT` 1.
+- **§5 and §6 are superseded for saves and golden fixtures.** Production runs protocol 6
+  (da6b154, deployed 2026-12-12), so protocol 6 saves are valid and are not refused: saves and
+  input logs accept `COMPATIBLE_PROTOCOLS = [6, 7]`, the `ready` handshake stays strict. See the
+  ADR-007 and ADR-004 addenda of this date. Golden fixtures: the three `.flg` logs were rewritten
+  format-only (2 header bytes each) because their tests regenerate the log byte for byte; the
+  sidecars and the golden save `m2-nest.fmsave` (a protocol 6 file, now the compatibility
+  fixture) are unchanged. The `fixtures/*/manifest.json` files of `packages/protocol` carry the
+  protocol number and were regenerated.
+- **Code.** `taskOfVisual`/`TASK_NONE` (`visual.ts`, a 256-entry table); `occupancy.ts` (codec,
+  reader refuses bad buffers); `occupancy-stream.ts` (one pass, outside `sim.step`, the room id
+  read straight from the id plane exactly as `RoomMap.roomAt` does); `SimHost.postOccupancy`;
+  `SimBackend.readOccupancy?`; the stub v4 backend sends a fixed occupancy on subscribe.
+- **Deviations.** (1) Adults and brood of another colony are not counted at all; §3.3 has no
+  `FOREIGN` word, so the sentence "count only in FOREIGN" had no target. Corpses are counted
+  whatever their colony. (2) `m2-nest` is a founding run (0 ants, no nest until `nestSite`), so
+  the hash-equality test gives it the `nestSite` intent at tick 20 and runs 1,200 ticks; the task
+  guard runs on `m2-nest`, `m1-colony` and `bench-20k-nest`, and the room-total test on
+  `bench-20k-nest` (13 rows, 19,544 workers in rooms), where there is something to count.
+  (3) QUEEN_ATTENDANTS was 0 on `bench-20k-nest` at tick 600 (no nurse was feeding the queen), so
+  the word is implemented as specified but not pinned by a non-zero test.
+- **Cost (§7), measured.** One pass plus the change check and encode on a real `bench-20k-nest`
+  state at tick 600 (45,741 live ants, hwm 45,741, 13 rows), Node 22, `tsx`, median of 200
+  passes, three runs: **6.04, 6.01, 6.01 ms** at load average 8 to 16 on 8 cores (the host was
+  shared with other agents; a bare loop over two columns of the same size took 0.65 ms, so the
+  host ran about 3 times slower than the §7 microbenchmark). That is above 0.5 ms per pass, so the
+  §7 rule applies: **the cadence is 2 Hz** (every second status round, `OCCUPANCY_EVERY` in
+  `sim-host.ts`; subscribe still answers at once). At 2 Hz the pass costs about 12 ms per wall
+  second at this size, 1.2 % of the worker. The estimate in §7 (0.1 ms) was low by a factor of
+  about 50, mostly because it assumed 24,000 slots, not 45,741, and a lighter loop body. No other
+  cut was made. Inlining `roomAt` changed nothing measurable (5.8 against 6.0 ms).

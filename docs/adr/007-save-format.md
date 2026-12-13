@@ -494,3 +494,44 @@ Firefox and WebKit report only. If CI runners show the load number flaking, re-m
 host before changing it. The numbers print as `BUDGET {...}` and go to the JSON file named by
 `FM_BUDGET_OUT`. This closes the "not done" budget row of the M2-S addendum, with that
 load-dependence on record.
+
+## Addendum 2026-12-13: wire protocol vs save compatibility (lane O1, ADR-014)
+
+**Rule.** A save, and the input log inside it, is accepted when its `protocolVersion` is the
+build's or both are in `COMPATIBLE_PROTOCOLS` (`versions.ts`), now `[6, 7]`. Every other value
+(5, 0, 8, 65535) is refused as `version` with the existing message `save refused: version`.
+The entity layout, input log version and snapshot layout words still need equality, so a
+compatible protocol never excuses another version. The client/worker `ready` handshake stays
+strict equality with `PROTOCOL_VERSION`.
+
+**Why it is sound.** Production runs protocol 6 (da6b154, deployed 2026-12-12), so players hold
+protocol 6 saves. Protocol 7 adds only the `occupancy` worker message and the pure helper
+`taskOfVisual`: no save section, record, column or hash changes (save format 1, entity layout 3,
+snapshot layout 5, input log 5). The protocol word in the file headers is the only difference
+between a protocol 6 and a protocol 7 file of the same run. This supersedes ADR-014 §5, which
+planned to refuse protocol 6 saves and rewrite every fixture.
+
+**Two readers had to change, not one.** A save embeds an input log (`LOG` section) whose own
+header carries the protocol. `restore.ts` resumes it through `InputLogWriter.resume`, which calls
+`readInputLog`, which required equality, so a header-only change would have refused protocol 6
+saves as `corrupt`. Now `readInputLog` (`packages/sim/src/input-log.ts`, the only sim file touched)
+accepts the same set, and `InputLogWriter.resume` stamps the current `PROTOCOL_VERSION` into the
+resumed header, so the next save and any exported log of a continued run are protocol 7 in both
+headers. Nothing hashed is read: the golden replay hashes are unchanged.
+
+**Tests.** `save-compat.test.ts` (app worker): `m2-nest-p6.fmsave`, written by the da6b154 build
+with `fm save` (byte-identical to the then committed golden save), loads on the protocol 7 build,
+continues 600 ticks to the sidecar `finalHash`, and its re-save and exported log read back with
+protocol 7; protocol 5 and malformed words (0, 8, 65535) are refused with `version`.
+`v4-contract.test.ts`: `checkSaveHeader` accepts 6 and 7, refuses the others, and a compatible
+protocol does not excuse another version. `input-log.test.ts`: `readInputLog` accepts 6 and 7 and
+refuses 5, 0, 8, 65535; `resume` keeps every byte but the protocol word.
+
+**Fixtures.** `m2-nest.fmsave` stays a protocol 6 file and is now the standing compatibility
+fixture (with the pinned copy `m2-nest-p6.fmsave`). The three `.flg` golden logs are rewritten
+format-only (2 header bytes each; the tests reproduce them byte for byte with the new writer);
+the sidecars are byte-identical.
+
+**Future bumps.** A protocol is added to `COMPATIBLE_PROTOCOLS` only when files of the old and
+new protocol differ in nothing but the header word. A bump that changes any saved byte or log
+record must not be added and keeps refusing old files.

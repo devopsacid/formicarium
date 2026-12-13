@@ -8,6 +8,8 @@ import {
   decodeCellInfo,
   decodeFieldMessage,
   decodeWorldObjects,
+  encodeOccupancy,
+  readOccupancy,
   readSoil,
   type FromWorker,
   type ToWorker,
@@ -112,7 +114,7 @@ describe('SimHost', () => {
     const r = rig();
     r.host.handle({
       type: 'init',
-      protocolVersion: 99 as 6,
+      protocolVersion: 99 as 7,
       seed: 1,
       scenario: 'x',
       data: new ArrayBuffer(0),
@@ -643,5 +645,53 @@ describe('SimHost protocol 5 messages (soil, cellInfo, save, load)', () => {
       reason: 'magic',
     });
     expect(r2.out.some((o) => o.message.type === 'ready')).toBe(false);
+  });
+});
+
+describe('SimHost occupancy (protocol 7)', () => {
+  class OccStub extends StubBackend {
+    calls: { nest: number; force: boolean }[] = [];
+    readSoil(nest: number): ArrayBuffer | null {
+      return nest === 0 ? new ArrayBuffer(0) : null;
+    }
+    readOccupancy(nest: number, force: boolean): ArrayBuffer | null {
+      this.calls.push({ nest, force });
+      return encodeOccupancy(nest, 2, 0, new Int32Array(24), 1);
+    }
+  }
+  const occ = (r: Rig): Extract<FromWorker, { type: 'occupancy' }>[] =>
+    r.out.flatMap((o) => (o.message.type === 'occupancy' ? [o.message] : []));
+
+  it('posts on subscribe right after soil, then every second status round, and stops on unsubscribe', () => {
+    const backend = new OccStub();
+    const r = rig(() => backend);
+    r.host.handle({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      seed: 1,
+      scenario: 'stub:100',
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      bridge: 'copy',
+    });
+    r.advance(1000);
+    expect(occ(r)).toHaveLength(0);
+    expect(backend.calls).toHaveLength(0);
+    r.host.handle({ type: 'soilSubscribe', nest: 0 });
+    expect(backend.calls).toEqual([{ nest: 0, force: true }]);
+    expect(occ(r)).toHaveLength(1);
+    expect(readOccupancy((occ(r)[0] as { buffer: ArrayBuffer }).buffer).nestRow).toBe(0);
+    expect((r.out.at(-1) as { transfer?: Transferable[] }).transfer).toHaveLength(1);
+    const statuses = (): number => r.out.filter((o) => o.message.type === 'status').length;
+    const s0 = statuses();
+    r.advance(4000);
+    const rounds = statuses() - s0;
+    expect(rounds).toBeGreaterThanOrEqual(8);
+    expect(backend.calls.length - 1).toBe(Math.floor(rounds / 2));
+    expect(backend.calls.slice(1).every((c) => c.nest === 0 && !c.force)).toBe(true);
+    r.host.handle({ type: 'soilSubscribe', nest: 255 });
+    const n = backend.calls.length;
+    r.advance(2000);
+    expect(backend.calls).toHaveLength(n);
   });
 });

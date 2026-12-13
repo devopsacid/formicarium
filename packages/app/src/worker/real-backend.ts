@@ -34,6 +34,7 @@ import {
   type Colony,
 } from '@formicarium/sim';
 import { NestStream } from './nest-stream.ts';
+import { OccupancyStream } from './occupancy-stream.ts';
 import type { TerrainSource } from './terrain-stream.ts';
 import type {
   LoadResult,
@@ -74,6 +75,7 @@ export class SimBackendReal implements SimBackend {
 
   private colony: Colony | null = null;
   private nest: NestStream | null = null;
+  private occupancy: OccupancyStream | null = null;
   private log: InputLogWriter | null = null;
   /** Initial ant count of the run (the log and save headers carry it). */
   private antCount = 0;
@@ -110,6 +112,7 @@ export class SimBackendReal implements SimBackend {
     });
     this.colony = colony;
     this.nest = new NestStream(colony);
+    this.occupancy = new OccupancyStream(colony);
     this.capacity = options.capacity;
     const types = colony.tuning.fields;
     this.displayMax[types.foodTrail.typeId] = DISPLAY_MAX_UNITS.foodTrail;
@@ -268,6 +271,11 @@ export class SimBackendReal implements SimBackend {
   /** Soil chunks and rooms of a nest row (protocol 5); null for a toy scenario or a row without a section. */
   readSoil(nest: number, full: boolean): ArrayBuffer | null {
     return this.nest?.read(nest, full) ?? null;
+  }
+
+  /** Occupancy of a nest row (protocol 7, ADR-014); null for a toy scenario, a row without a section, or no change. */
+  readOccupancy(nest: number, force: boolean): ArrayBuffer | null {
+    return this.occupancy?.read(nest, force) ?? null;
   }
 
   readCellInfo(nest: number, x: number, y: number, out: Int32Array): boolean {

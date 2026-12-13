@@ -528,3 +528,23 @@ nest, computed in the worker outside `sim.step`, codec `occupancy.ts`) and the p
 (5), input log (5), entity layout (3), save format (1) and world objects format (4) do not change.
 The golden logs and the golden save are rewritten format-only with unchanged hashes, as for
 protocol 6. ADR-014 §3 has the wire layout; O1 records the as-built here.
+
+## Addendum 2026-12-13: protocol 7 as built (lane O1, ADR-014)
+
+`PROTOCOL_VERSION` is 7. The `occupancy` message is `{ type: 'occupancy'; tick; buffer }`
+(transferred), codec `packages/protocol/src/occupancy.ts` (`encodeOccupancy`, `readOccupancy`,
+`OccWord`, `OCCUPANCY_FORMAT` 1; the reader refuses a wrong size, format, row words, row count
+outside 1..65, reserved words, a negative header field or a length that disagrees). The worker
+posts it right after `soil`: on `soilSubscribe` always, then in each status round when the bytes
+changed (`OccupancyStream`, `packages/app/src/worker/occupancy-stream.ts`, outside `sim.step`,
+the subscribed nest only). `taskOfVisual(visual, flags)` and `TASK_NONE` are in `visual.ts`. The
+stub v4 backend sends a fixed occupancy on subscribe. Snapshot layout 5, input log 5, entity
+layout 3, save format 1 and soil format 1 are unchanged.
+
+**Wire protocol vs files.** The `ready` handshake still requires equal protocol versions between
+client and worker. Saves and input logs accept the compatible set {6, 7}
+(`COMPATIBLE_PROTOCOLS`), so protocol 6 saves of the production build load; see the ADR-007
+addendum of this date. An FLG1 log of protocol 6 is still replayable. This replaces the "golden
+fixtures rewritten format-only" plan in the 2026-12-13 addendum above, except for the three
+`.flg` logs, whose 2 header bytes were rewritten because the golden tests regenerate them byte
+for byte.
