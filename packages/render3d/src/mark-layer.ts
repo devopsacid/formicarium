@@ -6,6 +6,7 @@
  */
 import {
   BufferGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Group,
@@ -60,7 +61,13 @@ export class MarkLayer {
       uBadgePx: { value: WORK_BADGE_PX },
       uLiftPx: { value: WORK_BADGE_PX },
     };
-    const opts = { fragmentShader: MARK_FS, transparent: true, depthWrite: false } as const;
+    const opts = {
+      fragmentShader: MARK_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      side: DoubleSide,
+    } as const;
     this.sliceMat = new ShaderMaterial({
       ...opts,
       vertexShader: MARK_SLICE_VS,

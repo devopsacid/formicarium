@@ -177,8 +177,18 @@ for (const view of ['2d', '3d'] as const) {
             }
           // the legend is in the viewport once scrolled to, and never covers a room chip
           const legend = (await rect(page, '#work-task-legend'))!;
-          expect(legend.y).toBeGreaterThanOrEqual(-1);
-          expect(legend.y + legend.h).toBeLessThanOrEqual(size.h + 1);
+          if (legend.h < size.h - 40) {
+            expect(legend.y).toBeGreaterThanOrEqual(-1);
+            expect(legend.y + legend.h).toBeLessThanOrEqual(size.h + 1);
+          } else {
+            // a short screen: the sheet scrolls, every row must be reachable inside the viewport
+            for (const r of rows) {
+              await page.locator(`#work-task-${r.task}`).scrollIntoViewIfNeeded();
+              const at = (await rect(page, `#work-task-${r.task}`))!;
+              expect(at.y, `row ${r.task} top`).toBeGreaterThanOrEqual(-1);
+              expect(at.y + at.h, `row ${r.task} bottom`).toBeLessThanOrEqual(size.h + 1);
+            }
+          }
           if (!size.phone) {
             const chips = await page.evaluate(() =>
               [...document.querySelectorAll<HTMLElement>('.room-chip')]
