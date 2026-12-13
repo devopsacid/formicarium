@@ -11,11 +11,12 @@ const css = readFileSync(
 const blocks = css.split(/\n(?=[^\s}][^{]*\{)/).filter((b) => b.includes('--work-0'));
 
 describe('work mark tokens', () => {
-  it('are defined in the dark, light and light-by-preference blocks', () => {
-    expect(blocks).toHaveLength(3);
+  it('are defined once, in :root, because the badge looks the same in both themes', () => {
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatch(/^:root \{/);
   });
-  it.each([0, 1, 2])('block %i equals the canvas colours', (i) => {
-    const b = blocks[i] as string;
+  it('equal the canvas colours', () => {
+    const b = blocks[0] as string;
     const get = (name: string): string =>
       new RegExp(`${name}:\\s*(#[0-9a-f]{6})`).exec(b)?.[1] ?? '';
     WORK_MARK_COLORS.forEach((c, task) => expect(get(`--work-${task}`)).toBe(cssColor(c)));

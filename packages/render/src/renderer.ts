@@ -13,6 +13,12 @@ import {
   Texture,
 } from 'pixi.js';
 import {
+  BADGE_LINE_K,
+  BADGE_PLATE_R,
+  BADGE_RIM_W,
+  BADGE_SHAPES,
+  BADGE_STROKE_W,
+  BadgePart,
   NestWarState,
   PheromoneType,
   FIELD_CHUNK_BYTES,
@@ -120,12 +126,10 @@ import {
   WORK_MARK_MIN_ANT_PX,
   WORK_MARK_PLATE,
   WORK_MARK_RIM,
-  WORK_MARK_SHAPES,
   WORK_MARK_TASKS,
   countWorkTasks,
   markShown,
   marksReduced,
-  type WorkMarkShape,
 } from './work-marks.ts';
 
 export interface RendererOptions {
@@ -2181,14 +2185,37 @@ function warAntTexture(app: Application, style: ColonyStyle, injured: boolean): 
 
 /**
  * The nine work badges: a dark plate with a light rim and the task's shape in its colour, the same
- * in both themes (design 3.2). Mirrors the HUD legend badge (`work-legend.tsx`).
+ * in both themes (design 3.2). The shapes are the protocol's `BADGE_SHAPES`, which the HUD legend
+ * draws too.
  */
 function makeWorkTextures(app: Application): Texture[] {
-  return WORK_MARK_SHAPES.map((shape, task) => {
+  const c = TEX_WORK / 2;
+  const k = 14.2 / BADGE_PLATE_R; // px per badge unit
+  return BADGE_SHAPES.map((shape, task) => {
     const g = new Graphics();
-    const c = TEX_WORK / 2;
-    g.circle(c, c, 14.2).fill(WORK_MARK_PLATE).stroke({ width: 2, color: WORK_MARK_RIM });
-    drawWorkShape(g, shape, c, c, 14.8, WORK_MARK_COLORS[task] as number);
+    const color = WORK_MARK_COLORS[task] as number;
+    const w = BADGE_STROKE_W * k;
+    g.circle(c, c, 14.2)
+      .fill(WORK_MARK_PLATE)
+      .stroke({ width: BADGE_RIM_W * k, color: WORK_MARK_RIM });
+    for (const [kind, ...n] of shape) {
+      const r = (n[0] as number) * k;
+      if (kind === BadgePart.DISC) g.circle(c, c, r).fill(color);
+      else if (kind === BadgePart.RING) g.circle(c, c, r).stroke({ width: w, color });
+      else if (kind === BadgePart.POLY)
+        g.poly(
+          n.map((v) => c + v * k),
+          true,
+        ).fill(color);
+      else {
+        for (let i = 0; i < n.length; i += 4)
+          g.moveTo(c + (n[i] as number) * k, c + (n[i + 1] as number) * k).lineTo(
+            c + (n[i + 2] as number) * k,
+            c + (n[i + 3] as number) * k,
+          );
+        g.stroke({ width: w * BADGE_LINE_K, color, cap: 'round' });
+      }
+    }
     const t = app.renderer.generateTexture({
       target: g,
       resolution: 4,
@@ -2197,62 +2224,6 @@ function makeWorkTextures(app: Application): Texture[] {
     g.destroy();
     return t;
   });
-}
-
-/** One mark shape of the legend table (`s` = the mockup's mark scale in px). */
-function drawWorkShape(
-  g: Graphics,
-  shape: WorkMarkShape,
-  cx: number,
-  cy: number,
-  s: number,
-  color: number,
-): void {
-  const w = 0.3 * s;
-  switch (shape) {
-    case 'ring':
-      g.circle(cx, cy, 0.5 * s).stroke({ width: w, color });
-      break;
-    case 'triangle':
-      g.poly(
-        [cx, cy - 0.7 * s, cx + 0.66 * s, cy + 0.5 * s, cx - 0.66 * s, cy + 0.5 * s],
-        true,
-      ).fill(color);
-      break;
-    case 'disc':
-      g.circle(cx, cy, 0.6 * s).fill(color);
-      break;
-    case 'cross':
-      g.moveTo(cx - 0.5 * s, cy - 0.5 * s)
-        .lineTo(cx + 0.5 * s, cy + 0.5 * s)
-        .moveTo(cx + 0.5 * s, cy - 0.5 * s)
-        .lineTo(cx - 0.5 * s, cy + 0.5 * s)
-        .stroke({ width: w * 1.1, color, cap: 'round' });
-      break;
-    case 'diamond':
-      g.poly(
-        [cx, cy - 0.75 * s, cx + 0.75 * s, cy, cx, cy + 0.75 * s, cx - 0.75 * s, cy],
-        true,
-      ).fill(color);
-      break;
-    case 'square':
-      g.rect(cx - 0.55 * s, cy - 0.55 * s, 1.1 * s, 1.1 * s).fill(color);
-      break;
-    case 'bar':
-      g.rect(cx - 0.72 * s, cy - 0.3 * s, 1.44 * s, 0.6 * s).fill(color);
-      break;
-    case 'plus':
-      g.moveTo(cx, cy - 0.65 * s)
-        .lineTo(cx, cy + 0.65 * s)
-        .moveTo(cx - 0.65 * s, cy)
-        .lineTo(cx + 0.65 * s, cy)
-        .stroke({ width: w * 1.1, color, cap: 'round' });
-      break;
-    case 'bowtie':
-      g.poly([cx - 0.75 * s, cy - 0.5 * s, cx, cy, cx - 0.75 * s, cy + 0.5 * s], true).fill(color);
-      g.poly([cx + 0.75 * s, cy - 0.5 * s, cx, cy, cx + 0.75 * s, cy + 0.5 * s], true).fill(color);
-      break;
-  }
 }
 
 /** Steady double ring around a fighting ant (no animation, so nothing flashes). */

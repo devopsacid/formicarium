@@ -26,7 +26,6 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0;
 }
 .work-legend .task-legend.touch {
   gap: 6px;
@@ -64,7 +63,6 @@
   white-space: nowrap;
 }
 .work-legend .task-legend .n {
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }

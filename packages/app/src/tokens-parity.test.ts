@@ -71,8 +71,10 @@ describe('tokens.css parity', () => {
   it('both themes define the same colour tokens', () => {
     expect(Object.keys(CSS.light).sort()).toEqual(
       Object.keys(CSS.dark)
+        // the work badge colours are the same in both themes, so only :root defines them
         .filter(
-          (k) => !/^--(fs|sp|r|dur|font|lh|ui-scale|gutter|target|left-w|colony-w|ease)/.test(k),
+          (k) =>
+            !/^--(fs|sp|r|dur|font|lh|ui-scale|gutter|target|left-w|colony-w|ease|work)/.test(k),
         )
         .sort(),
     );

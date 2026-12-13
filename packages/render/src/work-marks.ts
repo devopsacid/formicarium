@@ -1,28 +1,13 @@
 /**
  * Work marks (docs/design/nest-detail-view.md 3.2): one badge with a shape per task above each
  * worker. The task of an ant is ADR-014's `taskOfVisual`, so the marks, the legend counts and the
- * colony chart agree. Pure tables and rules; the 2D (Pixi) and 3D (three.js) renderers draw them.
+ * colony chart agree. The badge shapes are the protocol's `BADGE_SHAPES` (shared with the HUD
+ * legend; shape carries the meaning, colour is the second cue). Pure tables and rules; the 2D (Pixi) and 3D (three.js) renderers draw them.
  */
 import { EntityFlag, Hdr, TASK_NONE, taskOfVisual, type SlotViews } from '@formicarium/protocol';
 
 /** Tasks 0..8 (`TaskId`): idle, forage, nurse, undertake, guard, dig, store, scout, fight. */
 export const WORK_MARK_TASKS = 9;
-
-export type WorkMarkShape =
-  'ring' | 'triangle' | 'disc' | 'cross' | 'diamond' | 'square' | 'bar' | 'plus' | 'bowtie';
-
-/** The shape carries the meaning; colour is the second cue (colour-blind safe). Index = task id. */
-export const WORK_MARK_SHAPES: readonly WorkMarkShape[] = [
-  'ring',
-  'triangle',
-  'disc',
-  'cross',
-  'diamond',
-  'square',
-  'bar',
-  'plus',
-  'bowtie',
-];
 
 /**
  * Mark colours, the colony chart's dark-theme series values (the badge plate is dark in both

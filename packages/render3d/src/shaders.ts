@@ -119,6 +119,8 @@ void main() { gl_FragColor = vec4(vCol * vLit, 1.0); }`;
 /**
  * Ants of a nest layer, on the slice plane: `iA` = world x, y, z (cm), heading in the section
  * (rad; section y runs down); `iB.x` = style word. `uAxis` is the scene-space axis direction.
+ * `iB.y` is the task (-1 for brood and queens): with a task isolated (`uIsolate`) the other
+ * workers drop to 28 % alpha.
  */
 export const SLICE_ANT_VS = `
 uniform vec3 uAxis;
@@ -146,7 +148,6 @@ void main() {
   vec3 col = uClassCol[cls];
   if (uWar > 0.5 && cls == 0) col = uColony[int(min(colony, 3.0))];
   vCol = col;
-  // an isolated task: the other workers drop to 28 % (iB.y is the task, -1 for brood and queens)
   vAlpha = (uIsolate < 0.0 || iB.y < -0.5 || abs(iB.y - uIsolate) < 0.5) ? 1.0 : 0.28;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;

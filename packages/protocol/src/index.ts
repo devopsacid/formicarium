@@ -29,3 +29,4 @@ export * from './snapshot-v5-fixture.ts';
 export * from './terrain.ts';
 export * from './terrain-fixture.ts';
 export * from './occupancy.ts';
+export * from './work-badge.ts';

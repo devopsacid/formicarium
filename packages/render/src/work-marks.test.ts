@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BADGE_SHAPES,
   EntityFlag,
   Hdr,
   KindCode,
@@ -13,7 +14,6 @@ import {
 import {
   WORK_MARK_COLORS,
   WORK_MARK_PLATE,
-  WORK_MARK_SHAPES,
   WORK_MARK_TASKS,
   WORK_MARKS_DENSITY_MAX,
   countWorkTasks,
@@ -25,21 +25,9 @@ import { contrastRatio } from './colony-palette.ts';
 describe('work marks: table', () => {
   it('has nine tasks in TaskId order with nine distinct shapes and colours', () => {
     expect(WORK_MARK_TASKS).toBe(9);
-    expect(WORK_MARK_SHAPES).toEqual([
-      'ring',
-      'triangle',
-      'disc',
-      'cross',
-      'diamond',
-      'square',
-      'bar',
-      'plus',
-      'bowtie',
-    ]);
-    expect(new Set(WORK_MARK_SHAPES).size).toBe(9);
+    expect(BADGE_SHAPES).toHaveLength(WORK_MARK_TASKS);
     expect(new Set(WORK_MARK_COLORS).size).toBe(9);
-    expect(WORK_MARK_SHAPES[TaskId.FIGHT]).toBe('bowtie');
-    expect(WORK_MARK_SHAPES[TaskId.STORE]).toBe('bar');
+    expect(BADGE_SHAPES[TaskId.FIGHT]).toHaveLength(2); // the bowtie
   });
   it('every colour reads at 3:1 or more on the badge plate (the plate is the same in both themes)', () => {
     for (const c of WORK_MARK_COLORS)

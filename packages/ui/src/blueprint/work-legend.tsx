@@ -1,56 +1,23 @@
+import {
+  BADGE_LINE_K,
+  BADGE_PLATE_R,
+  BADGE_RIM_W,
+  BADGE_SHAPES,
+  BADGE_STROKE_W,
+  BadgePart,
+  type BadgeShape,
+} from '@formicarium/protocol';
 import type { HudState, HudStore } from '../hud-store.ts';
 import { t, type MessageKey } from '../i18n/index.ts';
 import { legendRows, nextIsolate, workHintKey } from './work-legend-logic.ts';
 import './work-legend.css';
 
-/** The badge of a task: the plate, the rim and the shape, as the renderers draw it (`work-marks.ts`). */
+/** The badge of a task: the plate, the rim and the shape, from the table the 2D renderer bakes (`BADGE_SHAPES`). */
 export function WorkBadge(props: { task: number; size: number }) {
   const { task } = props;
   const c = `var(--work-${task})`;
-  const w = 0.36;
-  let shape;
-  switch (task) {
-    case 0:
-      shape = <circle r="0.6" fill="none" stroke={c} stroke-width={w} />;
-      break;
-    case 1:
-      shape = <path d="M0 -0.84L0.79 0.6L-0.79 0.6Z" fill={c} />;
-      break;
-    case 2:
-      shape = <circle r="0.72" fill={c} />;
-      break;
-    case 3:
-      shape = (
-        <path
-          d="M-0.6 -0.6L0.6 0.6M0.6 -0.6L-0.6 0.6"
-          stroke={c}
-          stroke-width={w * 1.1}
-          stroke-linecap="round"
-        />
-      );
-      break;
-    case 4:
-      shape = <path d="M0 -0.9L0.9 0L0 0.9L-0.9 0Z" fill={c} />;
-      break;
-    case 5:
-      shape = <rect x="-0.66" y="-0.66" width="1.32" height="1.32" fill={c} />;
-      break;
-    case 6:
-      shape = <rect x="-0.86" y="-0.36" width="1.72" height="0.72" fill={c} />;
-      break;
-    case 7:
-      shape = (
-        <path
-          d="M0 -0.78V0.78M-0.78 0H0.78"
-          stroke={c}
-          stroke-width={w * 1.1}
-          stroke-linecap="round"
-        />
-      );
-      break;
-    default:
-      shape = <path d="M-0.9 -0.6L0 0L-0.9 0.6ZM0.9 -0.6L0 0L0.9 0.6Z" fill={c} />;
-  }
+  const shape = (BADGE_SHAPES[task] ?? BADGE_SHAPES[8]) as BadgeShape;
+  const w = BADGE_STROKE_W;
   return (
     <svg
       class="work-badge"
@@ -58,10 +25,29 @@ export function WorkBadge(props: { task: number; size: number }) {
       width={props.size}
       height={props.size}
       aria-hidden="true"
-      data-task={task}
     >
-      <circle r="1.15" fill="var(--work-plate)" stroke="var(--work-rim)" stroke-width="0.16" />
-      {shape}
+      <circle
+        r={BADGE_PLATE_R}
+        fill="var(--work-plate)"
+        stroke="var(--work-rim)"
+        stroke-width={BADGE_RIM_W}
+      />
+      {shape.map(([kind, ...n]) =>
+        kind === BadgePart.DISC ? (
+          <circle r={n[0]} fill={c} />
+        ) : kind === BadgePart.RING ? (
+          <circle r={n[0]} fill="none" stroke={c} stroke-width={w} />
+        ) : kind === BadgePart.POLY ? (
+          <polygon points={n.join(' ')} fill={c} />
+        ) : (
+          <path
+            d={`M${n[0]} ${n[1]}L${n[2]} ${n[3]}M${n[4]} ${n[5]}L${n[6]} ${n[7]}`}
+            stroke={c}
+            stroke-width={w * BADGE_LINE_K}
+            stroke-linecap="round"
+          />
+        ),
+      )}
     </svg>
   );
 }
