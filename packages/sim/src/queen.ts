@@ -490,12 +490,16 @@ export class QueenSystem implements System<World> {
     else cols.taskTarget[i] = next;
   }
 
-  #evaluate(tick: number, w: World): void {
+  /**
+   * Count the live workers and find the first queen of each colony. Its own method: a loop over
+   * every ant is compiled by on-stack replacement through to the end of its function, and the
+   * per-colony code after it (rarely run, without feedback) made that code deoptimise each call.
+   */
+  #scan(w: World): void {
     const ants = w.ants;
     const { flags, kind, colony } = ants.cols;
     const slot = this.#slot;
     const count = this.#count;
-    const L = this.#ledger;
     slot.fill(-1);
     count.fill(0);
     for (let i = 0, hwm = ants.hwm; i < hwm; i++) {
@@ -507,6 +511,14 @@ export class QueenSystem implements System<World> {
         slot[colony[i] as number] = i;
       }
     }
+  }
+
+  #evaluate(tick: number, w: World): void {
+    const ants = w.ants;
+    const slot = this.#slot;
+    const count = this.#count;
+    const L = this.#ledger;
+    this.#scan(w);
     const ct = this.#rt.tuning.colony;
     const sp = this.#rt.species[this.#rt.scenario.speciesIndex];
     if (sp === undefined) return;

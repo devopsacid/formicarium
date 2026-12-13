@@ -376,14 +376,24 @@ export class ColumnStore<S extends readonly ColumnSpec[]> {
    */
   commit(tick: number): void {
     if (this.#dying > 0) {
-      const flags = this.#core.flags;
-      for (let i = 0, n = this.hwm; i < n; i++) {
-        if (((flags[i] as number) & Flag.DYING) !== 0) this.#free_slot(i);
-      }
+      this.#freeDying();
       this.#dying = 0;
     }
+    if (this.#sqLen !== 0) this.#spawnQueued(tick);
+  }
+
+  // Two methods, one job each: the loop over every slot is compiled by on-stack replacement
+  // through to the end of its function, and the spawn code after it, never run when that happened,
+  // had no type feedback, so every later call deoptimised.
+  #freeDying(): void {
+    const flags = this.#core.flags;
+    for (let i = 0, n = this.hwm; i < n; i++) {
+      if (((flags[i] as number) & Flag.DYING) !== 0) this.#free_slot(i);
+    }
+  }
+
+  #spawnQueued(tick: number): void {
     const n = this.#sqLen;
-    if (n === 0) return;
     const c = this.#core;
     for (let q = 0; q < n; q++) {
       const i = this.#allocate();

@@ -37,29 +37,38 @@ export class StateHasher {
    * and `u8`, zero-padded to a whole number of words.
    */
   bytes(u32: Uint32Array, u8: Uint8Array, offset: number, length: number): void {
+    const full = length >> 2;
+    this.#mixWords(u32, offset >> 2, full);
+    const rem = length & 3;
+    let words = full;
+    if (rem > 0) {
+      this.#mixTail(u8, offset + (full << 2), rem);
+      words++;
+    }
+    this.#words += words;
+  }
+
+  // The loop and the zero-padded tail are separate methods on purpose: a long loop is compiled
+  // by on-stack replacement from the loop to the end of its function, and a rarely taken tail
+  // with no type feedback yet makes that code deoptimise on every later call.
+  #mixWords(u32: Uint32Array, first: number, full: number): void {
     let a = this.#a;
     let b = this.#b;
-    const first = offset >> 2;
-    const full = length >> 2;
     for (let i = 0; i < full; i++) {
       const w = u32[first + i] as number;
       a = mixH(a, w);
       b = mixH(b, w);
     }
-    const rem = length & 3;
-    let words = full;
-    if (rem > 0) {
-      const t = offset + (full << 2);
-      let w = u8[t] as number;
-      if (rem >= 2) w |= (u8[t + 1] as number) << 8;
-      if (rem === 3) w |= (u8[t + 2] as number) << 16;
-      a = mixH(a, w);
-      b = mixH(b, w);
-      words++;
-    }
     this.#a = a;
     this.#b = b;
-    this.#words += words;
+  }
+
+  #mixTail(u8: Uint8Array, t: number, rem: number): void {
+    let w = u8[t] as number;
+    if (rem >= 2) w |= (u8[t + 1] as number) << 8;
+    if (rem === 3) w |= (u8[t + 2] as number) << 16;
+    this.#a = mixH(this.#a, w);
+    this.#b = mixH(this.#b, w);
   }
 
   /** Finalised lanes `[A, B]` (uint32). The returned array is reused by the next call. */

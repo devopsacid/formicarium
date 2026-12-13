@@ -576,6 +576,14 @@ export class AllocationSystem implements System<World> {
 
   run = (ctx: TickContext, w: World): void => {
     if (!this.#reg.allocationEnabled) return;
+    this.#sweep(ctx, w);
+    const period = this.#ct.taskEvaluationPeriodTicks;
+    if (ctx.tick % period === period - 1) this.#closeWindow();
+  };
+
+  // The ant loop is a method of its own: a hot loop is compiled by on-stack replacement through
+  // to the end of its function, and the once-per-window close after it had no type feedback yet.
+  #sweep(ctx: TickContext, w: World): void {
     const ants = w.ants;
     const c = ants.cols;
     const { flags, kind, stepDt } = c;
@@ -610,8 +618,7 @@ export class AllocationSystem implements System<World> {
           state.bump((c.colony[i] as number) * ACC_N + A_CUE, 1);
       }
     }
-    if (tick % period === period - 1) this.#closeWindow();
-  };
+  }
 
   /** Census of worker `i` and, when it may be re-allocated, its evaluation. */
   #worker(i: number, ctx: TickContext): void {

@@ -304,8 +304,13 @@ export class UndertakerTask {
     const kind = ants.cols.kind;
     const at = this.#corpseAt;
     let n = 0;
-    for (let k = 0, e = hash.size; k < e; k++)
-      if (kind[hash.entries[k] as number] === Kind.CORPSE) at[n++] = k;
+    // Branch-free: the store runs on every iteration, so it has type feedback before the first
+    // corpse exists (a never-run store site made the compiled loop deoptimise on every call).
+    // `n <= k` always, so `at[n]` is in bounds; positions at and after `n` are never read.
+    for (let k = 0, e = hash.size; k < e; k++) {
+      at[n] = k;
+      n += kind[hash.entries[k] as number] === Kind.CORPSE ? 1 : 0;
+    }
     this.#corpseCount = n;
     this.#corpseHash = hash;
     this.#corpseEpoch = hash.epoch;

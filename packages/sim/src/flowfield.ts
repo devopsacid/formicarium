@@ -528,20 +528,29 @@ export class NestNavigation {
   /** Room EXIT distances (min EXIT cost over the room's cells), then the climate. */
   #finishRooms(row: number): void {
     const rooms = this.rooms;
+    for (let r = 1, n = rooms.count(row); r <= n; r++)
+      rooms.setExitDistance(row, r, this.#roomExit(row, r));
+    this.climate.recompute(row);
+  }
+
+  /**
+   * The smallest EXIT distance over the cells of room `r`. A method of its own: a loop nest is
+   * compiled by on-stack replacement for its inner loop only, and every later call then
+   * deoptimised on leaving that loop ("exit from OSR'd inner loop").
+   */
+  #roomExit(row: number, r: number): number {
+    const rooms = this.rooms;
     const exit = this.fields.data(row, Field.EXIT);
     const stride = this.soil.stride;
     const list = rooms.cellList(row);
-    for (let r = 1, n = rooms.count(row); r <= n; r++) {
-      let best = UNREACHABLE;
-      const from = rooms.listStart(row, r);
-      for (let k = from, e = from + rooms.cellCount(row, r); k < e; k++) {
-        const cell = list[k] as number;
-        const v = exit[((cell >> 16) + HEAD) * stride + (cell & 0xffff)] as number;
-        if (v < best) best = v;
-      }
-      rooms.setExitDistance(row, r, best);
+    let best = UNREACHABLE;
+    const from = rooms.listStart(row, r);
+    for (let k = from, e = from + rooms.cellCount(row, r); k < e; k++) {
+      const cell = list[k] as number;
+      const v = exit[((cell >> 16) + HEAD) * stride + (cell & 0xffff)] as number;
+      if (v < best) best = v;
     }
-    this.climate.recompute(row);
+    return best;
   }
 
   /** The effective seeds (fallbacks, preferred rooms) into `state`, then the other fields. */

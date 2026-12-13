@@ -166,34 +166,50 @@ export class CollapseSystem {
       const w = soil.width(row);
       const d = soil.depth(row);
       const m = this.#o.materials;
-      for (let y = 0; y < d - 1; y++) {
-        const above = (y + SOIL_HEADROOM) * stride;
-        const below = above + stride;
-        let x = 0;
-        while (x < w) {
-          if (!this.#holds(plane, above, below, x, m)) {
-            x++;
-            continue;
-          }
-          const start = x;
-          let minSpan = 255;
-          while (x < w && this.#holds(plane, above, below, x, m)) {
-            const span = m.spanMoistCells[(plane[above + x] as number) >> 4] as number;
-            if (span < minSpan) minSpan = span;
-            x++;
-          }
-          const len = x - start;
-          const span = (minSpan * this.#o.ceilingSpanQ8) >> 8;
-          if (len <= span) continue;
-          for (let k = 0; k < len; k++) {
-            if (2 * (k + 1) <= span || 2 * (len - k) <= span) continue;
-            const r = rooms.roomAt(row, start + k, y + 1);
-            if (r > 0) mark[r] = 1;
-          }
-        }
-      }
+      for (let y = 0; y < d - 1; y++) this.#unstableRow(row, rooms, plane, y, stride, w, m);
     }
     for (let r = 1; r <= count; r++) climate.setUnstable(row, r, mark[r] === 1);
+  }
+
+  /**
+   * One row of `refreshUnstable`. A method of its own: a loop nest in the middle of a long
+   * function is compiled by on-stack replacement for its inner loop only, and every later call
+   * then deoptimised on leaving that loop ("exit from OSR'd inner loop").
+   */
+  #unstableRow(
+    row: number,
+    rooms: RoomMap,
+    plane: Uint8Array,
+    y: number,
+    stride: number,
+    w: number,
+    m: RuntimeMaterials,
+  ): void {
+    const mark = this.#mark;
+    const above = (y + SOIL_HEADROOM) * stride;
+    const below = above + stride;
+    let x = 0;
+    while (x < w) {
+      if (!this.#holds(plane, above, below, x, m)) {
+        x++;
+        continue;
+      }
+      const start = x;
+      let minSpan = 255;
+      while (x < w && this.#holds(plane, above, below, x, m)) {
+        const span = m.spanMoistCells[(plane[above + x] as number) >> 4] as number;
+        if (span < minSpan) minSpan = span;
+        x++;
+      }
+      const len = x - start;
+      const span = (minSpan * this.#o.ceilingSpanQ8) >> 8;
+      if (len <= span) continue;
+      for (let k = 0; k < len; k++) {
+        if (2 * (k + 1) <= span || 2 * (len - k) <= span) continue;
+        const r = rooms.roomAt(row, start + k, y + 1);
+        if (r > 0) mark[r] = 1;
+      }
+    }
   }
 
   #holds(plane: Uint8Array, above: number, below: number, x: number, m: RuntimeMaterials): boolean {

@@ -166,6 +166,16 @@ export class LayeredSpatialHash {
   /** Second half of the counting sort (stable): `bucketStart` and `entries`. Idempotent. */
   order(): void {
     if (this.#sorted) return;
+    const total = this.#prefixSums();
+    this.bucketStart[this.bucketTotal] = total;
+    this.#scatter();
+    this.#sorted = true;
+  }
+
+  // Two methods, one loop each: a hot loop is compiled by on-stack replacement through to the
+  // end of its function, and the second loop, never run when the first was compiled, had no type
+  // feedback, so every later call deoptimised.
+  #prefixSums(): number {
     const start = this.bucketStart;
     const counts = this.counts;
     const nb = this.bucketTotal;
@@ -176,7 +186,11 @@ export class LayeredSpatialHash {
       cursor[b] = run; // a loop, not `cursor.set(start.subarray(...))`: a view per tick allocates
       run += counts[b] as number;
     }
-    start[nb] = run;
+    return run;
+  }
+
+  #scatter(): void {
+    const cursor = this.#cursor;
     const entries = this.entries;
     const bucketOf = this.#bucketOf;
     for (let i = 0, hwm = this.#hwm; i < hwm; i++) {
@@ -186,7 +200,6 @@ export class LayeredSpatialHash {
       entries[at] = i;
       cursor[b] = at + 1;
     }
-    this.#sorted = true;
   }
 
   /** Entries in the bucket containing the position (0 off the layer's grid or without one). */

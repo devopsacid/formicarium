@@ -228,6 +228,15 @@ export class BroodSystem implements System<World> {
   }
 
   run = (ctx: TickContext, w: World): void => {
+    this.#sweep(ctx, w);
+    const period = this.#rt.tuning.colony.physiologyPeriodTicks;
+    if (ctx.tick % period === period - 1 && this.selfCannibalism) this.#famine(ctx.tick);
+  };
+
+  // The ant loop and the once-per-period famine pass are separate methods: a hot loop is compiled
+  // by on-stack replacement through to the end of its function, and a rarely run tail without
+  // type feedback made that code deoptimise on every call.
+  #sweep(ctx: TickContext, w: World): void {
     const ants = w.ants;
     const cols = ants.cols;
     const { flags, kind, stepDt } = cols;
@@ -242,15 +251,15 @@ export class BroodSystem implements System<World> {
       if (dt === 0 || !due(i, tick, dt, period)) continue;
       this.#visit(i, tick, ctx.seed, period);
     }
-    if (tick % period === period - 1) {
-      if (this.selfCannibalism)
-        for (let c = 0; c < this.#ledger.colonyCount; c++) {
-          this.#ledger.triagePeriod[c] = 0;
-          this.updateFamine(c, tick);
-          this.famineCannibalism(c, tick);
-        }
+  }
+
+  #famine(tick: number): void {
+    for (let c = 0; c < this.#ledger.colonyCount; c++) {
+      this.#ledger.triagePeriod[c] = 0;
+      this.updateFamine(c, tick);
+      this.famineCannibalism(c, tick);
     }
-  };
+  }
 
   #visit(i: number, tick: number, seed: number, period: number): void {
     const cols = this.#ants.cols;
