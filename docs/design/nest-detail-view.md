@@ -167,8 +167,8 @@ The Fight row appears in the legend only during a war.
   ant's own dot takes the mark colour (no shape), and the per-room occupancy bars carry the
   meaning. Queens, males, gynes and brood never get a mark. A carried crumb stays as today.
 - **Toggle.** "Mark ants by work" in the nest-view panel (default **on** in the nest view, off on
-  the surface, remembered per view in `localStorage`). Shortcut `W` (free today; it is listed in
-  the Help dialog's key list).
+  the surface, remembered per view in `localStorage`). Shortcut `M` (listed in the Help dialog's key list). `W` was planned, but it is camera pan up
+  (WASD), so O2 shipped `M` (2026-12-13).
 - **Legend and isolate.** Under the toggle, one row per class: badge, name, count of that class in
   the viewed nest. Each row is a toggle button (`aria-pressed`). Pressing one **isolates** that
   class: other workers drop to 28 % opacity and lose their badge; pressing it again, or Escape,
@@ -291,7 +291,7 @@ titles), `colony.task.*` (work classes), `colony.brood.eggs/larvae/pupae`, `colo
 | `nestview.isolateHint`       | Pick a task to show only those ants.                          | Vyber úlohu a uvidíš len tieto mravce.                                     |                                          |
 | `nestview.zoomHint`          | Zoom in to see each ant's work.                               | Priblíž si pohľad a uvidíš prácu každého mravca.                           | over 400 ants                            |
 | `nestview.legendRow`         | {task}: {n} in this nest                                      | {task}: {n} v mravenisku                                                   | legend row aria-label                    |
-| `nestview.keyHelp`           | W marks ants by work. [ and ] step through the rooms.         | W označí mravce podľa práce. [ a ] prechádzajú komorami.                   | Help dialog key list                     |
+| `nestview.keyHelp`           | M marks ants by work. [ and ] step through the rooms.         | M označí mravce podľa práce. [ a ] prechádzajú komorami.                   | Help dialog key list                     |
 | `colony.task.8`              | Fight                                                         | Bojujúce                                                                   | ADR-014; sk TODO(sk-review)              |
 | `room.alsoTagged`            | Also tagged: {tags}                                           | Označené aj ako: {tags}                                                    | `{tags}` = zone names via `Intl.ListFormat` |
 | `room.attendants`            | Attending the queen                                           | Pri kráľovnej                                                              | queen room row                           |
@@ -333,7 +333,7 @@ only data already on the client and can start before O1/O2 land.
    outline); GRANARY colour, name and glyph. Fixes B1, B2, C1, P2.
 2. Room colour group (Departments default, climate modes kept).
 3. Work marks from the visual nibble (six classes: idle, forage, nurse, undertaker, guard, dig),
-   badge atlas, LOD and the 400-ant rule; legend with counts; isolate; `W`. Fixes C2.
+   badge atlas, LOD and the 400-ant rule; legend with counts; isolate; `M`. Fixes C2.
 4. Room card from the occupancy row (ants by task, idle split, attendants, brood by stage, queen,
    also-tagged, observed use, nest store for store rooms, climate, flags, cell details), `[`/`]`
    room stepping. Fixes C3 per room.
