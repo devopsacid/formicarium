@@ -2,7 +2,7 @@
  * Tests that need host Math or Node (not allowed inside packages/sim): the sim's integer maths
  * checked against libm, and the per-tick path checked for allocation.
  */
-import { getHeapStatistics } from 'node:v8';
+import { getHeapSpaceStatistics } from 'node:v8';
 import { describe, expect, it } from 'vitest';
 import {
   atan2Bam,
@@ -77,33 +77,82 @@ describe('sim maths against libm', () => {
   });
 });
 
-/** Cost of one `getHeapStatistics()` call on the heap it measures (it allocates its result). */
-const SAMPLER_BYTES = 600;
+/** The spaces V8 writes compiled code, code-pointer objects and bytecode metadata into. */
+const JIT_SPACE = /^(code|trusted|shared_trusted)(_large_object)?_space$/;
+/** `JIT_SPACE` bytes read by the last `youngOldBytes()` call. */
+let jitBytes = 0;
+
+/**
+ * Bytes in the two spaces the tick path allocates its objects in. `used_heap_size` also counts
+ * code_space and trusted_space, which grow by tens to hundreds of KB on the tick where V8 installs
+ * freshly compiled code: JIT output, not a tick-path allocation (ADR-003 addendum 11; the same
+ * approach as zero-alloc.test.ts).
+ */
+function youngOldBytes(): number {
+  let n = 0;
+  let jit = 0;
+  for (const s of getHeapSpaceStatistics()) {
+    if (s.space_name === 'new_space' || s.space_name === 'old_space') n += s.space_used_size;
+    else if (JIT_SPACE.test(s.space_name)) jit += s.space_used_size;
+  }
+  jitBytes = jit;
+  return n;
+}
+
+/** What one `youngOldBytes()` call allocates itself, measured on the running heap (median). */
+function samplerCost(): number {
+  const d: number[] = [];
+  let prev = youngOldBytes();
+  for (let i = 0; i < 301; i++) {
+    const v = youngOldBytes();
+    d.push(Math.max(0, v - prev));
+    prev = v;
+  }
+  d.sort((a, b) => a - b);
+  return d[d.length >> 1] as number;
+}
 
 describe('zero allocation in the tick path', () => {
+  /**
+   * Mean extra new+old space bytes per kept tick. A tick in which the code/trusted spaces changed
+   * size (V8 installed or discarded compiled code) is left out and counted; fewer than two thirds
+   * of the ticks kept is an error that says so, rather than a flaky number.
+   */
   function allocatedPerTick(
     setup: (sim: ReturnType<typeof createSim>) => void,
     ticks: number,
-  ): number {
+  ): { mean: number; detail: string } {
     const sim = createSim({ seed: 1, capacity: 8192 });
     installToyWalk(sim);
     setup(sim);
     spawnToyAnts(sim, 5000);
+    const cost = samplerCost();
     let last = 0;
+    let lastJit = 0;
     let excess = 0;
+    let kept = 0;
+    let jitTicks = 0;
     let sampling = false;
     sim.register('publish', {
       id: SystemId.SPAWN,
       run: () => {
-        const used = getHeapStatistics().used_heap_size;
-        if (sampling) excess += Math.max(0, used - last - SAMPLER_BYTES);
+        const used = youngOldBytes();
+        if (sampling) {
+          if (jitBytes === lastJit) {
+            excess += Math.max(0, used - last - cost);
+            kept++;
+          } else jitTicks++;
+        }
         last = used;
+        lastJit = jitBytes;
       },
     });
     sim.run(150); // warm-up: JIT, first checkpoint hash
     sampling = true;
     sim.run(ticks);
-    return excess / ticks;
+    const detail = `${kept} of ${ticks} ticks kept, ${jitTicks} left out (code space changed), sampler ${cost} B`;
+    if (kept * 3 < ticks * 2) throw new Error(`probe not eligible: ${detail}`);
+    return { mean: excess / kept, detail };
   }
   const farSetup = (sim: ReturnType<typeof createSim>) => {
     sim.applyIntent({ kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 0, cy1: 0, tick: 50, seq: 1 });
@@ -113,20 +162,24 @@ describe('zero allocation in the tick path', () => {
   it('allocates (almost) nothing per tick for 5,000 ants, at 1x and at 10x', () => {
     // 500 rather than 200: this probe reads the whole-process heap and jitters when the
     // other test files run in parallel workers (209 seen); the mutation test below needs > 10,000.
-    expect(allocatedPerTick(() => {}, 300)).toBeLessThan(500);
-    expect(allocatedPerTick(farSetup, 300)).toBeLessThan(500);
+    const near = allocatedPerTick(() => {}, 300);
+    expect(near.mean, `1x: ${near.detail}`).toBeLessThan(500);
+    const far = allocatedPerTick(farSetup, 300);
+    expect(far.mean, `10x: ${far.detail}`).toBeLessThan(500);
   });
 
-  it('the probe does see per-entity allocation (mutation check)', () => {
-    let sink: number[] = [];
+  it('the probe does see per-entity allocation (mutation check: one 32-byte object per 10 ants)', () => {
+    let sink: object[] = [];
     const leaky = (sim: ReturnType<typeof createSim>) =>
       sim.register('sensing', {
         id: SystemId.SENSING,
         run: (_c, w) => {
-          for (let i = 0; i < w.ants.hwm; i++) sink = [i, i]; // escapes: cannot be optimised away
+          sink = [];
+          for (let i = 0; i < w.ants.hwm; i += 10) sink.push({ i, a: i, b: i, c: i }); // 32 bytes
         },
       });
-    expect(allocatedPerTick(leaky, 50)).toBeGreaterThan(10_000);
-    expect(sink).toHaveLength(2);
+    const r = allocatedPerTick(leaky, 300);
+    expect(r.mean, r.detail).toBeGreaterThan(5000);
+    expect(sink.length).toBeGreaterThan(0);
   });
 });
