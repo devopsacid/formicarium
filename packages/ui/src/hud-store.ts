@@ -115,6 +115,11 @@ export interface HudState {
   /** Soil of the nest has arrived (protocol 5): the blueprint tool, the room colour and cell inspect need it. */
   soilReady: boolean;
   roomColour: RoomColourChoice;
+  /** Work marks (nest-detail-view 3.2): badges on, the isolated task (a `TaskId`), live counts per task, crowd rule. */
+  workMarks: boolean;
+  workIsolate: number | null;
+  workCounts: readonly number[];
+  workReduced: boolean;
   /** Founding story: the model and the facts it reads (aggregates, living model, nest in the world). */
   founding: FoundingModel;
   foundingInput: FoundingInput;
@@ -193,6 +198,10 @@ export const initialHudState: HudState = {
   nestBuild: null,
   soilReady: false,
   roomColour: 'departments',
+  workMarks: false,
+  workIsolate: null,
+  workCounts: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  workReduced: false,
   founding: initialFounding,
   foundingInput: { panel: null, living: false, nestAvailable: false },
   warActive: false,
@@ -242,7 +251,8 @@ export type ShortcutAction =
   | { kind: 'tool'; tool: ToolId }
   | { kind: 'view' }
   | { kind: 'colony' }
-  | { kind: 'nest' };
+  | { kind: 'nest' }
+  | { kind: 'work' };
 
 export function shortcutFor(key: string): ShortcutAction | null {
   if (key === '0' || key === 'Home') return { kind: 'view' };
@@ -254,6 +264,7 @@ export function shortcutFor(key: string): ShortcutAction | null {
   if (key === 'p' || key === 'P') return { kind: 'tool', tool: 'blueprint' };
   if (key === 'c' || key === 'C') return { kind: 'colony' };
   if (key === 'n' || key === 'N') return { kind: 'nest' };
+  if (key === 'm' || key === 'M') return { kind: 'work' };
   return null;
 }
 

@@ -23,8 +23,10 @@ import {
   Hdr,
   Nutrient,
   PU_PER_CM,
+  TASK_NONE,
   ZoneKind,
   decodeFieldKey,
+  taskOfVisual,
   type FieldChunkEntry,
   type Nest,
   type SnapshotFrame,
@@ -111,6 +113,20 @@ import {
   markerOf,
   spriteClassOf,
 } from './visual-style.ts';
+import {
+  WORK_BADGE_PX,
+  WORK_DIM_ALPHA,
+  WORK_MARK_COLORS,
+  WORK_MARK_MIN_ANT_PX,
+  WORK_MARK_PLATE,
+  WORK_MARK_RIM,
+  WORK_MARK_SHAPES,
+  WORK_MARK_TASKS,
+  countWorkTasks,
+  markShown,
+  marksReduced,
+  type WorkMarkShape,
+} from './work-marks.ts';
 
 export interface RendererOptions {
   /** World size in cm; replaced when the worker's `world` message arrives. */
@@ -161,6 +177,8 @@ export interface RenderInfo {
   /** Crumbs drawn at close zoom: sugar, prey. Markers drawn: starving, hungry, stalled. */
   drawnCrumbs: number[];
   drawnMarkers: number[];
+  /** Work marks (nest-detail-view 3.2): state, badges drawn, the crowd rule and the counts per task. */
+  work: { on: boolean; isolate: number | null; drawn: number; reduced: boolean; counts: number[] };
   /** Brush stroke previews still shown. */
   previews: number;
   /** Nest view: texts currently shown (zone names, surface, gauges) and the store gauge fills. */
@@ -196,6 +214,8 @@ const TEX_CRUMB = 16;
 const TEX_DOT_W = 4;
 const TEX_DOT_H = 2;
 const TEX_MARKER = 32;
+/** Work badge texture frame (logical px). */
+const TEX_WORK = 32;
 /** Marker ring diameters in cm (starving worker, hungry or stalled larva). */
 const MARKER_CM = [0, 0.9, 0.6, 0.6] as const;
 /** Food crumb carried at the ant's mandibles, cm. */
@@ -316,6 +336,16 @@ export class Renderer implements ViewRenderer {
   private readonly warPools: Pool[];
   private readonly warDotPools: Pool[];
   private readonly fightPool: Pool;
+  /** Work marks: one pool per task (badge plate baked into the texture) and the dimmed worker pool of an isolate. */
+  private readonly workPools: Pool[];
+  private readonly dimPool: Pool;
+  private work = { on: false, isolate: null as number | null, badgePx: WORK_BADGE_PX };
+  private workDrawn = 0;
+  private workReduced = false;
+  private readonly workCountsArr = new Int32Array(WORK_MARK_TASKS);
+  private workCountSeq = -1;
+  private workCountLayer = -1;
+  private readonly workDrawnByTask = new Array<number>(WORK_MARK_TASKS).fill(0);
   private readonly warGfx = new Graphics();
   private readonly warTexts: Text[] = [];
   private warColonies = 0;
@@ -400,6 +430,12 @@ export class Renderer implements ViewRenderer {
     this.warPools = textures.warWorkers.map((t) => new Pool(makeContainer(t, true, false), t));
     this.warDotPools = textures.warDots.map((t) => new Pool(makeContainer(t, true, true), t));
     this.fightPool = new Pool(makeContainer(textures.fight, false, false), textures.fight);
+    this.workPools = makeWorkTextures(app).map((t) => new Pool(makeContainer(t, false, false), t));
+    this.dimPool = new Pool(
+      makeContainer(textures.classes[SpriteClass.WORKER] as Texture, true, false),
+      textures.classes[SpriteClass.WORKER] as Texture,
+    );
+    this.dimPool.container.alpha = WORK_DIM_ALPHA;
     this.densityGrid = new DensityGrid(cam.worldW, cam.worldH);
     this.densitySource = makeDensitySource(this.densityGrid);
     this.densitySprite = new Sprite(new Texture({ source: this.densitySource }));
@@ -423,8 +459,10 @@ export class Renderer implements ViewRenderer {
       this.fightPool.container,
       // brood under workers, the queen above them; crumbs on top
       ...CLOSE_DRAW_ORDER.map((c) => (this.classPools[c] as Pool).container),
+      this.dimPool.container,
       ...this.warPools.map((p) => p.container),
       ...this.crumbPools.map((p) => p.container),
+      ...this.workPools.map((p) => p.container),
       this.markGfx,
     );
     app.stage.addChild(wl, this.labelLayer, this.ring);
@@ -434,6 +472,8 @@ export class Renderer implements ViewRenderer {
       ...this.markerPools,
       ...this.warPools,
       this.fightPool,
+      this.dimPool,
+      ...this.workPools,
       ...this.classPools,
       ...this.crumbPools,
     ])
@@ -803,6 +843,33 @@ export class Renderer implements ViewRenderer {
     this.terrainView.applyWater(water);
   }
 
+  /**
+   * Work marks (nest-detail-view 3.2): `on` draws a badge above each worker; `isolate` (a task id)
+   * shows that task only and dims the other workers. `badgePx` is 11 (12 on touch).
+   */
+  setWorkMarks(opts: { on: boolean; isolate: number | null; badgePx?: number }): void {
+    this.work.on = opts.on;
+    this.work.isolate = opts.isolate;
+    this.work.badgePx = opts.badgePx ?? WORK_BADGE_PX;
+  }
+
+  /** Live workers of the viewed layer per task (9 entries, updated with each snapshot). Do not modify. */
+  get workCounts(): Int32Array {
+    return this.workCountsArr;
+  }
+
+  /** True while the crowd rule hides the badges (more than 400 ants on screen, nothing isolated). */
+  get workMarksReduced(): boolean {
+    return this.workReduced;
+  }
+
+  private updateWorkCounts(frame: SnapshotFrame): void {
+    if (frame.seq === this.workCountSeq && this.viewLayer === this.workCountLayer) return;
+    this.workCountSeq = frame.seq;
+    this.workCountLayer = this.viewLayer;
+    countWorkTasks(frame.latest, this.viewLayer, this.workCountsArr);
+  }
+
   /** Climate overlay of the rooms (none, temperature, humidity, CO2). */
   setClimateMode(mode: RoomColourMode): void {
     if (mode === this.climate) return;
@@ -1014,6 +1081,13 @@ export class Renderer implements ViewRenderer {
       drawnByClass: [...this.classDrawn],
       drawnCrumbs: [...this.crumbDrawn],
       drawnMarkers: [...this.markerDrawn],
+      work: {
+        on: this.work.on,
+        isolate: this.work.isolate,
+        drawn: this.workDrawn,
+        reduced: this.workReduced,
+        counts: Array.from(this.workCountsArr),
+      },
       previews: this.previews.list.length,
       nestLabels: [...this.nestLabelsShown],
       nestStore: this.stores.map((l) => Math.round(l.fill * 1000) / 1000),
@@ -1119,6 +1193,7 @@ export class Renderer implements ViewRenderer {
         colony: new Uint8Array(cap),
       };
     }
+    this.updateWorkCounts(frame);
     const zoomBand = this.lod;
     const rect = zoomBand === 'far' ? null : padRect(this.canvasRect, 1);
     const n = interpolateAnts(frame.latest, frame.prev, alpha, this.cols, rect, this.viewLayer);
@@ -1131,12 +1206,16 @@ export class Renderer implements ViewRenderer {
       ...this.markerPools,
       ...this.warPools,
       this.fightPool,
+      this.dimPool,
+      ...this.workPools,
     ])
       p.container.visible = band === 'close';
     const war = this.warColonies > 0;
     this.densitySprite.visible = band === 'far' && !war;
     for (const l of this.warDensity) l.sprite.visible = band === 'far' && war;
     this.classDrawn.fill(0);
+    this.workDrawn = 0;
+    this.workReduced = false;
     this.crumbDrawn.fill(0);
     this.markerDrawn.fill(0);
     this.warDrawn.fill(0);
@@ -1260,18 +1339,35 @@ export class Renderer implements ViewRenderer {
     const warCounts = this.warPoolCounts;
     warCounts.fill(0);
     let fights = 0;
+    const wk = this.work;
+    const wkOn = wk.on;
+    const isolate = wk.isolate;
+    const reduced = wkOn && marksReduced(n);
+    this.workReduced = reduced && isolate === null;
+    const workCounts = this.workDrawnByTask;
+    workCounts.fill(0);
+    let dimmed = 0;
     // In the nest view an ant (0.5 cm) would be a speck: draw the entities at least
     // NEST_MIN_ANT_PX long, brood and markers with them.
     const boost =
       this.frame === null ? 1 : Math.max(1, NEST_MIN_ANT_PX / (ANT_LENGTH_CM * this.cam.zoom));
+    const antPx = ANT_LENGTH_CM * boost * this.cam.zoom;
+    const markScale = wk.badgePx / this.cam.zoom / TEX_WORK;
+    const markLiftCm = (antPx * 0.3 + wk.badgePx * 0.5 + 1) / this.cam.zoom;
     for (let i = 0; i < n; i++) {
       const v = visual[i] as number;
       const f = flags[i] as number;
       const cls = spriteClassOf(v);
       const warState = war && cls === SpriteClass.WORKER ? warAntState(f) : null;
+      const task = wkOn && cls === SpriteClass.WORKER ? taskOfVisual(v, f) : TASK_NONE;
       let pool = this.classPools[cls] as Pool;
       let c = counts[cls] as number;
-      if (warState !== null) {
+      const dim = isolate !== null && task !== TASK_NONE && task !== isolate && warState === null;
+      if (dim) {
+        pool = this.dimPool;
+        c = dimmed;
+        dimmed++;
+      } else if (warState !== null) {
         const col = Math.min(colony[i] as number, this.warColonies - 1);
         const idx = col * 2 + (warState.injured ? 1 : 0);
         pool = this.warPools[idx] as Pool;
@@ -1292,7 +1388,22 @@ export class Renderer implements ViewRenderer {
       p.rotation = r;
       p.scaleX = s;
       p.scaleY = s;
-      counts[cls] = (counts[cls] as number) + 1;
+      if (!dim) counts[cls] = (counts[cls] as number) + 1;
+      if (
+        task !== TASK_NONE &&
+        antPx >= WORK_MARK_MIN_ANT_PX &&
+        markShown(task, isolate, reduced)
+      ) {
+        const wp = this.workPools[task] as Pool;
+        const k = workCounts[task] as number;
+        wp.ensure(k + 1);
+        const q = wp.particles[k] as Particle;
+        q.x = px;
+        q.y = py - markLiftCm;
+        q.scaleX = markScale;
+        q.scaleY = markScale;
+        workCounts[task] = k + 1;
+      }
       if (warState?.fighting === true) {
         this.fightPool.ensure(fights + 1);
         const q = this.fightPool.particles[fights] as Particle;
@@ -1337,6 +1448,14 @@ export class Renderer implements ViewRenderer {
     for (let k = 0; k < this.warPools.length; k++)
       (this.warPools[k] as Pool).use(warCounts[k] as number);
     this.fightPool.use(fights);
+    this.dimPool.use(dimmed);
+    counts[SpriteClass.WORKER] = (counts[SpriteClass.WORKER] as number) + dimmed;
+    let marksDrawn = 0;
+    for (let k = 0; k < WORK_MARK_TASKS; k++) {
+      (this.workPools[k] as Pool).use(workCounts[k] as number);
+      marksDrawn += workCounts[k] as number;
+    }
+    this.workDrawn = marksDrawn;
     this.warFighting = fights;
     for (let k = 0; k < 2; k++) (this.crumbPools[k] as Pool).use(crumbs[k] as number);
     for (let k = 0; k < MARKER_COUNT - 1; k++)
@@ -1580,6 +1699,7 @@ export class Renderer implements ViewRenderer {
     const swap = (pools: Pool[], ts: Texture[]): void =>
       pools.forEach((p, i) => p.setTexture(ts[i] as Texture));
     swap(this.classPools, next.classes);
+    this.dimPool.setTexture(next.classes[SpriteClass.WORKER] as Texture);
     swap(this.crumbPools, next.crumbs);
     swap(this.markerPools, next.markers);
     swap(this.dotPools, next.dots);
@@ -2057,6 +2177,82 @@ function warAntTexture(app: Application, style: ColonyStyle, injured: boolean): 
   const t = app.renderer.generateTexture({ target: g, resolution: 2, frame });
   g.destroy();
   return t;
+}
+
+/**
+ * The nine work badges: a dark plate with a light rim and the task's shape in its colour, the same
+ * in both themes (design 3.2). Mirrors the HUD legend badge (`work-legend.tsx`).
+ */
+function makeWorkTextures(app: Application): Texture[] {
+  return WORK_MARK_SHAPES.map((shape, task) => {
+    const g = new Graphics();
+    const c = TEX_WORK / 2;
+    g.circle(c, c, 14.2).fill(WORK_MARK_PLATE).stroke({ width: 2, color: WORK_MARK_RIM });
+    drawWorkShape(g, shape, c, c, 14.8, WORK_MARK_COLORS[task] as number);
+    const t = app.renderer.generateTexture({
+      target: g,
+      resolution: 4,
+      frame: new Rectangle(0, 0, TEX_WORK, TEX_WORK),
+    });
+    g.destroy();
+    return t;
+  });
+}
+
+/** One mark shape of the legend table (`s` = the mockup's mark scale in px). */
+function drawWorkShape(
+  g: Graphics,
+  shape: WorkMarkShape,
+  cx: number,
+  cy: number,
+  s: number,
+  color: number,
+): void {
+  const w = 0.3 * s;
+  switch (shape) {
+    case 'ring':
+      g.circle(cx, cy, 0.5 * s).stroke({ width: w, color });
+      break;
+    case 'triangle':
+      g.poly(
+        [cx, cy - 0.7 * s, cx + 0.66 * s, cy + 0.5 * s, cx - 0.66 * s, cy + 0.5 * s],
+        true,
+      ).fill(color);
+      break;
+    case 'disc':
+      g.circle(cx, cy, 0.6 * s).fill(color);
+      break;
+    case 'cross':
+      g.moveTo(cx - 0.5 * s, cy - 0.5 * s)
+        .lineTo(cx + 0.5 * s, cy + 0.5 * s)
+        .moveTo(cx + 0.5 * s, cy - 0.5 * s)
+        .lineTo(cx - 0.5 * s, cy + 0.5 * s)
+        .stroke({ width: w * 1.1, color, cap: 'round' });
+      break;
+    case 'diamond':
+      g.poly(
+        [cx, cy - 0.75 * s, cx + 0.75 * s, cy, cx, cy + 0.75 * s, cx - 0.75 * s, cy],
+        true,
+      ).fill(color);
+      break;
+    case 'square':
+      g.rect(cx - 0.55 * s, cy - 0.55 * s, 1.1 * s, 1.1 * s).fill(color);
+      break;
+    case 'bar':
+      g.rect(cx - 0.72 * s, cy - 0.3 * s, 1.44 * s, 0.6 * s).fill(color);
+      break;
+    case 'plus':
+      g.moveTo(cx, cy - 0.65 * s)
+        .lineTo(cx, cy + 0.65 * s)
+        .moveTo(cx - 0.65 * s, cy)
+        .lineTo(cx + 0.65 * s, cy)
+        .stroke({ width: w * 1.1, color, cap: 'round' });
+      break;
+    case 'bowtie':
+      g.poly([cx - 0.75 * s, cy - 0.5 * s, cx, cy, cx - 0.75 * s, cy + 0.5 * s], true).fill(color);
+      g.poly([cx + 0.75 * s, cy - 0.5 * s, cx, cy, cx + 0.75 * s, cy + 0.5 * s], true).fill(color);
+      break;
+  }
 }
 
 /** Steady double ring around a fighting ant (no animation, so nothing flashes). */

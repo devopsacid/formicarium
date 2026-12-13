@@ -22,7 +22,7 @@ import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
 import { ANT_STRIDE, SLICE_ANT_STRIDE } from './ant-pack.ts';
 import { buildAntBillboardData, buildAntMeshData, toGeometry } from './ant-geometry.ts';
 import { hexVec3 } from './look.ts';
-import { ANT_FS, ANT_VS, SLICE_ANT_VS } from './shaders.ts';
+import { ANT_FS, ANT_VS, SLICE_ANT_FS, SLICE_ANT_VS } from './shaders.ts';
 import type { AntBand } from './lod.ts';
 import type { SharedUniforms } from './terrain-layer.ts';
 
@@ -79,15 +79,22 @@ export class AntLayer {
     });
     this.sliceMat = new ShaderMaterial({
       vertexShader: SLICE_ANT_VS,
-      fragmentShader: ANT_FS.replace('vCol * vLit', 'vCol').replace('varying float vLit;', ''),
+      fragmentShader: SLICE_ANT_FS,
       side: DoubleSide,
+      transparent: true,
       uniforms: {
         ...common,
+        uIsolate: { value: -1 },
         uAxis: { value: new Vector3(1, 0, 0) },
         uNormal: { value: new Vector3(0, 1, 0) },
       },
     });
     this.applyTheme('dark');
+  }
+
+  /** Work isolate (nest-detail-view 3.2): workers of other tasks draw at 28 %; null = none. */
+  setIsolate(task: number | null): void {
+    (this.sliceMat.uniforms['uIsolate'] as { value: number }).value = task ?? -1;
   }
 
   /** Room for `n` surface ants and `n` slice ants (grows only). */

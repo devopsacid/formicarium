@@ -1,5 +1,6 @@
 import { spriteClassOf } from '@formicarium/render/visual-style';
 import type { SliceFrame } from './picking.ts';
+import { antTask } from './ant-task.ts';
 import {
   EntityFlag,
   Hdr,
@@ -13,7 +14,7 @@ import {
  * `colony + 16 * carrying + 32 * spriteClass` (colony 0..15, `spriteClass` as `SpriteClass`).
  */
 export const ANT_STRIDE = 4;
-/** Floats per packed nest-slice instance: world x, y, z (cm), heading in the section plane (rad), style, 3 spare. */
+/** Floats per packed nest-slice instance: world x, y, z (cm), heading in the section plane (rad), style, work task (-1: none), 2 spare. */
 export const SLICE_ANT_STRIDE = 8;
 
 /** The style word of one ant. */
@@ -94,6 +95,7 @@ export function makeSyntheticSnapshot(
 
 /** Output columns of `interpolateAnts` that packing reads. */
 export interface PackColumns {
+  flags: Uint8Array;
   x: Float32Array;
   y: Float32Array;
   rot: Float32Array;
@@ -143,11 +145,12 @@ export function packSliceAnts(
       cols.carrying[i] as number,
       cols.visual[i] as number,
     );
+    out[o + 5] = antTask(cols.visual[i] as number, cols.flags[i] as number);
   }
   return cap;
 }
 
-function slicePointInto(
+export function slicePointInto(
   f: SliceFrame,
   sx: number,
   sy: number,

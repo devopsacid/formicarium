@@ -412,6 +412,7 @@ export function LayersSheet(props: {
             <NestViewPanel
               state={state}
               store={store}
+              touch
               {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
             />
             <NestBuildSummary nestBuild={state.nestBuild} />

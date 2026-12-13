@@ -48,6 +48,15 @@ import { TerrainStore, type SurfaceInfo } from '@formicarium/render/terrain-stor
 import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
 import type { ViewLabels, ViewRenderer } from '@formicarium/render/view-renderer';
 import { packAnts, packSliceAnts } from './ant-pack.ts';
+import { MarkLayer } from './mark-layer.ts';
+import { packSliceMarks, packSurfaceMarks } from './mark-pack.ts';
+import {
+  WORK_BADGE_PX,
+  WORK_MARK_MIN_ANT_PX,
+  WORK_MARK_TASKS,
+  countWorkTasks,
+  marksReduced,
+} from '@formicarium/render/work-marks';
 import { AntLayer } from './ant-layer.ts';
 import {
   FOV_Y,
@@ -134,6 +143,8 @@ export interface Renderer3DInfo {
   restores: number;
   terrain: { tw: number; th: number; biomeIndex: number; objects: number } | null;
   footprint: RectCm;
+  /** Work marks (nest-detail-view 3.2): state, badges drawn, the crowd rule and the counts per task. */
+  work: { on: boolean; isolate: number | null; drawn: number; reduced: boolean; counts: number[] };
 }
 
 const HIT_MIN_PX = 24;
@@ -160,6 +171,12 @@ export class Renderer3D implements ViewRenderer {
   private readonly shared = makeSharedUniforms();
   private readonly terrain: TerrainLayer;
   private readonly ants: AntLayer;
+  private readonly marks: MarkLayer;
+  private work = { on: false, isolate: null as number | null, badgePx: WORK_BADGE_PX };
+  private workReduced = false;
+  private readonly workCountsArr = new Int32Array(WORK_MARK_TASKS);
+  private workCountSeq = -1;
+  private workCountLayer = -1;
   private readonly nests = new NestLayer();
   private readonly decor: DecorLayer;
   private readonly store = new TerrainStore();
@@ -269,9 +286,16 @@ export class Renderer3D implements ViewRenderer {
       this.terrain.applyTheme(this.theme);
       this.terrain.setPreset(this.preset);
       this.ants = new AntLayer(this.shared);
+      this.marks = new MarkLayer(this.shared);
       this.decor = new DecorLayer(options.reducedMotion === true);
       this.overlay = new OverlayStore((t) => this.overlayColor(t));
-      this.scene.add(this.terrain.group, this.nests.group, this.ants.group, this.decor.group);
+      this.scene.add(
+        this.terrain.group,
+        this.nests.group,
+        this.ants.group,
+        this.marks.group,
+        this.decor.group,
+      );
       this.density = new DensityGrid(this.surfaceW, this.surfaceH);
       this.syncSize(true);
       const start = fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH));
@@ -748,6 +772,28 @@ export class Renderer3D implements ViewRenderer {
     this.decorKey = '';
   }
 
+  /**
+   * Work marks (nest-detail-view 3.2): `on` draws a badge above each worker of the nest slice (and of
+   * the surface when it is close enough); `isolate` (a task id) shows that task only and, on the
+   * slice, dims the other workers. `badgePx` is 11 (12 on touch).
+   */
+  setWorkMarks(opts: { on: boolean; isolate: number | null; badgePx?: number }): void {
+    this.work.on = opts.on;
+    this.work.isolate = opts.isolate;
+    this.work.badgePx = opts.badgePx ?? WORK_BADGE_PX;
+    this.ants.setIsolate(opts.on ? opts.isolate : null);
+  }
+
+  /** Live workers of the viewed layer per task (9 entries, updated with each snapshot). Do not modify. */
+  get workCounts(): Int32Array {
+    return this.workCountsArr;
+  }
+
+  /** True while the crowd rule hides the badges (more than 400 ants on screen, nothing isolated). */
+  get workMarksReduced(): boolean {
+    return this.workReduced;
+  }
+
   setClimateMode(mode: RoomColourMode): void {
     this.climate = mode;
     for (const u of this.soil.setTint(mode === 'departments')) this.nests.write(u);
@@ -1028,13 +1074,21 @@ export class Renderer3D implements ViewRenderer {
       colony: new Uint8Array(cap),
     };
     this.ants.ensureCapacity(cap);
+    this.marks.ensureCapacity(cap);
   }
 
   private updateAnts(frame: SnapshotFrame | null, nowMs: number): void {
+    this.marks.hide();
+    this.workReduced = false;
     if (frame === null) {
       this.ants.showSurface(0, 'billboard', 1);
       this.drawn = 0;
       return;
+    }
+    if (frame.seq !== this.workCountSeq || this.viewLayer !== this.workCountLayer) {
+      this.workCountSeq = frame.seq;
+      this.workCountLayer = this.viewLayer;
+      countWorkTasks(frame.latest, this.viewLayer, this.workCountsArr);
     }
     if (frame.seq !== this.lastSeq) {
       this.lastSeq = frame.seq;
@@ -1073,6 +1127,7 @@ export class Renderer3D implements ViewRenderer {
       );
       this.drawn = k;
       this.band = 'billboard';
+      this.updateMarks(k, f);
       return;
     }
     const fp = this.footprint;
@@ -1102,6 +1157,25 @@ export class Renderer3D implements ViewRenderer {
     const k = packAnts(n, this.cols, this.ants.inst);
     this.ants.showSurface(k, band, scale);
     this.drawn = k;
+    this.updateMarks(k, null);
+  }
+
+  /** Pack and show the work marks of the `k` ants just packed: on the slice `f`, or on the terrain. */
+  private updateMarks(k: number, f: SliceFrame | null): void {
+    const w = this.work;
+    if (!w.on) return;
+    const px = this.pxPerCm();
+    if (f === null && 0.5 * px < WORK_MARK_MIN_ANT_PX) return; // the surface ant is a dot
+    const reduced = marksReduced(k);
+    this.workReduced = reduced && w.isolate === null;
+    this.marks.setScreen(this.canvasW, this.canvasH, w.badgePx);
+    if (f !== null) {
+      const c = packSliceMarks(k, this.cols, f, w.isolate, reduced, this.marks.inst);
+      this.marks.showSlice(c, { x: -f.dirY, y: f.dirX });
+    } else {
+      const c = packSurfaceMarks(k, this.cols, w.isolate, reduced, this.marks.inst);
+      this.marks.showSurface(c);
+    }
   }
 
   private xy = new Float32Array(0);
@@ -1216,6 +1290,13 @@ export class Renderer3D implements ViewRenderer {
               objects: this.store.info.objects,
             },
       footprint: this.footprint,
+      work: {
+        on: this.work.on,
+        isolate: this.work.isolate,
+        drawn: this.marks.drawn,
+        reduced: this.workReduced,
+        counts: Array.from(this.workCountsArr),
+      },
     };
   }
 
@@ -1265,6 +1346,7 @@ export class Renderer3D implements ViewRenderer {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.terrain.dispose();
     this.ants.dispose();
+    this.marks.dispose();
     this.nests.dispose();
     this.decor.dispose();
     this.gl.dispose();

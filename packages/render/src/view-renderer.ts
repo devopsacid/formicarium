@@ -72,6 +72,15 @@ export interface ViewRenderer {
   setTheme(theme: CanvasTheme): void;
   /** Room colour: departments, a climate scale or off (the room outlines stay). */
   setClimateMode(mode: RoomColourMode): void;
+  /**
+   * Work marks (design 3.2): a badge with a shape per task above each worker; `isolate` (a task id)
+   * shows that task only. `badgePx` 11 (12 on touch).
+   */
+  setWorkMarks(opts: { on: boolean; isolate: number | null; badgePx?: number }): void;
+  /** Live workers of the viewed layer per task (9 entries; do not modify). */
+  readonly workCounts: Int32Array;
+  /** The crowd rule hides the badges (more than 400 ants on screen and nothing isolated). */
+  readonly workMarksReduced: boolean;
   setLabels(labels: ViewLabels): void;
   addStrokePreview(pointsPu: Int32Array, radiusCm: number, type: number): void;
 

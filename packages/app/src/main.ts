@@ -39,6 +39,7 @@ import {
   ZONE_NAMES,
 } from '@formicarium/render';
 import { RoomChipsLayer } from './room-chips-layer.ts';
+import { WorkMarksSync, sameCounts } from './work-marks-sync.ts';
 import {
   PHONE_QUERY,
   applyCellAnswer,
@@ -167,6 +168,8 @@ const CLICK_SLOP_PX = 6;
 /** A touch held this long (ms) without moving inspects what is under it. */
 const LONG_PRESS_MS = 500;
 const AUTOSAVE_KEY = 'formicarium.autosave.v1';
+/** How often the work counts of the legend are copied to the HUD (ms). */
+const WORK_COUNTS_MS = 250;
 /** How long "Starting a new world…" shows before the page reloads. */
 const NEW_WORLD_TOAST_MS = 500;
 
@@ -1106,8 +1109,14 @@ async function boot(): Promise<void> {
       syncSoil();
       syncBlueprintPreview();
     });
+    // Work marks (nest-detail-view 3.2): on in the nest view, off on the surface, remembered per view
+    const workSync = new WorkMarksSync(storage);
+    const badgePx = window.matchMedia('(pointer: coarse)').matches ? 12 : 11;
     store.subscribe((st) => {
       r?.setClimateMode(st.roomColour);
+      r?.setWorkMarks({ on: st.workMarks, isolate: st.workIsolate, badgePx });
+      const marksPatch = workSync.step(st.viewLayer, st.workMarks);
+      if (marksPatch !== null) store.set(marksPatch);
       // the blueprint tool exists only in a nest view that has soil
       if (st.tool === 'blueprint' && !(st.viewLayer !== 0 && st.soilReady))
         store.set({ tool: 'pan' });
@@ -1587,6 +1596,12 @@ async function boot(): Promise<void> {
       // a modal dialog owns the keyboard: its own keys, Tab and Escape, never the game's
       if (hudNow.confirmNew !== null || hudNow.worldOpen || hudNow.helpOpen) return;
       if (savesStore.get().open) return;
+      if (e.key === 'Escape' && store.get().workIsolate !== null) {
+        // the work filter clears first (nest-detail-view 3.2)
+        e.preventDefault();
+        store.set({ workIsolate: null });
+        return;
+      }
       if (e.key === 'Escape') {
         const b = bp.get();
         if (b.draft !== null || b.drag !== null || b.anchor !== null) {
@@ -1667,6 +1682,8 @@ async function boot(): Promise<void> {
       else if (action.kind === 'nest') {
         // N: the same switch as the button, but not behind an open menu, Layers or phone drawer
         if (document.querySelector('.hud-layout[data-sheet="true"]') === null) toggleView();
+      } else if (action.kind === 'work') {
+        store.set({ workMarks: !store.get().workMarks, workIsolate: null });
       } else if (action.kind === 'colony') {
         if (colony.get().panel !== null) colony.set({ open: !colony.get().open });
       } else if (action.tool === 'blueprint') {
@@ -1690,6 +1707,17 @@ async function boot(): Promise<void> {
       }
     };
 
+    // the legend's live counts and the crowd rule, a few times a second, only while a nest is shown
+    let workCountsAt = 0;
+    const syncWorkCounts = (view: ViewHost): void => {
+      const st = store.get();
+      if (st.viewLayer === 0 && !st.workMarks) return;
+      const counts = view.workCounts;
+      const reduced = view.workMarksReduced;
+      if (sameCounts(counts, st.workCounts) && reduced === st.workReduced) return;
+      store.set({ workCounts: Array.from(counts), workReduced: reduced });
+    };
+
     let frames = 0;
     let windowStart = performance.now();
     let prev = windowStart;
@@ -1699,6 +1727,10 @@ async function boot(): Promise<void> {
         r?.render(frame, now);
         roomChips?.update();
         pickSink?.(frame === null ? null : frame.latest);
+        if (r !== null && now - workCountsAt >= WORK_COUNTS_MS) {
+          workCountsAt = now;
+          syncWorkCounts(r);
+        }
         if (frame !== null) tutorial?.noteFrame(frame.latest);
       },
       release: () => c.reader.release(),

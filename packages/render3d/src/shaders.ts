@@ -130,7 +130,9 @@ uniform vec3 uColony[4];
 uniform float uWar;
 attribute vec4 iA;
 attribute vec4 iB;
+uniform float uIsolate;
 varying vec3 vCol;
+varying float vAlpha;
 void main() {
   float colony = mod(iB.x, 16.0);
   int cls = int(floor(iB.x / 32.0));
@@ -144,8 +146,15 @@ void main() {
   vec3 col = uClassCol[cls];
   if (uWar > 0.5 && cls == 0) col = uColony[int(min(colony, 3.0))];
   vCol = col;
+  // an isolated task: the other workers drop to 28 % (iB.y is the task, -1 for brood and queens)
+  vAlpha = (uIsolate < 0.0 || iB.y < -0.5 || abs(iB.y - uIsolate) < 0.5) ? 1.0 : 0.28;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
+
+export const SLICE_ANT_FS = `
+varying vec3 vCol;
+varying float vAlpha;
+void main() { gl_FragColor = vec4(vCol, vAlpha); }`;
 
 export const SLICE_VS = `
 varying vec2 vUv;
@@ -163,4 +172,93 @@ void main() {
   if (c.a < 0.5) discard;
   vec4 o = texture2D(uRooms, vUv);
   gl_FragColor = vec4(mix(c.rgb, o.rgb, o.a), 1.0);
+}`;
+
+/**
+ * Work marks (nest-detail-view 3.2): a screen-facing badge of constant size above each worker.
+ * `iM` = x, y, z, task. The slice variant takes the scene position from `iM` (y mirrored like the
+ * slice ants); the surface variant reads the terrain height. The quad is lifted and sized in CSS
+ * px (`uViewport`), so the badge keeps its size at every zoom.
+ */
+const MARK_VS_BODY = `
+uniform vec2 uViewport;
+uniform float uBadgePx;
+uniform float uLiftPx;
+attribute vec4 iM;
+varying vec2 vP;
+varying float vTask;
+void markPlace(vec3 w) {
+  vec4 clip = projectionMatrix * viewMatrix * vec4(w, 1.0);
+  vec2 px = position.xy * uBadgePx + vec2(0.0, uLiftPx);
+  clip.xy += px * 2.0 / uViewport * clip.w;
+  vP = position.xy * 2.6;
+  vTask = iM.w;
+  gl_Position = clip;
+}`;
+
+export const MARK_SLICE_VS = `${MARK_VS_BODY}
+uniform vec3 uNormal;
+void main() { markPlace(vec3(iM.x, -iM.y, iM.z) + uNormal * 0.5); }`;
+
+export const MARK_SURFACE_VS = `${HEIGHT_CHUNK}${MARK_VS_BODY}
+void main() { markPlace(vec3(iM.x, -iM.y, heightAt(iM.xy) + 0.2)); }`;
+
+/** Signed distances in the mockup's badge units (viewBox -1.3..1.3, y down); negative is inside. */
+export const MARK_FS = `
+uniform vec3 uCol[9];
+uniform vec3 uPlate;
+uniform vec3 uRim;
+uniform float uBadgePx;
+varying vec2 vP;
+varying float vTask;
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+float sdTri(vec2 p, vec2 a, vec2 b, vec2 c) {
+  vec2 e0 = b - a; vec2 e1 = c - b; vec2 e2 = a - c;
+  vec2 v0 = p - a; vec2 v1 = p - b; vec2 v2 = p - c;
+  vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float s = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                   vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                   vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+  return -sqrt(d.x) * sign(d.y);
+}
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+float shape(int t, vec2 p) {
+  float s = 1.2;
+  float w = 0.3 * s;
+  if (t == 0) return abs(length(p) - 0.5 * s) - w * 0.5;
+  if (t == 1) return sdTri(p, vec2(0.0, -0.7 * s), vec2(0.66 * s, 0.5 * s), vec2(-0.66 * s, 0.5 * s));
+  if (t == 2) return length(p) - 0.6 * s;
+  if (t == 3) return min(sdSeg(p, vec2(-0.5 * s, -0.5 * s), vec2(0.5 * s, 0.5 * s)),
+                         sdSeg(p, vec2(0.5 * s, -0.5 * s), vec2(-0.5 * s, 0.5 * s))) - w * 0.55;
+  if (t == 4) return (abs(p.x) + abs(p.y) - 0.75 * s) * 0.7071;
+  if (t == 5) return sdBox(p, vec2(0.55 * s));
+  if (t == 6) return sdBox(p, vec2(0.72 * s, 0.3 * s));
+  if (t == 7) return min(sdSeg(p, vec2(0.0, -0.65 * s), vec2(0.0, 0.65 * s)),
+                         sdSeg(p, vec2(-0.65 * s, 0.0), vec2(0.65 * s, 0.0))) - w * 0.55;
+  vec2 q = vec2(abs(p.x), p.y);
+  return sdTri(q, vec2(0.0, 0.0), vec2(0.75 * s, -0.5 * s), vec2(0.75 * s, 0.5 * s));
+}
+void main() {
+  vec2 p = vec2(vP.x, -vP.y);
+  float aa = 2.6 / uBadgePx;
+  float d = length(p);
+  float outer = d - 1.23;
+  if (outer > aa) discard;
+  vec3 col = mix(uPlate, uRim, smoothstep(1.07 - aa, 1.07 + aa, d));
+  int t = int(vTask + 0.5);
+  float sd = shape(t, p);
+  float m = 1.0 - smoothstep(-aa, aa, sd);
+  col = mix(col, uCol[t], m * (1.0 - smoothstep(1.0 - aa, 1.0, d)));
+  gl_FragColor = vec4(col, 1.0 - smoothstep(-aa, aa, outer));
 }`;

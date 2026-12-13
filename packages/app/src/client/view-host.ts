@@ -99,6 +99,7 @@ export class ViewHost {
   private water: WaterMessage | null = null;
   private theme: CanvasTheme | null = null;
   private climate: RoomColourMode | null = null;
+  private work: { on: boolean; isolate: number | null; badgePx?: number } | null = null;
   private overlayTypes: readonly number[] | null = null;
   private overlayColony: number | null = null;
   private warColonies: number | null = null;
@@ -279,6 +280,7 @@ export class ViewHost {
     if (this.theme !== null) r.setTheme(this.theme);
     r.setLabels(this.o.labels());
     if (this.climate !== null) r.setClimateMode(this.climate);
+    if (this.work !== null) r.setWorkMarks(this.work);
     r.setViewInsets(this.insets);
     if (this.world !== null) r.setWorld(this.world);
     for (const p of this.terrain) r.setTerrain(p);
@@ -452,6 +454,16 @@ export class ViewHost {
   setClimateMode(mode: RoomColourMode): void {
     this.climate = mode;
     this.active.setClimateMode(mode);
+  }
+  setWorkMarks(opts: { on: boolean; isolate: number | null; badgePx?: number }): void {
+    this.work = opts;
+    this.active.setWorkMarks(opts);
+  }
+  get workCounts(): Int32Array {
+    return this.active.workCounts;
+  }
+  get workMarksReduced(): boolean {
+    return this.active.workMarksReduced;
   }
   setLabels(labels: ViewLabels): void {
     this.active.setLabels(labels);

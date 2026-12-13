@@ -27,6 +27,7 @@
     "./layer-camera": "./src/layer-camera.ts",
     "./nest-geometry": "./src/nest-geometry.ts",
     "./room-chips": "./src/room-chips.ts",
+    "./work-marks": "./src/work-marks.ts",
     "./soil-view": "./src/soil-view.ts",
     "./view-renderer": "./src/view-renderer.ts",
     "./stroke-buffer": "./src/stroke-buffer.ts"

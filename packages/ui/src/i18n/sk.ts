@@ -983,6 +983,21 @@ export const sk: Record<MessageKey, string> = {
   'help.key.rotate': 'Otáčať 3D pohľad',
   'help.key.tilt': 'Nakláňať 3D pohľad nahor alebo nadol',
   'help.key.rooms': 'Prechádzať komorami mraveniska',
+  'help.key.workMarks': 'Označiť mravce podľa práce',
+  'work.group': 'Mravce',
+  'work.marks': 'Označiť mravce podľa práce',
+  'work.isolateHint': 'Vyber úlohu a uvidíš len tieto mravce.',
+  'work.zoomHint': 'Priblíž, aby si videl, čo robí každý mravec', // TODO(sk-review)
+  'work.keyLabel': 'Práca mravcov: legenda a filter', // TODO(sk-review)
+  'work.task.0': 'Nečinné',
+  'work.task.1': 'Zberačky',
+  'work.task.2': 'Ošetrovateľky',
+  'work.task.3': 'Hrobárky',
+  'work.task.4': 'Strážkyne',
+  'work.task.5': 'Kopáčky',
+  'work.task.6': 'Skladníčky', // TODO(sk-review): robotnice ukladajúce potravu do zásobárne
+  'work.task.7': 'Pátračky',
+  'work.task.8': 'Bojujúce', // TODO(sk-review): robotnice v boji
   'nestview.roomColour': 'Farba komôr',
   'nestview.departments': 'Účel komôr', // TODO(sk-review)
   'nestview.departmentsHint': 'Každá komora má názov a farbu podľa toho, načo slúži.',
