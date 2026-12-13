@@ -141,6 +141,16 @@ describe('LayeredSpatialHash across layers', () => {
     expect(h.countNear(2, 4 * BUCKET + 10, 0)).toBe(1); // bucket 4 is off the grid; bucket 3 is inside its 3x3
   });
 
+  it('epoch moves on every rebuild, so caches built from the buckets can tell they are stale', () => {
+    const h = layered();
+    const c = cols([[0, 0]]);
+    const e0 = h.epoch;
+    h.rebuild(c, c.n, true);
+    expect(h.epoch).toBe(e0 + 1);
+    h.rebuild(c, c.n, true);
+    expect(h.epoch).toBe(e0 + 2);
+  });
+
   it('query3x3 writes bucket ranges into scratch arrays, in row-major bucket order', () => {
     const h = layered();
     const c = cols([

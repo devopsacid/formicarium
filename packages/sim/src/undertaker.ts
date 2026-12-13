@@ -58,6 +58,11 @@ export class UndertakerTask {
   readonly #pickupRadiusSq: number;
   readonly #entranceRadiusPu: number;
   readonly #scanMax: number;
+  /** Positions in `hash.entries` of the corpses (ascending), built once per hash rebuild. */
+  readonly #corpseAt: Int32Array;
+  #corpseCount = 0;
+  #corpseEpoch = -1;
+  #corpseHash: LayeredSpatialHash | null = null;
 
   constructor(o: UndertakerOptions) {
     this.#o = o;
@@ -67,6 +72,7 @@ export class UndertakerTask {
     this.#pickupRadiusSq = r * r;
     this.#entranceRadiusPu = o.ant.entranceRadiusPu;
     this.#scanMax = ct.queryScanMax;
+    this.#corpseAt = new Int32Array(o.hash.entries.length);
     o.registry.register(this.#handler());
   }
 
@@ -286,13 +292,48 @@ export class UndertakerTask {
         );
   }
 
+  /**
+   * The corpses among the hash entries, as ascending positions in `entries`, built on the first
+   * search after each hash rebuild: a search then visits only corpses, in the same order as a
+   * scan of the buckets (a corpse's kind never changes between the rebuild and the decisions).
+   */
+  #indexCorpses(): void {
+    const { ants, hash } = this.#o;
+    if (this.#corpseHash === hash && this.#corpseEpoch === hash.epoch) return;
+    hash.order();
+    const kind = ants.cols.kind;
+    const at = this.#corpseAt;
+    let n = 0;
+    for (let k = 0, e = hash.size; k < e; k++)
+      if (kind[hash.entries[k] as number] === Kind.CORPSE) at[n++] = k;
+    this.#corpseCount = n;
+    this.#corpseHash = hash;
+    this.#corpseEpoch = hash.epoch;
+  }
+
   #findCorpse(i: number, me: number): boolean {
     const { ants, hash } = this.#o;
     const c = ants.cols;
     const runs = hash.query3x3(c.layer[i] as number, c.posX[i] as number, c.posY[i] as number);
+    if (runs === 0) return false;
+    this.#indexCorpses();
+    const at = this.#corpseAt;
+    const n = this.#corpseCount;
     let seen = 0;
     for (let r = 0; r < runs; r++) {
-      for (let k = hash.rangeStart[r] as number, e = hash.rangeEnd[r] as number; k < e; k++) {
+      const from = hash.rangeStart[r] as number;
+      const to = hash.rangeEnd[r] as number;
+      // first corpse position >= from (binary search; the order is the bucket scan's)
+      let lo = 0;
+      let hi = n;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((at[mid] as number) < from) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let m = lo; m < n; m++) {
+        const k = at[m] as number;
+        if (k >= to) break;
         const j = hash.entries[k] as number;
         if (c.kind[j] !== Kind.CORPSE) continue;
         if (++seen > this.#scanMax) return false;

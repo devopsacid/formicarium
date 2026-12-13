@@ -39,6 +39,8 @@ export class LayeredSpatialHash {
   readonly entries: Int32Array;
   /** Number of entries in the last rebuild. */
   size = 0;
+  /** Counts `rebuild` calls: a cache built from the buckets is stale when this moved. */
+  epoch = 0;
   /** Entries per bucket, valid right after `rebuild`. */
   readonly counts: Int32Array;
   /** Output of `query3x3`: up to 9 `[rangeStart, rangeEnd)` runs of `entries`. */
@@ -157,6 +159,7 @@ export class LayeredSpatialHash {
     this.#prevHwm = hwm;
     this.#hwm = hwm;
     this.size = n;
+    this.epoch++;
     this.#sorted = false;
   }
 
