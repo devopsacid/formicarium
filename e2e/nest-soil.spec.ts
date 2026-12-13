@@ -217,6 +217,12 @@ test.describe('soil in the nest view', () => {
     await pauseSim(page);
     // the room names are DOM chips now (nest-chips.spec.ts covers their geometry)
     await expect(page.locator('.room-chip[data-tag="2"]')).toHaveAttribute('aria-label', 'Brood');
+    // work badges (on by default in the nest, work-marks.spec.ts) would sit on the probed cell
+    await page.evaluate(() => {
+      (
+        globalThis as unknown as { __formicarium: { store: { set(p: object): void } } }
+      ).__formicarium.store.set({ workMarks: false });
+    });
     const off = await colorAtCell(page, 76, 27);
     await page.locator('#btn-tools-toggle').isVisible();
     if (await page.locator('#tool-panel-body').isHidden())
