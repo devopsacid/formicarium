@@ -670,9 +670,17 @@ export class NestNavigation {
     if (cx < 0 || cy < 0 || cx >= w || cy >= d) return;
     const stride = this.#stride;
     const idx = (cy + HEAD) * stride + cx;
-    const f = this.#fieldPlanes[row * FIELD_COUNT + field] as Uint16Array;
-    const v = f[idx] as number; // rock reads UNREACHABLE too
-    if (v === UNREACHABLE || v === 0) return;
+    const key = row * FIELD_COUNT + field;
+    const table = this.#next[key] as Uint16Array;
+    const e = table[idx] as number;
+    let bk: number;
+    if (e >> 4 === (this.#ver[key] as number)) bk = e & 15;
+    else {
+      bk = this.#scanStep(row, this.#fieldPlanes[key] as Uint16Array, idx, cx, cy, w, d);
+      table[idx] = ((this.#ver[key] as number) << 4) | bk;
+      this.stats.tableBuilds++;
+    }
+    if (bk === NO_STEP) return;
     const ids = this.#idPlanes[row] as Uint16Array;
     const rid = ids[idx] as number;
     if (rid !== 0) {
@@ -680,16 +688,6 @@ export class NestNavigation {
       const tcy = ty >> 8;
       if (tcx >= 0 && tcy >= 0 && tcx < w && tcy < d && ids[(tcy + HEAD) * stride + tcx] === rid)
         return;
-    }
-    const key = row * FIELD_COUNT + field;
-    const table = this.#next[key] as Uint16Array;
-    const e = table[idx] as number;
-    let bk: number;
-    if (e >> 4 === (this.#ver[key] as number)) bk = e & 15;
-    else {
-      bk = this.#scanStep(row, f, idx, cx, cy, w, d);
-      table[idx] = ((this.#ver[key] as number) << 4) | bk;
-      this.stats.tableBuilds++;
     }
     if (bk === NO_STEP) return;
     out[0] = (cx + (STEP_X[bk] as number)) * 256 + 128 - x;
@@ -724,7 +722,8 @@ export class NestNavigation {
   ): number {
     const state = this.#statePlanes[row] as Uint16Array;
     const stride = this.#stride;
-    let best = f[idx] as number;
+    let best = f[idx] as number; // rock reads UNREACHABLE too
+    if (best === UNREACHABLE || best === 0) return NO_STEP;
     let bk = NO_STEP;
     for (let k = 0; k < 8; k++) {
       const dx = STEP_X[k] as number;
