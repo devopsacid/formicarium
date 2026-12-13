@@ -1,9 +1,8 @@
 # ADR-013: WebAssembly hot path (M3-SPEED, step W)
 
-- Status: Accepted for W1 and W2 (2026-12-12, architect lane `adr-013`), on the owner's decision
-  "build WASM" (2026-12-12). W3 and W4 are specified but wait for the owner's answer on the
-  targets (section 9 items 4 and 5), because section 3 shows that no realistic port meets the
-  relative target. Section 9 also lists the CSP and Rust items to confirm in words.
+- Status: **Rejected by owner 2026-12-13 for WASM; the measurement protocol (decision 10) and the
+  §2 profile numbers remain in force** (addendum 2026-12-13). Previously: accepted for W1 and W2 (2026-12-12,
+  architect lane `adr-013`) on the owner's "build WASM".
 - Date: 2026-12-12
 - Governs: M3-SPEED after steps A (parked) and B (merged): lanes W1 to W5 (section 8), the new
   package `packages/kernels`, the arena in `packages/sim`, the CSP in
@@ -564,3 +563,76 @@ posture and the toolchain, so they are listed for an explicit yes before W1b and
    input log are untouched (decision 8). `PROTOCOL_VERSION` moves once (section 7.3).
 6. **Bundle size.** The worker gains the `.wasm` asset (expected tens of KB; W2 records it) and a
    loader of about 2 KB. The main-thread bundle is unchanged.
+
+---
+
+## Addendum 2026-12-13: owner rejects WASM; JavaScript plan for the 10 ms goal (lane `adr-013b`)
+
+### Owner decisions (section 9 answered, 2026-12-13)
+
+| Item (section 9) | Owner answer | Effect |
+| --- | --- | --- |
+| 1. CSP `'wasm-unsafe-eval'` | Approved in principle, moot | `packages/app/public/_headers` is **not** changed. |
+| 2. Rust in the repo and CI | **No.** AssemblyScript was offered as the alternative; the owner chose "Stop WASM, JS only" | The WASM programme (W1a arena, W1b kernels, W1c client, W2 to W4) is **not pursued**. No `packages/kernels`, no arena refactor, no protocol 7 for it. Decisions 1 to 9 of the summary table and sections 4 to 8 are void. |
+| 3. Two implementations | Moot | TypeScript stays the only implementation. |
+| 4. Relative target (+1 ms over `bench-20k-living`) | **Dropped** | Every speed lane still reports the `fm bench-pair bench-20k-living bench-20k-nest` delta (at least 5 ABBA rounds) and its phase split. |
+| 5. Absolute target (`bench-20k-nest` at most 10 ms mean) | **Stays, pursued in JavaScript** | Read with the X1 rule as in decision 10 (1,500 warm-up and 1,000 measured ticks, three runs, median, load quoted). The CI 25 ms gate stays. |
+| Terrain lines (ADR-012 "ster-perf as built") | The earlier owner ruling stands | The miss (Code +0.74, Total +1.25 ms, section 2.3) is accepted; no lane is owed for it. |
+
+**Still in force:** decision 10 (measurement protocol), section 2 (profile on `bdc0038`), section
+1.3 (Amdahl reading) and section 2.5 (the `#findCorpse` finding). Section 3's estimates were for
+WASM and are kept only as a record.
+
+### Tunnels and underground nests are core (owner, 2026-12-13)
+
+The owner: "I want tunnels and underground nests even with penalty." So:
+
+1. Tunnels, underground nests and their rules (nest steering, the flow fields, CO2 and tunnel
+   speed, congestion, rooms, nurse room search, digging, the bench scene's entry path) are
+   **never simplified, reduced or switched off to meet a speed target**. The owner accepts the
+   tick-time cost they carry.
+2. `bench-20k-nest` at most 10 ms is therefore a **goal for behaviour-preserving JavaScript
+   optimisation, not a gate** that can cut or degrade nest features. The **CI 25 ms gate stays the
+   hard limit.**
+3. "Behaviour-preserving" means hash-neutral: every pinned golden, digest and save hash stays
+   unchanged, and the lane says so in its addendum. A speed idea that moves a hash is out of scope
+   for M3-SPEED unless the owner approves it by name.
+4. Excluded from the plan below on this ground: a shorter entry path in the bench scene (ADR-006
+   "M2 exit re-review" D1), longer nest steer cadences beyond step B's 4 ticks, taking brood out of
+   the walked slot range (ADR-008 PERF-JS2 option (b), which changes slot assignment and hashes),
+   and any cut to nest-only work.
+
+### JavaScript leads, ranked by expected ms
+
+Costs are the section 2.4 self times (shares over 2,100 ticks, load 1.24 to 1.34) and the section
+2.2 pair deltas. "Expected" is the architect's estimate of a hash-neutral saving, not a
+measurement; each lane measures with the X1 rule and the pair.
+
+| # | Lead | Measured cost | Expected saving | Files | Touches `ants.ts` |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `UndertakerSystem.#findCorpse` (section 2.5): an algorithmic search, about 1.9 ms per tick in `bench-20k-terrain` (11.5 % of that profile), not visible in the other scenes. The likely hot spot is `#reachable` (`nav.reachable`) per candidate corpse; the lane confirms this before changing anything. Keep the visit order and the scan cap (`#scanMax`) so the chosen corpse is the same | 1.9 ms (terrain) | 1.0 to 1.8 ms on `bench-20k-terrain`; about 0 on `bench-20k-nest`, where it does not show | `undertaker.ts` (and `nest-walk.ts` if the cache sits there) | No |
+| 2 | Nest forage steering in LEAVE and UNLOAD (`#steerLeave`, `flowfield.steer`, `#steerInNest`): nest-only | 0.95 ms (nest), 0.96 (terrain) | 0.2 to 0.4 ms. Step A (lazy next-step cache) saved 0.18 ms; a per-cell next-step table per field rebuilt in the topology commit, with exactly the same tie-breaks, is the candidate. Cadence stays at 4 | `ants.ts`, `flowfield.ts` | **Yes** |
+| 3 | Nest branch of movement (`#move`: `NestTable.sweep`, tunnel and CO2 speed lookups, crowd count): nest-only | about 0.7 ms (pair movement delta +0.73; sweep alone 0.14) | 0.2 to 0.3 ms: hoist per-cell lookups into one packed per-cell table, avoid repeated plane reads per mover | `ants.ts`, `nest.ts` | **Yes** |
+| 4 | Nurse room search and dig marking (`NurseTask.#seekRoom`, `DigSystem.#autoMark`): nest-only | 0.44 ms | 0.15 to 0.3 ms: cache per-room answers per tick or per topology change, same results in the same order | `nurse.ts`, `dig.ts` | No |
+| 5 | Field chunks, 22 against 17 in living (fields +0.27 ms in the pair) | 0.27 ms | up to 0.1 ms: cheaper per-chunk evaporation and diffusion work. The chunk count itself follows from nest deposits and is not reduced | `fields.ts` | No |
+
+**Total expected on `bench-20k-nest`: about 0.55 to 1.1 ms**, from 13.8 ms (section 2.1) to about
+12.7 to 13.3 ms. **These leads do not reach 10 ms on their own.** The next hash-neutral candidates,
+for after the five above and each a measured lane: fewer columns touched per slot in the decision
+walk and `stepPrepass` (ADR-008 PERF-JS2 "layout change"; decision walk 0.71, prepass 0.30 ms),
+`SpatialHash.rebuild` (1.02 ms, every scene) and `#forageInteract` (0.83 ms). These help living
+as well, which no longer matters now that the relative target is dropped. If the absolute goal is
+still missed after them, the gap stands under the owner's ruling above (inside M4's 25 ms
+budget).
+
+### Order and lane rules
+
+1. Leads 2 and 3 both edit `ants.ts` and **run one at a time** (2 first, then 3, each rebased on
+   the other's merge). They also serialize with any M3 sim lane that edits `ants.ts`.
+2. Leads 1, 4 and 5 do not touch `ants.ts` and may run in parallel with each other and with one
+   `ants.ts` lane, provided their files do not overlap (`nurse.ts` and `dig.ts` belong to lead 4
+   only while it runs).
+3. Every lane: hash-neutral (all pins unchanged, `pnpm golden:update` not run), the allocation
+   probe green, X1 before and after on the same host with the load quoted, the living/nest pair
+   delta and phase split reported, and `bench-20k-terrain` reported for lead 1.
+

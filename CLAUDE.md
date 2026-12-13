@@ -8,21 +8,21 @@ cannot read the doc. Build order and status are in `docs/implementation-plan.md`
 
 ## Read before changing code
 
-| Doc                                             | Binding for                                                                                                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/adr/001-time-scales.md`                   | Sim clock (1 sim s = 1 real s at 1×, 100 ms tick, 7,200 ticks per game day, 28-day year), life-history ×28/365, every energy flow ×120, unit suffixes |
-| `docs/adr/002-determinism.md`                   | Integer and fixed-point formats, allowed `Math`, `Math.fround` discipline, lookup tables, murmur3 RNG, state hash                                     |
-| `docs/adr/003-entity-storage.md`                | Column store layout, ids with generation, deferred spawn/free, scheduler, reduced-detail stepping at 10×                                              |
-| `docs/adr/004-sim-render-bridge.md`             | Worker messages, snapshot slots with the PAIR/HELD protocol, copy fallback, field chunks, intents, FLG1 input log                                     |
-| `docs/adr/005-data-schema-and-units.md`         | Data schema, validators and unit suffixes                                                                                                             |
-| `docs/adr/006-layers-underground-navigation.md` | Surface/underground layers, nest grid, navigation (M2)                                                                                                |
-| `docs/adr/007-save-format.md`                   | Save format and versioning                                                                                                                            |
-| `docs/adr/008-m1-colony-model.md`               | M1 living colony: tasks, brood, queen, trophallaxis, exit gate (passed 2026-12-02, see addendum)                                                      |
-| `docs/adr/009-species-and-biomes.md`            | Playable species, biomes, New Game flow                                                                                                               |
-| `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                             |
-| `docs/adr/012-terrain-environments-3d-view.md`  | Terrain height map, biome files (garden, forest floor, steppe, urban), optional three.js 3D view (accepted, after M2)                                 |
-| `docs/adr/013-wasm-hot-path.md`                 | WASM hot path (M3-SPEED step W): Rust kernels over a shared arena, TS reference and fallback, differential test, CSP `'wasm-unsafe-eval'`             |
-| `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                       |
+| Doc                                             | Binding for                                                                                                                                                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/adr/001-time-scales.md`                   | Sim clock (1 sim s = 1 real s at 1×, 100 ms tick, 7,200 ticks per game day, 28-day year), life-history ×28/365, every energy flow ×120, unit suffixes                                                                 |
+| `docs/adr/002-determinism.md`                   | Integer and fixed-point formats, allowed `Math`, `Math.fround` discipline, lookup tables, murmur3 RNG, state hash                                                                                                     |
+| `docs/adr/003-entity-storage.md`                | Column store layout, ids with generation, deferred spawn/free, scheduler, reduced-detail stepping at 10×                                                                                                              |
+| `docs/adr/004-sim-render-bridge.md`             | Worker messages, snapshot slots with the PAIR/HELD protocol, copy fallback, field chunks, intents, FLG1 input log                                                                                                     |
+| `docs/adr/005-data-schema-and-units.md`         | Data schema, validators and unit suffixes                                                                                                                                                                             |
+| `docs/adr/006-layers-underground-navigation.md` | Surface/underground layers, nest grid, navigation (M2)                                                                                                                                                                |
+| `docs/adr/007-save-format.md`                   | Save format and versioning                                                                                                                                                                                            |
+| `docs/adr/008-m1-colony-model.md`               | M1 living colony: tasks, brood, queen, trophallaxis, exit gate (passed 2026-12-02, see addendum)                                                                                                                      |
+| `docs/adr/009-species-and-biomes.md`            | Playable species, biomes, New Game flow                                                                                                                                                                               |
+| `docs/adr/011-two-colony-war-slice.md`          | Two-colony war slice (early M4): combat, alarm, raids, AI                                                                                                                                                             |
+| `docs/adr/012-terrain-environments-3d-view.md`  | Terrain height map, biome files (garden, forest floor, steppe, urban), optional three.js 3D view (accepted, after M2)                                                                                                 |
+| `docs/adr/013-wasm-hot-path.md`                 | WASM rejected by owner 2026-12-13 (JS only); still binding: the X1 measurement protocol (decision 10), the §2 profile, the JS lead plan and the rule that nest features are never cut for speed (addendum 2026-12-13) |
+| `docs/design/`                                  | Biological numbers with sources (game-designer)                                                                                                                                                                       |
 
 Each ADR ends with dated addenda that record how the code deviates from the original text.
 Read the addenda as well as the main body.

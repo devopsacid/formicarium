@@ -1757,6 +1757,10 @@ The spec makes the WASM decision a milestone decision, so the owner confirms:
 
 The owner chose the architect's recommendation (addendum 2026-12-03, `ee14b05`): **no Rust/WebAssembly prototype now**; a JavaScript performance pass on the tick first, with the 10 ms target kept. The owner also **allowed step 4**: straight walkers (`#goHome`, nurse steering) re-steer every second tick. That step changes the hash, so it lands as its own commit with a deliberate `pnpm golden:update`, the emergence gate and the §k bands on `m1-colony` re-run. WebAssembly is reconsidered after the pass, after M2-E (`bench-20k-nest`) and at M3 entry, against the four conditions in the 2026-12-03 addendum.
 
+### Addendum 2026-12-13: WASM decision closed
+
+The owner stopped WASM on 2026-12-13 (JavaScript only, no Rust in the repo or CI); the conditions of part 5 above no longer trigger a prototype. See ADR-013, addendum 2026-12-13.
+
 ### Addendum 2026-12-09: the X1 JavaScript pass (PERF-JS)
 
 Lane `perf-js`, Node 22.22.1, `fm bench bench-20k-living --ants 20000` (1,000 ticks after 1,500
