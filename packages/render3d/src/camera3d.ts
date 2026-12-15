@@ -22,6 +22,8 @@ export interface OrbitState {
 export const FOV_Y = (50 * Math.PI) / 180;
 export const PITCH_MIN = (15 * Math.PI) / 180;
 export const PITCH_MAX = (89 * Math.PI) / 180;
+/** The camera starts, and Fit returns, tilted this far above the ground so the relief shows. */
+export const START_PITCH = (50 * Math.PI) / 180;
 export const DIST_MIN = 3;
 const RAD_PER_PX = 0.006;
 
@@ -215,4 +217,49 @@ export function toCamera2D(
 export function distMaxFor(viewW: number, viewH: number, worldW: number, worldH: number): number {
   const minZoom = Math.min(viewW / worldW, viewH / worldH);
   return viewH / (2 * Math.tan(FOV_Y / 2) * minZoom);
+}
+
+/**
+ * Smallest distance at which the whole world fits the view at `pitch`, yaw 0, looking at the
+ * world centre (the corners must fall inside the frustum; the near edge is wider on screen than
+ * the far one, so a tilted fit is farther than the top-down one). At least the top-down fit.
+ */
+export function fitDistFor(
+  pitch: number,
+  viewW: number,
+  viewH: number,
+  worldW: number,
+  worldH: number,
+): number {
+  const top = distMaxFor(viewW, viewH, worldW, worldH);
+  const th = Math.tan(FOV_Y / 2);
+  const aspect = viewW / viewH;
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const fits = (d: number): boolean => {
+    const ey = worldH / 2 + cp * d;
+    const ez = sp * d;
+    for (const [cx, cy] of [
+      [0, 0],
+      [worldW, 0],
+      [0, worldH],
+      [worldW, worldH],
+    ] as const) {
+      const dx = cx - worldW / 2;
+      const dy = cy - ey;
+      const f = -dy * cp + ez * sp;
+      const u = -dy * sp - ez * cp;
+      if (f <= 0 || Math.abs(dx / f) > th * aspect || Math.abs(u / f) > th) return false;
+    }
+    return true;
+  };
+  let lo = top;
+  let hi = top * 4;
+  if (fits(lo)) return top;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (fits(m)) hi = m;
+    else lo = m;
+  }
+  return hi;
 }

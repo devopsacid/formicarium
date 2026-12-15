@@ -7,8 +7,9 @@ import {
   worldSearch,
 } from './world-params.ts';
 
+import { KNOWN_SCENARIOS } from './scenario-table.ts';
 describe('parseWorldParams', () => {
-  it('defaults to the trail-toy scenario with seed 1 and the scenario ant count', () => {
+  it('defaults to the env-garden world with seed 1 and the scenario ant count', () => {
     expect(parseWorldParams('')).toEqual({
       scenario: DEFAULT_SCENARIO,
       seed: 1,
@@ -18,7 +19,15 @@ describe('parseWorldParams', () => {
       tutorial: null,
       unknownScenario: null,
     });
-    expect(DEFAULT_SCENARIO).toBe('trail-toy');
+    expect(DEFAULT_SCENARIO).toBe('env-garden');
+    expect(KNOWN_SCENARIOS).toContain(DEFAULT_SCENARIO);
+  });
+
+  it('trail-toy stays selectable by its own parameter', () => {
+    const p = parseWorldParams('?scenario=trail-toy');
+    expect(p.scenario).toBe('trail-toy');
+    expect(p.unknownScenario).toBeNull();
+    expect(parseWorldParams('?scenario=env-forest').scenario).toBe('env-forest');
   });
   it('reads scenario, seed and ants', () => {
     expect(parseWorldParams('?scenario=two-sources&seed=42&ants=1500')).toMatchObject({

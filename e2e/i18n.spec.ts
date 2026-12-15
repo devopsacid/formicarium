@@ -25,7 +25,7 @@ test.describe('Slovak version', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#btn-pause')).toHaveText('Pause');
     await openMenu(page);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en.ts';
-import { TAG_KEY, worldChoices } from './world-choices.ts';
+import { TAG_KEY, startsWithQueen, worldChoices } from './world-choices.ts';
 
 describe('worldChoices', () => {
   it('lists the toys first and adds the wars only when the sim has them', () => {
@@ -60,5 +60,18 @@ describe('worldChoices', () => {
       expect(en).toHaveProperty(TAG_KEY[c.tag]);
       if (c.biome !== undefined) expect(en).toHaveProperty(`biome.${c.biome}.name`);
     }
+  });
+});
+
+describe('startsWithQueen', () => {
+  it('is true for the environments and the founding run, false for the toys', () => {
+    expect(startsWithQueen('env-garden')).toBe(true);
+    expect(startsWithQueen('env-urban')).toBe(true);
+    expect(startsWithQueen('m2-founding')).toBe(true);
+    expect(startsWithQueen('trail-toy')).toBe(false);
+    expect(startsWithQueen('tutorial-meadow')).toBe(false);
+  });
+  it('the default world is listed by the dialog when environments are on', () => {
+    expect(worldChoices(false, false, false, true).map((c) => c.id)).toContain('env-garden');
   });
 });

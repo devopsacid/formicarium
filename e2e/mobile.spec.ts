@@ -773,7 +773,8 @@ test.describe('inspect in landscape (568x320)', () => {
     test.skip(browserName !== 'chromium', 'raw touch events through CDP');
     const d = { w: 568, h: 320 };
     const { ctx, page } = await device(browser, browserName, d);
-    await ready(page);
+    // the pile is placed with the flat camera's maths, so the toy runs in the 2D view
+    await ready(page, '/?scenario=trail-toy&view=2d');
     await page.locator('#dock-tool-inspect').click();
     const pile = await page.evaluate(() => {
       const fm = (

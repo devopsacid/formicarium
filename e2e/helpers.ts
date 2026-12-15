@@ -19,8 +19,8 @@ export function scenarioFacts(id: string): ScenarioFacts {
 
 /** Real sim (default scenario trail-toy), in both bridge modes. */
 export const MODES = [
-  { mode: 'shared', url: '/' },
-  { mode: 'copy', url: '/?bridge=copy' },
+  { mode: 'shared', url: '/?scenario=trail-toy' },
+  { mode: 'copy', url: '/?scenario=trail-toy&bridge=copy' },
 ] as const;
 
 /** The stub backend (5,000 random-walk dots): visual and tool tests that need many dots. */

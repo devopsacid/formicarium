@@ -219,7 +219,7 @@ test.describe('3D view', () => {
     await page.keyboard.press('Home');
     const h = await orbit(page);
     expect(h.yaw).toBe(0);
-    expect(h.pitch).toBeCloseTo((89 * Math.PI) / 180, 5);
+    expect(h.pitch).toBeCloseTo((50 * Math.PI) / 180, 5); // Home returns to the tilted start view
     expect(h.tx).toBeCloseTo(300, 3);
   });
 

@@ -52,7 +52,7 @@ test.describe('living colony', () => {
 
   test('starts from the World dialog', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await expect(page.locator('#btn-colony-toggle')).toHaveCount(0);
     await startWorld(page, { scenario: 'm1-colony' });
     await expectLiving(page);

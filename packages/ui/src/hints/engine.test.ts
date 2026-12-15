@@ -55,6 +55,13 @@ describe('hint engine', () => {
     });
   });
 
+  it('keeps brushFirst back in a world with no nest yet (a founding queen)', () => {
+    const { e } = engine();
+    expect(e.evaluate(at(61_000, { scenario: 'env-garden', entrances: [] }))?.id).not.toBe(
+      'brushFirst',
+    );
+  });
+
   it('paintEarly only offers itself while time is paused, never while it runs', () => {
     const running = engine().e.evaluate(at(30_000, { paused: false, tick: 50 }));
     expect(running?.id).not.toBe('paintEarly');

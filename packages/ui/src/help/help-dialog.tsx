@@ -1,4 +1,5 @@
 import { WORK_KEY } from '../blueprint/work-legend-logic.ts';
+import { startsWithQueen } from '../world/world-choices.ts';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { QUICKLOAD_KEY, QUICKSAVE_KEY } from '../saves/saves-store.ts';
 import { t, tt, type MessageKey } from '../i18n/index.ts';
@@ -45,6 +46,7 @@ export function HelpDialog(props: { state: HudState; store: HudStore; handlers: 
     if (open) title.current?.focus();
   }, [open]);
   if (!open) return null;
+  const queen = startsWithQueen(state.scenario);
   const close = (): void => {
     store.set({ helpOpen: false });
     const opener = document.getElementById('btn-menu');
@@ -82,9 +84,9 @@ export function HelpDialog(props: { state: HudState; store: HudStore; handlers: 
         </div>
         <p>{t('intro.what')}</p>
         <ul>
-          <li>{t('intro.step1')}</li>
+          <li>{queen ? tt('intro.step1.founding') : t('intro.step1')}</li>
           <li>{tt('intro.step2')}</li>
-          <li>{tt('intro.step3')}</li>
+          <li>{tt(queen ? 'intro.step3.founding' : 'intro.step3')}</li>
         </ul>
         {handlers.onStartTutorial && (
           <p>

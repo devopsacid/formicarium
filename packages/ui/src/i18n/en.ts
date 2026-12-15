@@ -650,6 +650,13 @@ export const en = {
   'topbar.label': 'Time and menu',
   'dialog.close': 'Close',
   // --- UX-M: touch wording (picked when the pointer is coarse; see tt() in index.ts) ---
+  'intro.step1.founding':
+    'A young queen has landed. Click the ground to choose where she digs; her first workers will find food and lay trails.',
+  'intro.step1.founding.touch':
+    'A young queen has landed. Tap the ground to choose where she digs; her first workers will find food and lay trails.',
+  'intro.step3.founding': 'Once the nest is open, press B and paint a trail from the nest to food.',
+  'intro.step3.founding.touch':
+    'Once the nest is open, tap Brush, then drag a trail from the nest to food.',
   'intro.step2.touch': 'Tap 10× to speed up.',
   'intro.step3.touch': 'Tap Brush, then drag a trail from the nest to food.',
   'inspect.tool.hint.touch':

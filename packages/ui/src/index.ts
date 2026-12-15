@@ -102,7 +102,7 @@ export type { MenuHandlers } from './menu/app-menu.tsx';
 export { UI_SCALES, parseUiScale, rememberUiScale, savedUiScale } from './menu/ui-scale.ts';
 export type { UiScale } from './menu/ui-scale.ts';
 export { WorldDialog } from './world/world-dialog.tsx';
-export { worldChoices } from './world/world-choices.ts';
+export { worldChoices, startsWithQueen } from './world/world-choices.ts';
 export { HelpDialog } from './help/help-dialog.tsx';
 export { TopBar } from './hud.tsx';
 export * from './saves/index.ts';

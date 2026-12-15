@@ -82,7 +82,10 @@ export const HINTS: readonly HintDef[] = [
     priority: 2,
     scope: ['toy'],
     key: 'hint.brushFirst',
-    trigger: (f) => f.playMs >= MIN && strokesOf(f, PheromoneType.FoodTrail).length === 0,
+    trigger: (f) =>
+      f.playMs >= MIN &&
+      ownEntrances(f).length > 0 && // a founding world has no nest to paint from yet
+      strokesOf(f, PheromoneType.FoodTrail).length === 0,
     learned: (f) => strokesOf(f, PheromoneType.FoodTrail).length > 0,
     anchor: () => control('tools.brush'),
     retiredByChapter: 'meadow',
@@ -115,7 +118,11 @@ export const HINTS: readonly HintDef[] = [
     priority: 3,
     scope: ['toy'],
     key: 'hint.paintEarly',
-    trigger: (f) => f.tick < 300 && f.paused && strokesOf(f, PheromoneType.FoodTrail).length === 0,
+    trigger: (f) =>
+      f.tick < 300 &&
+      f.paused &&
+      ownEntrances(f).length > 0 &&
+      strokesOf(f, PheromoneType.FoodTrail).length === 0,
     learned: (f) => strokesOf(f, PheromoneType.FoodTrail).some((k) => k.tick < 300),
     anchor: () => control('tools.brush'),
     retiredByChapter: 'meadow',

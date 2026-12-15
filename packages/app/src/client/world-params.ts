@@ -3,7 +3,7 @@ import { CHAPTERS, isStepId, type ChapterId, type StepId } from '@formicarium/ui
 import { KNOWN_SCENARIOS } from './scenario-table.ts';
 
 /** URL parameters that choose the world: `?scenario=`, `?seed=`, `?ants=`, `?dots=`, `?replay=`. */
-export const DEFAULT_SCENARIO = 'trail-toy';
+export const DEFAULT_SCENARIO = 'env-garden';
 export const DEFAULT_SEED = 1;
 /** Largest initial ant count the UI offers (the bench scenario). */
 export const MAX_ANTS = 20_000;

@@ -686,6 +686,14 @@ export const sk: Record<MessageKey, string> = {
   'topbar.label': 'Čas a ponuka',
   'dialog.close': 'Zavrieť',
   // --- UX-M: touch wording (picked when the pointer is coarse; see tt() in index.ts) ---
+  'intro.step1.founding':
+    'Mladá kráľovná pristála. Klikni na terén, kde má hrabať; jej prvé robotnice nájdu potravu a budú klásť stopy.',
+  'intro.step1.founding.touch':
+    'Mladá kráľovná pristála. Ťukni na terén, kde má hrabať; jej prvé robotnice nájdu potravu a budú klásť stopy.',
+  'intro.step3.founding':
+    'Keď je mravenisko otvorené, stlač B a nakresli stopu z mraveniska k potrave.',
+  'intro.step3.founding.touch':
+    'Keď je mravenisko otvorené, ťukni na Štetec a potom potiahni stopu z mraveniska k potrave.',
   'intro.step2.touch': 'Ťukni na 10× a zrýchli čas.',
   'intro.step3.touch': 'Ťukni na Štetec a potom potiahni stopu z mraveniska k potrave.',
   'inspect.tool.hint.touch':

@@ -170,9 +170,14 @@ test.describe('World dialog', () => {
     await expect(page.locator('#world-title')).toBeFocused();
     const cards = page.locator('.world-card');
     expect(await cards.count()).toBeGreaterThanOrEqual(3);
-    await expect(page.locator('.world-card[data-scenario="trail-toy"]')).toHaveAttribute(
+    // a bare URL starts in the default world, env-garden; the toy is listed but not current
+    await expect(page.locator('.world-card[data-scenario="env-garden"]')).toHaveAttribute(
       'data-current',
       'true',
+    );
+    await expect(page.locator('.world-card[data-scenario="trail-toy"]')).toHaveAttribute(
+      'data-current',
+      'false',
     );
     // every card has a title, a description and a tag
     for (const c of await cards.all()) {

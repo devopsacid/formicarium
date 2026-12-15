@@ -34,7 +34,10 @@
 .guide-note summary {
   cursor: pointer;
   color: var(--ink-muted);
-  min-height: 24px;
+  /* a touch target: the founding banner is now on screen in the default world */
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
 }
 /* the field-guide tag (ux-direction 2.4) */
 .guide-note .guide-tag {

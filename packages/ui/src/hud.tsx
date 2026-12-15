@@ -1,4 +1,5 @@
 import { PHASE_NAMES, PheromoneType, type SpeedLevel } from '@formicarium/protocol';
+import { startsWithQueen } from './world/world-choices.ts';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
@@ -232,8 +233,9 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
  * First-run welcome card and the tutorial entry: "Play the tutorial" (when the app has one) or
  * "Just explore". Without a tutorial it keeps the single "Got it".
  */
-export function IntroCard(props: { handlers: HudHandlers }) {
+export function IntroCard(props: { handlers: HudHandlers; scenario: string }) {
   const { handlers } = props;
+  const queen = startsWithQueen(props.scenario);
   const tutorial = handlers.onStartTutorial;
   const dismiss = (): void => {
     handlers.onDismissIntro();
@@ -261,9 +263,9 @@ export function IntroCard(props: { handlers: HudHandlers }) {
       <h2 id="intro-title">{t('intro.title')}</h2>
       <p>{t('intro.what')}</p>
       <ul>
-        <li>{t('intro.step1')}</li>
+        <li>{queen ? tt('intro.step1.founding') : t('intro.step1')}</li>
         <li>{tt('intro.step2')}</li>
-        <li>{tt('intro.step3')}</li>
+        <li>{tt(queen ? 'intro.step3.founding' : 'intro.step3')}</li>
       </ul>
       <div class="row">
         {tutorial && (
@@ -938,7 +940,7 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
         {phone && !fatal && <ZoomStack state={state} store={store} handlers={handlers} />}
         {phone && !fatal && <ScaleBar zoom={state.zoom} />}
         <ProblemPanel state={state} store={store} handlers={handlers} />
-        {state.introOpen && !fatal && <IntroCard handlers={handlers} />}
+        {state.introOpen && !fatal && <IntroCard handlers={handlers} scenario={state.scenario} />}
         {phone && !fatal && state.layersOpen && (
           <LayersSheet
             state={state}

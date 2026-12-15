@@ -163,3 +163,8 @@ export const TAG_KEY: Record<WorldTag, MessageKey> = {
   colony: 'world.tag.colony',
   env: 'world.tag.env',
 };
+
+/** Worlds that start with a founding queen waiting for the player's nest site (the environments and the founding run). */
+export function startsWithQueen(scenario: string): boolean {
+  return scenario.startsWith('env-') || scenario === 'm2-founding';
+}

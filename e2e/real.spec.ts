@@ -30,8 +30,13 @@ const repoRoot = new URL('..', import.meta.url).pathname;
 const tsx = join(repoRoot, 'node_modules/.bin/tsx');
 const cli = join(repoRoot, 'packages/tools/src/cli.ts');
 
-const withParams = (url: string, params: string): string =>
-  url.includes('?') ? `${url}&${params}` : `${url}?${params}`;
+/** `url` with `params` added; a parameter already in `url` (the default `scenario=trail-toy`) is replaced. */
+const withParams = (url: string, params: string): string => {
+  const [path = '', query = ''] = url.split('?');
+  const q = new URLSearchParams(query);
+  for (const [k, v] of new URLSearchParams(params)) q.set(k, v);
+  return `${path}?${q.toString()}`;
+};
 
 for (const { mode, url } of MODES) {
   test.describe(`real sim: ${mode}`, () => {

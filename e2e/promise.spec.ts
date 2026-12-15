@@ -37,7 +37,7 @@ async function layout(page: Page): Promise<Layout> {
 }
 
 async function start(page: Page): Promise<Layout> {
-  await page.goto('/?ants=300&seed=11');
+  await page.goto('/?scenario=trail-toy&ants=300&seed=11');
   await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
   await expect.poll(async () => (await pileAmounts(page)).length).toBeGreaterThan(0);
   await pauseSim(page);

@@ -132,6 +132,21 @@ async function to3d(page: Page): Promise<boolean> {
   if (!gl) return false;
   await page.locator('#btn-view-3d').click();
   await expect.poll(() => host(page, (h) => h.mode), { timeout: 90_000 }).toBe('3d');
+  // this test compares the biomes' mean colour, so it looks straight down as before the tilted
+  // start view (2026-12-15): a tilt adds horizon and sky to every shot and dilutes the gap
+  await page.evaluate(() => {
+    const v = (
+      globalThis as unknown as {
+        __formicarium: {
+          view: {
+            renderer2d: { camera: unknown };
+            renderer3d: { adoptCamera(cam: unknown, yaw: number, pitch: number): void };
+          };
+        };
+      }
+    ).__formicarium.view;
+    v.renderer3d.adoptCamera(v.renderer2d.camera, 0, (89 * Math.PI) / 180);
+  });
   await frames(page, 6);
   return true;
 }

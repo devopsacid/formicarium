@@ -23,6 +23,7 @@ import {
   createCamera,
   fitCamera,
   lodBand,
+  minZoom,
   type CameraState,
   type LodBand,
   type RectCm,
@@ -60,11 +61,11 @@ import {
 import { AntLayer } from './ant-layer.ts';
 import {
   FOV_Y,
-  PITCH_MAX,
   clampOrbit,
-  distMaxFor,
   eyeOf,
+  fitDistFor,
   fromCamera2D,
+  START_PITCH,
   orbitBy,
   panBy,
   planesFor,
@@ -306,9 +307,10 @@ export class Renderer3D implements ViewRenderer {
       this.density = new DensityGrid(this.surfaceW, this.surfaceH);
       this.syncSize(true);
       const start = fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH));
-      this.orbit = fromCamera2D(start, 0);
+      this.orbit = fromCamera2D(start, 0, START_PITCH);
       this.lim = this.limits();
       this.orbit = clampOrbit(this.orbit, this.lim);
+      this.orbit = { ...this.orbit, dist: this.lim.distMax };
       this.terrain.setPropDensity(PRESETS[this.preset].propDensity);
       this.onLost = (e: Event): void => {
         e.preventDefault();
@@ -363,7 +365,8 @@ export class Renderer3D implements ViewRenderer {
 
   private limits(): OrbitLimits {
     return {
-      distMax: distMaxFor(this.freeW, this.freeH, this.surfaceW, this.surfaceH),
+      // the farthest the camera goes is the tilted start fit (never nearer than the top-down one)
+      distMax: fitDistFor(START_PITCH, this.freeW, this.freeH, this.surfaceW, this.surfaceH),
       worldW: this.surfaceW,
       worldH: this.surfaceH,
     };
@@ -471,14 +474,14 @@ export class Renderer3D implements ViewRenderer {
     this.setOrbit(orbitBy(this.orbit, -dx, dy, this.lim));
   }
 
-  /** Back to the whole world, top-down and centred (Home). */
+  /** Back to the whole world, tilted to the start pitch and centred (Home). */
   resetView(): void {
-    this.setOrbit(
-      fromCamera2D(
-        fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH)),
-        0,
-      ),
+    const o = fromCamera2D(
+      fitCamera(createCamera(this.surfaceW, this.surfaceH, this.freeW, this.freeH)),
+      0,
+      START_PITCH,
     );
+    this.setOrbit({ ...o, dist: this.lim.distMax });
   }
 
   fitContent(): void {
@@ -506,9 +509,14 @@ export class Renderer3D implements ViewRenderer {
     this.setOrbit({ ...this.orbit, dist: this.freeH / (2 * Math.tan(FOV_Y / 2) * zoom) });
   }
 
-  /** Take over a 2D camera (the toggle): centre and zoom carry, pitch is top-down unless given. */
-  adoptCamera(cam: CameraState, yaw = 0, pitch = PITCH_MAX): void {
-    this.setOrbit(fromCamera2D({ ...cam, viewH: this.freeH }, yaw, pitch));
+  /** Take over a 2D camera (the toggle): centre and zoom carry, pitch is the tilted start pitch unless given. */
+  adoptCamera(cam: CameraState, yaw = 0, pitch?: number): void {
+    // a 2D camera that shows the whole world becomes the tilted whole-world view
+    if (pitch === undefined && yaw === 0 && cam.zoom <= minZoom(cam) * 1.0001) {
+      this.resetView();
+      return;
+    }
+    this.setOrbit(fromCamera2D({ ...cam, viewH: this.freeH }, yaw, pitch ?? START_PITCH));
   }
 
   setViewInsets(insets: { left?: number; right?: number; top?: number; bottom?: number }): void {

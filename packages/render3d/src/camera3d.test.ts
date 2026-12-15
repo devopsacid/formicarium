@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DIST_MIN,
   FOV_Y,
+  START_PITCH,
+  distMaxFor,
+  fitDistFor,
   PITCH_MAX,
   PITCH_MIN,
   clampOrbit,
@@ -12,6 +15,7 @@ import {
   planesFor,
   pxPerCmAt,
   rayFromScreen,
+  rayPlaneZ,
   rotateBy,
   tiltBy,
   toCamera2D,
@@ -139,5 +143,36 @@ describe('rays', () => {
     const after = hit(z);
     expect(after.x).toBeCloseTo(before.x, 2);
     expect(after.y).toBeCloseTo(before.y, 2);
+  });
+});
+
+describe('start pitch and tilted fit', () => {
+  it('starts about 50 degrees above the ground, inside the orbit limits', () => {
+    expect(START_PITCH).toBeCloseTo((50 * Math.PI) / 180, 6);
+    expect(START_PITCH).toBeGreaterThan(PITCH_MIN);
+    expect(START_PITCH).toBeLessThan(PITCH_MAX);
+  });
+  it('fits the whole world in the tilted view, farther than the top-down fit', () => {
+    for (const [vw, vh, ww, wh] of [
+      [1280, 800, 4000, 3000],
+      [390, 844, 4000, 3000],
+      [800, 1280, 2000, 2000],
+    ] as const) {
+      const d = fitDistFor(START_PITCH, vw, vh, ww, wh);
+      expect(d).toBeGreaterThanOrEqual(distMaxFor(vw, vh, ww, wh));
+      expect(d).toBeLessThan(distMaxFor(vw, vh, ww, wh) * 1.5);
+      const o = { tx: ww / 2, ty: wh / 2, yaw: 0, pitch: START_PITCH, dist: d * 1.001 };
+      // the near edge of the world is inside the bottom of the view, the far edge inside the top
+      const bottom = rayPlaneZ(rayFromScreen(o, FOV_Y, vw, vh, vw / 2, vh), 0);
+      expect(bottom!.y).toBeGreaterThanOrEqual(wh);
+      const top = rayPlaneZ(rayFromScreen(o, FOV_Y, vw, vh, vw / 2, 0), 0);
+      expect(top === null || top.y <= 0).toBe(true);
+    }
+  });
+  it('the top-down fit is the plain one', () => {
+    const top = distMaxFor(1280, 800, 4000, 3000);
+    const d = fitDistFor(PITCH_MAX, 1280, 800, 4000, 3000);
+    expect(d).toBeGreaterThanOrEqual(top);
+    expect(d).toBeLessThan(top * 1.02); // 89 degrees is not exactly overhead
   });
 });
