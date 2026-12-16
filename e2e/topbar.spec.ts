@@ -28,7 +28,7 @@ const WIDTHS = [
   { w: 1920, h: 1080 },
 ] as const;
 
-async function ready(page: Page, url = '/'): Promise<void> {
+async function ready(page: Page, url = '/?scenario=trail-toy'): Promise<void> {
   await page.goto(url);
   await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
 }
@@ -162,7 +162,7 @@ test.describe('World dialog', () => {
   test('replaces the World fieldset of the tools: cards, Advanced seed and ants, Start', async ({
     page,
   }) => {
-    await ready(page);
+    await ready(page, '/'); // the default world
     await page.locator('#tool-brush').click();
     await expect(page.locator('.tool-panel #world-seed')).toHaveCount(0);
     await expect(page.locator('.tool-panel #btn-new-world')).toHaveCount(0);

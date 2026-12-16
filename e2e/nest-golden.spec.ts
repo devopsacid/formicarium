@@ -64,7 +64,7 @@ test.describe('golden save @golden', () => {
         },
       });
     });
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await openSaves(page);
     await page.locator('#saves-file').setInputFiles(file);
     await expect(page.locator('#saves-offer')).toBeVisible();

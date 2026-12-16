@@ -326,7 +326,7 @@ test.describe('toy scenarios have no nest view', () => {
   });
 
   test('the real trail-toy has none either', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await expect.poll(() => tickOf(page), { timeout: 10_000 }).toBeGreaterThan(0);
     await expect(page.locator('#btn-view-toggle')).toHaveCount(0);
   });

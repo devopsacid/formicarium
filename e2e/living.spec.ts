@@ -62,7 +62,7 @@ test.describe('living colony', () => {
   test('the World dialog lists the living colony and none of the test scenarios', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await openWorld(page);
     await expect(page.locator('.world-card[data-scenario="m1-colony"]')).toBeVisible();
     for (const id of ['m1-sugar-cut', 'm1-protein-cut', 'm1-queen-removed', 'm1-colony-lean'])

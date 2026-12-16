@@ -280,7 +280,7 @@ test.describe('chapter 1: the meadow', () => {
   test('S6: the intro card focuses its main button and Escape means just explore', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await expect(page.locator('#intro-card')).toBeVisible();
     await expect(page.locator('#btn-intro-tutorial')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -292,7 +292,7 @@ test.describe('chapter 1: the meadow', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await page.locator('#btn-intro-tutorial').click();
     await page.waitForURL(/scenario=tutorial-meadow.*tutorial=meadow/);
     await page.waitForSelector('#mission');
@@ -395,7 +395,7 @@ test.describe('chapter 1: the meadow', () => {
     expect((await record(page)).status).toBe('left');
     await page.reload();
     await expect(page.locator('#btn-pause')).toBeVisible();
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await expect(page.locator('#mission')).toHaveCount(0);
   });
 
@@ -741,7 +741,7 @@ test.describe('Slovak', () => {
   test('E18: every tracker text is the Slovak catalog entry, with the right plural', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await page.locator('#btn-intro-tutorial').click();
     await page.waitForSelector('#mission');
     await expect(page.locator('#btn-pause')).toBeVisible();

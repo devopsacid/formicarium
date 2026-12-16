@@ -405,7 +405,7 @@ test.describe('real war-duel in the browser', () => {
   test('the World dialog lists the war scenarios with their description, and the duel has no twin', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await openWorld(page);
     const ids = await page
       .locator('#world-dialog input[name="world-scenario"]')

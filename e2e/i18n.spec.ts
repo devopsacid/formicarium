@@ -67,7 +67,7 @@ test.describe('Slovak version', () => {
   });
 
   test('the language buttons work from the keyboard', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     await openMenu(page);
     await page.locator('#lang-sk').focus();
     await page.keyboard.press('Enter');
@@ -113,7 +113,7 @@ test.describe('language detection', () => {
   test.describe('Slovak browser', () => {
     test.use({ locale: 'sk-SK' });
     test('starts in Slovak', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/?scenario=trail-toy');
       await expect(page.locator('html')).toHaveAttribute('lang', 'sk');
       await expect(page.locator('#btn-pause')).toHaveText('Pauza');
     });
@@ -121,7 +121,7 @@ test.describe('language detection', () => {
   test.describe('Czech browser', () => {
     test.use({ locale: 'cs-CZ' });
     test('falls back to English', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/?scenario=trail-toy');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.locator('#btn-pause')).toHaveText('Pause');
     });
@@ -130,7 +130,7 @@ test.describe('language detection', () => {
     test.use({ locale: 'sk-SK' });
     test('English saved, Slovak browser', async ({ page }) => {
       await page.addInitScript((k) => localStorage.setItem(k, 'en'), LOCALE_KEY);
-      await page.goto('/');
+      await page.goto('/?scenario=trail-toy');
       await expect(page.locator('#btn-pause')).toHaveText('Pause');
     });
   });

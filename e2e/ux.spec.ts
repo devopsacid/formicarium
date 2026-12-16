@@ -19,7 +19,7 @@ import {
 
 const INTRO_KEY = 'formicarium.intro.dismissed.v1';
 
-async function ready(page: Page, url = '/'): Promise<void> {
+async function ready(page: Page, url = '/?scenario=trail-toy'): Promise<void> {
   await page.goto(url);
   await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
 }
@@ -335,7 +335,7 @@ test.describe('failure states', () => {
         return null;
       } as typeof HTMLCanvasElement.prototype.getContext;
     });
-    await page.goto('/');
+    await page.goto('/?scenario=trail-toy');
     const problem = page.locator('#problem');
     await expect(problem).toBeVisible();
     await expect(problem).toHaveAttribute('data-kind', 'noWebgl');
@@ -375,7 +375,7 @@ test.describe('failure states', () => {
   test('?ants=0 falls back to the scenario default', async ({ page }) => {
     await ready(page);
     const normal = await page.locator('#hud-entities').getAttribute('data-value');
-    await ready(page, '/?ants=0');
+    await ready(page, '/?scenario=trail-toy&ants=0');
     await expect(page.locator('#hud-entities')).toHaveAttribute('data-value', normal ?? '');
     await expect(page.locator('#problem')).toHaveCount(0);
   });
