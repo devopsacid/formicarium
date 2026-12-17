@@ -211,7 +211,13 @@ test.describe('room card', () => {
               // a finger on a phone, the mouse elsewhere
               if (size.phone && size.h > 400 && view === '2d') await page.touchscreen.tap(x, y);
               else await page.mouse.click(x, y);
-              await page.waitForTimeout(500);
+              // The pick resolves on a later frame's snapshot (worker round trip), which a loaded
+              // host delays by seconds: wait for whichever card the click opens, then look.
+              await page
+                .locator('#room-card, #inspect-card')
+                .first()
+                .waitFor({ state: 'visible', timeout: 5_000 })
+                .catch(() => undefined);
               if (await page.locator('#room-card').isVisible()) {
                 clicked = room.id;
                 break search;
