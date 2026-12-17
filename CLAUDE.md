@@ -30,7 +30,7 @@ Read the addenda as well as the main body.
 
 ## Toolchain
 
-- Node: CI runs the current LTS (26, see `.nvmrc`) and the oldest allowed line (22) on the check job; `engines` is `>=22.12`. pnpm is pinned by `packageManager` (corepack fetches it).
+- Node: push CI runs the current LTS (26, see `.nvmrc`); the dispatched Full run also runs the oldest allowed line (22) with `FM_LEAN=1` (slow test files skipped); `engines` is `>=22.12`. pnpm is pinned by `packageManager` (corepack fetches it).
 - TypeScript is held at 6.0.x until typescript-eslint supports 7. Versions, latest releases and reasons are in `docs/dependencies.md`.
 
 ## Commands
@@ -39,7 +39,10 @@ Read the addenda as well as the main body.
 pnpm install
 pnpm check                 # typecheck + eslint/prettier + vitest (~2 min)
 pnpm build                 # packages/app/dist
-pnpm e2e                   # build + Playwright on chromium, firefox, webkit
+pnpm e2e                   # build + Playwright on Chromium only (the local default)
+pnpm e2e:all               # build + Playwright on chromium, firefox, webkit (and perf)
+pnpm verify                # local full gate: check, e2e on 3 browsers, golden, emergence, war, disease, living, bench; writes a git note
+pnpm verify:status [sha]   # prints the verify record and whether every step passed for that commit
 pnpm test:emergence        # 20-seed emergence gate with no-trail controls
 pnpm bench                 # 5k/20k-ant tick benchmark (only meaningful on an idle machine)
 pnpm fm <run|replay|emergence|first-delivery|bench> ...   # headless CLI via tsx
@@ -81,7 +84,7 @@ The README has the URL parameters, the input-log format and what each gate prove
   - Architecture lanes own `docs/adr`.
   - Content lanes own `docs/design` and, later, the data content.
 - Write tests first. Finish every lane by:
-  1. rebasing onto main and running `pnpm check` (plus e2e when client code or the golden hash changed);
+  1. rebasing onto main and running `pnpm check` (plus `pnpm e2e`, Chromium, when client code or the golden hash changed);
   2. `git merge --ff-only` into main;
   3. `git push origin main` (the owner wants every feature pushed);
   4. `git worktree remove` and `git branch -d` (never `-D`, never force-push).
@@ -100,23 +103,34 @@ The README has the URL parameters, the input-log format and what each gate prove
   copied into the Playwright cache because there is no sudo here.
   `sudo pnpm exec playwright install-deps webkit` would fix it properly.
 - **Firefox** on this host has no WebGL. Ant and overlay drawing can only be judged in Chromium
-  and WebKit here, but CI on GitHub runs all three browsers.
+  and WebKit here, but the dispatched Full run on GitHub runs all three browsers (and `pnpm verify` runs them here, with Firefox 3D tests skipped).
 - **Rendering and benchmarks.** Rendering is software GL, so fps is meaningless here; judge render
   CPU ms per frame instead. Tick benchmarks vary by 3–10× when other agents are running browser
   tests, so quote the load average with any number.
 - **Pushing.** `git push` goes over SSH: the push URL is set to `git@github.com:devopsacid/formicarium.git`.
   The `gh` token lacks the `workflow` scope, so pushing over HTTPS fails on `.github/workflows/`.
   The GitHub repo is **public**.
-- **CI** (`.github/workflows/ci.yml`) runs check+build, Playwright on three browsers, golden
-  replay in Node and three browsers, the emergence gate, and the 20k benchmark with a 25 ms gate.
-  Check it with `gh run list -R devopsacid/formicarium`.
+- **CI** is lean because the owner's GitHub Actions credit is limited.
+  - On push to main and on pull requests, `.github/workflows/ci.yml` runs only typecheck, lint,
+    vitest and build on Node 26 (about 9 runner-minutes). Pushes that change only `docs/adr/**`,
+    `docs/*.md`, `README.md` or `CLAUDE.md` skip it (not `docs/design/**`: CI checks the
+    bibliography JSON against it), so run `pnpm check` locally for those, as prettier covers them there.
+    A newer push to the same ref cancels the older run.
+  - `.github/workflows/full.yml` (workflow `Full`) runs only on `workflow_dispatch`: Node 22 with
+    `FM_LEAN=1`, Playwright on three browsers (no subset), golden replays, emergence, disease,
+    benchmarks, war and living gates. Dispatch it with `gh workflow run full.yml -R devopsacid/formicarium`
+    (the `gh` token has `repo` but not `workflow`; dispatching needs only `repo` for classic tokens,
+    but this was not tried, so the owner may have to use the Actions tab). Do not dispatch without the owner's say-so.
+  - The gate commands live in `package.json` (`gate:*`) and `tools/`, so `full.yml` and
+    `pnpm verify` run the same ones.
+  - Check runs with `gh run list -R devopsacid/formicarium`.
 
 ## Deploying (Cloudflare Pages)
 
 - Follow the `cf-pages-deploy` skill.
 - Only `secrets-manager` reads the token (`pass` entry `cloudflare-token-write`, an account-owned
   `cfat_` token for account `2badee882679b77acf215905e6efcfd2`).
-- Build from a clean `git archive` of a commit whose CI is green, and deploy with
+- Build from a clean `git archive` of a commit that has a passing `pnpm verify` record (`pnpm verify:status <sha>` exits 0; the note is local to the machine that ran it) or a green dispatched Full run, and deploy with
   `deployer-cloudflare` using a pinned wrangler.
 - The Pages project is `formicarium`, created 2026-11-28. Its subdomain is
   **`formicarium-11i.pages.dev`**, because `formicarium.pages.dev` belongs to someone else.

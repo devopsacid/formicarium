@@ -18,23 +18,26 @@ designed. See the status table in `docs/implementation-plan.md`.
 
 ## Requirements
 
-Node 22.12+ (CI uses the current LTS, 26; see `.nvmrc`), pnpm 12 (pinned by `packageManager`, installed through corepack) with `pnpm install`. Dependency versions: `docs/dependencies.md`.
+Node 22.12+ (push CI uses the current LTS, 26; see `.nvmrc`), pnpm 12 (pinned by `packageManager`, installed through corepack) with `pnpm install`. Dependency versions: `docs/dependencies.md`.
 
 ## Scripts
 
-| Command               | What it does                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `pnpm typecheck`      | `tsc` in every package plus root files                                                                  |
-| `pnpm lint`           | ESLint (incl. determinism rules for `packages/sim`) and Prettier check                                  |
-| `pnpm format`         | Prettier write                                                                                          |
-| `pnpm test`           | Vitest unit tests for all packages and the lint-rule tests                                              |
-| `pnpm build`          | Builds the app to `packages/app/dist`                                                                   |
-| `pnpm e2e`            | Builds, then Playwright (Chromium, Firefox, WebKit) against `vite preview`                              |
-| `pnpm check`          | typecheck + lint + test                                                                                 |
-| `pnpm test:emergence` | Headless emergence gate: two food sources, 20 seeds, 8 jobs                                             |
-| `pnpm bench`          | Tick benchmark of the 20,000-ant scene (mean, p95, per-phase breakdown)                                 |
-| `pnpm fm ...`         | Headless CLI: `run`, `replay <log.flg>` (prints the final hash), `emergence`, `first-delivery`, `bench` |
-| `pnpm golden:update`  | Regenerate the golden log (review the hash change before committing)                                    |
+| Command               | What it does                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`      | `tsc` in every package plus root files                                                                    |
+| `pnpm lint`           | ESLint (incl. determinism rules for `packages/sim`) and Prettier check                                    |
+| `pnpm format`         | Prettier write                                                                                            |
+| `pnpm test`           | Vitest unit tests for all packages and the lint-rule tests                                                |
+| `pnpm build`          | Builds the app to `packages/app/dist`                                                                     |
+| `pnpm e2e`            | Builds, then Playwright on Chromium against `vite preview`                                                |
+| `pnpm e2e:all`        | Same on Chromium, Firefox and WebKit                                                                      |
+| `pnpm verify`         | Local full gate (check, 3-browser e2e, golden, emergence, war, disease, living, bench); git note `verify` |
+| `pnpm verify:status`  | Prints the verify record for a commit (default HEAD) and whether every step passed                        |
+| `pnpm check`          | typecheck + lint + test                                                                                   |
+| `pnpm test:emergence` | Headless emergence gate: two food sources, 20 seeds, 8 jobs                                               |
+| `pnpm bench`          | Tick benchmark of the 20,000-ant scene (mean, p95, per-phase breakdown)                                   |
+| `pnpm fm ...`         | Headless CLI: `run`, `replay <log.flg>` (prints the final hash), `emergence`, `first-delivery`, `bench`   |
+| `pnpm golden:update`  | Regenerate the golden log (review the hash change before committing)                                      |
 
 First e2e run: `pnpm exec playwright install --with-deps`. On a host that Playwright does not
 list as supported, set `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`.
@@ -134,6 +137,12 @@ tick, and hold nothing after it; a log cut short or padded is refused (exit 2), 
 ok. Header and intent values are range-checked before anything runs (end tick at most
 10,000,000, capacity at most 262,144, brush points inside the world plus one brush radius).
 
+## CI
+
+Push CI (`ci.yml`, Node 26) runs typecheck, lint, vitest and build only, and skips docs-only pushes.
+Every other gate below runs in the manually dispatched `Full` workflow (`full.yml`) or locally with
+`pnpm verify`, which records the result for the commit in a local git note (`pnpm verify:status`).
+
 ## Gates and what they prove
 
 | Gate                    | Command                                                                | Proves                                                                                                                                                                                                                                                                                |
@@ -141,7 +150,7 @@ ok. Header and intent values are range-checked before anything runs (end tick at
 | Unit and lint           | `pnpm check`                                                           | Types, determinism lint rules for `sim`, the import boundary (only the worker path loads `sim` and `data`), all unit tests                                                                                                                                                            |
 | Emergence               | `pnpm test:emergence`                                                  | Two food sources, 20 seeds, per layout also run without trail laying: for distance ratios 1.5 and up, over 80 % of the pickups come from the nearer pile and the lift over the no-trail control is at least 20 points. See "What emergence shows" below                               |
 | Golden replay, Node     | `pnpm fm replay packages/tools/fixtures/golden/trail-toy.flg`          | The committed log (brush, 10x, pause, focus intents) reproduces every checkpoint and the final hash `cfcf824cd9eee1f0` (entity layout 3; `18cf6edf3f9d4ff2` under layout 1); the sidecar `.flg.json` is the source of truth                                                           |
-| Golden replay, browsers | `pnpm e2e` (`e2e/golden.spec.ts`, tag `@golden`)                       | Chromium, Firefox and WebKit produce the same final hash as Node: the sim is deterministic across engines                                                                                                                                                                             |
+| Golden replay, browsers | `pnpm e2e:all` (`e2e/golden.spec.ts`, tag `@golden`)                   | Chromium, Firefox and WebKit produce the same final hash as Node: the sim is deterministic across engines                                                                                                                                                                             |
 | Real sim in the browser | `pnpm e2e` (`e2e/real.spec.ts`, `bridge.spec.ts`)                      | Ants move, food is delivered, the brush changes fields and overlays, the exported log replays in Node, in both bridge modes                                                                                                                                                           |
 | Living colony           | `pnpm fm colony m1-colony --seeds 4 --days 12 --jobs 4 --gate`         | CI: 100 workers are reached in 5.5-12 game days on 4 seeds. The nightly-style run (20 seeds, 40 days, `--seeds 20 --days 40 --jobs 8 --gate`, about 30 min on 8 cores) judges every band of ADR-008 k; the balance numbers and what is not met are in `docs/design/m1-balance-log.md` |
 | Benchmark               | `pnpm bench`                                                           | Mean and p95 tick time at 5,000 and 20,000 ants; the plan's decision threshold is 10 ms mean (CI fails over 25 ms: `fm bench bench-20k --gate --max-ms 25`)                                                                                                                           |

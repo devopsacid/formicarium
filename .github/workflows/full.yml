@@ -1,0 +1,229 @@
+name: Full
+
+# Manual full run (gh workflow run full.yml, or the Actions tab). Nothing here runs on push: the
+# owner's runner credit is limited. `pnpm verify` runs the same gates on the dev host.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-node22:
+    name: Typecheck, lint, lean unit tests, build (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The slow files (zero-alloc, emergence, rain-pin, save-continue, golden, real-backend-occupancy)
+      # run on Node 26 in the push CI.
+      FM_LEAN: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  e2e:
+    name: Playwright (${{ matrix.browser }} ${{ matrix.shard }})
+    # Pinned: Playwright 1.65 `--with-deps` has no package set for Ubuntu 26.04 (ubuntu-latest rolling there).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Chromium and WebKit run the most tests (about 16 and 22 min on one runner against the 25 min
+        # cap), so they are split in two shards. fullyParallel splits per test; the serial perf spec is not in
+        # this project.
+        browser: [firefox]
+        shard: ['1/1']
+        include:
+          - { browser: webkit, shard: '1/2' }
+          - { browser: webkit, shard: '2/2' }
+          - { browser: chromium, shard: '1/2' }
+          - { browser: chromium, shard: '2/2' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      # The e2e build keeps the stub backend (bridge and view tests); production builds do not.
+      - run: pnpm --filter @formicarium/app run build:e2e
+      # Build already done above; call playwright directly instead of `pnpm e2e` (which rebuilds).
+      # The golden replay has its own job below.
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --shard=${{ matrix.shard }} --grep-invert @golden
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.browser }}-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # M0 exit gate: the committed golden log replays to the same final hash in Node and in the
+  # worker of Chromium, Firefox and WebKit.
+  golden-replay-node:
+    name: Golden replay (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # trail-toy and env-garden (ADR-012 E-ENV) replays in the CLI and in vitest; same script as `pnpm verify`.
+      - run: pnpm gate:golden
+
+  golden-replay:
+    name: Golden replay (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm build
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=${{ matrix.browser }} --grep @golden
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: golden-replay-report-${{ matrix.browser }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # Short emergence test: two food sources at unequal distance, 20 seeds, over 80 % of the
+  # traffic must end on the shorter path.
+  emergence:
+    name: Emergence (two sources, 20 seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:emergence
+      # ADR-012 section 8: the same question on garden terrain, reported and never gated.
+      - name: Emergence on garden terrain (report only)
+        run: |
+          set -o pipefail
+          pnpm test:emergence:env | tee emergence-env.txt
+          { echo '### Emergence on garden terrain (report only)'; echo '```'; cat emergence-env.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Disease band D3 (numbers file 14.2): the grooming pulse over 20 seeds, two arms; the corpse
+  # room ratio D3b is printed, not judged.
+  disease-bands:
+    name: Disease bands (D3 grooming pulse, 20 seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gate:disease
+
+  # Benchmark scene: 20,000 ants. The plan's decision threshold is 10 ms on the reference
+  # machine; shared CI runners are slower and noisy, so this job only fails over 25 ms.
+  benchmark:
+    name: Benchmark (20,000 ants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # bench-20k, bench-20k-nest (25 ms gates) and the paired terrain cost (+3.0 ms bound); see tools/gate-bench.sh.
+      - run: pnpm gate:bench
+
+  # War slice gates (ADR-011): the 10-seed fairness gate of war-symmetric-watch (A's decisive win
+  # share inside the band), the war-duel golden replay in Node, and the 2 x 5,000-ant benchmark
+  # (25 ms on shared runners, 10 ms on an idle machine).
+  war:
+    name: War gates (fairness, golden, benchmark)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fairness gate (10 seeds), war-duel golden replay, 10,000-ant benchmark (25 ms).
+      - run: pnpm gate:war
+
+  # Short living-colony gate (ADR-008 k): 4 seeds, 12 game days, judged on B1 (100 workers in
+  # 5.5-12 game days). The full 20-seed, 40-day run is the nightly-style command in the README.
+  living-colony:
+    name: Living colony gate (4 seeds, 12 game days)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gate:living
