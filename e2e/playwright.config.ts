@@ -61,17 +61,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: 'perf.spec.ts',
+      testIgnore: ['perf.spec.ts', 'save-budget.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
-      testIgnore: 'perf.spec.ts',
+      testIgnore: ['perf.spec.ts', 'save-budget.spec.ts'],
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testIgnore: 'perf.spec.ts',
+      testIgnore: ['perf.spec.ts', 'save-budget.spec.ts'],
       use: { ...devices['Desktop Safari'] },
     },
     {
@@ -79,6 +79,14 @@ export default defineConfig({
       name: 'perf',
       testMatch: 'perf.spec.ts',
       dependencies: ['chromium', 'firefox', 'webkit'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // 20k-ant save/load budget: alone on the machine, after perf (never beside other pages).
+      // Run it with --no-deps in its own step, like perf.
+      name: 'perf-save',
+      testMatch: 'save-budget.spec.ts',
+      dependencies: ['perf'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

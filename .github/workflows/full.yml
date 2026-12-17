@@ -82,6 +82,26 @@ jobs:
 
   # M0 exit gate: the committed golden log replays to the same final hash in Node and in the
   # worker of Chromium, Firefox and WebKit.
+  # Timing specs (frame time, 20k-ant save/load budget): one runner, one test at a time, nothing beside them.
+  e2e-perf:
+    name: Playwright (perf, chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm --filter @formicarium/app run build:e2e
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=perf --no-deps
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --project=perf-save --no-deps
+
   golden-replay-node:
     name: Golden replay (Node)
     runs-on: ubuntu-latest

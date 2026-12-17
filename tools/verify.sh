@@ -47,6 +47,8 @@ step e2e-build pnpm --filter @formicarium/app run build:e2e
 step e2e-chromium $PW --project=chromium --grep-invert @golden
 step e2e-firefox $PW --project=firefox --grep-invert @golden
 step e2e-webkit $PW --project=webkit --grep-invert @golden
+step e2e-perf $PW --project=perf --no-deps
+step e2e-perf-save $PW --project=perf-save --no-deps
 step build pnpm build
 for b in chromium firefox webkit; do step "golden-$b" $PW --project=$b --grep @golden; done
 step golden-node pnpm gate:golden
@@ -56,9 +58,13 @@ step disease pnpm gate:disease
 step living pnpm gate:living
 step bench pnpm gate:bench
 
-node - "$work/steps.tsv" "$sha" "$t_all" >"$work/record.json" <<'JS'
+nvm_major=$(tr -d 'v \n' <.nvmrc | cut -d. -f1)
+node_note=""
+[ "$(node -p 'process.versions.node.split(".")[0]')" = "$nvm_major" ] || node_note="Node $(node -v) differs from .nvmrc major $nvm_major (push CI runs Node $nvm_major): results are from a different Node line."
+
+node - "$work/steps.tsv" "$sha" "$t_all" "$node_note" >"$work/record.json" <<'JS'
 const fs = require('node:fs');
-const [file, commit, t0] = process.argv.slice(2);
+const [file, commit, t0, nodeNote] = process.argv.slice(2);
 const steps = fs
   .readFileSync(file, 'utf8')
   .trim()
@@ -75,6 +81,7 @@ console.log(
     total_seconds: Math.round(Date.now() / 1000) - Number(t0),
     steps,
     notes: [
+      ...(nodeNote ? [nodeNote] : []),
       'Firefox has no WebGL on this host: its 3D tests skip.',
       'Run on the local host; the emergence step is the gate only (the report-only garden run is not included).',
     ],
