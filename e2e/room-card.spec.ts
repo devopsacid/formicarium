@@ -216,8 +216,10 @@ test.describe('room card', () => {
               await page
                 .locator('#room-card, #inspect-card')
                 .first()
-                .waitFor({ state: 'visible', timeout: 5_000 })
+                .waitFor({ state: 'visible', timeout: 4_000 })
                 .catch(() => undefined);
+              // the pick may show an ant's card first and settle on the room a frame later
+              await page.waitForTimeout(500);
               if (await page.locator('#room-card').isVisible()) {
                 clicked = room.id;
                 break search;
