@@ -8,6 +8,7 @@
  */
 import { Color, Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import {
+  Agg,
   HDR_FLAG_PAUSED,
   Hdr,
   PU_PER_CM,
@@ -58,6 +59,8 @@ import {
   countWorkTasks,
   marksReduced,
 } from '@formicarium/render/work-marks';
+import type { PredatorInfo } from '@formicarium/render/predator-size';
+import type { PredatorLayer } from './predator-layer.ts';
 import { AntLayer } from './ant-layer.ts';
 import {
   FOV_Y,
@@ -155,6 +158,8 @@ export interface Renderer3DInfo {
   footprint: RectCm;
   /** Work marks (nest-detail-view 3.2): state, badges drawn, the crowd rule and the counts per task. */
   work: { on: boolean; isolate: number | null; drawn: number; reduced: boolean; counts: number[] };
+  /** Predators (ADR-015): hunters, bird shadow and kill marker drawn in the last frame; zeros with the flag off. */
+  predators: PredatorInfo;
 }
 
 const HIT_MIN_PX = 24;
@@ -240,6 +245,11 @@ export class Renderer3D implements ViewRenderer {
   };
   private density: DensityGrid;
   private lastSeq = -1;
+  private alpha = 1;
+  /** Predators (ADR-015): built from a lazy chunk on the first frame that has them on. */
+  private predators: PredatorLayer | null = null;
+  private predatorsLoading = false;
+  private readonly zAt = (x: number, y: number): number => this.groundZAt(x, y);
   /** Snapshot the density heat texture was built from (-1: none). */
   private densitySeq = -1;
   private arrivalMs = 0;
@@ -798,6 +808,7 @@ export class Renderer3D implements ViewRenderer {
     this.ants.applyTheme(theme);
     this.nests.applyTheme();
     this.decor.applyTheme();
+    this.predators?.applyTheme(theme);
     this.overlay.retint((t) => this.overlayColor(t));
     this.decorKey = '';
   }
@@ -1010,6 +1021,7 @@ export class Renderer3D implements ViewRenderer {
     this.updateClip();
     this.updateTerrain();
     this.updateAnts(frame, nowMs);
+    this.updatePredators(frame);
     this.updateDecor(nowMs);
     this.fireViewListener();
     this.gl.render(this.scene, this.cam);
@@ -1109,6 +1121,43 @@ export class Renderer3D implements ViewRenderer {
     this.marks.ensureCapacity(cap);
   }
 
+  /**
+   * Predators (ADR-015 section 9). With the run's flag off, or in a layout-5 slot, nothing is
+   * created and nothing is drawn; the first frame with the flag on loads the layer's chunk.
+   */
+  private updatePredators(frame: SnapshotFrame | null): void {
+    const layer = this.predators;
+    if (layer !== null) {
+      if (frame === null) layer.update(null, null, 1, this.zAt, 1, true, false);
+      else
+        layer.update(
+          frame.latest,
+          frame.prev,
+          this.alpha,
+          this.zAt,
+          this.pxPerCm(),
+          this.options.reducedMotion === true,
+          this.viewLayer === 0,
+        );
+      return;
+    }
+    if (
+      frame === null ||
+      this.predatorsLoading ||
+      frame.latest.animals === undefined ||
+      ((frame.latest.aggregates[Agg.PRED_ENABLED] as number) & 1) === 0
+    )
+      return;
+    this.predatorsLoading = true;
+    void import('./predator-layer.ts')
+      .then(({ PredatorLayer: Layer }) => {
+        if (this.disposed) return;
+        this.predators = new Layer(this.theme);
+        this.scene.add(this.predators.group);
+      })
+      .catch(() => {});
+  }
+
   private updateAnts(frame: SnapshotFrame | null, nowMs: number): void {
     this.marks.hide();
     this.workReduced = false;
@@ -1133,6 +1182,7 @@ export class Renderer3D implements ViewRenderer {
       h[Hdr.SPEED] as number,
       ((h[Hdr.FLAGS] as number) & HDR_FLAG_PAUSED) !== 0,
     );
+    this.alpha = alpha;
     this.ensureCols(frame.latest.capacity);
     const pxPerCm = this.pxPerCm();
     // an ant never draws shorter than about 3 px
@@ -1324,6 +1374,10 @@ export class Renderer3D implements ViewRenderer {
               objects: this.store.info.objects,
             },
       footprint: this.footprint,
+      predators:
+        this.predators === null
+          ? { hunters: 0, shadow: false, kill: false }
+          : { ...this.predators.drawn },
       work: {
         on: this.work.on,
         isolate: this.work.isolate,
@@ -1383,6 +1437,8 @@ export class Renderer3D implements ViewRenderer {
     this.marks.dispose();
     this.nests.dispose();
     this.decor.dispose();
+    this.predators?.dispose();
+    this.predators = null;
     this.gl.dispose();
     this.canvas.remove();
   }
