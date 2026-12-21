@@ -304,6 +304,7 @@ export class Renderer3D implements ViewRenderer {
       this.terrain = new TerrainLayer(this.shared);
       // the theme option reached only the canvas palette before: the terrain stayed dark (art lane)
       this.terrain.applyTheme(this.theme);
+      this.nests.applyTheme(this.theme);
       this.terrain.setPreset(this.preset);
       this.ants = new AntLayer(this.shared);
       this.marks = new MarkLayer(this.shared);
@@ -806,7 +807,7 @@ export class Renderer3D implements ViewRenderer {
     this.gl.setClearColor(new Color(COLORS.background));
     this.terrain.applyTheme(theme);
     this.ants.applyTheme(theme);
-    this.nests.applyTheme();
+    this.nests.applyTheme(theme);
     this.decor.applyTheme();
     this.predators?.applyTheme(theme);
     this.overlay.retint((t) => this.overlayColor(t));
@@ -1236,7 +1237,7 @@ export class Renderer3D implements ViewRenderer {
       return;
     }
     this.terrain.densityOn(false, false);
-    const k = packAnts(n, this.cols, this.ants.inst);
+    const k = packAnts(n, this.cols, this.ants.inst, this.terrain.antShade);
     this.ants.showSurface(k, band, scale);
     this.drawn = k;
     this.updateMarks(k, null);
@@ -1286,6 +1287,7 @@ export class Renderer3D implements ViewRenderer {
           return max > 0 ? Math.min(1, p.amount / max) : 1;
         },
       );
+      this.terrain.setPileShade(this.decor.pileShade, this.decor.pileShadeCount);
     }
     this.decor.drawPreviews(nowMs, (x, y) => this.groundZAt(x, y));
     this.decor.setSliceMarks(

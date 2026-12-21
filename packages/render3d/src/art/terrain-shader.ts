@@ -87,6 +87,7 @@ uniform sampler2D uDensity;
 uniform sampler2D uShade;
 uniform sampler2D uArt;
 uniform vec3 uShadeTint;
+uniform vec3 uMarkShade;
 uniform vec3 uSoilTop;
 uniform vec3 uSoilSub;
 uniform vec3 uPalette[19];
@@ -155,10 +156,13 @@ void main() {
     top = 0.0;
   }
   vec3 lit = col * light * mix(vec3(1.0), uShadeTint, shade);
+  // marks in a shadow sink with the ground (deeper than it in the light theme, so they keep
+  // their contrast against the shaded ground; untouched in the dark theme)
+  vec3 mark = mix(vec3(1.0), uMarkShade, shade);
   vec4 o = texture2D(uOverlay, vUv) * top;
-  lit = lit * (1.0 - o.a) + o.rgb;
+  lit = lit * (1.0 - o.a) + o.rgb * mark;
   vec4 dn = texture2D(uDensity, vUv) * uDensityOn;
-  lit = lit * (1.0 - dn.a) + dn.rgb;
+  lit = lit * (1.0 - dn.a) + dn.rgb * mark;
   float f = 1.0 - exp(-uFogDensity * vDepth);
   gl_FragColor = vec4(mix(lit, uFogColor, clamp(f, 0.0, 1.0)), 1.0);
 }`;

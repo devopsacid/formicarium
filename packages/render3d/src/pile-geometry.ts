@@ -1,19 +1,25 @@
 /**
- * Food pile shapes of the 3D view (palette P2): sugar is a low dome, prey a low four-sided
- * pyramid whose footprint is a diamond (the 2D marker's rotated square). Both are unit shapes (the
- * instance matrix scales them by the pile's radius in cm), with the P2 rim baked in as vertex
- * colours: a band round the base in the rim colour, then the fill colour with a baked light from
- * the upper left. The dome reads as a drop of syrup (smooth, one glint), the pyramid as a banded
- * shell with six legs, a dead beetle (environments-art.md section 3a). One geometry per kind makes
- * one draw call per kind; the colours are rewritten on a theme change.
+ * Food pile shapes of the 3D view (palette P2): sugar is a low dome, prey a dead caterpillar on
+ * a flat diamond (the 2D marker's rotated square). Both are unit shapes (the instance matrix scales
+ * them by the pile's radius in cm, so a pile shrinks as it is eaten), with the P2 rim baked in as
+ * vertex colours: a band round the base in the rim colour, then the fill colour with a baked light
+ * from the upper left. The dome reads as a drop of syrup (smooth, one glint); the prey as a
+ * segmented body with a head and short legs (environments-art.md section 3a; until 2026-12-21 it
+ * was a banded pyramid with long legs, which read as an orange tent with spikes). One geometry per
+ * kind makes one draw call per kind; the colours are rewritten on a theme change.
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 
 /** The diamond reaches this far along each axis (the 2D marker's `r * 1.15`). */
-export const PYRAMID_REACH = 1.15;
-/** Dome and pyramid heights as a share of the footprint radius: both are low. */
+export const PREY_REACH = 1.15;
+/** Height of the dome and of the prey's body as a share of the footprint radius: both are low. */
 export const DOME_HEIGHT = 0.5;
-export const PYRAMID_HEIGHT = 0.5;
+export const PREY_HEIGHT = 0.42;
+/** Width of the diamond's rim band (share of the reach) and the shade of the mat inside it. */
+export const PREY_RIM = 0.16;
+export const PREY_FLOOR_SHADE = 0.48;
+/** The mat rises this much to its middle, so uneven ground does not cut into it. */
+export const PREY_FLOOR_Z = 0.12;
 /** The skirt hangs below the base so a pile on a slope does not float. */
 const SKIRT = 0.3;
 const DOME_SEGMENTS = 24;
@@ -75,8 +81,8 @@ function sweep(n: number, corner: (j: number, s: number) => [number, number], ri
   return g;
 }
 
-/** Colour attribute of a dome or pyramid (kept in step with the palette by `paintPileGeometry`). */
-export type PileKind = 'dome' | 'pyramid';
+/** Colour attribute of a dome or prey shape (kept in step with the palette by `paintPileGeometry`). */
+export type PileKind = 'dome' | 'prey';
 
 /** Baked light of the pile shapes: from the upper left of the map, as the terrain's sun. */
 const LIGHT: readonly [number, number, number] = [-0.42, 0.42, 0.8];
@@ -136,26 +142,14 @@ function rings(kind: PileKind, rim: number, fill: number): Ring[] {
     out.push({ ...at(90), c: body(90) });
     return out;
   }
-  // prey: a diamond shell in bands, like the plates of a dead beetle or woodlouse; four faces
-  // shaded by direction (the same light), alternate bands a little darker
-  const face = [0.74, 1.0, 0.9, 0.62];
-  const inner = 1 - RIM;
-  const band =
-    (k: number) =>
-    (j: number): Rgb =>
-      linear(fill, (face[j % 4] as number) * (k % 2 === 0 ? 1 : 0.8));
-  // the shell bulges: scale s and height z of each ring
-  const shell: readonly (readonly [number, number])[] = [
-    [inner, PYRAMID_HEIGHT * 0.2],
-    [0.66, PYRAMID_HEIGHT * 0.56],
-    [0.44, PYRAMID_HEIGHT * 0.8],
-    [0.22, PYRAMID_HEIGHT * 0.94],
-  ];
+  // prey: the P2 marker lies flat on the ground (a diamond with the rim colour as its band, the
+  // fill colour darkened as a mat under the insect); the insect itself is built by `buildPrey`
+  const floor = linear(fill, PREY_FLOOR_SHADE);
   return [
     { s: 1, z: -SKIRT, c: () => skirt },
     { s: 1, z: 0, c: () => rimC },
-    ...shell.map(([sc, z], k) => ({ s: sc, z, c: band(k) })),
-    { s: 0, z: PYRAMID_HEIGHT, c: () => rimC },
+    { s: 1 - PREY_RIM, z: PREY_FLOOR_Z * 0.8, c: () => floor },
+    { s: 0, z: PREY_FLOOR_Z, c: () => floor },
   ];
 }
 
@@ -163,10 +157,10 @@ const domeCorner = (j: number, s: number): [number, number] => {
   const a = (j / DOME_SEGMENTS) * Math.PI * 2;
   return [Math.cos(a) * s, Math.sin(a) * s];
 };
-/** Diamond corners: east, north, west, south, each `PYRAMID_REACH` from the centre at scale 1. */
-const pyramidCorner = (j: number, s: number): [number, number] => {
+/** Diamond corners: east, north, west, south, each `PREY_REACH` from the centre at scale 1. */
+const preyCorner = (j: number, s: number): [number, number] => {
   const m = j & 3;
-  const d = PYRAMID_REACH * s;
+  const d = PREY_REACH * s;
   return [m === 0 ? d : m === 2 ? -d : 0, m === 1 ? d : m === 3 ? -d : 0];
 };
 
@@ -176,65 +170,150 @@ export function buildDome(rim: number, fill: number): BufferGeometry {
 }
 
 /**
- * Legs of the prey shape, lying just above the ground (z `LEG_Z`): three jointed legs from each
- * side of the diamond (two thin triangles each), a small head past the east corner and two feelers.
- * Each entry is a triangle: root a, root b and the tip, as x, y.
+ * The dead insect on the prey marker: a caterpillar lying on its side of the diamond's long axis,
+ * head to the east. `PREY_SEGMENTS` body segments (a swept arch that swells at each segment and
+ * pinches at each joint, alternate segments a little darker), a small dark head, and a pair of
+ * short dark legs under every segment. All of it in the prey fill colour, lit from the upper left.
  */
-export const LEG_Z = 0.03;
+export const PREY_SEGMENTS = 6;
+/** Body centreline: from the tail to the neck along x, bowed a little (a dead grub curls). */
+export const PREY_BODY: readonly [number, number] = [-0.84, 0.44];
+const BODY_HALF_WIDTH = 0.33;
+const BODY_BOW = 0.1;
+/** Points of the body's cross-section arch (from one side over the back to the other). */
+const ARCH = 5;
+/** The legs lie just above the mat. */
+export const LEG_Z = PREY_FLOOR_Z + 0.02;
 /** Legs and head are the fill colour this much darker: burnt brown on paper and on night soil. */
-export const LEG_SHADE = 0.5;
-type Tri = readonly [number, number, number, number, number, number];
-const LEGS: readonly Tri[] = (() => {
-  const out: Tri[] = [];
-  const edgeY = (x: number): number => PYRAMID_REACH - Math.abs(x);
-  // a leg is two thin triangles: from the shell out to the knee, then back and out to the foot
-  for (const side of [1, -1])
-    for (const [x, kneeX, footX] of [
-      [0.74, 0.98, 1.22],
-      [0.3, 0.32, 0.22],
-      [-0.34, -0.5, -0.86],
-    ] as const) {
-      const w = 0.06;
-      const y0 = edgeY(x) * 0.94;
-      // the front legs reach forwards, well clear of the diagonals (the diamond's sides stay bare there)
-      const kneeY = edgeY(x) + (x > 0.5 ? 0.2 : 0.24);
-      const footY = edgeY(x) + (x > 0.5 ? 0.3 : 0.44);
-      out.push([x - w, side * y0, x + w, side * y0, kneeX, side * kneeY]);
-      out.push([kneeX - w, side * kneeY, kneeX + w, side * kneeY, footX, side * footY]);
+export const LEG_SHADE = 0.2;
+const LEG_REACH = 0.12;
+/** The joints between segments are this much darker than the segments' middles. */
+export const JOINT_SHADE = 0.45;
+const HEAD_RADIUS = 0.17;
+
+const bodyY = (t: number): number => BODY_BOW * Math.sin(Math.PI * t) - BODY_BOW * 0.5;
+const bodyX = (t: number): number => PREY_BODY[0] + (PREY_BODY[1] - PREY_BODY[0]) * t;
+/** Half-width of the body at `t` (0 tail .. 1 neck): thin ends, pinched joints. */
+function bodyGirth(i: number): number {
+  const t = i / (PREY_SEGMENTS * 2);
+  const taper = 0.5 + 0.5 * Math.sin(Math.PI * (0.1 + 0.8 * t));
+  return BODY_HALF_WIDTH * taper * (i % 2 === 0 ? 0.8 : 1);
+}
+
+function preySoup(fill: number): { pos: number[]; col: number[] } {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const tri = (a: Rgb, b: Rgb, c: Rgb, ca: Rgb, cb: Rgb = ca, cc: Rgb = ca): void => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    col.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
+  };
+  const lit = (nx: number, ny: number, nz: number): number => {
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return Math.max(0, (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / l);
+  };
+  const hRatio = (PREY_HEIGHT - PREY_FLOOR_Z) / BODY_HALF_WIDTH;
+  // ring `i` of the body: the arch at x, from the south side over the back to the north side
+  const rings = PREY_SEGMENTS * 2;
+  const ring = (i: number): Rgb[] => {
+    const t = i / rings;
+    const w = bodyGirth(i);
+    const out: Rgb[] = [];
+    for (let k = 0; k < ARCH; k++) {
+      const a = (k / (ARCH - 1)) * Math.PI;
+      out.push([
+        bodyX(t),
+        bodyY(t) - Math.cos(a) * w,
+        PREY_FLOOR_Z * 0.9 + Math.sin(a) * w * hRatio,
+      ]);
     }
-  // the head: a small flat kite past the east corner, and two feelers
-  const hx = PYRAMID_REACH;
-  out.push([hx - 0.16, 0.2, hx - 0.16, -0.2, hx + 0.26, 0]);
-  for (const side of [1, -1])
-    out.push([hx + 0.12, side * 0.1, hx + 0.2, side * 0.03, hx + 0.52, side * 0.3]);
-  return out;
-})();
+    return out;
+  };
+  for (let i = 0; i < rings; i++) {
+    const a = ring(i);
+    const b = ring(i + 1);
+    const band = (i >> 1) % 2 === 0 ? 1 : 0.88;
+    for (let k = 0; k + 1 < ARCH; k++) {
+      const mid = ((k + 0.5) / (ARCH - 1)) * Math.PI;
+      const l = lit(0, -Math.cos(mid) * hRatio, Math.sin(mid));
+      // the pure fill colour on the lit back, darker down the flanks (no white: the hue is the
+      // cue), and a dark groove at every joint so the segments read from far away
+      const sh = Math.min(1, band * (0.5 + 0.56 * l));
+      const ca = linear(fill, sh * (i % 2 === 0 ? JOINT_SHADE : 1));
+      const cb = linear(fill, sh * (i % 2 === 0 ? 1 : JOINT_SHADE));
+      tri(a[k] as Rgb, b[k] as Rgb, b[k + 1] as Rgb, ca, cb, cb);
+      tri(a[k] as Rgb, b[k + 1] as Rgb, a[k + 1] as Rgb, ca, cb, ca);
+    }
+  }
+  // the tail end: a fan that closes the first ring
+  const tail = ring(0);
+  const tip: Rgb = [bodyX(0) - 0.05, bodyY(0), PREY_FLOOR_Z];
+  for (let k = 0; k + 1 < ARCH; k++)
+    tri(tail[k] as Rgb, tail[k + 1] as Rgb, tip, linear(fill, 0.3));
+  // the head: a small faceted dome in the dark shade, past the neck
+  const hx = PREY_BODY[1] + HEAD_RADIUS * 0.55;
+  const hy = bodyY(1);
+  const hz = PREY_HEIGHT * 0.62 - PREY_FLOOR_Z;
+  const sides = 8;
+  // profile of the head: scale and height of each ring, then the crown
+  const prof: readonly (readonly [number, number])[] = [
+    [1, 0],
+    [0.92, 0.45],
+    [0.6, 0.85],
+    [0, 1],
+  ];
+  const hp = (j: number, k: number): Rgb => {
+    const a = (j / sides) * Math.PI * 2;
+    const [sc, z] = prof[k] as readonly [number, number];
+    return [
+      hx + Math.cos(a) * HEAD_RADIUS * sc,
+      hy + Math.sin(a) * HEAD_RADIUS * sc,
+      PREY_FLOOR_Z * 0.9 + z * hz,
+    ];
+  };
+  for (let j = 0; j < sides; j++) {
+    const am = ((j + 0.5) / sides) * Math.PI * 2;
+    for (let k = 0; k + 1 < prof.length; k++) {
+      const up = 0.3 + 0.5 * k;
+      const c = linear(fill, LEG_SHADE * (0.8 + 0.9 * lit(Math.cos(am), Math.sin(am), up)));
+      tri(hp(j, k), hp(j + 1, k), hp(j + 1, k + 1), c);
+      if (k + 2 < prof.length) tri(hp(j, k), hp(j + 1, k + 1), hp(j, k + 1), c);
+    }
+  }
+  // a pair of short legs under every segment
+  const leg = linear(fill, LEG_SHADE);
+  for (let sgm = 0; sgm < PREY_SEGMENTS; sgm++) {
+    const i = sgm * 2 + 1;
+    const t = i / rings;
+    const w = bodyGirth(i);
+    for (const side of [1, -1]) {
+      const y0 = bodyY(t) + side * w * 0.85;
+      tri(
+        [bodyX(t) - 0.05, y0, LEG_Z],
+        [bodyX(t) + 0.05, y0, LEG_Z],
+        [bodyX(t) + 0.03, bodyY(t) + side * (w + LEG_REACH), LEG_Z],
+        leg,
+      );
+    }
+  }
+  return { pos, col };
+}
 
 /**
- * A unit pyramid: diamond footprint reaching `PYRAMID_REACH`, height `PYRAMID_HEIGHT`, plus the
- * legs and head (the fill colour darkened: the pale rim of the dark theme made them look like sparks).
+ * The unit prey shape: the diamond marker flat on the ground (reach `PREY_REACH`, the P2 rim as its
+ * band) and the dead caterpillar on it, `PREY_HEIGHT` tall.
  */
-export function buildPyramid(rim: number, fill: number): BufferGeometry {
-  const body = sweep(4, pyramidCorner, rings('pyramid', rim, fill));
-  const bp = body.getAttribute('position').array as Float32Array;
-  const bc = body.getAttribute('color').array as Float32Array;
-  const pos = new Float32Array(bp.length + LEGS.length * 9);
+export function buildPrey(rim: number, fill: number): BufferGeometry {
+  const base = sweep(4, preyCorner, rings('prey', rim, fill));
+  const bp = base.getAttribute('position').array as Float32Array;
+  const bc = base.getAttribute('color').array as Float32Array;
+  const insect = preySoup(fill);
+  const pos = new Float32Array(bp.length + insect.pos.length);
   const col = new Float32Array(pos.length);
   pos.set(bp);
   col.set(bc);
-  const c = linear(fill, LEG_SHADE);
-  let o = bp.length;
-  for (const l of LEGS)
-    for (let v = 0; v < 3; v++) {
-      pos[o] = l[v * 2] as number;
-      pos[o + 1] = l[v * 2 + 1] as number;
-      pos[o + 2] = LEG_Z;
-      col[o] = c[0];
-      col[o + 1] = c[1];
-      col[o + 2] = c[2];
-      o += 3;
-    }
-  body.dispose();
+  pos.set(insect.pos, bp.length);
+  col.set(insect.col, bp.length);
+  base.dispose();
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('color', new BufferAttribute(col, 3));
@@ -249,7 +328,7 @@ export function paintPileGeometry(
   rim: number,
   fill: number,
 ): void {
-  const fresh = kind === 'dome' ? buildDome(rim, fill) : buildPyramid(rim, fill);
+  const fresh = kind === 'dome' ? buildDome(rim, fill) : buildPrey(rim, fill);
   const dst = geo.getAttribute('color') as BufferAttribute;
   dst.array.set(fresh.getAttribute('color').array);
   dst.needsUpdate = true;

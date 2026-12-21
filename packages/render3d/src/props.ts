@@ -99,6 +99,22 @@ export function keepMesh(mesh: PropMesh, i: number, density: number): boolean {
   return mesh !== 'cards' || keepProp(i, density);
 }
 
+/**
+ * A standing trunk is drawn cut off at this height (cm). The sim's trunks are 2 to 4 m tall on a
+ * 4 m map: at full height the column left the frame, hid the ground behind it and, in the
+ * whole-world view, read as a stray pole (on phones it filled the foreground). The world is a cut
+ * block of soil already, so the tree is cut the same way: a low sawn stump with a pale top, and its
+ * crown is told by a dappled shade on the ground (`art/shade-map.ts`). A cut is the same from every
+ * camera and costs nothing per frame; fading props near the camera would need per-frame work and
+ * transparency, and would change the picture while orbiting.
+ */
+export const TRUNK_CUT_CM = 12;
+
+/** Height (cm) a prop is drawn with: the object's own, but a trunk never above `TRUNK_CUT_CM`. */
+export function propViewHeight(mesh: PropMesh, heightCm: number): number {
+  return mesh === 'trunk' ? Math.min(heightCm, TRUNK_CUT_CM) : heightCm;
+}
+
 /** The log mesh is this much wider than the sim's log, so it covers the stepped cells of its bump. */
 export const LOG_COVER = 1.06;
 const LOG_COVER_CM = 0.8;
@@ -159,7 +175,7 @@ export function writePropMatrix(
   const x = obj.x / PU_PER_CM;
   const y = -(obj.y / PU_PER_CM);
   const r = Math.max(obj.radiusPu / PU_PER_CM, 0.05);
-  const h = Math.max(obj.heightHq * HQ_CM, 0.05);
+  const h = propViewHeight(mesh, Math.max(obj.heightHq * HQ_CM, 0.05));
   if (mesh === 'stone') {
     // variant turns the stone, so the one irregular stone mesh does not repeat (art lane)
     const a = (obj.variant & 255) * (Math.PI / 128);

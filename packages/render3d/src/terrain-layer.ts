@@ -54,7 +54,8 @@ import { applyLook } from './art/look.ts';
 import { ART_H, ART_W, bakeArtTexture } from './art/soil-texture.ts';
 import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
 import { fillPropTints } from './art/prop-tints.ts';
-import { fillShadeMap } from './art/shade-map.ts';
+import type { ShadeLookup } from './ant-pack.ts';
+import { fillShadeMap, shadowDirection, stampPileShade } from './art/shade-map.ts';
 import { SKIRT_CM, TABLE_SHADOW_CM } from './art/terrain-shader.ts';
 import { sceneLight } from './art/lighting.ts';
 import { TILE_VERTS, type QualityPreset } from './lod.ts';
@@ -71,6 +72,9 @@ import {
   buildWaterInstances,
 } from './terrain-planes.ts';
 
+/** Floats per pile of `setPileShade`: x, y, footprint radius, height (cm). */
+export const PILE_SHADE_STRIDE = 4;
+
 /** Uniforms shared with the ant and water shaders. */
 export interface SharedUniforms {
   uHeight: { value: DataTexture | null };
@@ -79,6 +83,8 @@ export interface SharedUniforms {
   uCell: { value: number };
   uGain: { value: number };
   uSunDir: { value: Vector3 };
+  /** The marks' tint at full ground shade (art/shade-map.ts `markShadeTint`). */
+  uMarkShade: { value: Vector3 };
   uClip: { value: Vector4 };
   uClipOn: { value: number };
 }
@@ -91,6 +97,7 @@ export function makeSharedUniforms(): SharedUniforms {
     uCell: { value: CELL_CM },
     uGain: { value: 3 },
     uSunDir: { value: new Vector3(-0.45, 0.4, 0.8).normalize() },
+    uMarkShade: { value: new Vector3(1, 1, 1) },
     uClip: { value: new Vector4(0, 0, 0, 0) },
     uClipOn: { value: 0 },
   };
@@ -127,6 +134,12 @@ export class TerrainLayer {
   private overlayTex: DataTexture | null = null;
   private densityTex: DataTexture | null = null;
   private shadeTex: DataTexture | null = null;
+  /** The props' shade alone; the piles are stamped over a copy of it (`composeShade`). */
+  private shadeBase = new Uint8Array(0);
+  /** The shade bytes as `packAnts` reads them (the texture's own array, one byte per cell). */
+  readonly antShade: ShadeLookup = { data: new Uint8Array(0), tw: 0, th: 0, cellCm: CELL_CM };
+  private pileShade = new Float32Array(0);
+  private pileShadeCount = 0;
   /** The baked soil cut and blotch noise (art/soil-texture.ts): one for the layer's life. */
   private readonly artTex: DataTexture;
   private tableMesh: Mesh | null = null;
@@ -273,6 +286,10 @@ export class TerrainLayer {
     sh.generateMipmaps = false;
     sh.needsUpdate = true;
     this.shadeTex = sh;
+    this.shadeBase = new Uint8Array(tw * th);
+    this.antShade.data = sh.image.data as Uint8Array;
+    this.antShade.tw = tw;
+    this.antShade.th = th;
     this.zMax = Math.max(1, (planes.maxHq - planes.minHq) * HQ_CM);
     this.shared.uHeight.value = h;
     this.shared.uWorld.value.set(planes.worldW, planes.worldH);
@@ -483,9 +500,8 @@ export class TerrainLayer {
 
   /** Restamp the props' ground shade for the current objects, density and sun (art/shade-map.ts). */
   private refreshShade(): void {
-    const t = this.shadeTex;
     const planes = this.planes;
-    if (t === null || planes === null) return;
+    if (this.shadeTex === null || planes === null) return;
     fillShadeMap(
       this.objects,
       this.density,
@@ -493,10 +509,52 @@ export class TerrainLayer {
       planes.tw,
       planes.th,
       CELL_CM,
-      t.image.data as Uint8Array,
+      this.shadeBase,
       this.biome,
     );
+    this.composeShade();
+  }
+
+  /** The shade texture: the props' shade (kept in `shadeBase`) with the food piles stamped over it. */
+  private composeShade(): void {
+    const t = this.shadeTex;
+    const planes = this.planes;
+    if (t === null || planes === null) return;
+    const out = t.image.data as Uint8Array;
+    out.set(this.shadeBase);
+    const dir = shadowDirection(sceneLight(this.theme, this.biome, this.preset).sunDir);
+    const p = this.pileShade;
+    for (let i = 0; i < this.pileShadeCount; i++) {
+      const o = i * PILE_SHADE_STRIDE;
+      stampPileShade(
+        out,
+        planes.tw,
+        planes.th,
+        CELL_CM,
+        dir,
+        p[o] as number,
+        p[o + 1] as number,
+        p[o + 2] as number,
+        p[o + 3] as number,
+      );
+    }
     t.needsUpdate = true;
+  }
+
+  /**
+   * The food piles that throw a ground shade: `count` records of x, y, footprint radius and height
+   * (cm, map space) in `piles`. A `world` message arrives often and mostly changes nothing here, so
+   * the texture is restamped and uploaded only when a record differs from the last call.
+   */
+  setPileShade(piles: Float32Array, count: number): void {
+    const n = count * PILE_SHADE_STRIDE;
+    let same = count === this.pileShadeCount;
+    for (let i = 0; same && i < n; i++) same = this.pileShade[i] === piles[i];
+    if (same) return;
+    if (this.pileShade.length < n) this.pileShade = new Float32Array(n * 2);
+    this.pileShade.set(piles.subarray(0, n));
+    this.pileShadeCount = count;
+    this.composeShade();
   }
 
   /** Prop instances drawn (all kinds). */
@@ -534,6 +592,7 @@ export class TerrainLayer {
         water: this.waterMat.uniforms,
         table: this.tableMat.uniforms,
         sunDir: this.shared.uSunDir.value,
+        markShade: this.shared.uMarkShade.value,
         ambient: this.ambient,
         sun: this.sun,
       },

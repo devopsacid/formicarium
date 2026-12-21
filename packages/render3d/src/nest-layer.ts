@@ -21,7 +21,8 @@ import {
 } from 'three';
 import { SOIL_CHUNK_CELLS, SOIL_HEADROOM_CELLS, type SoilMirror } from '@formicarium/protocol';
 import type { RoomColourMode } from '@formicarium/render/soil-geometry';
-import { COLORS } from '@formicarium/render/tokens';
+import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
+import { SLICE_SOIL_GAIN } from './art/block-colors.ts';
 import type { ChunkUpdate } from '@formicarium/render/soil-store';
 import { slicePoint, type SliceFrame } from './picking.ts';
 import { paintRoomOverlay } from './room-overlay.ts';
@@ -45,6 +46,8 @@ export class NestLayer {
     transparent: true,
     opacity: 0.5,
   });
+  /** Shared by every slice material: the theme's soil gain (art/block-colors.ts). */
+  private readonly soilGain = { value: SLICE_SOIL_GAIN.dark };
   /** Layer of the visible slice. */
   shown: number | null = null;
 
@@ -130,7 +133,7 @@ export class NestLayer {
       vertexShader: SLICE_VS,
       fragmentShader: SLICE_FS,
       side: DoubleSide,
-      uniforms: { uSoil: { value: r.tex }, uRooms: { value: r.rooms } },
+      uniforms: { uSoil: { value: r.tex }, uRooms: { value: r.rooms }, uSoilGain: this.soilGain },
     });
     this.slice = new Mesh(g, m);
     this.slice.frustumCulled = false;
@@ -167,7 +170,8 @@ export class NestLayer {
     this.group.add(this.outlines);
   }
 
-  applyTheme(): void {
+  applyTheme(theme: CanvasTheme): void {
+    this.soilGain.value = SLICE_SOIL_GAIN[theme] ?? 1;
     this.lineMat.color.setHex(COLORS.entranceRing);
   }
 

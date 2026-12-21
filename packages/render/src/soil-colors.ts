@@ -22,16 +22,24 @@ import {
 import { COLORS } from './tokens.ts';
 import { ZONE_COLORS } from './nest-geometry.ts';
 
-/** Base colour of each material (0xRRGGBB). Index = `Material` id. */
+/**
+ * Base colour of each material (0xRRGGBB). Index = `Material` id.
+ *
+ * The solids are the soil family of the 3D block's cut side (render3d `art/block-colors.ts`,
+ * environments-art.md section 4a): dark topsoil over a paler, muted subsoil, sand as the palest
+ * earth. Until 2026-12-21 clay was a saturated orange-brown and sand a pale yellow, and a section
+ * of clay with sand grains read as bright speckle in both themes. The lightness ranks did not
+ * move (bedrock, topsoil, root, clay, loose, stone, sand), so the colour-blind rule below holds.
+ */
 export const SOIL_COLORS: readonly number[] = [
   COLORS.nestChamber, // AIR (dug)
-  0x573b21, // TOPSOIL: dark brown
-  0xa8662f, // CLAY: orange-brown, lighter
-  0xe0cb83, // SAND: pale yellow
-  0x9a8a6e, // LOOSE: grey-tan (mound, backfill)
-  0x1f6e50, // ROOT: dark bluish green
-  0xb0b3b9, // STONE: light neutral grey
-  0x7a4a2a, // WOOD
+  0x402c1a, // TOPSOIL: dark loam
+  0x7a5b3b, // CLAY (subsoil): muted mid brown
+  0xc4ad7c, // SAND: pale earth
+  0x8e8068, // LOOSE: grey-tan (mound, backfill)
+  0x1d5e46, // ROOT: dark bluish green
+  0x9da0a6, // STONE: neutral grey
+  0x6e4228, // WOOD
   0x120e0a, // BEDROCK: near black
 ];
 
@@ -84,7 +92,7 @@ function materialTexel(material: number, x: number, y: number): number {
     case Material.CLAY:
       return y % 3 === 0 ? mix(base, dark, 0.2) : n < 30 ? mix(base, dark, 0.1) : base;
     case Material.SAND:
-      return n < 70 ? mix(base, 0xb89a4a, 0.5) : (x + y) % 5 === 0 ? mix(base, light, 0.2) : base;
+      return n < 70 ? mix(base, 0xa89060, 0.5) : (x + y) % 5 === 0 ? mix(base, light, 0.2) : base;
     case Material.LOOSE:
       return (x + y) % 2 === 0 ? mix(base, dark, 0.18) : mix(base, light, 0.08);
     case Material.ROOT:

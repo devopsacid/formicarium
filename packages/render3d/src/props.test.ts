@@ -11,6 +11,8 @@ import {
   keepProp,
   propMeshFor,
   propMeshOf,
+  propViewHeight,
+  TRUNK_CUT_CM,
   writePropMatrix,
   type PropSet,
 } from './props.ts';
@@ -105,10 +107,21 @@ describe('writePropMatrix', () => {
     expect(m[14]).toBeCloseTo(5 - 2);
   });
 
-  it('trunk stands on the ground at its height', () => {
+  it('a trunk stands on the ground, cut off low: a 1 m (or 4 m) tree is a stump of TRUNK_CUT_CM', () => {
     writePropMatrix('trunk', obj(FeatureKind.TRUNK, { heightHq: 4000 }), 3, 3, m, 0);
-    expect(m[10]).toBeCloseTo(100);
+    expect(m[10]).toBeCloseTo(TRUNK_CUT_CM);
     expect(m[14]).toBe(3);
+    writePropMatrix('trunk', obj(FeatureKind.TRUNK, { heightHq: 16000 }), 3, 3, m, 0);
+    expect(m[10]).toBeCloseTo(TRUNK_CUT_CM);
+    // a stump that is lower than the cut keeps its own height, and no other prop is cut
+    writePropMatrix('trunk', obj(FeatureKind.LOG, { heightHq: 240 }), 3, 3, m, 0);
+    expect(m[10]).toBeCloseTo(6);
+    expect(propViewHeight('trunk', 300)).toBe(TRUNK_CUT_CM);
+    expect(propViewHeight('wall', 300)).toBe(300);
+    expect(propViewHeight('drum', 80)).toBe(80);
+    // low enough to stay in the frame and under the HUD at the default camera, tall enough to read
+    expect(TRUNK_CUT_CM).toBeGreaterThanOrEqual(8);
+    expect(TRUNK_CUT_CM).toBeLessThanOrEqual(16);
   });
 });
 

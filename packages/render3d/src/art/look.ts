@@ -11,7 +11,10 @@ import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
 import type { QualityPreset } from '../lod.ts';
 import { blockColors } from './block-colors.ts';
 import { sceneLight, type Rgb } from './lighting.ts';
+import { markShadeTint } from './shade-map.ts';
 import { SKIRT_CM, TERRAIN_GRAIN } from './terrain-shader.ts';
+
+const markScratch = [1, 1, 1];
 
 type Uniforms = Record<string, { value: unknown }>;
 
@@ -22,6 +25,8 @@ export interface LookTarget {
   table: Uniforms;
   /** The shared `uSunDir` (terrain, ants). */
   sunDir: Vector3;
+  /** The shared `uMarkShade`: tint of trails and ants at full shade (`markShadeTint`). */
+  markShade: Vector3;
   ambient: AmbientLight;
   sun: DirectionalLight;
 }
@@ -60,6 +65,8 @@ export function applyLook(
   hex(b.soilTop, vec(t.terrain, 'uSoilTop'));
   hex(b.soilSub, vec(t.terrain, 'uSoilSub'));
   hex(b.shade, vec(t.terrain, 'uShadeTint'));
+  markShadeTint(theme, b.shade, markScratch);
+  t.markShade.set(markScratch[0] as number, markScratch[1] as number, markScratch[2] as number);
   hex(b.table, vec(t.table, 'uShadowCol'));
   // the cast shadow of the block falls away from the sun by the height of its side
   const flat = Math.hypot(l.sunDir[0], l.sunDir[1]);

@@ -43,6 +43,14 @@ export const BLOCK_COLORS: Readonly<Record<CanvasTheme, readonly BlockColors[]>>
   ],
 };
 
+/**
+ * The cut-away nest section is drawn with the one soil palette of `soil-colors.ts` (the 2D view and
+ * the soil key use the same values). The block's cut side is darker on night soil and lighter on
+ * paper, so the section's soil is scaled by this factor to sit beside it: the same family, dark
+ * topsoil over paler subsoil, in both themes. Lightness ranks, and so the key, are unchanged.
+ */
+export const SLICE_SOIL_GAIN: Readonly<Record<CanvasTheme, number>> = { dark: 0.82, light: 1.15 };
+
 export function blockColors(theme: CanvasTheme, biome: number): BlockColors {
   const t = BLOCK_COLORS[theme] ?? BLOCK_COLORS.dark;
   return (biome >= 0 && biome < t.length ? t[biome] : t[GARDEN_BIOME]) as BlockColors;

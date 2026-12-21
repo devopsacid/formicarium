@@ -88,7 +88,7 @@ void main() {
 
 /**
  * Surface ants: one instanced draw. `iAnt` = x, y (cm), heading (rad), style word
- * (`colony + 16 carried + 32 class`). Billboards and the mesh share it; `position` is in ant
+ * (`colony + 16 carried + 32 class`, plus the ground shade under the ant as a fraction). Billboards and the mesh share it; `position` is in ant
  * lengths (+x forward, +z up), `aPart` marks the carried crumb of the mesh.
  */
 export const ANT_VS = `${HEIGHT_CHUNK}
@@ -99,6 +99,7 @@ uniform vec3 uColony[4];
 uniform float uWar;
 uniform vec3 uCrumb;
 uniform vec3 uSunDir;
+uniform vec3 uMarkShade;
 uniform vec4 uClip;
 uniform float uClipOn;
 attribute vec4 iAnt;
@@ -106,9 +107,10 @@ attribute float aPart;
 varying vec3 vCol;
 varying float vLit;
 void main() {
-  float colony = mod(iAnt.w, 16.0);
-  float carried = mod(floor(iAnt.w / 16.0), 2.0);
-  int cls = int(floor(iAnt.w / 32.0));
+  float style = floor(iAnt.w);
+  float colony = mod(style, 16.0);
+  float carried = mod(floor(style / 16.0), 2.0);
+  int cls = int(floor(style / 32.0));
   float size = uClassLen[cls] * 0.5 * uAntScale;
   vec2 xy = iAnt.xy;
   float h = heightAt(xy);
@@ -123,7 +125,9 @@ void main() {
   vec3 col = uClassCol[cls];
   if (uWar > 0.5 && cls == 0) col = uColony[int(min(colony, 3.0))];
   if (aPart > 0.5) col = uCrumb;
-  vCol = col;
+  // an ant in a prop's shadow takes the marks' shade tint (art/shade-map.ts, markShadeTint); the
+  // shade under it rides in the fraction of the style word (ant-pack.ts), so no texture is read
+  vCol = col * mix(vec3(1.0), uMarkShade, fract(iAnt.w) * ${256 / 255});
   vLit = 0.55 + 0.45 * max(dot(normalize(t * normal.x + b * normal.y + n * normal.z), uSunDir), 0.0);
   if (uClipOn > 0.5 && dot(uClip.xyz, vec3(xy, h)) + uClip.w > 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -188,12 +192,15 @@ void main() {
 export const SLICE_FS = `
 uniform sampler2D uSoil;
 uniform sampler2D uRooms;
+uniform float uSoilGain;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(uSoil, vUv);
   if (c.a < 0.5) discard;
   vec4 o = texture2D(uRooms, vUv);
-  gl_FragColor = vec4(mix(c.rgb, o.rgb, o.a), 1.0);
+  // the section's soil is the one palette of soil-colors.ts, moved towards the theme's block side
+  // (art/block-colors.ts SLICE_SOIL_GAIN); the room outlines and climate fills keep their colours
+  gl_FragColor = vec4(mix(min(c.rgb * uSoilGain, 1.0), o.rgb, o.a), 1.0);
 }`;
 
 /**

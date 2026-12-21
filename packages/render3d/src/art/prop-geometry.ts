@@ -230,7 +230,8 @@ export function trunkSoup(): PropSoup {
     sides,
     (i, r) => (i % 2 === 0 ? 1 : 0.7) * (r === 0 ? 0.7 : 1),
   );
-  cap(s, 'z', 1, 0.8, sides, 1, 1.3, 1.05);
+  // the sawn top (the trunk is drawn cut, props.ts TRUNK_CUT_CM): pale wood like a log's end
+  cap(s, 'z', 1, 0.8, sides, 1, 1.58, 1.2);
   return s;
 }
 

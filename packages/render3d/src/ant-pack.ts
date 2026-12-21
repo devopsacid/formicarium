@@ -104,19 +104,44 @@ export interface PackColumns {
   visual: Uint8Array;
 }
 
-/** Pack interpolated columns into the surface instance buffer; returns the count. Allocates nothing. */
-export function packAnts(n: number, cols: PackColumns, out: Float32Array): number {
+/** The ground shade of the terrain (art/shade-map.ts): one byte per `cellCm` cell, `tw` x `th`. */
+export interface ShadeLookup {
+  data: Uint8Array;
+  tw: number;
+  th: number;
+  cellCm: number;
+}
+
+/**
+ * Pack interpolated columns into the surface instance buffer; returns the count. Allocates
+ * nothing. With `shade`, the shade byte of the cell under each ant rides in the fraction of the
+ * style word (`byte / 256`), so the ant shader tints an ant in a shadow without a texture fetch
+ * per vertex (which the software rasteriser paid for: about a sixth of the frame with 5,000 ants).
+ */
+export function packAnts(
+  n: number,
+  cols: PackColumns,
+  out: Float32Array,
+  shade: ShadeLookup | null = null,
+): number {
   const cap = Math.min(n, Math.floor(out.length / ANT_STRIDE));
+  const lit = shade === null || shade.tw === 0;
   for (let i = 0; i < cap; i++) {
     const o = i * ANT_STRIDE;
-    out[o] = cols.x[i] as number;
-    out[o + 1] = cols.y[i] as number;
+    const x = cols.x[i] as number;
+    const y = cols.y[i] as number;
+    out[o] = x;
+    out[o + 1] = y;
     out[o + 2] = cols.rot[i] as number;
-    out[o + 3] = antStyle(
-      cols.colony[i] as number,
-      cols.carrying[i] as number,
-      cols.visual[i] as number,
-    );
+    let s = 0;
+    if (!lit) {
+      const tx = Math.floor(x / shade.cellCm);
+      const ty = Math.floor(y / shade.cellCm);
+      if (tx >= 0 && ty >= 0 && tx < shade.tw && ty < shade.th)
+        s = (shade.data[ty * shade.tw + tx] as number) / 256;
+    }
+    out[o + 3] =
+      antStyle(cols.colony[i] as number, cols.carrying[i] as number, cols.visual[i] as number) + s;
   }
   return cap;
 }

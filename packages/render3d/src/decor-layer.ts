@@ -1,6 +1,6 @@
 /**
  * Markers drawn on the terrain (ADR-012 sections 4.4 and 4.8): food piles (a low dome for sugar, a
- * low diamond pyramid for prey, palette P2), nest entrances, brush stroke previews, the brush
+ * dead caterpillar on a diamond for prey, palette P2), nest entrances, brush stroke previews, the brush
  * cursor ring and the founding-site ring, and on a nest slice the blueprint rectangle and the
  * inspected-cell outline. Each kind is one instanced mesh that sits just above the ground (z comes
  * from the caller).
@@ -27,7 +27,14 @@ import { COLORS } from '@formicarium/render/tokens';
 import { StrokePreviews } from '@formicarium/render/stroke-preview';
 import type { BlueprintPreview } from '@formicarium/render/soil-view';
 import { buildMoundGeometry } from './art/mound-geometry.ts';
-import { buildDome, buildPyramid, paintPileGeometry, pileMarkerRadius } from './pile-geometry.ts';
+import {
+  DOME_HEIGHT,
+  PREY_HEIGHT,
+  buildDome,
+  buildPrey,
+  paintPileGeometry,
+  pileMarkerRadius,
+} from './pile-geometry.ts';
 import type { SliceFrame } from './picking.ts';
 import { BAR_STRIDE, BLUEPRINT_KINDS, blueprintColor, rectBars } from './slice-marks.ts';
 
@@ -68,7 +75,7 @@ function flat(mesh: InstancedMesh, i: number, x: number, y: number, z: number, r
 export class DecorLayer {
   readonly group = new Group();
   private readonly sugarGeo = buildDome(COLORS.foodEdge, COLORS.food);
-  private readonly preyGeo = buildPyramid(COLORS.preyEdge, COLORS.prey);
+  private readonly preyGeo = buildPrey(COLORS.preyEdge, COLORS.prey);
   private readonly holeGeo = new CircleGeometry(1, 20);
   private readonly ringGeo = new RingGeometry(1, 1.5, 24);
   private readonly moundGeo = buildMoundGeometry();
@@ -133,6 +140,13 @@ export class DecorLayer {
   });
   readonly previews: StrokePreviews;
   previewCount = 0;
+  /**
+   * The surface piles of the last `setWorld` for the terrain's ground shade: x, y, footprint radius
+   * and height (cm, map space) per pile, `pileShadeCount` records (`TerrainLayer.setPileShade`).
+   * The radius is the pile's real one, not the 3 px floor of the far view.
+   */
+  pileShade = new Float32Array(4 * 16);
+  pileShadeCount = 0;
 
   constructor(reducedMotion: boolean) {
     this.previews = new StrokePreviews(() => reducedMotion);
@@ -174,7 +188,7 @@ export class DecorLayer {
     this.matHole.color.setHex(0xffffff);
     // the rim and fill colours of the piles follow the palette (rewritten in place)
     paintPileGeometry(this.sugarGeo, 'dome', COLORS.foodEdge, COLORS.food);
-    paintPileGeometry(this.preyGeo, 'pyramid', COLORS.preyEdge, COLORS.prey);
+    paintPileGeometry(this.preyGeo, 'prey', COLORS.preyEdge, COLORS.prey);
   }
 
   /**
@@ -214,12 +228,22 @@ export class DecorLayer {
     const minR = MIN_PILE_PX / Math.max(pxPerCm, 1e-3);
     let si = 0;
     let pi = 0;
+    if (this.pileShade.length < (nSugar + nPrey) * 4)
+      this.pileShade = new Float32Array((nSugar + nPrey) * 8);
+    this.pileShadeCount = 0;
     world.piles.forEach((p, i) => {
       if (p.layer !== 0 || p.amount <= 0) return;
       const x = p.x / PU_PER_CM;
       const y = p.y / PU_PER_CM;
       // the 2D marker: the real footprint scaled by the square root of the stock share
-      const r = pileMarkerRadius(p.radiusPu, PU_PER_CM, pileShare(p, i), minR);
+      const share = pileShare(p, i);
+      const r = pileMarkerRadius(p.radiusPu, PU_PER_CM, share, minR);
+      const real = pileMarkerRadius(p.radiusPu, PU_PER_CM, share, 0);
+      const o = this.pileShadeCount++ * 4;
+      this.pileShade[o] = x;
+      this.pileShade[o + 1] = y;
+      this.pileShade[o + 2] = real;
+      this.pileShade[o + 3] = real * ((p.nutrient ?? 0) === 1 ? PREY_HEIGHT : DOME_HEIGHT);
       // sit on the highest ground under the footprint (the skirt hides the rest)
       const z = Math.max(zAt(x, y), zAt(x + r, y), zAt(x - r, y), zAt(x, y + r), zAt(x, y - r));
       m4.makeScale(r, r, r);

@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { FeatureKind, type TerrainObject } from '@formicarium/protocol';
 import { sceneLight } from './lighting.ts';
 import { moundSoup, MOUND_CREST, MOUND_INNER, MOUND_OUTER } from './mound-geometry.ts';
-import { SHADOW_MAX_CM, fillShadeMap, stampCapsule } from './shade-map.ts';
+import {
+  CANOPY_MAX_CM,
+  CANOPY_REACH,
+  CANOPY_STRENGTH,
+  PILE_SHADE,
+  SHADOW_MAX_CM,
+  fillShadeMap,
+  shadowDirection,
+  stampCapsule,
+  stampPileShade,
+} from './shade-map.ts';
+import { TRUNK_CUT_CM } from '../props.ts';
 import { blockColors, fixtureColor, tableRing } from './block-colors.ts';
 import {
   ART_DEPTH_CM,
@@ -53,10 +64,83 @@ describe('shade map', () => {
     expect(at(m, 109, 109)).toBeGreaterThan(60);
     expect(at(m, 91, 91)).toBeLessThan(at(m, 109, 109) / 2);
     expect(at(m, 60, 60)).toBe(0);
-    // a tall trunk's shadow is capped
-    fillShadeMap([obj(FeatureKind.TRUNK, { heightHq: 12000 })], 1, sun, TW, TH, CELL, m);
+    // a tall stump's shadow is capped
+    fillShadeMap([obj(FeatureKind.LOG, { heightHq: 12000 })], 1, sun, TW, TH, CELL, m);
     const far = 100 + SHADOW_MAX_CM / Math.SQRT2 + 14;
     expect(at(m, far, far)).toBe(0);
+  });
+
+  it('a cut tree tells its crown by a dappled shade round the stump, light and bounded', () => {
+    const tree = obj(FeatureKind.TRUNK, { heightHq: 12000, radiusPu: 12 * 256, variant: 77 });
+    const m = new Uint8Array(TW * TH);
+    fillShadeMap([tree], 1, sun, TW, TH, CELL, m);
+    const stump = new Uint8Array(TW * TH);
+    fillShadeMap([{ ...tree, kind: FeatureKind.LOG }], 1, sun, TW, TH, CELL, stump);
+    const reach = Math.min(CANOPY_MAX_CM, 12 * CANOPY_REACH);
+    let extra = 0;
+    const levels = new Set<number>();
+    for (let y = 0; y < TH; y++)
+      for (let x = 0; x < TW; x++) {
+        const i = y * TW + x;
+        if (m[i]! <= stump[i]!) continue;
+        extra++;
+        levels.add(m[i]!);
+        // the dapple never darkens more than its strength, and stays inside the crown's reach
+        expect(m[i]!).toBeLessThanOrEqual(Math.round(255 * CANOPY_STRENGTH));
+        expect(Math.hypot((x + 0.5) * CELL - 100, (y + 0.5) * CELL - 100)).toBeLessThan(
+          reach * 1.5 + 6,
+        );
+      }
+    // a patchy shade over a good part of the crown, not one flat disc and not nothing
+    expect(extra * CELL * CELL).toBeGreaterThan(0.25 * Math.PI * reach * reach);
+    expect(levels.size).toBeGreaterThan(8);
+    // more of it away from the sun (lower right) than towards it
+    let towards = 0;
+    let away = 0;
+    for (let y = 0; y < TH; y++)
+      for (let x = 0; x < TW; x++)
+        if (m[y * TW + x]! > stump[y * TW + x]!) {
+          if (x + y > 100) away++;
+          else towards++;
+        }
+    expect(away).toBeGreaterThan(towards);
+    // deterministic, and a stump (a LOG point) or a low trunk has no crown
+    const again = new Uint8Array(TW * TH);
+    fillShadeMap([tree], 1, sun, TW, TH, CELL, again);
+    expect(again).toEqual(m);
+    const low = new Uint8Array(TW * TH);
+    fillShadeMap([{ ...tree, heightHq: 400 }], 1, sun, TW, TH, CELL, low);
+    const lowStump = new Uint8Array(TW * TH);
+    fillShadeMap(
+      [{ ...tree, heightHq: 400, kind: FeatureKind.LOG }],
+      1,
+      sun,
+      TW,
+      TH,
+      CELL,
+      lowStump,
+    );
+    expect(low).toEqual(lowStump);
+    expect(TRUNK_CUT_CM).toBeLessThan(300);
+  });
+
+  it('a food pile throws a contact patch and a short shadow away from the sun, by its size', () => {
+    const dir = shadowDirection(sun);
+    expect(Math.hypot(dir[0], dir[1])).toBeCloseTo(1, 6);
+    expect(dir[0]).toBeGreaterThan(0); // map x +
+    expect(dir[1]).toBeGreaterThan(0); // map y + (down the map)
+    expect(dir[2]).toBeCloseTo(1 / Math.tan((52 * Math.PI) / 180), 3);
+    const m = new Uint8Array(TW * TH);
+    stampPileShade(m, TW, TH, CELL, dir, 100, 100, 10, 5);
+    expect(at(m, 101, 101)).toBe(Math.round(255 * PILE_SHADE[1]));
+    expect(at(m, 108, 108)).toBeGreaterThan(at(m, 92, 92));
+    expect(at(m, 92, 92)).toBeGreaterThan(0);
+    expect(at(m, 130, 130)).toBe(0);
+    // a pile half eaten (smaller footprint) shades less ground
+    const small = new Uint8Array(TW * TH);
+    stampPileShade(small, TW, TH, CELL, dir, 100, 100, 5, 2.5);
+    const area = (a: Uint8Array): number => a.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
+    expect(area(small)).toBeLessThan(area(m) * 0.6);
   });
 
   it('follows the thinning of the props and clears what it held', () => {

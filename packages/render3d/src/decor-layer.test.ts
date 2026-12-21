@@ -3,6 +3,7 @@ import { PU_PER_CM, type FoodPile, type WorldObjects } from '@formicarium/protoc
 import { COLORS } from '@formicarium/render/tokens';
 import { describe, expect, it } from 'vitest';
 import { DecorLayer } from './decor-layer.ts';
+import { DOME_HEIGHT, PREY_HEIGHT } from './pile-geometry.ts';
 import type { SliceFrame } from './picking.ts';
 import { typicalYoungOldGrowth } from './test-heap.ts';
 
@@ -70,6 +71,41 @@ describe('DecorLayer piles', () => {
     expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(3, 4);
     d.setWorld(world([pile({})]), flatZ, 4, () => 0);
     expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(3 / 4, 4);
+  });
+
+  it('lists the surface piles for the ground shade: real footprint and height, shrinking as eaten', () => {
+    const d = new DecorLayer(false);
+    d.setWorld(
+      world([
+        pile({}),
+        pile({ nutrient: 1, x: 140 * PU_PER_CM }),
+        pile({ layer: 2 }),
+        pile({ amount: 0 }),
+      ]),
+      flatZ,
+      4,
+      () => 1,
+    );
+    expect(d.pileShadeCount).toBe(2);
+    expect(Array.from(d.pileShade.subarray(0, 8))).toEqual([
+      100,
+      80,
+      6,
+      6 * DOME_HEIGHT,
+      140,
+      80,
+      6,
+      expect.closeTo(6 * PREY_HEIGHT, 5),
+    ]);
+    // far out the marker is held at 3 px, the shade keeps the pile's real size
+    d.setWorld(world([pile({})]), flatZ, 0.01, () => 0.25);
+    expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(300, 2);
+    expect(d.pileShade[2]).toBeCloseTo(3, 5);
+    // more piles than the buffer held: it grows once and keeps every pile
+    const many = Array.from({ length: 40 }, (_, i) => pile({ x: (50 + i * 10) * PU_PER_CM }));
+    d.setWorld(world(many), flatZ, 4, () => 1);
+    expect(d.pileShadeCount).toBe(40);
+    expect(d.pileShade[39 * 4]).toBe(440);
   });
 
   it('draws a crater round each surface entrance: real size up close, a flat apron far out', () => {

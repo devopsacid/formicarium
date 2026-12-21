@@ -71,11 +71,38 @@ describe('packAnts', () => {
     snap.step();
     const c = cols(n);
     const out = new Float32Array(n * ANT_STRIDE);
+    const shade = { data: new Uint8Array(300 * 300).fill(90), tw: 300, th: 300, cellCm: 2 };
     const grown = minHeapGrowth(() => {
       const k = interpolateAnts(snap.latest, snap.prev, 0.3, c, null, 0);
-      packAnts(k, c, out);
+      packAnts(k, c, out, shade);
     }, 100);
     expect(grown).toBeLessThan(100_000);
+  });
+
+  it('carries the ground shade under each ant in the fraction of the style word', () => {
+    const c = cols(4);
+    c.x.set([1, 5, 3, 900]);
+    c.y.set([1, 1, 7, 1]);
+    c.colony.set([1, 1, 1, 1]);
+    c.carrying.set([0, 1, 0, 0]);
+    const out = new Float32Array(4 * ANT_STRIDE);
+    // 4 x 4 cells of 2 cm: cell (2, 0) is in half shade, cell (1, 3) in the darkest
+    const data = new Uint8Array(16);
+    data[2] = 128;
+    data[3 * 4 + 1] = 255;
+    packAnts(4, c, out, { data, tw: 4, th: 4, cellCm: 2 });
+    const w = (i: number): number => out[i * ANT_STRIDE + 3] as number;
+    expect(w(0)).toBe(antStyle(1, 0, 0)); // open ground
+    expect(w(1)).toBe(antStyle(1, 1, 0) + 128 / 256);
+    expect(w(2)).toBe(antStyle(1, 0, 0) + 255 / 256);
+    expect(w(3)).toBe(antStyle(1, 0, 0)); // outside the map: no shade
+    // the style is still the integer part, whatever the shade (the shader takes floor and fract)
+    for (let i = 0; i < 4; i++) expect(Math.floor(w(i)) % 16).toBe(1);
+    // no shade map (a world without terrain yet): the plain style word
+    packAnts(4, c, out, { data: new Uint8Array(0), tw: 0, th: 0, cellCm: 2 });
+    expect(w(1)).toBe(antStyle(1, 1, 0));
+    packAnts(4, c, out);
+    expect(w(2)).toBe(antStyle(1, 0, 0));
   });
 });
 

@@ -16,6 +16,9 @@ import {
   SUN_SHARE,
 } from './lighting.ts';
 import { propSoup } from './prop-geometry.ts';
+import { blockColors } from './block-colors.ts';
+import { MARK_SHADE_POWER, SHADE_STRENGTH, markShadeTint } from './shade-map.ts';
+import { ANT_VS } from '../shaders.ts';
 import { PROP_TINT_SPREAD, fillPropTints } from './prop-tints.ts';
 import { TERRAIN_FS, TERRAIN_GRAIN, WATER_FS } from './terrain-shader.ts';
 
@@ -63,6 +66,56 @@ describe('scene light', () => {
         }),
       );
     }
+  });
+
+  it('keeps ants 4.5:1 and the trail and colony colours 3:1 inside a prop shadow, at every depth', () => {
+    const tint = (hex: number, t: readonly number[]): number => {
+      const ch = (v: number, k: number): number => Math.min(255, Math.round(v * k));
+      return (
+        (ch((hex >> 16) & 255, t[0]!) << 16) |
+        (ch((hex >> 8) & 255, t[1]!) << 8) |
+        ch(hex & 255, t[2]!)
+      );
+    };
+    let worstBefore = 99;
+    for (const theme of THEMES) {
+      const p = PALETTES[theme];
+      const marks =
+        theme === 'dark'
+          ? [p.phHome, p.phNoEntry, p.colonyA, p.colonyB, p.phFood]
+          : [p.phHome, p.phNoEntry, p.colonyA, p.colonyB];
+      BIOME_IDS.forEach((_, b) => {
+        const shade = blockColors(theme, b).shade;
+        const full = [16, 8, 0].map((sh) => ((shade >> sh) & 255) / 255);
+        const mark = markShadeTint(theme, shade, [0, 0, 0]);
+        if (theme === 'dark') expect(mark).toEqual([1, 1, 1]);
+        else mark.forEach((v, k) => expect(v).toBeCloseTo(Math.pow(full[k]!, MARK_SHADE_POWER), 6));
+        // the shaders mix towards the tints by the shade value: 0 (open ground) .. 1 (the darkest stamp)
+        for (const depth of [0, 0.25, 0.5, 0.75, 1]) {
+          const at = (t: readonly number[], k = 1): number[] =>
+            t.map((v) => (1 + (v - 1) * depth) * k);
+          terrainPalette(theme, b).forEach((c, kind) => {
+            if (BLOCKING.has(kind) || kind === FeatureKind.CRACK) return;
+            const ground = tint(c, at(full, FLAT_LIT[theme]));
+            expect(contrastRatio(tint(p.ant, at(mark)), ground)).toBeGreaterThanOrEqual(4.5);
+            for (const m of marks) {
+              expect(contrastRatio(tint(m, at(mark)), ground)).toBeGreaterThanOrEqual(3);
+              if (theme === 'light' && depth === 1)
+                worstBefore = Math.min(worstBefore, contrastRatio(m, ground));
+            }
+          });
+        }
+      });
+    }
+    // the rule is needed: with untinted marks the light theme fell under 3:1 in a full shadow
+    expect(worstBefore).toBeLessThan(3);
+    for (const s of Object.values(SHADE_STRENGTH))
+      for (const v of s) expect(v).toBeLessThanOrEqual(1);
+    // the ant shader and the terrain shader both apply it
+    expect(TERRAIN_FS).toContain('o.rgb * mark');
+    expect(TERRAIN_FS).toContain('dn.rgb * mark');
+    expect(ANT_VS).toContain('uMarkShade, fract(iAnt.w)');
+    expect(ANT_VS).not.toContain('uShade');
   });
 
   it('has a mound view scale per biome in 1..3 (ADR-012 G7)', () => {
