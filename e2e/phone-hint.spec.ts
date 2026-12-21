@@ -79,9 +79,7 @@ for (const view of ['2d', '3d'] as const) {
           buttons: buttons.length,
           card: c,
           inViewport: c.x >= 0 && c.y >= 0 && c.r <= innerWidth && c.b <= innerHeight,
-          // the whole sentence, or (when the card scrolls, as at 568x320 where the Skip button makes the
-          // dock two rows) at least its first line, with the rest a scroll away
-          hintTopVisible: hr.y >= sr.y - 0.5 && (hr.b <= sr.b + 0.5 || scrolls),
+          hintTopVisible: hr.y >= sr.y - 0.5 && hr.b <= sr.b + 0.5, // the whole sentence, not 2 lines
           fitsOrScrolls: !scrolls || getComputedStyle(slot).overflowY !== 'visible',
           docOverflow: document.documentElement.scrollWidth > innerWidth,
           title: rect(document.querySelector('#founding-state') as Element),
