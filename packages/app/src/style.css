@@ -164,6 +164,29 @@ input[type='checkbox'] {
   accent-color: var(--accent);
   flex: none;
 }
+/* Desktop: every disclosure has the same marker. Three of the four were flex rows, which drops
+   the native triangle, so "Cell details", "Advanced" and the field-guide note did not look
+   openable; the fourth showed the browser's own. */
+:root[data-band='D'] summary {
+  list-style: none;
+  cursor: pointer;
+}
+:root[data-band='D'] summary::-webkit-details-marker {
+  display: none;
+}
+:root[data-band='D'] summary::before {
+  content: '';
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--sp-2);
+  background: currentcolor;
+  clip-path: polygon(20% 0, 90% 50%, 20% 100%);
+}
+:root[data-band='D'] details[open] > summary::before {
+  clip-path: polygon(0 20%, 100% 20%, 50% 90%);
+}
 kbd {
   font: var(--fs-xs) / 1 var(--font-num);
   /* --ink, not --ink-muted: a 12 px chip on a raised or pressed button needs 4.5:1 */

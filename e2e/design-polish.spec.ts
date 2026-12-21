@@ -292,6 +292,34 @@ test.describe('desktop polish: cards and panels', () => {
       await noHorizontalScroll(page);
     });
 
+  test('disclosures show one marker that turns when they open', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await open(page, FOUNDING);
+    const marker = (sel: string): Promise<{ w: string; clip: string; list: string }> =>
+      page.locator(sel).evaluate((el) => {
+        const before = getComputedStyle(el, '::before');
+        return { w: before.width, clip: before.clipPath, list: getComputedStyle(el).listStyleType };
+      });
+    const note = '#founding-banner summary';
+    await expect(page.locator(note)).toBeVisible();
+    const closed = await marker(note);
+    expect(closed.w).toBe('8px');
+    expect(closed.clip).toContain('polygon');
+    expect(closed.list).toBe('none');
+    await page.locator(note).click();
+    const opened = await marker(note);
+    expect(opened.clip).toContain('polygon');
+    expect(opened.clip).not.toBe(closed.clip);
+    // the marker sits left of the tag, on the card's text edge
+    expect(
+      Math.abs((await box(page, note)).x - (await textLeft(page, '#founding-hint'))),
+    ).toBeLessThanOrEqual(1);
+    await openWorld(page);
+    const advanced = await marker('.world-advanced summary');
+    expect(advanced.w).toBe('8px');
+    expect(advanced.clip).toBe(closed.clip);
+  });
+
   for (const vp of SIZES)
     test(`${vp.w}x${vp.h}: the tutorial tracker sits right of the Tools panel, never under it`, async ({
       page,

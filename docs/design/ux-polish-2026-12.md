@@ -40,6 +40,7 @@ Severity: **B** broken, **C** confusing, **R** cramped or inconsistent, **P** po
 | 13 | R | **Boxes inside the box.** Each group of the Tools panel (Pheromone, Room colour, Ants in this nest) is a bordered fieldset inside the bordered panel, which costs 16 px of width in a 256 px panel. | `brush-1280x800-dark-en`, `room-…` | A group is a titled rule: the legend sits on a hairline at the panel edge and the controls use the full width. | done |
 | 14  | P   | **The view bar is one undivided row** of 11 controls (overlays, view, camera, fit, help, scale).                                                                                                                                                                                                                            | `nest-…`                                                | Group rules need wrap-safe markup (a wrapper per group). Spec in section 6.                                                                                                           | open            |
 | 15 | B | **From 1440 px the mission slot starts 8 px under the Tools panel.** The slot is at a fixed `left: 288px`, the panel is `--left-w` wide (288 px at 1440, 300 px at 1500 and up). | `founding-1440x900-dark-en` (panel 8 to 296 px, slot from 288 px) | The slot starts at `--left-w` plus the gutters. Geometry test with the tutorial tracker at four sizes. | done |
+| 16 | C | **Three of four disclosures have no marker.** "Cell details" (room card), "Advanced" (World dialog) and the field-guide note are flex rows, which drops the native triangle; "Soil key" shows the browser's own. | `room-…`, `world-…`, `founding-…` | One CSS marker on every desktop disclosure, pointing right when closed and down when open. | done |
 
 ## 2. Direction
 
@@ -123,7 +124,9 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
    `lane/activity-dock`) the collapsed Colony chip spans the column while the card is under it.
 7. **Tools panel** (`style.css`): groups are titled rules, not boxes in the box; the mission slot
    (`menu.css`) starts right of the panel at every width.
-8. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
+8. **Disclosures** (`style.css`): one marker for "Cell details", "Advanced", "Soil key" and the
+   field-guide note.
+9. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
 
 ## 4. Checks
 
