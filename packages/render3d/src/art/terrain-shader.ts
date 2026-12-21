@@ -127,7 +127,13 @@ void main() {
   vec2 cell = floor(uv * uCells);
   // per-cell brightness: hard 2 cm blocks far away and on low, blended into soft blotches up close
   float cv = hash21(cell);
-  if (fade > 0.0) cv = mix(cv, texture2D(uArt, uv * uCells * vec2(${f(1 / ART_W)}, ${f(1 / ART_H)})).a, fade);
+  // one fetch of the baked art texture serves both: the blotch noise (alpha, by ground cell) on
+  // top, the soil cut (rgb, by cm along and below) on the block's side
+  float below = vTop - vW.z;
+  float along = vW.x + vW.y;
+  vec2 cutUv = vec2(along * ${f(1 / ART_W)}, min(below, ${f(ART_DEPTH_CM - 1)}) * ${f(1 / ART_DEPTH_CM)});
+  vec4 art = texture2D(uArt, mix(uv * uCells * vec2(${f(1 / ART_W)}, ${f(1 / ART_H)}), cutUv, step(0.001, vEdge)));
+  cv = mix(cv, art.a, fade);
   col *= 0.95 + 0.1 * cv;
   if (fade > 0.0) {
     vec2 g = uGrain[kind];
@@ -141,11 +147,8 @@ void main() {
     // the cut side of the soil block: a turf lip, then the baked cut (art/soil-texture.ts: dark
     // topsoil with a wavy lower edge, paler subsoil with faint strata and stones), darker
     // towards the table
-    float below = vTop - vW.z;
-    float along = vW.x + vW.y;
-    vec4 cut = texture2D(uArt, vec2(along * ${f(1 / ART_W)}, min(below, ${f(ART_DEPTH_CM - 1)}) * ${f(1 / ART_DEPTH_CM)}));
-    vec3 soil = mix(uSoilSub, uSoilTop, cut.r) * (cut.g * ${f(ART_GAIN)});
-    soil = mix(soil, uEdge, cut.b * 0.5);
+    vec3 soil = mix(uSoilSub, uSoilTop, art.r) * (art.g * ${f(ART_GAIN)});
+    soil = mix(soil, uEdge, art.b * 0.5);
     col = mix(soil, col * 0.84, 1.0 - smoothstep(0.3, 0.7, below));
     light = (uAmbient + uSun * vWall) * (1.0 - 0.3 * smoothstep(0.6, 1.0, vEdge));
     shade = 0.0;

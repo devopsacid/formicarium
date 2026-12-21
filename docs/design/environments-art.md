@@ -253,9 +253,10 @@ shade map of section 4a stands in for it on every preset.
   with a wavy lower edge, then paler subsoil with faint strata and a few stones, darker over the
   last 40 % towards the table. The cut is baked once into a 128 x 64 RGBA texture
   (`soil-texture.ts`: topsoil share, brightness, stones; its alpha is the blotch noise of section
-  2.4) that repeats every 128 cm along the side, so the fragment shader pays one fetch for it. Each side is lit by the sun on its outward normal. Colours per biome
+  2.4) that repeats every 128 cm along the side; the fragment shader pays one fetch for both.
+  Each side is lit by the sun on its outward normal. Colours per biome
   and theme are `BLOCK_COLORS` (loam over clay, humus, loess, rubble).
-- **Table shadow.** One transparent quad at the block's foot: a tight contact shade all round
+- **Table shadow.** One transparent frame of eight triangles round the block's foot (`tableRing`): a tight contact shade all round
   (14 cm) and a softer cast shadow (46 cm) offset away from the sun by the side's height; alpha
   0.36 of `#5a4a30` on paper, 0.55 of black on night soil (hardly visible there, by design). Nothing
   is drawn under the block itself, so the cut-away nest view looks into clear space.
@@ -316,6 +317,22 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   | 20,000 ants, medium, default view | 0.88-0.90 / 1.34-1.54 | 0.90-0.92 / 1.34-1.47 | 8 | 17.6 k / 17.6 k |
   | 20,000 ants, high, default view | 0.94-0.95 / 1.64-1.67 | 1.10-1.12 / 1.75-1.89 | 10 | 60.0 k / 60.1 k |
   | close at the nest, high (ant mesh) | 1.00-1.01 / 1.97-2.27 | 1.05-1.07 / 2.33-2.56 | 10 | 44.8 k / 44.4 k |
+
+- Measured again for the design-world lane (2026-12-21, this host, software GL, 1280 x 800,
+  Chromium, `medium`, load average 14 to 26 from other lanes, before = `1bebd9b`, each value one
+  run's median, runs alternated):
+
+  | View | what | before | after | draw calls | triangles |
+  | --- | --- | --- | --- | --- | --- |
+  | 5,000 ants (`bench-20k&ants=5000`), default | render CPU ms (`lastRenderMs`) | 6.5, 3.8, 9.3 | 4.5, 2.6, 3.1 | 4 / 6 | 50.7 k / 51.6 k |
+  | 5,000 ants, close at the nest | render CPU ms | 5.2, 1.6, 1.9 | 5.8, 1.7, 1.6 | 5 / 7 | 38.3 k / 39.2 k |
+  | 5,000 ants, default | render + raster ms (`readPixels`) | 205 to 295 | 221 to 331 | | |
+  | forest, default | render + raster ms | 159 to 243 | 224 to 251 | 10 / 11 | 36.9 k / 39.9 k |
+
+  The JS cost did not move. The software rasteriser's cost is up by about a tenth, inside the
+  run-to-run spread: one more texture fetch for the shade and one for the art texture, and the
+  props that `medium` used to thin away. The two extra draw calls of the flat world are the table
+  frame and the entrance crater. Close up the cover adds about 6 k triangles in the forest.
 
   Budget 8 ms CPU, about 15 draw calls, 1.5 M triangles at high: met. The grain and the water
   shader cost fragment work on the GPU, which this host does not measure; `low` turns the grain off.

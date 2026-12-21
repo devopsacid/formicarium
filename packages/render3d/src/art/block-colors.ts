@@ -64,3 +64,35 @@ export function fixtureColor(theme: CanvasTheme, mesh: PropMesh): number | null 
   const t = FIXTURE_COLORS[theme] ?? FIXTURE_COLORS.dark;
   return mesh === 'planter' ? t.planter : mesh === 'drum' ? t.drum : null;
 }
+
+/**
+ * The table shadow's mesh: a frame `margin` wide round the world rectangle at height `z`, in scene
+ * space (y mirrored), eight triangles wound counter-clockwise seen from above. A frame, not a
+ * quad: nothing is rasterised under the block, where the shadow could never show.
+ */
+export function tableRing(
+  worldW: number,
+  worldH: number,
+  margin: number,
+  z: number,
+): { positions: number[]; index: number[] } {
+  const m = margin;
+  const positions = [
+    // outer corners, clockwise from the top left
+    ...[-m, m, z],
+    ...[worldW + m, m, z],
+    ...[worldW + m, -worldH - m, z],
+    ...[-m, -worldH - m, z],
+    // the world's corners, in the same order
+    ...[0, 0, z],
+    ...[worldW, 0, z],
+    ...[worldW, -worldH, z],
+    ...[0, -worldH, z],
+  ];
+  const index: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const n = (k + 1) % 4;
+    index.push(k, 4 + k, 4 + n, k, 4 + n, n);
+  }
+  return { positions, index };
+}

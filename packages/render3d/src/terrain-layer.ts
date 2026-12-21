@@ -49,6 +49,7 @@ import {
   fillCoverTints,
   type CoverSet,
 } from './art/ground-cover.ts';
+import { tableRing } from './art/block-colors.ts';
 import { applyLook } from './art/look.ts';
 import { ART_H, ART_W, bakeArtTexture } from './art/soil-texture.ts';
 import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
@@ -280,31 +281,11 @@ export class TerrainLayer {
     (u['uFeature'] as { value: unknown }).value = f;
     (u['uOverlay'] as { value: unknown }).value = this.overlayTex;
     (u['uShade'] as { value: unknown }).value = sh;
-    // the table under the block: a quad a shadow's reach wider than the world, at the block's foot
-    const m = TABLE_SHADOW_CM * 1.6;
+    // the table under the block: a frame a shadow's reach wide round the world, at the block's foot
+    const ring = tableRing(planes.worldW, planes.worldH, TABLE_SHADOW_CM * 1.6, -SKIRT_CM);
     const table = new BufferGeometry();
-    const z = -SKIRT_CM;
-    table.setAttribute(
-      'position',
-      new Float32BufferAttribute(
-        [
-          -m,
-          m,
-          z,
-          planes.worldW + m,
-          m,
-          z,
-          planes.worldW + m,
-          -planes.worldH - m,
-          z,
-          -m,
-          -planes.worldH - m,
-          z,
-        ],
-        3,
-      ),
-    );
-    table.setIndex([0, 2, 1, 0, 3, 2]);
+    table.setAttribute('position', new Float32BufferAttribute(ring.positions, 3));
+    table.setIndex(ring.index);
     this.tableMesh = new Mesh(table, this.tableMat);
     this.tableMesh.frustumCulled = false;
     this.tableMesh.renderOrder = -1;

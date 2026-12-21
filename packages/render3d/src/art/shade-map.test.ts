@@ -3,7 +3,7 @@ import { FeatureKind, type TerrainObject } from '@formicarium/protocol';
 import { sceneLight } from './lighting.ts';
 import { moundSoup, MOUND_CREST, MOUND_INNER, MOUND_OUTER } from './mound-geometry.ts';
 import { SHADOW_MAX_CM, fillShadeMap, stampCapsule } from './shade-map.ts';
-import { blockColors, fixtureColor } from './block-colors.ts';
+import { blockColors, fixtureColor, tableRing } from './block-colors.ts';
 import {
   ART_DEPTH_CM,
   ART_GAIN,
@@ -173,5 +173,32 @@ describe('baked art texture', () => {
     expect(hi).toBeGreaterThan(245);
     expect(sum / (ART_W * ART_H)).toBeGreaterThan(110);
     expect(sum / (ART_W * ART_H)).toBeLessThan(145);
+  });
+});
+
+describe('table shadow frame', () => {
+  it('is eight triangles round the world, facing up, with nothing under the block', () => {
+    const W = 600;
+    const H = 400;
+    const M = 70;
+    const { positions: p, index } = tableRing(W, H, M, -16);
+    expect(p).toHaveLength(8 * 3);
+    expect(index).toHaveLength(8 * 3);
+    let area = 0;
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!].map((i) => [
+        p[i * 3]!,
+        p[i * 3 + 1]!,
+      ]);
+      const cross = (b![0]! - a![0]!) * (c![1]! - a![1]!) - (b![1]! - a![1]!) * (c![0]! - a![0]!);
+      expect(cross).toBeGreaterThan(0); // counter-clockwise seen from above
+      area += cross / 2;
+      const cx = (a![0]! + b![0]! + c![0]!) / 3;
+      const cy = (a![1]! + b![1]! + c![1]!) / 3;
+      // scene y is mirrored: the world is x 0..W, y -H..0
+      expect(cx > 0 && cx < W && cy < 0 && cy > -H).toBe(false);
+    }
+    expect(area).toBeCloseTo((W + 2 * M) * (H + 2 * M) - W * H, 6);
+    for (let i = 2; i < p.length; i += 3) expect(p[i]).toBe(-16);
   });
 });
