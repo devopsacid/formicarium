@@ -10,7 +10,7 @@
     "missAlarmUnits": 10,
     "panicFleeS": 10,
     "panicNestHoldS": 20,
-    "avoidNoEntryUnits": 4,
+    "avoidNoEntryUnits": 2,
     "avoidPatchCellsCount": 3,
     "avoidSiteMaxUnits": 12,
     "avoidTargetS": 210,
