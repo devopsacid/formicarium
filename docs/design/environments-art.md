@@ -11,8 +11,9 @@ and rules here are binding for the code; the code is the source of the values:
 | Terrain grain, soft kind borders, water shader | `packages/render3d/src/art/terrain-shader.ts` |
 | Prop meshes and their shade colours | `packages/render3d/src/art/prop-geometry.ts`, `prop-tints.ts` |
 | Which mesh an object gets, thinning | `packages/render3d/src/props.ts` (`propMeshFor`, `keepMesh`) |
-| Soil block, table shadow, fixture colours (3D only) | `packages/render3d/src/art/block-colors.ts`; shader in `terrain-shader.ts` |
-| Props' ground shade | `packages/render3d/src/art/shade-map.ts` |
+| Soil block, table shadow, fixture colours, the nest section's soil gain (3D only) | `packages/render3d/src/art/block-colors.ts`; shader in `terrain-shader.ts` |
+| Props' and piles' ground shade, the crown shade of a cut tree, the marks' tint in a shadow | `packages/render3d/src/art/shade-map.ts` |
+| Nest section soil (2D, 3D and the soil key) | `packages/render/src/soil-colors.ts` |
 | Ground cover scatter | `packages/render3d/src/art/ground-cover.ts` |
 | Food piles, entrance crater | `packages/render3d/src/pile-geometry.ts`, `art/mound-geometry.ts` |
 | Ant near mesh | `packages/render3d/src/art/ant-mesh.ts` |
@@ -43,6 +44,22 @@ of what it did for the picture (before and after pairs: `/home/claude/share/form
    soil and litter (section 2.2). Dark theme unchanged.
 7. **Texture up close.** Soft blotches instead of 2 cm blocks, and a sparse scatter of grass
    sprigs, leaves and pebbles (sections 2.4, 3c).
+
+### 0a. Second pass, 2026-12-21 (lane design-world2)
+
+Four things the first pass left, fixed in this order (pairs:
+`/home/claude/share/formicarium-m0/design-team/world2/`):
+
+1. **Prey is a dead insect.** The banded pyramid with long legs read as an orange tent with
+   spikes. It is now a caterpillar lying on the P2 diamond (section 3a). Piles throw a soft
+   ground shade (section 4a).
+2. **Trees are cut low.** A 2 to 4 m trunk on a 4 m map left the frame and stood as a pole in the
+   whole-world view (on phones it filled the foreground). Trunks are drawn as sawn stumps 12 cm
+   tall with a pale top, and the crown is a dappled shade on the ground (sections 3 and 4a).
+3. **Marks keep 3:1 inside shadows** in the light theme: trails, the density heat and ants take a
+   deeper tint than the ground there (section 4a). The shadows themselves did not get lighter.
+4. **The nest section uses the block's soil family** (section 3d): dark loam over a muted
+   subsoil, in both themes.
 
 Shape language: low-poly, faceted or softly rounded, no outlines; light always from the upper left
 of the map; every prop a little lighter than the ground in the dark theme and darker in the light
@@ -163,7 +180,7 @@ shade factors that multiply the per-instance albedo, so colours stay in `terrain
 | stone | STONE | icosphere, vertices pushed +-14 % (shared, no cracks), flat bottom, faceted; turned by `variant` | 80 | 0.62 underneath to 1.07 on a slightly warm top |
 | log | LOG segment | 7-sided prism, slight bulge, two caps; as thick as the log's ridge in the height map and 6 % + 0.8 cm wider, lying on the ground under it | 42 | bark sides alternate 1.0 / 0.74; cut ends pale (1.55 centre, 1.15 rim) |
 | root | ROOT | 5-sided tube that tapers to half and arches up out of the soil | 30 | alternate 1.0 / 0.82, darker at the buried end |
-| trunk | TRUNK; LOG point (a stump) | 10-sided grooved column, root flare at the foot (1.38 x), lid | 70 | grooves 0.7, foot 0.7, lid 1.3 |
+| trunk | TRUNK; LOG point (a stump) | 10-sided grooved column, root flare at the foot (1.38 x), sawn top; drawn at most 12 cm tall (`TRUNK_CUT_CM`) | 70 | grooves 0.7, foot 0.7, pale cut top 1.58 centre, 1.2 rim |
 | tuft (`cards`) | TALL_GRASS | seven tapered blades fanned and leaning out, normals leaning up | 7 | 0.55 at the base to 1.25 at the tip |
 | frond | PLANT (not urban) | nine broad leaves arching out and five standing in the middle, each a kite | 28 | 0.55 at the base to 1.22 at the tip, alternate leaves 0.86 |
 | planter | PLANT in the courtyard | tapered terracotta pot with a thick rim and dark soil, a faceted bush on top | 150 | pot 0.82 to 1.12; the bush carries the factors that turn terracotta into olive |
@@ -175,6 +192,15 @@ cells and must read as objects): stones grey-brown, wood warm brown, tufts olive
 straw-gold), plants deeper olive, pots terracotta (`#a77b66` light, `#6e4a3a` dark: a brown-orange
 well under the chroma of prey), bin and bench muted grey-green (`#8d9886` / `#4e574b`). Each object
 varies +-9 % by its `variant` byte.
+
+**Cut trees** (2026-12-21, `props.ts` `TRUNK_CUT_CM`, `propViewHeight`). The sim's trunks are 2 to
+4 m tall; the mesh is cut at 12 cm in every world, preset and view. Chosen over fading or clipping
+props near the camera: the world is already a cut block of soil, so a cut tree belongs to the same
+picture; a cut is the same from every camera angle and on phones, where a fade would change while
+orbiting; and it costs nothing per frame (a fade needs transparency or a per-frame test per prop,
+which the software rasteriser pays for). The tree is still told: a grooved stump with a root flare
+and a pale sawn top, and the dappled shade of its crown on the ground (section 4a). Stumps (LOG
+points) lower than the cut keep their height. Walls are not cut (section 8, decision 8).
 
 **Thinning** (`keepMesh`): the quality preset thins only the tufts (`propDensity`). Every other
 prop is also a bump in the height map, and a bump without its mesh is a bare stepped ridge.
@@ -188,9 +214,17 @@ exact; the light is baked from the upper left.
 - **Sugar: a drop of syrup.** Low dome (height 0.5 of the radius), 24 x 6 facets, fill x (0.62 to
   0.98) by the baked light, one white glint near the top, and a pale glow low on the side away from
   the light (a translucent drop gathers light there).
-- **Prey: a dead beetle.** A diamond shell in four bands (alternate bands x 0.8, four faces x 0.62
-  to 1.0), height 0.5; six jointed legs, a small head and two feelers lying on the ground, in the
-  fill colour x 0.5. 63 triangles.
+- **Prey: a dead caterpillar** (2026-12-21; before, a banded pyramid with six long legs, which read
+  as a tent with spikes). The P2 marker lies flat: the diamond with the rim colour as a band 16 %
+  wide and the fill colour x 0.48 as a mat that rises 0.12 to its middle (so uneven ground does not
+  cut it). On it lies the insect along the diamond's long axis, head to the east: six body segments
+  (a swept arch, swelling at each segment and pinched to 80 % at each joint, slightly bowed), in
+  the pure fill colour on the lit back and x 0.5 down the flanks, joints x 0.45 as dark grooves,
+  alternate segments x 0.88; a small faceted head and a pair of short legs under every segment in
+  the fill colour x 0.2. No white in the body: the vermillion hue is the cue. Nothing leaves the
+  diamond, so the footprint is the 2D marker's. 176 triangles, one draw call for all prey piles;
+  the whole shape scales with the stock left, as before.
+- Both kinds stamp a contact patch and a short shadow into the shade map (section 4a).
 
 ### 3b. Nest entrance
 
@@ -220,6 +254,22 @@ Sprigs are the tuft or plant colour moved 35 % towards their ground, leaves the 
 50 %, pebbles the stone colour moved 30 % (pure wood brown peppered the far view with dark dots);
 +-12 % per instance. Presets: none on `low`, 50 % on `medium`, all on `high`; at most 4,000
 instances per mesh. A flat test world (no terrain message) gets none.
+
+### 3d. Nest section soil
+
+The cut-away section (3D), the 2D nest view and the soil key share `SOIL_COLORS`
+(`packages/render/src/soil-colors.ts`). Since 2026-12-21 the solids are the soil family of the
+block's side: topsoil `#402c1a` (dark loam), clay `#7a5b3b` (muted subsoil; was the orange
+`#a8662f`), sand `#c4ad7c` (pale earth; was the yellow `#e0cb83`), loose `#8e8068`, stone
+`#9da0a6`, root `#1d5e46`, wood `#6e4228`, bedrock unchanged. Lightness ranks are as before
+(bedrock, topsoil, root, clay, loose, stone, sand; every step more than 8/255 in luminance), so the
+colour-blind rule and each material's pattern hold. Dug air, sky, department tints, room outlines
+and climate fills did not change.
+
+In 3D the section's soil is scaled by `SLICE_SOIL_GAIN` (x 0.82 on night soil, x 1.15 on paper)
+so it sits beside the block's side in that theme; outlines and climate fills are applied after the
+gain and keep their colours. The grains of sand in clay are sim data, not art: they still show as
+a fine speckle, now of two near browns.
 
 ## 4. Light (3D)
 
@@ -266,10 +316,23 @@ shade map of section 4a stands in for it on every preset.
   and a cast shadow `height / tan(sun elevation)` long, at most 26 cm, with a 2.6 cm soft rim;
   strengths per mesh are `SHADE_STRENGTH` (stone 0.62 / 0.8, tuft 0.3 / 0.26). Restamped on a
   world, prop-density or biome change. The sun's height is the biome's, so courtyard shadows are
-  the longest and steppe ones the shortest. Known limit: in a full-strength shadow in the light
-  theme, home trail, no-entry and colony A fall under 3:1 (ground x 0.78, the same factor as the
-  steepest hillshade); the patches are a few cm wide. Reusable: `stampCapsule` is exported for a
-  later lane's moving shadows (a bird) or new props.
+  the longest and steppe ones the shortest. Reusable: `stampCapsule` is exported for a later
+  lane's moving shadows (a bird) or new props.
+- **Food piles** (2026-12-21). A pile stamps a contact patch (0.5) and a short cast shadow (0.55)
+  by its footprint and height (`stampPileShade`). The props' shade is kept in a base buffer; a
+  `world` message copies it and stamps the piles over it only when a pile's place or size changed
+  (`TerrainLayer.setPileShade`), so a pile's shadow shrinks with it and nothing runs per frame.
+- **Crown shade** (2026-12-21). A TRUNK taller than the cut stamps nine soft patches inside 4.5
+  trunk radii (at most 60 cm), pushed away from the sun, each at most 0.42 dark, placed by the
+  object's `variant` (no state).
+- **Marks in a shadow** (2026-12-21, `markShadeTint`). Light theme: the pheromone overlay, the
+  density heat and the ants are multiplied by the shade tint to the power 1.5 (ground: power 1),
+  mixed in by the shade value like the ground's tint. A shadow darkens the ground, and marks that
+  are darker than the ground then lost contrast: at full shade the minimum over the walkable
+  kinds was home trail 1.99, no-entry 1.70, colony A 1.78; it is now 3.72, 3.36 and 3.50 (ants
+  5.88 to 6.77), and at least 3:1 at every shade depth (tested). The ground's shade is as deep as
+  before. Dark theme: marks are lighter than the ground and are not tinted, so a shadow raises
+  their contrast. Predators' moving shadows get the same rule for free by stamping the shade map.
 
 ## 5. Ants (3D near mesh)
 
@@ -334,6 +397,26 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   props that `medium` used to thin away. The two extra draw calls of the flat world are the table
   frame and the entrance crater. Close up the cover adds about 6 k triangles in the forest.
 
+- Measured for the second pass (design-world2, 2026-12-21, this host, software GL, 1280 x 800,
+  Chromium, `medium`, light theme, load average 22 to 24 from other lanes, before = `af10a02`, each
+  value one run's median of 24 frames, runs alternated):
+
+  | View | what | before | after | draw calls | triangles |
+  | --- | --- | --- | --- | --- | --- |
+  | 5,000 ants (`bench-20k&ants=5000`), default | render + raster ms (`readPixels`) | 584, 646, 570 | 770, 646, 626 | 7 / 7 | 30.5 k / 30.5 k |
+  | 5,000 ants, default | render CPU ms (`lastRenderMs`) | 4.1, 3.7, 3.8 | 5.3, 3.2, 3.6 | | |
+  | 5,000 ants, close at the nest | render + raster ms | 2093, 791, 1212 | 1260, 843, 1100 | 8 / 8 | 69.0 k / 69.0 k |
+  | 5,000 ants, close at the nest | render CPU ms | 12.6, 2.9, 4.1 | 8.8, 4.1, 4.5 | | |
+  | forest, default | render + raster ms | 765, 672 | 630, 672 | 11 / 11 | 34.2 k / 34.9 k |
+  | garden, default | render + raster ms | 505, 497 | 392, 546 | 11 / 11 | 24.0 k / 24.4 k |
+
+  No difference outside the run-to-run spread, which was wide at this load. No draw call and no
+  texture was added; the prey mesh has about 110 more triangles per pile and the trunk mesh is the
+  same. One thing was caught by this measurement: the first version read the shade map in the ant
+  vertex shader (one more fetch per vertex), and the 5,000-ant views came out 11 to 33 % slower in
+  both of two alternated runs. The shade now rides in the ant's style word, looked up on the CPU
+  when the ants are packed (one byte read per ant, no allocation).
+
   Budget 8 ms CPU, about 15 draw calls, 1.5 M triangles at high: met. The grain and the water
   shader cost fragment work on the GPU, which this host does not measure; `low` turns the grain off.
 
@@ -348,6 +431,11 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   preset; and the constructor now applies its `theme` option to the terrain (before, a renderer made
   with `theme: 'light'` drew the dark palette until the first `setTheme`).
 - `packages/render3d/src/props.ts`: stones are turned by their `variant` byte.
+- 2026-12-21 (design-world2): the shared uniforms carry `uShade` and `uMarkShade` (terrain and ant
+  shaders); `decor-layer.ts` lists the surface piles (`pileShade`) and `renderer3d.ts` hands them
+  to `TerrainLayer.setPileShade` after each `setWorld`; `nest-layer.ts` takes the theme
+  (`uSoilGain` of `SLICE_FS`); `pile-geometry.ts` `buildPyramid` became `buildPrey`. Palette values
+  only in `packages/render/src/soil-colors.ts`. No protocol, sim or data change.
 - 2026-12-21 (design-world): `props.ts` chooses the mesh per object (`propMeshFor`, with the biome)
   and thins only tufts (`keepMesh`); `terrain-layer.ts` owns the shade texture, the table quad and
   the two cover meshes and rebuilds them on a world, biome or preset change; `shaders.ts` (terrain
@@ -362,21 +450,27 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
    luminance 0.032: the dark 3D view is a night scene. Relaxing colony B and prey fill to 2.5:1
    (they are ant bodies and piles with rims and shapes) would allow grounds up to about 0.05 and a
    visibly lighter dark theme.
-2. **Food piles in 3D** (a dome and a pyramid since an earlier lane; redrawn 2026-12-21 as a drop
-   and a beetle shell, section 3a). Open: whether prey should turn by pile so the shells do not all
-   face east, and whether a pile should throw a ground shadow (it changes size as it is eaten, so
-   it would restamp the shade map on those `world` messages).
+2. **Food piles in 3D** (a drop and, since the second pass of 2026-12-21, a caterpillar on the
+   diamond, section 3a; piles throw a ground shade). Open: whether prey should turn by pile so
+   the caterpillars do not all face east (the diamond would stay), and whether the mat inside the
+   diamond should stay (it keeps the 2D marker's shape in the far view) or give way to a bare rim.
 3. **Mound art**: the entrance crater (section 3b) uses `moundViewScale`; a wood-ant thatch mound
    as a prop of its own still waits for the sim to describe one.
 4. **Light-theme colour** (2026-12-21): the greener, warmer light grounds are a visible change of
    the P2 "paper notebook" look in 2D as well. Every contrast threshold holds; say so if the paler
    paper was preferred.
-5. **The nest section** is still the flat per-cell soil colours of `soil-colors.ts`, the same
-   bright browns in both themes; a dark-theme soil palette and softer grain belong to a nest-art
-   lane.
+5. **The nest section** uses the block's soil family since 2026-12-21 (section 3d); the 2D nest
+   view and the soil key changed with it, because they share the table. Still open: the per-cell
+   speckle of sand grains in clay is sim data drawn one texel per cell; softening it (a blended
+   section texture) belongs to a nest-art lane.
 6. **Sky and time of day.** The page background is the UI token and stays flat; neither renderer
    draws day and night or seasons yet, so this lane added none (they would need the sim's clock
    and season as view inputs: a spec for frontend-dev, not an art change).
-7. **Predators** (planned): reuse `stampCapsule` for a moving bird shadow, `createPropMaterial`
+7. **Predators** (planned): a predator's ground shadow is a `stampPileShade`-style stamp over the
+   base buffer (`TerrainLayer.setPileShade` shows the pattern: restamp only on change), marks
+   under it keep their contrast by `markShadeTint`; reuse `stampCapsule` for a moving bird shadow, `createPropMaterial`
    and the shade-factor convention of `prop-geometry.ts` for spider and beetle meshes, and
    `FIXTURE_COLORS` as the place for colours that are no ground kind.
+8. **Tall walls.** The courtyard's house walls stand metres tall like the trunks did and leave
+   the frame at the default camera. They were not cut in the second pass (a house wall cut at
+   knee height changes what the courtyard reads as): the owner's call.
