@@ -19,7 +19,13 @@ import { StubPredatorsBackend } from './stub-predators-backend.ts';
 const CAP = 256;
 function make(predators = true): { b: StubPredatorsBackend; slot: SlotViews; agg: Int32Array } {
   const b = new StubPredatorsBackend();
-  b.init({ seed: 1, scenario: 'stub:predators', data: new ArrayBuffer(0), capacity: CAP, predators });
+  b.init({
+    seed: 1,
+    scenario: 'stub:predators',
+    data: new ArrayBuffer(0),
+    capacity: CAP,
+    predators,
+  });
   const slot = createSlotViews(new ArrayBuffer(slotByteLength(CAP)), 0, CAP);
   return { b, slot, agg: new Int32Array(768) };
 }
@@ -42,14 +48,23 @@ function rows(b: StubPredatorsBackend, slot: SlotViews, agg: Int32Array) {
   b.writeSnapshot(slot);
   b.writeAggregates(agg);
   const panel = readPredatorPanel(agg);
-  return { panel, rows: Array.from({ length: panel.hwm }, (_, i) => readAnimalRow(slot.animals, i)) };
+  return {
+    panel,
+    rows: Array.from({ length: panel.hwm }, (_, i) => readAnimalRow(slot.animals, i)),
+  };
 }
 
 describe('stub:predators backend (ADR-015 section 9, stub plan)', () => {
   it('is made by the stub factory and reports the run flag', () => {
     const b = createStubBackend('stub:predators');
     expect(b).toBeInstanceOf(StubPredatorsBackend);
-    b.init({ seed: 1, scenario: 'stub:predators', data: new ArrayBuffer(0), capacity: CAP, predators: true });
+    b.init({
+      seed: 1,
+      scenario: 'stub:predators',
+      data: new ArrayBuffer(0),
+      capacity: CAP,
+      predators: true,
+    });
     expect(b.predators).toBe(true);
     const off = new StubPredatorsBackend();
     off.init({ seed: 1, scenario: 'stub:predators', data: new ArrayBuffer(0), capacity: CAP });
@@ -139,16 +154,20 @@ describe('stub:predators backend (ADR-015 section 9, stub plan)', () => {
     const { b, slot, agg } = make();
     runTo(b, 1764 + 10); // daylight
     for (let i = 0; i < 3; i++) place(b, AnimalKind.JUMPING_SPIDER, 100 + i * 10, 80);
-    let { panel, rows: r } = rows(b, slot, agg);
+    const first3 = rows(b, slot, agg);
+    let panel = first3.panel;
+    const r = first3.rows;
     expect(panel.placedAlive).toBe(3);
     expect(r.filter((x) => (x.flags & AnimalRowFlag.PLACED) !== 0)).toHaveLength(3);
     const first = r.find((x) => (x.flags & AnimalRowFlag.PLACED) !== 0);
     expect(first?.kind).toBe(AnimalKind.JUMPING_SPIDER);
     // it walks a 6 cm circle round the drop point
-    expect(Math.hypot((first?.posX ?? 0) - 100 * PU_PER_CM, (first?.posY ?? 0) - 80 * PU_PER_CM)).toBeLessThanOrEqual(6 * PU_PER_CM + 2);
+    expect(
+      Math.hypot((first?.posX ?? 0) - 100 * PU_PER_CM, (first?.posY ?? 0) - 80 * PU_PER_CM),
+    ).toBeLessThanOrEqual(6 * PU_PER_CM + 2);
     expect(panel.placeRefusedCum).toBe(0);
     place(b, AnimalKind.GROUND_BEETLE, 130, 80);
-    ({ panel, rows: r } = rows(b, slot, agg));
+    panel = rows(b, slot, agg).panel;
     expect(panel.placedAlive).toBe(3);
     expect(panel.placeRefusedCum).toBe(1);
     expect(panel.placeRefusedWhy).toBe(PlaceRefusal.LIMIT);
@@ -186,7 +205,11 @@ describe('stub:predators backend (ADR-015 section 9, stub plan)', () => {
     runTo(b, start + 3600 + 60);
     const out = rows(b, slot, agg);
     r = out.rows;
-    expect(r.filter((x) => (x.flags & AnimalRowFlag.ALIVE) !== 0 && (x.flags & AnimalRowFlag.PLACED) !== 0)).toHaveLength(0);
+    expect(
+      r.filter(
+        (x) => (x.flags & AnimalRowFlag.ALIVE) !== 0 && (x.flags & AnimalRowFlag.PLACED) !== 0,
+      ),
+    ).toHaveLength(0);
     expect(out.panel.placedAlive).toBe(0);
   });
 
@@ -197,7 +220,14 @@ describe('stub:predators backend (ADR-015 section 9, stub plan)', () => {
     expect(panel.enabled).toBe(false);
     expect(panel.hwm).toBe(0);
     expect(panel.birdState).toBe(BirdState.NONE);
-    const intent: Intent = { kind: 'placePredator', animal: 1, x: 10, y: 10, tick: b.nextTick, seq: 1 };
+    const intent: Intent = {
+      kind: 'placePredator',
+      animal: 1,
+      x: 10,
+      y: 10,
+      tick: b.nextTick,
+      seq: 1,
+    };
     expect(b.applyIntent(intent)).toBe(false);
   });
 });

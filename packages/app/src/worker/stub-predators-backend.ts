@@ -124,7 +124,8 @@ export class StubPredatorsBackend extends StubV2Backend {
     if (animal === AnimalKind.BIRD) {
       const tod = tick % TICKS_PER_DAY;
       if (tod < DAY_START || tod >= DAY_END) return this.refuse(PlaceRefusal.NIGHT);
-      if (this.birdPhase(tick).state !== BirdState.NONE) return this.refuse(PlaceRefusal.BIRD_ACTIVE);
+      if (this.birdPhase(tick).state !== BirdState.NONE)
+        return this.refuse(PlaceRefusal.BIRD_ACTIVE);
       this.placedBird = { x, y, startTick: tick };
       return;
     }
@@ -151,7 +152,13 @@ export class StubPredatorsBackend extends StubV2Backend {
   }
 
   /** Bird event at `tick`: the placed visit if any, else the wild one. */
-  private birdPhase(tick: number): { state: number; phaseTicks: number; start: number; x: number; y: number } {
+  private birdPhase(tick: number): {
+    state: number;
+    phaseTicks: number;
+    start: number;
+    x: number;
+    y: number;
+  } {
     const pb = this.placedBird;
     if (pb !== null) {
       const r = tick - pb.startTick;

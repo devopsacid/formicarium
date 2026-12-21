@@ -151,8 +151,6 @@ export interface HudState {
   predatorReasonOpen: boolean;
   /** The kind the Predator tool lets loose (`AnimalKind`, 1..4). */
   predatorKind: number;
-  /** Sim tick of the newest status, for the day and night the bird button depends on. */
-  predatorTick: number;
   /** Night fraction of the biome (`light.nightFraction`) the bird rule reads. */
   predatorNightFraction: number;
   /** This build can run predators: the World dialog shows the switch for the worlds that have one. */
@@ -240,7 +238,6 @@ export const initialHudState: HudState = {
   predators: 'hidden',
   predatorReasonOpen: false,
   predatorKind: 1,
-  predatorTick: 0,
   predatorNightFraction: 0.49,
   predatorsOffered: false,
   draftPredators: true,

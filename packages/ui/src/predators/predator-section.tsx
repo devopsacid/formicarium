@@ -15,11 +15,7 @@ export function PredatorSection(props: { panel: ColonyPanel; predators: Predator
     total: panel.deathsCum[DeathCause.PREDATION] ?? 0,
   });
   return (
-    <section
-      class="colony-section"
-      id="colony-predators"
-      aria-labelledby="colony-predators-title"
-    >
+    <section class="colony-section" id="colony-predators" aria-labelledby="colony-predators-title">
       <div class="colony-section-head">
         <h3 id="colony-predators-title">{t('predator.panel.title')}</h3>
       </div>

@@ -40,7 +40,14 @@ export interface ColonyStore {
 }
 
 export function createColonyStore(initial: Partial<ColonyState> = {}): ColonyStore {
-  let state: ColonyState = { panel: null, open: false, history: [], where: null, predators: null, ...initial };
+  let state: ColonyState = {
+    panel: null,
+    open: false,
+    history: [],
+    where: null,
+    predators: null,
+    ...initial,
+  };
   const listeners = new Set<(s: ColonyState) => void>();
   return {
     get: () => state,

@@ -16,7 +16,12 @@ import type { SimBackend } from './backend.ts';
 
 const CAP = 512;
 
-function loop(factory: () => SimBackend): { worker: WorkerLike; host: SimHost; sent: ToWorker[]; advance(ms: number): void } {
+function loop(factory: () => SimBackend): {
+  worker: WorkerLike;
+  host: SimHost;
+  sent: ToWorker[];
+  advance(ms: number): void;
+} {
   const clock = { t: 0 };
   const sent: ToWorker[] = [];
   const worker: WorkerLike = {
@@ -49,10 +54,13 @@ describe('validateIntentPayload placePredator', () => {
   const world = { widthPu: 300 * PU_PER_CM, heightPu: 200 * PU_PER_CM };
   it('accepts a slice 1 kind inside the world', () => {
     for (const animal of [1, 2, 3, 4])
-      expect(validateIntentPayload({ kind: 'placePredator', animal, x: 5, y: 9 }, world)).toBeNull();
+      expect(
+        validateIntentPayload({ kind: 'placePredator', animal, x: 5, y: 9 }, world),
+      ).toBeNull();
   });
   it('refuses an unknown kind, a fraction and a point outside the world', () => {
-    const bad = (p: object): string | null => validateIntentPayload({ kind: 'placePredator', animal: 1, x: 5, y: 9, ...p }, world);
+    const bad = (p: object): string | null =>
+      validateIntentPayload({ kind: 'placePredator', animal: 1, x: 5, y: 9, ...p }, world);
     expect(bad({ animal: 0 })).not.toBeNull();
     expect(bad({ animal: 5 })).not.toBeNull();
     expect(bad({ animal: 1.5 })).not.toBeNull();
@@ -73,13 +81,22 @@ describe('init.predators and ready.predators', () => {
       predators: true,
     });
     const init = l.sent.find((m) => m.type === 'init');
-    expect(init).toMatchObject({ type: 'init', protocolVersion: PROTOCOL_VERSION, predators: true });
+    expect(init).toMatchObject({
+      type: 'init',
+      protocolVersion: PROTOCOL_VERSION,
+      predators: true,
+    });
     expect(c.predators).toBe(true);
   });
 
   it('a client that does not ask gets a run without predators, and no flag in init', async () => {
     const l = loop(() => new StubPredatorsBackend());
-    const c = await SimClient.create({ worker: l.worker, mode: 'copy', capacity: CAP, scenario: 'stub:predators' });
+    const c = await SimClient.create({
+      worker: l.worker,
+      mode: 'copy',
+      capacity: CAP,
+      scenario: 'stub:predators',
+    });
     expect(l.sent.find((m) => m.type === 'init')).not.toHaveProperty('predators');
     expect(c.predators).toBe(false);
   });

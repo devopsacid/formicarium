@@ -65,7 +65,7 @@ export interface TutorialFacts {
   /** True while the app still has an automatic camera framing to apply (a phone's first view). */
   cameraFraming: boolean;
   camera: { cx: number; cy: number; zoom: number; viewWcm: number };
-  tool: 'pan' | 'brush' | 'inspect' | 'blueprint';
+  tool: 'pan' | 'brush' | 'inspect' | 'blueprint' | 'predator';
   brushType: number;
   overlays: readonly number[];
   /** Pile stock by pile index (aggregate word 8 + i). */
@@ -74,7 +74,7 @@ export interface TutorialFacts {
   piles: readonly { x: number; y: number; r: number }[];
   strokes: readonly AckedStroke[];
   speedIntents: readonly SpeedIntent[];
-  inspectOpen: { kind: 'entity' | 'pile' | 'zone' | 'cell' | 'ground' | 'room' } | null;
+  inspectOpen: { kind: 'entity' | 'pile' | 'zone' | 'cell' | 'ground' | 'room' | 'animal' } | null;
   savesPanelOpen: boolean;
   savedToasts: number;
   war: WarPanel | null;

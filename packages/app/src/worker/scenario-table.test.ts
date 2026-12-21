@@ -129,7 +129,8 @@ describe('scenario table (main thread copy of data facts)', () => {
       expect(predatorsSwitchOf(id), id).toBe('on');
     for (const id of ['trail-toy', 'tutorial-meadow', 'm1-colony', 'm2-nest', 'war-duel'])
       expect(predatorsSwitchOf(id), id).toBe('hidden');
-    for (const s of ENV_SCENARIO_TABLE.filter((x) => !x.app)) expect(predatorsSwitchOf(s.id)).toBe('hidden');
+    for (const s of ENV_SCENARIO_TABLE.filter((x) => !x.app))
+      expect(predatorsSwitchOf(s.id)).toBe('hidden');
     expect(predatorsSwitchOf('stub:predators')).toBe('on');
     expect(predatorsSwitchOf('stub:500')).toBe('hidden');
   });

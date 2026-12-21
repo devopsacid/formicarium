@@ -115,8 +115,12 @@ describe('animal target (ADR-015)', () => {
     timer: 0,
   };
   it('is the same target only for the same slot and generation', () => {
-    expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 3 })).toBe(true);
-    expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 4 })).toBe(false);
+    expect(
+      sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 3 }),
+    ).toBe(true);
+    expect(
+      sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 4 }),
+    ).toBe(false);
     expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'entity', id: 1 })).toBe(false);
   });
   it('takes the row, keeps the last one when the animal goes, and forgets it on close', () => {

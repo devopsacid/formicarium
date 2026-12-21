@@ -9,7 +9,7 @@ export function toolStateOf(state: HudState) {
   return predatorToolState({
     predators: state.predators,
     viewLayer: state.viewLayer,
-    tick: state.predatorTick,
+    tick: state.tick,
     nightFraction: state.predatorNightFraction,
   });
 }

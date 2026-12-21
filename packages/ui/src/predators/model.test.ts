@@ -78,7 +78,9 @@ describe('place kinds', () => {
 describe('refusal text', () => {
   it('maps every reason of the sim to a string of the design file', () => {
     setLocale('en');
-    expect(t(refusalKey(PlaceRefusal.GROUND) as never)).toBe('Predators need dry ground to walk on.');
+    expect(t(refusalKey(PlaceRefusal.GROUND) as never)).toBe(
+      'Predators need dry ground to walk on.',
+    );
     expect(t(refusalKey(PlaceRefusal.NIGHT) as never)).toBe('Birds hunt only by day.');
     expect(t(refusalKey(PlaceRefusal.LIMIT) as never)).toBe(
       'Too many predators at once. Wait until one hides.',
@@ -141,7 +143,9 @@ describe('PredatorWatch', () => {
     expect(w.update(panel({ placeRefusedCum: 1, placeRefusedWhy: PlaceRefusal.LIMIT }))).toEqual([
       'predator.refused.limit',
     ]);
-    expect(w.update(panel({ placeRefusedCum: 1, placeRefusedWhy: PlaceRefusal.LIMIT }))).toEqual([]);
+    expect(w.update(panel({ placeRefusedCum: 1, placeRefusedWhy: PlaceRefusal.LIMIT }))).toEqual(
+      [],
+    );
     expect(w.update(panel({ placeRefusedCum: 2, placeRefusedWhy: PlaceRefusal.GROUND }))).toEqual([
       'predator.refused.ground',
     ]);
@@ -221,7 +225,10 @@ describe('pickAnimal', () => {
     words[at + 3] = (r.kind & 0xff) | ((r.state & 0xff) << 8) | ((r.flags & 0xff) << 24);
   };
   put(0, row({ posX: 100 * PU_PER_CM, posY: 100 * PU_PER_CM }));
-  put(1, row({ posX: 130 * PU_PER_CM, posY: 100 * PU_PER_CM, gen: 7, kind: AnimalKind.JUMPING_SPIDER }));
+  put(
+    1,
+    row({ posX: 130 * PU_PER_CM, posY: 100 * PU_PER_CM, gen: 7, kind: AnimalKind.JUMPING_SPIDER }),
+  );
   put(2, row({ posX: 100 * PU_PER_CM, posY: 100 * PU_PER_CM, flags: 0 })); // dead slot, same place
 
   it('finds the nearest living animal inside the radius', () => {

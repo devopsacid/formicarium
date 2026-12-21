@@ -216,7 +216,11 @@ describe('predators parameter (ADR-015 section 6.4)', () => {
     expect(new URLSearchParams(off).get('predators')).toBe('0');
     const unset = worldSearch('', { scenario: 'env-steppe', seed: 3 }, true);
     expect(new URLSearchParams(unset).get('predators')).toBe('1');
-    const toy = worldSearch('?predators=1', { scenario: 'trail-toy', seed: 3, predators: true }, true);
+    const toy = worldSearch(
+      '?predators=1',
+      { scenario: 'trail-toy', seed: 3, predators: true },
+      true,
+    );
     expect(new URLSearchParams(toy).has('predators')).toBe(false);
     const hidden = worldSearch('', { scenario: 'env-steppe', seed: 3, predators: true }, false);
     expect(new URLSearchParams(hidden).has('predators')).toBe(false);

@@ -224,6 +224,7 @@ export class StubV2Backend extends StubBackend {
     super.init({ ...options, scenario: 'stub:0' });
     this.scenarioId = options.scenario;
     this.nextTick = FIXTURE_TICK_A;
+    this.occSent = -1;
     let fixture: SlotViewsV2;
     if (this.variant === 4) {
       const v4 = createSlotViewsV4(buildSnapshotV4Slot(0), 0, FIXTURE_CAPACITY);
@@ -351,14 +352,23 @@ export class StubV2Backend extends StubBackend {
     return encodeSoil(fixtureSoilMessage(kind));
   }
 
+  /** Parity of the soil state the last occupancy message was built for (-1 = none sent). */
+  private occSent = -1;
+
   /**
-   * v4 only: a fixed occupancy for nest 0 that follows the soil fixture's rooms (protocol 7, e2e
-   * and stories): every room holds ids-dependent counts that do not change, so it is sent on
-   * subscribe only.
+   * v4 only: a fixed occupancy for nest 0 that follows the rooms of the soil fixture in the state
+   * the soil is in (protocol 7, e2e and stories). The brood chamber is wider in every second
+   * 10 s of sim time, and the page trusts a row only while its CELLS word equals the room table
+   * of the soil message it holds, so the rows are built from the same state as `readSoil` and sent
+   * again, once, when that state toggles (the host asks every status round, right after
+   * `readSoil`). The counts themselves never change.
    */
   readOccupancy(nest: number, force: boolean): ArrayBuffer | null {
-    if (this.variant !== 4 || nest !== 0 || !force) return null;
-    const rooms = fixtureSoilMessage('full').rooms;
+    if (this.variant !== 4 || nest !== 0) return null;
+    const parity = this.soilParity();
+    if (!force && this.occSent === parity) return null;
+    this.occSent = parity;
+    const rooms = fixtureSoilMessage(parity === 0 ? 'full' : 'full1').rooms;
     const rows = new Int32Array((rooms.length + 1) * OCCUPANCY_ROW_WORDS);
     rows[OccWord.TASK_FIRST] = 2; // row 0 (tunnels): two idle workers walking
     rows[OccWord.IDLE_MILL] = 2;

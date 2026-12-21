@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { pauseSim } from './helpers.ts';
+import { pauseSim, stepTicks } from './helpers.ts';
 
 // Shared by the room card and colony chart specs (lane O3b): a device with a theme and a saved
 // 2D/3D choice, the stub:v4 nest opened in the nest view, and reads of the view host.
@@ -51,8 +51,12 @@ export async function device(
   return { ctx, page: await ctx.newPage() };
 }
 
-/** Open the stub nest in the nest view; skip where nothing can be drawn (no WebGL). */
-export async function openNest(page: Page, view: '2d' | '3d'): Promise<void> {
+/**
+ * Open the stub nest in the nest view; skip where nothing can be drawn (no WebGL). `runTicks`
+ * lets the sim run first: the stub's soil toggles every 100 ticks, and a loaded host takes that
+ * long (or longer) to reach the nest view, so the toggled state has to work as well.
+ */
+export async function openNest(page: Page, view: '2d' | '3d', runTicks = 0): Promise<void> {
   await page.goto(V4);
   await expect(page.locator('#hud')).toBeAttached();
   await expect
@@ -69,6 +73,7 @@ export async function openNest(page: Page, view: '2d' | '3d'): Promise<void> {
     await page.waitForTimeout(500);
     test.skip((await host(page, (h) => h.mode)) !== '3d', 'no WebGL2: the page stays in 2D');
   }
+  if (runTicks > 0) await stepTicks(page, runTicks);
   await page.locator('#btn-view-toggle').click();
   await expect.poll(() => host(page, (h) => h.soilSection), { timeout: 60_000 }).not.toBeNull();
   await pauseSim(page);

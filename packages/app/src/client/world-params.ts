@@ -1,10 +1,6 @@
 import { STUBS_ENABLED } from '../stubs-enabled.ts';
 import { CHAPTERS, isStepId, type ChapterId, type StepId } from '@formicarium/ui';
-import {
-  KNOWN_SCENARIOS,
-  PREDATORS_REAL_ENABLED,
-  predatorsSwitchOf,
-} from './scenario-table.ts';
+import { KNOWN_SCENARIOS, PREDATORS_REAL_ENABLED, predatorsSwitchOf } from './scenario-table.ts';
 
 /** URL parameters that choose the world: `?scenario=`, `?seed=`, `?ants=`, `?dots=`, `?replay=`. */
 export const DEFAULT_SCENARIO = 'env-garden';
@@ -56,8 +52,7 @@ export function isSafeReplayPath(path: string): boolean {
 }
 
 /** Stub scenarios (dev and e2e builds): N dots, the v2 to v4 fixtures, the scripted wars. */
-const STUB_ID =
-  'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw|predators)';
+const STUB_ID = 'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw|predators)';
 const SCENARIO_RE = new RegExp(`^(?:[a-z0-9][a-z0-9-]{0,40}|${STUB_ID})$`);
 const STUB_RE = new RegExp(`^${STUB_ID}$`);
 /** Tools-only scenarios the e2e budget specs start by URL (dev and e2e builds only, like the stubs). */
@@ -83,6 +78,11 @@ function parseTutorial(
 /** Whether this build can run predators at all: the real sim has them, or the stub backend is in the build. */
 function predatorsBuild(stubs: boolean): boolean {
   return PREDATORS_REAL_ENABLED || stubs;
+}
+
+/** Whether this build can run predators at all (the World dialog shows the switch only then). */
+export function predatorsOffered(stubs: boolean = STUBS_ENABLED): boolean {
+  return predatorsBuild(stubs);
 }
 
 /** The flag a run starts with: the URL value (anything but `0`) else the scenario's default. */

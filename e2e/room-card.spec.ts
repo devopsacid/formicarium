@@ -63,6 +63,34 @@ test.use({ actionTimeout: 20_000 });
 
 test.describe('room card', () => {
   test.setTimeout(240_000);
+  test('the brood section is there after the soil toggled (the host took longer than 10 s of sim time)', async ({
+    browser,
+    browserName,
+  }) => {
+    // Cause of the intermittent "#room-brood not found" under host load: the stub sent occupancy
+    // rows for the first soil state only. After 100 ticks the soil shows the widened brood chamber
+    // (another CELLS word), the page then trusts no row, and the card has no brood section.
+    // 250 ticks run before the nest view opens reproduce it every time.
+    test.skip(browserName === 'firefox', 'no WebGL on this host');
+    const { ctx, page } = await device(browser, browserName, SIZES[0], 'dark', '2d');
+    await openNest(page, '2d', 250);
+    await settled(page);
+    const brood = await page
+      .locator('.room-chip')
+      .evaluateAll((els) =>
+        (els as HTMLElement[])
+          .filter((e) => Number(e.dataset['tag']) === 2)
+          .map((e) => Number(e.dataset['room'])),
+      );
+    expect(brood.length).toBeGreaterThan(0);
+    await page.locator(`.room-chip[data-room="${brood[0]}"]`).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#room-card')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#room-brood')).toBeVisible();
+    await expect(page.locator('.room-tile[data-stage="eggs"]')).toHaveAttribute('data-value', '4');
+    await ctx.close();
+  });
+
   for (const view of ['2d', '3d'] as const) {
     for (const scheme of ['dark', 'light'] as const) {
       for (const size of SIZES) {

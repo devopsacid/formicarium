@@ -161,5 +161,7 @@ export function applyCellAnswer(
 /** Take the animal row the page read for the target; `row` null means the animal is gone (the last row stays). */
 export function applyAnimal(state: InspectState, row: AnimalRow | null): InspectState {
   if (state.target?.kind !== 'animal') return state;
-  return row === null ? { ...state, animalGone: true } : { ...state, animal: row, animalGone: false };
+  return row === null
+    ? { ...state, animalGone: true }
+    : { ...state, animal: row, animalGone: false };
 }

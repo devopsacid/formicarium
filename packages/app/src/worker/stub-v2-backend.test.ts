@@ -13,6 +13,8 @@ import {
   encodeWorldObjects,
   isBroodCarriedVisual,
   readSoil,
+  OccWord,
+  readOccupancy,
   FIXTURE_TICK_A,
   Hdr,
   INSPECT_WORDS,
@@ -269,6 +271,35 @@ describe('StubV2Backend, v4 variant (snapshot-v4 and soil-v1 fixtures)', () => {
     const w = decodeWorldObjects(encodeWorldObjects(b.readWorldObjects()));
     expect(w.entrances.map((e) => e.flags)).toContain(EntranceFlag.SEALED);
     expect(w.nests[0]?.heightPu).toBe(96 * 256);
+  });
+  it('keeps the occupancy rows in step with the room table of the soil message (room-card race)', () => {
+    // The brood chamber is wider in every second 10 s of sim time (the soil toggles). A row only
+    // counts while its CELLS word equals the room table of the last soil message, so occupancy
+    // built for the first state left every room without a row once the soil had toggled: a host
+    // that ran the sim for more than 10 s before the nest view opened lost the brood section.
+    const agree = (b: StubV2Backend): void => {
+      const soil = readSoil(b.readSoil(0, true) as ArrayBuffer);
+      const occ = readOccupancy(b.readOccupancy(0, true) as ArrayBuffer);
+      const cells = new Map<number, number>();
+      for (let i = 1; i < occ.rowCount; i++)
+        cells.set(occ.row(i)[OccWord.ROOM_ID] as number, occ.row(i)[OccWord.CELLS] as number);
+      expect(cells.size).toBe(soil.roomCount);
+      for (let i = 0; i < soil.roomCount; i++)
+        expect(cells.get(soil.room(i).id), `room ${soil.room(i).id}`).toBe(soil.room(i).cells);
+    };
+    const { b } = make4();
+    agree(b); // the first state
+    const before = readSoil(b.readSoil(0, true) as ArrayBuffer).room(1).cells;
+    for (let i = 0; i < 100; i++) b.step();
+    expect(readSoil(b.readSoil(0, true) as ArrayBuffer).room(1).cells).not.toBe(before);
+    agree(b); // the toggled state
+    // after a toggle the next status round sends the rows of the new state, once
+    const { b: c } = make4();
+    expect(c.readOccupancy(0, true)).not.toBeNull();
+    expect(c.readOccupancy(0, false)).toBeNull();
+    for (let i = 0; i < 100; i++) c.step();
+    expect(c.readOccupancy(0, false)).not.toBeNull();
+    expect(c.readOccupancy(0, false)).toBeNull();
   });
   it('serves soil in full and as a toggling delta, and cell words', () => {
     const { b } = make4();

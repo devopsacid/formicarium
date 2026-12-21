@@ -6,10 +6,14 @@ import {
   PU_PER_CM,
   focusRectForViewCm,
   PheromoneType,
+  AnimalRowFlag,
+  readAnimalRow,
   readNestBuildPanel,
+  readPredatorPanel,
   readWarPanel,
   type IntentPayload,
   type NestBuildPanel,
+  type PredatorPanel,
   type WorldObjects,
   type SlotViews,
   SkipEvent,
@@ -82,6 +86,10 @@ import {
   type QualityId,
   type ViewMode,
   createInspectStore,
+  PredatorWatch,
+  applyAnimal,
+  pickAnimal,
+  predatorToolState,
   createWarStore,
   isWar,
   playerColonyOf,
@@ -130,6 +138,7 @@ import {
   NEST_SCENARIOS_ENABLED,
   WAR_SCENARIOS_ENABLED,
   capacityFor,
+  predatorsSwitchOf,
 } from './client/scenario-table.ts';
 import type { ColonyPanelData } from './client/colony-panel.ts';
 import { LoadRefusedError, SimClient, type WorkerLike } from './client/sim-client.ts';
@@ -149,7 +158,13 @@ import { STUBS_ENABLED } from './stubs-enabled.ts';
 import { watchKeyboard } from './viewport.ts';
 import { readSafeInputs, safeInsets, safeRect } from './safe-rect.ts';
 import { MAX_REPLAY_BYTES } from './replay-limits.ts';
-import { debugRequested, parseWorldParams, worldSearch } from './client/world-params.ts';
+import {
+  debugRequested,
+  parseWorldParams,
+  predatorsOffered,
+  worldSearch,
+} from './client/world-params.ts';
+import { nightFractionOf } from './client/biome-table.ts';
 import '@formicarium/ui/tokens.css';
 import '@formicarium/ui/guide.css';
 import '@formicarium/ui/saves.css';
@@ -369,6 +384,7 @@ async function boot(): Promise<void> {
     livingScenarios: LIVING_SCENARIOS_ENABLED,
     nestScenarios: NEST_SCENARIOS_ENABLED,
     envScenarios: ENV_SCENARIOS_ENABLED,
+    predatorsOffered: predatorsOffered(),
     view3d: forced2d ? 'unavailable' : 'ready',
     quality:
       savedQuality(storage) ?? defaultQuality(window.matchMedia('(pointer: coarse)').matches),
@@ -648,6 +664,8 @@ async function boot(): Promise<void> {
       draftScenario: scenario,
       draftSeed: String(seed),
       draftAnts: ants === undefined ? '' : String(ants),
+      // the switch of the next world starts as this run's, or as its default when this world has none
+      draftPredators: predatorsSwitchOf(scenario) === 'hidden' ? true : params.predators,
     });
   if (loadInfo !== null) showWorld(loadInfo.header.id, loadInfo.header.seed, undefined);
   else showWorld(params.scenario, params.seed, params.antCount);
@@ -681,6 +699,8 @@ async function boot(): Promise<void> {
   // The war panel and the end banner start folded on a phone, like the other panels.
   const war = createWarStore({ open: !window.matchMedia(PHONE_QUERY).matches });
   const inspect = createInspectStore();
+  /** What the Predators panel tells the player once: refusals, the bird landing, a colony too small. */
+  const predatorWatch = new PredatorWatch();
   /** The control that had the focus when the card opened (a room chip, say): Escape gives it back. */
   let inspectReturn: HTMLElement | null = null;
   const closeInspect = (): void => {
@@ -707,6 +727,7 @@ async function boot(): Promise<void> {
     blueprintIntents: 0,
     blueprintAcks: 0,
     siteIntents: 0,
+    predatorIntents: 0,
   };
   const isAirCell = (x: number, y: number): boolean => {
     const c = renderer?.soilCellAt(x, y);
@@ -962,6 +983,7 @@ async function boot(): Promise<void> {
                 seed: params.seed,
                 capacity: capacityFor(params.scenario, params.antCount),
                 ...(params.antCount === undefined ? {} : { antCount: params.antCount }),
+                ...(params.predators ? { predators: true } : {}),
               },
         );
       } catch (error) {
@@ -984,6 +1006,16 @@ async function boot(): Promise<void> {
       c = await start(null);
     }
     client = c;
+    {
+      // the Predators switch of this run: no tool without one in the world, a disabled one when it is off
+      const run = store.get().scenario;
+      const has = predatorsSwitchOf(run) !== 'hidden' && predatorsOffered();
+      store.set({
+        predators: !has ? 'hidden' : c.predators ? 'on' : 'off',
+        predatorNightFraction: nightFractionOf(run),
+        ...(has ? { draftPredators: c.predators } : {}),
+      });
+    }
     savesStore.set({ canSave: c.canSave, saveUnsupported: !c.canSave });
     if (loadId !== null) {
       if (loadNote === null && loadInfo !== null) {
@@ -1199,6 +1231,7 @@ async function boot(): Promise<void> {
     c.onLoaded(() => {
       nestDetail.history.clear();
       colony.set({ history: [] });
+      predatorWatch.reset();
     });
     store.subscribe((st) => {
       r?.setClimateMode(st.roomColour);
@@ -1207,6 +1240,9 @@ async function boot(): Promise<void> {
       if (marksPatch !== null) store.set(marksPatch);
       // the blueprint tool exists only in a nest view that has soil
       if (st.tool === 'blueprint' && !(st.viewLayer !== 0 && st.soilReady))
+        store.set({ tool: 'pan' });
+      // the Predator tool works on the surface of a run that has predators
+      if (st.tool === 'predator' && (st.predators !== 'on' || st.viewLayer !== 0))
         store.set({ tool: 'pan' });
       if (
         st.tool !== 'blueprint' &&
@@ -1315,6 +1351,32 @@ async function boot(): Promise<void> {
       }));
       r?.setWarNests(nests);
     };
+    // Predators (ADR-015): the panel words drive the colony panel lines, the refusal and bird
+    // notices and the animal inspect card. In a run without predators every word is 0.
+    const say = (keys: readonly MessageKey[]): void => {
+      for (const key of keys) savesToast(savesStore, 'info', { key });
+    };
+    const syncPredators = (a: Int32Array): void => {
+      if (!c.predators) return;
+      const p: PredatorPanel = readPredatorPanel(a);
+      if (!p.enabled) return;
+      say(predatorWatch.update(p));
+      if (!shallowEqual(p, colony.get().predators)) colony.set({ predators: p });
+      const target = inspect.get().target;
+      if (target?.kind !== 'animal') return;
+      // the card follows its row; a freed row or another generation means the animal is gone
+      let row: ReturnType<typeof readAnimalRow> | null = null;
+      const frame = c.reader.acquire();
+      if (frame !== null) {
+        try {
+          const r0 = readAnimalRow(frame.latest.animals, target.slot);
+          row = (r0.flags & AnimalRowFlag.ALIVE) !== 0 && r0.gen === target.gen ? r0 : null;
+        } finally {
+          c.reader.release();
+        }
+      }
+      inspect.set(applyAnimal(inspect.get(), row));
+    };
     c.onAggregates((a) => {
       tutorial?.noteAggregates(a);
       const none =
@@ -1333,6 +1395,7 @@ async function boot(): Promise<void> {
         phaseUs: Array.from(a.subarray(Agg.PHASE_US_FIRST, Agg.PHASE_US_LAST + 1)),
       });
       syncWar(a);
+      syncPredators(a);
       const nb: NestBuildPanel = readNestBuildPanel(a);
       if (!shallowEqual(nb, store.get().nestBuild)) {
         store.set({ nestBuild: nb });
@@ -1428,6 +1491,30 @@ async function boot(): Promise<void> {
     store.subscribe((s) => syncOverlays(s.overlays));
     war.subscribe(() => syncOverlays(store.get().overlays));
 
+    /** The Predator tool's drop: one `placePredator` intent at a surface point (cm). */
+    const letLoosePredator = (xCm: number, yCm: number): void => {
+      const st = store.get();
+      const w = c.world;
+      if (w === null || r === null) return;
+      const tool = predatorToolState({
+        predators: st.predators,
+        viewLayer: r.currentViewLayer,
+        tick: st.tick,
+        nightFraction: st.predatorNightFraction,
+      });
+      if (tool.disabled) return;
+      const night = tool.kindDisabled[st.predatorKind];
+      if (night !== undefined) {
+        say([night]); // the bird at night: told here, nothing is sent
+        return;
+      }
+      const x = Math.min(Math.max(Math.round(xCm * PU_PER_CM), 0), w.widthPu);
+      const y = Math.min(Math.max(Math.round(yCm * PU_PER_CM), 0), w.heightPu);
+      c.send({ kind: 'placePredator', animal: st.predatorKind, x, y });
+      stats.predatorIntents++;
+      say(predatorWatch.noteDrop());
+    };
+
     const controlOptions = (): Omit<ControlsOptions, 'target' | 'renderer'> => ({
       // the brush paints the surface fields: in the nest view the primary pointer pans
       getTool: () =>
@@ -1482,6 +1569,12 @@ async function boot(): Promise<void> {
       },
       onTap: (x, y) => {
         if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
+        if (store.get().tool === 'predator') {
+          // a click lets the picked predator loose there (surface only; the tool says why when it cannot)
+          const w = (r as ViewHost).screenToWorld(x, y);
+          letLoosePredator(w.x, w.y);
+          return;
+        }
         const st = store.get();
         if ((r as ViewHost).currentViewLayer === 0 && canPickSite(st.foundingInput, st.founding)) {
           const w = (r as ViewHost).screenToWorld(x, y);
@@ -1613,6 +1706,15 @@ async function boot(): Promise<void> {
       };
       const layer = r.currentViewLayer;
       // before the first snapshot (a world still waiting for its founding) there is no entity to pick
+      if (views !== null && layer === 0 && c.predators) {
+        const hwm = readPredatorPanel(views.aggregates).hwm;
+        const a = pickAnimal(views.animals, hwm, p.xCm, p.yCm, p.radiusCm);
+        if (a !== null) {
+          pickTarget({ kind: 'animal', slot: a.slot, gen: a.gen });
+          inspect.set({ animal: readAnimalRow(views.animals, a.slot), animalGone: false });
+          return;
+        }
+      }
       const hit = views === null ? null : pickEntity(views, layer, p.xCm, p.yCm, p.radiusCm);
       if (hit !== null) return pickTarget({ kind: 'entity', id: hit.id });
       const world = c.world;
@@ -1796,7 +1898,8 @@ async function boot(): Promise<void> {
         if (inspect.get().target !== null) {
           e.preventDefault();
           closeInspect();
-        } else if (store.get().tool === 'inspect') store.set({ tool: 'pan' });
+        } else if (store.get().tool === 'inspect' || store.get().tool === 'predator')
+          store.set({ tool: 'pan' });
         return;
       }
       if (
@@ -1836,6 +1939,18 @@ async function boot(): Promise<void> {
           pickSiteAt(cx, cy);
           return;
         }
+      }
+      if (
+        e.key === 'Enter' &&
+        r !== null &&
+        e.target === r.canvas &&
+        store.get().tool === 'predator'
+      ) {
+        // keyboard route of the click: Enter lets the predator loose at the view centre
+        const v = r.visibleRect;
+        e.preventDefault();
+        letLoosePredator((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2);
+        return;
       }
       if (
         e.key === 'Enter' &&

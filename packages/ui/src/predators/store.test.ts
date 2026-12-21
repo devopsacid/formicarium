@@ -8,7 +8,6 @@ describe('predator fields of the hud store', () => {
     expect(initialHudState.predatorKind).toBe(1);
     expect(initialHudState.draftPredators).toBe(true);
     expect(initialHudState.predatorsOffered).toBe(false);
-    expect(initialHudState.predatorTick).toBe(0);
   });
 });
 
