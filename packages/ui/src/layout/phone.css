@@ -231,7 +231,7 @@
   font-size: var(--fs-small);
 }
 :root[data-band='P'] .dock-tools-row:has(.tool-switch > :nth-child(4)) > .layers-button {
-  padding: 0 var(--sp-2);
+  padding: 0 var(--sp-1);
 }
 .layers-button {
   flex: none;
@@ -381,7 +381,17 @@
   top: calc(var(--gutter-t) + var(--target) + var(--phone-gap));
   bottom: var(--phone-gap);
   max-height: none;
-  justify-content: flex-start;
+  /* a grid, not a wrapping flex column: WebKit lays a wrap-reverse column of a stretched box
+     outside its right edge. Rows fill the height, columns are added to the left (rtl). */
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, var(--target));
+  align-content: start;
+  justify-content: start;
+  direction: rtl;
+}
+:root[data-band='L'] .zoom-stack > button {
+  direction: ltr;
 }
 /* band P with a hint card in the slot (at most 30 % tall): the zoom column stays in the lower
    70 %, a second column opens to its left instead of growing up under the card */
