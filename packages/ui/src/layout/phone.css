@@ -381,17 +381,19 @@
   top: calc(var(--gutter-t) + var(--target) + var(--phone-gap));
   bottom: var(--phone-gap);
   max-height: none;
-  /* a grid, not a wrapping flex column: WebKit lays a wrap-reverse column of a stretched box
-     outside its right edge. Rows fill the height, columns are added to the left (rtl). */
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(auto-fill, var(--target));
-  align-content: start;
-  justify-content: start;
-  direction: rtl;
+  /* columns by writing mode, not by a wrapping flex column or a column grid: WebKit lays a
+     wrap-reverse column of a stretched box outside its right edge, and Chromium sizes a
+     column-flow grid for the wrong number of rows. In vertical-rl a wrapping flex row runs down
+     and adds lines to the left, and the box is exactly as wide as its lines. */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  writing-mode: vertical-rl;
+  align-content: flex-start;
+  justify-content: flex-start;
 }
-:root[data-band='L'] .zoom-stack > button {
-  direction: ltr;
+:root[data-band='L'] .zoom-stack > * {
+  writing-mode: horizontal-tb;
 }
 /* band P with a hint card in the slot (at most 30 % tall): the zoom column stays in the lower
    70 %, a second column opens to its left instead of growing up under the card */

@@ -439,11 +439,15 @@ test.describe('3D on the real app', () => {
           }),
         )
         .toEqual([0, 0, 0, 0, w, h]);
+      // the layout band follows the resize a moment later: wait for it before looking for buttons
+      const band = h <= 500 ? 'L' : w <= 599 ? 'P' : 'D';
+      await expect(page.locator('html'), `band at ${w}x${h}`).toHaveAttribute('data-band', band);
       // on a phone the rotate and tilt buttons open from "Angle" (they take the place of +, -, Fit)
       const angle = page.locator('#btn-camera');
+      if (band !== 'D') await expect(angle, `Angle at ${w}x${h}`).toBeVisible();
       if ((await angle.count()) > 0 && (await angle.getAttribute('aria-pressed')) !== 'true')
         await angle.click();
-      // the 3D controls stay inside the screen (the layout settles after a resize: poll)
+      // the 3D controls stay inside the screen
       for (const id of ['btn-view-3d', 'btn-rotate-left', 'btn-tilt-down'])
         await expect(page.locator(`#${id}`), `${id} at ${w}x${h}`).toBeVisible();
       await expect
