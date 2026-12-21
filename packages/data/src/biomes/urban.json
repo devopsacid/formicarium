@@ -396,7 +396,31 @@
       "region": "kitchen"
     }
   ],
-  "predators": [],
+  "predators": {
+    "killBudgetPerWorkerPerGameDay": 0.012,
+    "animals": [
+      {
+        "animal": "jumping_spider",
+        "densityPerSquareMetreCount": 0.056,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 28
+      },
+      {
+        "animal": "ground_beetle",
+        "densityPerSquareMetreCount": 0.028,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21,
+        "light": "night"
+      },
+      {
+        "animal": "bird",
+        "visitsPerGameDay": 0.25,
+        "maxKillsPerVisitCount": 4,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21
+      }
+    ]
+  },
   "tuningOverrides": {
     "water": {
       "rainGroundwaterRiseCm": 15

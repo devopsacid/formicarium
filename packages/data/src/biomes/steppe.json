@@ -358,7 +358,37 @@
       "region": "any"
     }
   ],
-  "predators": [],
+  "predators": {
+    "killBudgetPerWorkerPerGameDay": 0.025,
+    "animals": [
+      {
+        "animal": "wolf_spider",
+        "densityPerSquareMetreCount": 0.03,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21
+      },
+      {
+        "animal": "jumping_spider",
+        "densityPerSquareMetreCount": 0.01,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21
+      },
+      {
+        "animal": "ground_beetle",
+        "densityPerSquareMetreCount": 0.02,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21,
+        "light": "day"
+      },
+      {
+        "animal": "bird",
+        "visitsPerGameDay": 0.5,
+        "maxKillsPerVisitCount": 8,
+        "seasonFromGameDays": 2.33,
+        "seasonToGameDays": 16.33
+      }
+    ]
+  },
   "sources": {
     "/climate/temperatureC": {
       "keys": ["design-m1-numbers"],

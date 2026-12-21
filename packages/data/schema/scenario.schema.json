@@ -14,7 +14,8 @@
     "emergence",
     "war",
     "soil",
-    "biome"
+    "biome",
+    "predatorsSwitch"
   ],
   "properties": {
     "id": {
@@ -161,6 +162,12 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
       "description": "Biome id (ADR-012 3.3): world, soil, temperature and piles come from biomes/<id>.json, and the data hash adds the biome, surfaces and materials-env files."
+    },
+    "predatorsSwitch": {
+      "type": "string",
+      "enum": ["on", "off", "hidden"],
+      "x-nohash": true,
+      "description": "The Predators switch of Choose a world (ADR-015 addendum E): on, off, or hidden (absent means hidden). The client default only; it is not hashed."
     }
   },
   "$defs": {

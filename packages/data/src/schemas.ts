@@ -1,6 +1,7 @@
 /** The schema files, typed as schema documents. */
 import bibliographySchema from '../schema/bibliography.schema.json';
 import biomeSchema from '../schema/biome.schema.json';
+import predatorsSchema from '../schema/predators.schema.json';
 import foodsSchema from '../schema/foods.schema.json';
 import materialsSchema from '../schema/materials.schema.json';
 import materialsEnvSchema from '../schema/materials-env.schema.json';
@@ -22,6 +23,7 @@ export const BIBLIOGRAPHY_SCHEMA = bibliographySchema as unknown as SchemaDoc;
 export const SURFACES_SCHEMA = surfacesSchema as unknown as SchemaDoc;
 export const MATERIALS_ENV_SCHEMA = materialsEnvSchema as unknown as SchemaDoc;
 export const BIOME_SCHEMA = biomeSchema as unknown as SchemaDoc;
+export const PREDATORS_SCHEMA = predatorsSchema as unknown as SchemaDoc;
 
 export const SCHEMAS = {
   species: SPECIES_SCHEMA,
@@ -41,4 +43,5 @@ export const ENV_SCHEMAS = {
   surfaces: SURFACES_SCHEMA,
   materialsEnv: MATERIALS_ENV_SCHEMA,
   biome: BIOME_SCHEMA,
+  predators: PREDATORS_SCHEMA,
 } as const;

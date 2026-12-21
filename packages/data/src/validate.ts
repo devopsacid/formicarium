@@ -8,6 +8,7 @@ import type {
   FoodsDef,
   MaterialsDef,
   MaterialsEnvDef,
+  PredatorsDef,
   ScenarioDef,
   SpeciesDef,
   SurfacesDef,
@@ -15,6 +16,7 @@ import type {
   WarDef,
 } from './generated/types.ts';
 import { ruleBiome, ruleBiomeScenario, ruleMaterialsEnv, ruleSurfaces } from './env-rules.ts';
+import { ruleBiomePredators, rulePredators } from './predator-rules.ts';
 import {
   SCENARIO_RULES,
   SPECIES_RULES,
@@ -36,6 +38,7 @@ import {
   FOODS_SCHEMA,
   MATERIALS_ENV_SCHEMA,
   MATERIALS_SCHEMA,
+  PREDATORS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
   SURFACES_SCHEMA,
@@ -155,6 +158,8 @@ export interface BiomeContext {
   surfaces: SurfacesDef;
   /** Kept for callers that already hold the tuning; the override ranges come from its schema. */
   tuning?: Tuning;
+  /** When given, the biome `predators` block is checked against it (animals, roles, spawn cap). */
+  predators?: PredatorsDef;
 }
 
 /** Validate a biome file (ADR-012 3.1): schema, kind names, regions, soil, overrides, sources. */
@@ -164,6 +169,19 @@ export function validateBiome(raw: unknown, ctx: BiomeContext): BiomeDef {
   checkSchema(BIOME_SCHEMA, raw, label);
   const b = raw as BiomeDef;
   ruleBiome(b, { surfaces: ctx.surfaces, tuningSchema: TUNING_SCHEMA });
+  if (ctx.predators !== undefined) ruleBiomePredators(b, ctx.predators);
   ruleSources(BIOME_SCHEMA, b, ctx.bibliography, label);
   return b;
+}
+
+/** Validate `predators.json` (ADR-015 addendum E): schema, kind keys per id, geometry, alarm equals the war's, sources. */
+export function validatePredators(
+  raw: unknown,
+  bibliography: BibliographyDef,
+  war: WarDef,
+): PredatorsDef {
+  checkSchema(PREDATORS_SCHEMA, raw, 'predators');
+  const p = raw as PredatorsDef;
+  rulePredators(p, war, bibliography);
+  return p;
 }

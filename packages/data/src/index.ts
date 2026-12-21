@@ -6,6 +6,7 @@ export * from './schemas.ts';
 export * from './rules.ts';
 export * from './canonical.ts';
 export * from './env-rules.ts';
+export * from './predator-rules.ts';
 export { UNIT_SUFFIXES } from './units.ts';
 
 import bibliographyJson from './bibliography.json';
@@ -14,6 +15,8 @@ import biomeForestFloorJson from './biomes/forest_floor.json';
 import biomeSteppeJson from './biomes/steppe.json';
 import biomeUrbanJson from './biomes/urban.json';
 import foodsJson from './foods.json';
+import predatorsJson from './predators.json';
+import predatorScenariosJson from './scenarios-predators.json';
 import materialsJson from './materials.json';
 import materialsEnvJson from './materials-env.json';
 import surfacesJson from './surfaces.json';
@@ -25,13 +28,14 @@ import nestScenariosJson from './scenarios-nest.json';
 import tuningJson from './tuning.json';
 import warJson from './war.json';
 import warScenariosJson from './scenarios-war.json';
-import { asciiBytes, canonicalDataFor, type DataFiles } from './canonical.ts';
+import { asciiBytes, canonicalDataFor, type DataFiles, type DataHashOptions } from './canonical.ts';
 import type {
   BibliographyDef,
   BiomeDef,
   FoodsDef,
   MaterialsDef,
   MaterialsEnvDef,
+  PredatorsDef,
   ScenarioDef,
   SpeciesDef,
   SurfacesDef,
@@ -44,6 +48,7 @@ import {
   validateFoods,
   validateMaterials,
   validateMaterialsEnv,
+  validatePredators,
   validateScenario,
   validateSpecies,
   validateSurfaces,
@@ -81,6 +86,9 @@ export const SPECIES: readonly SpeciesDef[] = SPECIES_FILES.map(([fileId, raw]) 
 /** Validated war data (`war.json`, ADR-011 section 2.1). */
 export const WAR: WarDef = validateWar(warJson, BIBLIOGRAPHY, SPECIES);
 
+/** Validated predator profiles and shared rules (`predators.json`, ADR-015). */
+export const PREDATORS: PredatorsDef = validatePredators(predatorsJson, BIBLIOGRAPHY, WAR);
+
 /** Biome files by id (`biomes/<id>.json`, ADR-012 3.1). `garden_warm` does not exist (E5). */
 const BIOME_FILES: readonly (readonly [string, unknown])[] = [
   ['garden', biomeGardenJson],
@@ -90,7 +98,12 @@ const BIOME_FILES: readonly (readonly [string, unknown])[] = [
 ];
 
 export const BIOMES: readonly BiomeDef[] = BIOME_FILES.map(([fileId, raw]) => {
-  const b = validateBiome(raw, { bibliography: BIBLIOGRAPHY, surfaces: SURFACES, tuning: TUNING });
+  const b = validateBiome(raw, {
+    bibliography: BIBLIOGRAPHY,
+    surfaces: SURFACES,
+    tuning: TUNING,
+    predators: PREDATORS,
+  });
   if (b.id !== fileId) throw new Error(`biomes/${fileId}.json: id is ${b.id}`);
   return b;
 });
@@ -139,6 +152,14 @@ export const ENV_SCENARIOS: readonly ScenarioDef[] = (envScenariosJson as unknow
   validateScenario(s, context),
 );
 
+/**
+ * Tools scenarios of the predators lane (`scenarios-predators.json`, ADR-015 7): `env-predators`,
+ * the golden and report world. Kept out of `ENV_SCENARIOS`, whose list the client tables mirror.
+ */
+export const PREDATOR_SCENARIOS: readonly ScenarioDef[] = (predatorScenariosJson as unknown[]).map(
+  (s) => validateScenario(s, context),
+);
+
 export const ALL_SCENARIOS: readonly ScenarioDef[] = [
   ...SCENARIOS,
   ...LIVING_SCENARIOS,
@@ -147,7 +168,7 @@ export const ALL_SCENARIOS: readonly ScenarioDef[] = [
 
 (() => {
   const ids = new Set<string>();
-  for (const s of [...ALL_SCENARIOS, ...NEST_SCENARIOS, ...ENV_SCENARIOS]) {
+  for (const s of [...ALL_SCENARIOS, ...NEST_SCENARIOS, ...ENV_SCENARIOS, ...PREDATOR_SCENARIOS]) {
     if (ids.has(s.id)) throw new Error(`duplicate scenario id ${s.id}`);
     ids.add(s.id);
   }
@@ -157,7 +178,8 @@ export function getScenario(id: string): ScenarioDef {
   const s =
     ALL_SCENARIOS.find((x) => x.id === id) ??
     NEST_SCENARIOS.find((x) => x.id === id) ??
-    ENV_SCENARIOS.find((x) => x.id === id);
+    ENV_SCENARIOS.find((x) => x.id === id) ??
+    PREDATOR_SCENARIOS.find((x) => x.id === id);
   if (s === undefined) throw new Error(`unknown scenario ${id}`);
   return s;
 }
@@ -179,6 +201,7 @@ export const DATA_FILES: DataFiles = {
   biomes: BIOMES,
   surfaces: SURFACES,
   materialsEnv: MATERIALS_ENV,
+  predators: PREDATORS,
 };
 
 /** `DATA_FILES` plus the M2 nest scenarios; what a run of an M2 scenario loads. */
@@ -193,16 +216,24 @@ export const ENV_DATA_FILES: DataFiles = {
   scenarios: [...ALL_SCENARIOS, ...ENV_SCENARIOS],
 };
 
+/** `ENV_DATA_FILES` plus the predators lane's tools scenarios. */
+export const PREDATOR_DATA_FILES: DataFiles = {
+  ...DATA_FILES,
+  scenarios: [...ALL_SCENARIOS, ...ENV_SCENARIOS, ...PREDATOR_SCENARIOS],
+};
+
 /** Canonical data bytes of a run of `scenarioId` (ADR-005 section 8); the sim hashes them. */
 export function dataBytesFor(
   scenarioId: string,
   files: DataFiles = dataFilesFor(scenarioId),
+  opts: DataHashOptions = {},
 ): Uint8Array {
-  return asciiBytes(canonicalDataFor(files, scenarioId));
+  return asciiBytes(canonicalDataFor(files, scenarioId, opts));
 }
 
 /** The shipped bundle that holds `scenarioId` (the M2 bundle for nest, the ENV bundle for biomes). */
 export function dataFilesFor(scenarioId: string): DataFiles {
+  if (PREDATOR_SCENARIOS.some((s) => s.id === scenarioId)) return PREDATOR_DATA_FILES;
   if (ENV_SCENARIOS.some((s) => s.id === scenarioId)) return ENV_DATA_FILES;
   return NEST_SCENARIOS.some((s) => s.id === scenarioId) ? M2_DATA_FILES : DATA_FILES;
 }

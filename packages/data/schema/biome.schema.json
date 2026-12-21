@@ -70,13 +70,7 @@
       "description": "Food pile rules (ADR-009 5.1) with the nearKind extension of ADR-012 G1."
     },
     "predators": {
-      "type": "array",
-      "minItems": 0,
-      "maxItems": 8,
-      "items": {
-        "$ref": "#/$defs/BiomePredatorDef"
-      },
-      "description": "Reserved until M3.5; validated against nothing."
+      "$ref": "#/$defs/BiomePredatorsDef"
     },
     "tuningOverrides": {
       "$ref": "#/$defs/BiomeTuningOverridesDef"
@@ -1226,19 +1220,66 @@
       "type": "object",
       "additionalProperties": false,
       "title": "BiomePredatorDef",
-      "description": "Reserved for M3.5.",
+      "description": "One animal of the biome: a hunter has a density, the bird has visits.",
+      "x-optional": [
+        "densityPerSquareMetreCount",
+        "visitsPerGameDay",
+        "maxKillsPerVisitCount",
+        "maxCanopyShadeFraction",
+        "light"
+      ],
       "properties": {
         "animal": {
           "type": "string",
-          "description": "Animal id.",
+          "description": "Animal id in predators.json.",
           "pattern": "^[a-z][a-z0-9_]*$"
         },
         "densityPerSquareMetreCount": {
           "type": "number",
           "minimum": 0,
           "maximum": 10,
-          "description": "Animals per square metre.",
+          "description": "Hunters per square metre; the spawn count is round(density x area).",
           "x-unit": "Count"
+        },
+        "visitsPerGameDay": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Bird visits per game day.",
+          "x-unit": "PerGameDay"
+        },
+        "maxKillsPerVisitCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Bird kills per visit.",
+          "x-unit": "Count"
+        },
+        "seasonFromGameDays": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 28,
+          "description": "Active from this game day of the year.",
+          "x-unit": "GameDays"
+        },
+        "seasonToGameDays": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 28,
+          "description": "Active until this game day of the year.",
+          "x-unit": "GameDays"
+        },
+        "maxCanopyShadeFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The bird lands only where the canopy shade is below this.",
+          "x-unit": "Fraction"
+        },
+        "light": {
+          "type": "string",
+          "enum": ["day", "night"],
+          "description": "Overrides the kind light."
         }
       }
     },
@@ -1266,6 +1307,29 @@
         "verify": {
           "type": "boolean",
           "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    },
+    "BiomePredatorsDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "BiomePredatorsDef",
+      "description": "Predators of the biome (ADR-015 addendum E). Hashed only by a run with the predators flag on (flag off: hashed as an empty array).",
+      "properties": {
+        "killBudgetPerWorkerPerGameDay": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 0.04,
+          "description": "Colony kill budget accrual per living worker per game day.",
+          "x-unit": "PerGameDay"
+        },
+        "animals": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/BiomePredatorDef"
+          }
         }
       }
     }

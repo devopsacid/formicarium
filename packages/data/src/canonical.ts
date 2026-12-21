@@ -11,6 +11,7 @@ import type {
   FoodsDef,
   MaterialsDef,
   MaterialsEnvDef,
+  PredatorsDef,
   ScenarioDef,
   SpeciesDef,
   SurfacesDef,
@@ -22,6 +23,7 @@ import {
   FOODS_SCHEMA,
   MATERIALS_ENV_SCHEMA,
   MATERIALS_SCHEMA,
+  PREDATORS_SCHEMA,
   SCENARIO_SCHEMA,
   SPECIES_SCHEMA,
   SURFACES_SCHEMA,
@@ -43,6 +45,14 @@ export interface DataFiles {
   surfaces: SurfacesDef;
   /** THATCH, LOESS and GRAVEL (ADR-012 G8); hashed only by biome scenarios. */
   materialsEnv: MaterialsEnvDef;
+  /** `predators.json` (ADR-015); hashed only by a biome run with the predators flag on. */
+  predators: PredatorsDef;
+}
+
+/** Per-run options of the data hash (ADR-015 section 4.5). */
+export interface DataHashOptions {
+  /** The run's predators flag (default false: every hash is what it was before predators). */
+  predators?: boolean;
 }
 
 /** Tuning sections that only M2 scenarios hash (ADR-006 section 15); legacy bytes stay as they were. */
@@ -82,11 +92,18 @@ function without(o: object, keys: readonly string[]): Record<string, unknown> {
   return out;
 }
 
-export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
+export function hashedDataFor(
+  files: DataFiles,
+  scenarioId: string,
+  opts: DataHashOptions = {},
+): unknown {
   const scenario = files.scenarios.find((s) => s.id === scenarioId);
   if (scenario === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const living = (scenario.colonyModel ?? 'toy') === 'living';
   const biome = scenario.biome;
+  const predators = opts.predators === true;
+  if (predators && biome === undefined)
+    throw new Error(`scenario ${scenarioId}: the predators flag needs a scenario with a biome`);
   // A biome scenario gets its soil from the biome file, so it hashes the M2 data as well.
   const m2 = scenario.soil !== undefined || biome !== undefined;
   let species: SpeciesDef[] = [];
@@ -125,16 +142,27 @@ export function hashedDataFor(files: DataFiles, scenarioId: string): unknown {
   // scenarios that name a biome, so no legacy or M2 hash moves.
   const biomeFile = files.biomes.find((b) => b.id === biome);
   if (biomeFile === undefined) throw new Error(`scenario ${scenarioId}: unknown biome ${biome}`);
-  return {
+  // ADR-015 4.5: with the flag off the biome's `predators` is hashed as the empty array every
+  // biome file held before predators, so no flag-off hash moves; with it on, the real block and
+  // the predators file are hashed.
+  const hashedBiome = stripNoHash(BIOME_SCHEMA, biomeFile) as Record<string, unknown>;
+  const withBiome = {
     ...withMaterials,
-    biome: stripNoHash(BIOME_SCHEMA, biomeFile),
+    biome: predators ? hashedBiome : { ...hashedBiome, predators: [] },
     surfaces: stripNoHash(SURFACES_SCHEMA, files.surfaces),
     materialsEnv: stripNoHash(MATERIALS_ENV_SCHEMA, files.materialsEnv),
   };
+  return predators
+    ? { ...withBiome, predators: stripNoHash(PREDATORS_SCHEMA, files.predators) }
+    : withBiome;
 }
 
-export function canonicalDataFor(files: DataFiles, scenarioId: string): string {
-  return canonicalJson(hashedDataFor(files, scenarioId));
+export function canonicalDataFor(
+  files: DataFiles,
+  scenarioId: string,
+  opts: DataHashOptions = {},
+): string {
+  return canonicalJson(hashedDataFor(files, scenarioId, opts));
 }
 
 /** ASCII bytes of a string; throws on any other character (the bundle is ASCII, ADR-005). */

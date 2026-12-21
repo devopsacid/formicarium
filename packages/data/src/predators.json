@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "shared": {
+    "entranceSafeRadiusCm": 10,
+    "predationMinWorkersCount": 10,
+    "killBudgetMaxGameDays": 1,
+    "killBudgetOverdrawCount": 2,
+    "outsideHazardScaleFraction": 0.5,
+    "killAlarmUnits": 20,
+    "missAlarmUnits": 10,
+    "panicFleeS": 10,
+    "panicNestHoldS": 20,
+    "avoidNoEntryUnits": 4,
+    "avoidPatchCellsCount": 3,
+    "avoidSiteMaxUnits": 12,
+    "avoidTargetS": 210,
+    "trailAnchorFraction": 0.5,
+    "trailAnchorSearchCm": 40,
+    "trailAnchorMinUnits": 1,
+    "anchorAttemptsCount": 16,
+    "strikeCheckPeriodTicks": 5,
+    "activeMaxSurfaceC": 45,
+    "hideS": 5,
+    "alarm": {
+      "field": {
+        "typeId": 2,
+        "halfLifeS": 8,
+        "diffusionD": 0.2,
+        "floorUnits": 0.005,
+        "chunkFreeSumUnits": 0.05,
+        "maxUnits": 100,
+        "brushMaxDepositUnits": 10
+      },
+      "detectUnits": 0.1
+    },
+    "player": {
+      "maxAliveCount": 3,
+      "lifetimeGameDays": 0.5,
+      "birdCooldownS": 120
+    }
+  },
+  "kinds": [
+    {
+      "id": "wolf_spider",
+      "kindId": 1,
+      "role": "hunter",
+      "light": "day",
+      "walkSpeedCmS": 1.5,
+      "sprintSpeedCmS": 8,
+      "detectRadiusCm": 8,
+      "strikeReachCm": 3,
+      "strikeSuccessFraction": 0.5,
+      "strikeCooldownS": 5,
+      "handlingS": 60,
+      "maxKillsPerGameDay": 4,
+      "ambushS": 20,
+      "relocateMinCm": 10,
+      "relocateMaxCm": 20,
+      "homeRangeRadiusCm": 50,
+      "activeMinSurfaceC": 10,
+      "habitatKinds": [
+        "SHORT_GRASS",
+        "TALL_GRASS",
+        "BARE",
+        "LEAF_LITTER",
+        "NEEDLE_LITTER",
+        "MOSS",
+        "SAND",
+        "DRY_CRUST"
+      ],
+      "sources": {
+        "/kinds/0/walkSpeedCmS": {
+          "keys": ["enwiki2026g", "pekar2005"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/0/detectRadiusCm": {
+          "keys": ["enwiki2026g", "pekar2005"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/0/strikeReachCm": {
+          "keys": ["enwiki2026g", "pekar2005"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/0/strikeSuccessFraction": {
+          "keys": ["enwiki2026g", "pekar2005"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/0/handlingS": {
+          "keys": ["enwiki2026g", "pekar2005"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/0/sprintSpeedCmS": {
+          "keys": ["rezac2022"],
+          "conf": "rel",
+          "verify": true
+        }
+      }
+    },
+    {
+      "id": "jumping_spider",
+      "kindId": 2,
+      "role": "hunter",
+      "light": "day",
+      "walkSpeedCmS": 1,
+      "detectRadiusCm": 10,
+      "strikeReachCm": 4,
+      "strikeSuccessFraction": 0.6,
+      "strikeCooldownS": 8,
+      "handlingS": 60,
+      "maxKillsPerGameDay": 3,
+      "homeRangeRadiusCm": 30,
+      "activeMinSurfaceC": 10,
+      "anchorNextToKinds": ["STONE", "WALL", "LOG", "TRUNK", "PLANT"],
+      "sources": {
+        "/kinds/1/walkSpeedCmS": {
+          "keys": ["enwiki2026h", "enwiki2026m"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/1/detectRadiusCm": {
+          "keys": ["enwiki2026h", "enwiki2026m"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/1/strikeReachCm": {
+          "keys": ["enwiki2026h", "enwiki2026m"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/1/strikeSuccessFraction": {
+          "keys": ["enwiki2026h", "enwiki2026m"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/1/handlingS": {
+          "keys": ["enwiki2026h", "enwiki2026m"],
+          "conf": "des",
+          "verify": true
+        }
+      }
+    },
+    {
+      "id": "ground_beetle",
+      "kindId": 3,
+      "role": "hunter",
+      "light": "night",
+      "walkSpeedCmS": 2.5,
+      "walkSpeedFedCmS": 1.25,
+      "detectRadiusCm": 1.5,
+      "strikeReachCm": 1.5,
+      "strikeSuccessFraction": 0.4,
+      "strikeCooldownS": 3,
+      "handlingS": 40,
+      "searchAfterKillS": 60,
+      "maxKillsPerGameDay": 3,
+      "homeRangeRadiusCm": 150,
+      "activeMinSurfaceC": 6,
+      "habitatKinds": [
+        "LEAF_LITTER",
+        "NEEDLE_LITTER",
+        "MOSS",
+        "TALL_GRASS",
+        "SHORT_GRASS",
+        "BARE",
+        "SAND"
+      ],
+      "shelterNextToKinds": ["STONE", "LOG"],
+      "sources": {
+        "/kinds/2/walkSpeedCmS": {
+          "keys": ["enwiki2026i", "mols1993"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/2/detectRadiusCm": {
+          "keys": ["enwiki2026i", "mols1993"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/2/strikeReachCm": {
+          "keys": ["enwiki2026i", "mols1993"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/2/strikeSuccessFraction": {
+          "keys": ["enwiki2026i", "mols1993"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/2/handlingS": {
+          "keys": ["enwiki2026i", "mols1993"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/2/walkSpeedFedCmS": {
+          "keys": ["mols1993"],
+          "conf": "rel",
+          "verify": true
+        },
+        "/kinds/2/searchAfterKillS": {
+          "keys": ["mols1993"],
+          "conf": "rel",
+          "verify": true
+        }
+      }
+    },
+    {
+      "id": "bird",
+      "kindId": 4,
+      "role": "areaEvent",
+      "radiusCm": 40,
+      "warningS": 3,
+      "visitS": 45,
+      "killProbPerAntPerS": 0.03,
+      "minEntranceDistanceCm": 30,
+      "minAntsCount": 5,
+      "landingTopCellsCount": 4,
+      "sources": {
+        "/kinds/3/radiusCm": {
+          "keys": ["enwiki2026j", "enwiki2026k"],
+          "conf": "des",
+          "verify": true
+        },
+        "/kinds/3/visitS": {
+          "keys": ["enwiki2026j", "enwiki2026k"],
+          "conf": "des",
+          "verify": true
+        }
+      }
+    }
+  ]
+}

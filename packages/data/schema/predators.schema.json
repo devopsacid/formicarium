@@ -1,0 +1,580 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "PredatorsDef",
+  "description": "Predator profiles and shared rules of slice 1 (ADR-015). Hashed only by a run with the predators flag on.",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "Shape version of this file.",
+      "x-unit": "Version"
+    },
+    "shared": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "PredatorShared",
+      "description": "Rules every predator obeys, wild or dropped (ADR-015 addendum E).",
+      "properties": {
+        "entranceSafeRadiusCm": {
+          "type": "number",
+          "minimum": 6,
+          "maximum": 15,
+          "description": "No strike and no bird kill within this distance of any entrance of the victim colony.",
+          "x-unit": "Cm"
+        },
+        "predationMinWorkersCount": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 20,
+          "description": "While the colony has fewer living workers than this, every strike misses.",
+          "x-unit": "Count"
+        },
+        "killBudgetMaxGameDays": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "description": "Stored kill budget never exceeds this many game days of accrual plus one kill.",
+          "x-unit": "GameDays"
+        },
+        "killBudgetOverdrawCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Kills a player-dropped predator may take the budget below zero.",
+          "x-unit": "Count"
+        },
+        "outsideHazardScaleFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Scales the ADR-008 outside hazard while the predators flag is on.",
+          "x-unit": "Fraction"
+        },
+        "killAlarmUnits": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Alarm deposited at the victim position at a kill.",
+          "x-unit": "Units"
+        },
+        "missAlarmUnits": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Alarm deposited at the attacked ant position at a miss.",
+          "x-unit": "Units"
+        },
+        "panicFleeS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Probe target of the panic duration (not a timer).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "panicNestHoldS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Probe target of the nest hold duration (not a timer).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "avoidNoEntryUnits": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 20,
+          "description": "No-entry deposit per cell of the patch around a kill or miss site.",
+          "x-unit": "Units"
+        },
+        "avoidPatchCellsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Edge of the square field-cell patch around the site (odd).",
+          "x-unit": "Count"
+        },
+        "avoidSiteMaxUnits": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Cap per cell after stacking.",
+          "x-unit": "Units"
+        },
+        "avoidTargetS": {
+          "type": "number",
+          "minimum": 30,
+          "maximum": 600,
+          "description": "Design goal of the avoidance patch (probe target).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "trailAnchorFraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Probability that a new anchor is searched near a food trail.",
+          "x-unit": "Fraction"
+        },
+        "trailAnchorSearchCm": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100,
+          "description": "Search radius around the current anchor for a trail cell.",
+          "x-unit": "Cm"
+        },
+        "trailAnchorMinUnits": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "description": "Own-colony food trail needed at a probe.",
+          "x-unit": "Units"
+        },
+        "anchorAttemptsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Format bound: habitat cells tried per anchor search.",
+          "x-unit": "Count"
+        },
+        "strikeCheckPeriodTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Ticks between target scans and strike decisions of one hunter.",
+          "x-unit": "Ticks"
+        },
+        "activeMaxSurfaceC": {
+          "type": "number",
+          "minimum": 30,
+          "maximum": 60,
+          "description": "Hunters shelter above this surface temperature (inert until M3.1).",
+          "x-unit": "C"
+        },
+        "hideS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "A hiding predator fades for this long, then is freed.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "alarm": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "PredatorAlarm",
+          "description": "The alarm field and its detection threshold.",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/PredatorAlarmField"
+            },
+            "detectUnits": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 10,
+              "description": "A forager panics when its stronger antenna reads at least this (equals war.json).",
+              "x-unit": "Units"
+            }
+          }
+        },
+        "player": {
+          "type": "object",
+          "additionalProperties": false,
+          "title": "PredatorPlayer",
+          "description": "The place tool.",
+          "properties": {
+            "maxAliveCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "description": "Walking predators the player may have at once.",
+              "x-unit": "Count"
+            },
+            "lifetimeGameDays": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 2,
+              "description": "Lifetime of a dropped hunter.",
+              "x-unit": "GameDays"
+            },
+            "birdCooldownS": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 600,
+              "description": "Seconds after a dropped bird visit before another may be dropped.",
+              "x-unit": "S",
+              "x-class": "behaviour"
+            }
+          }
+        }
+      }
+    },
+    "kinds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/PredatorKind"
+      }
+    }
+  },
+  "$defs": {
+    "PredatorAlarmField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "typeId": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 2,
+          "description": "Pheromone type id: PheromoneType.Alarm.",
+          "x-unit": "Id"
+        },
+        "halfLifeS": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400,
+          "description": "Half-life of the field in seconds (toy colony model; living colonies read the species file).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "diffusionD": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.2,
+          "description": "5-point diffusion weight per pass; at most 0.2 for stability (ADR-002).",
+          "x-unit": "D"
+        },
+        "floorUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Values below this become exactly 0 after evaporation and diffusion.",
+          "x-unit": "Units"
+        },
+        "chunkFreeSumUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "A chunk whose cell sum falls below this is freed.",
+          "x-unit": "Units"
+        },
+        "maxUnits": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000,
+          "description": "Largest value a cell can hold.",
+          "x-unit": "Units"
+        },
+        "brushMaxDepositUnits": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "A brush stroke of strength 255 deposits this much per cell.",
+          "x-unit": "Units"
+        }
+      },
+      "title": "PredatorAlarmField",
+      "description": "The alarm field. It must equal war.json alarm.field (rule test): one pheromone, one set of numbers."
+    },
+    "PredatorKind": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "PredatorKind",
+      "description": "One animal profile.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Animal id."
+        },
+        "kindId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15,
+          "description": "Protocol AnimalKind.",
+          "x-unit": "Id"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["hunter", "areaEvent"],
+          "description": "hunter walks; areaEvent is the bird."
+        },
+        "light": {
+          "type": "string",
+          "enum": ["day", "night"],
+          "description": "When the kind hunts."
+        },
+        "walkSpeedCmS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 16,
+          "description": "Walk speed.",
+          "x-unit": "CmS",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "walkSpeedFedCmS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 16,
+          "description": "Walk speed after the first kill of the day (beetle).",
+          "x-unit": "CmS",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "sprintSpeedCmS": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 16,
+          "description": "Pounce speed (wolf spider).",
+          "x-unit": "CmS",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "detectRadiusCm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 12,
+          "description": "Detection radius.",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "strikeReachCm": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 12,
+          "description": "Strike reach.",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "strikeSuccessFraction": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1,
+          "description": "Probability that a strike hits.",
+          "x-unit": "Fraction",
+          "x-sourced": true
+        },
+        "strikeCooldownS": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 60,
+          "description": "Seconds after a miss.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "handlingS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "Seconds standing after a kill.",
+          "x-unit": "S",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "searchAfterKillS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "Tight search after a kill (beetle).",
+          "x-unit": "S",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "maxKillsPerGameDay": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Satiation: kills per game day.",
+          "x-unit": "PerGameDay"
+        },
+        "ambushS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Wait before a relocation (wolf spider).",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "relocateMinCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Shortest relocation.",
+          "x-unit": "Cm"
+        },
+        "relocateMaxCm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Longest relocation.",
+          "x-unit": "Cm"
+        },
+        "homeRangeRadiusCm": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 250,
+          "description": "Range around the anchor.",
+          "x-unit": "Cm"
+        },
+        "activeMinSurfaceC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Hunters shelter below this surface temperature (inert until M3.1).",
+          "x-unit": "C"
+        },
+        "habitatKinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_]+$"
+          },
+          "description": "Surface feature kinds the anchor may sit on."
+        },
+        "anchorNextToKinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_]+$"
+          },
+          "description": "The anchor sits next to one of these kinds (jumping spider)."
+        },
+        "shelterNextToKinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z_]+$"
+          },
+          "description": "The shelter sits next to one of these kinds (beetle)."
+        },
+        "radiusCm": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 60,
+          "description": "Bird disc radius.",
+          "x-unit": "Cm",
+          "x-sourced": true
+        },
+        "warningS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Circling (the shadow warning) and leaving duration.",
+          "x-unit": "S",
+          "x-class": "behaviour"
+        },
+        "visitS": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 180,
+          "description": "Striking duration.",
+          "x-unit": "S",
+          "x-sourced": true,
+          "x-class": "behaviour"
+        },
+        "killProbPerAntPerS": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.2,
+          "description": "Probability per worker in the disc per second.",
+          "x-unit": "S"
+        },
+        "minEntranceDistanceCm": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100,
+          "description": "The bird lands at least this far from every entrance.",
+          "x-unit": "Cm"
+        },
+        "minAntsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "A visit is skipped with fewer workers than this in the disc.",
+          "x-unit": "Count"
+        },
+        "landingTopCellsCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Landing is drawn among this many fullest cells.",
+          "x-unit": "Count"
+        },
+        "sources": {
+          "type": "object",
+          "x-values": {
+            "$ref": "#/$defs/SourceRecord"
+          },
+          "x-nohash": true,
+          "description": "JSON Pointer of a number to its source record (ADR-005 section 4)."
+        }
+      },
+      "x-optional": [
+        "light",
+        "walkSpeedCmS",
+        "walkSpeedFedCmS",
+        "sprintSpeedCmS",
+        "detectRadiusCm",
+        "strikeReachCm",
+        "strikeSuccessFraction",
+        "strikeCooldownS",
+        "handlingS",
+        "searchAfterKillS",
+        "maxKillsPerGameDay",
+        "ambushS",
+        "relocateMinCm",
+        "relocateMaxCm",
+        "homeRangeRadiusCm",
+        "activeMinSurfaceC",
+        "habitatKinds",
+        "anchorNextToKinds",
+        "shelterNextToKinds",
+        "radiusCm",
+        "warningS",
+        "visitS",
+        "killProbPerAntPerS",
+        "minEntranceDistanceCm",
+        "minAntsCount",
+        "landingTopCellsCount"
+      ]
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "SourceRecord",
+      "description": "Where a number comes from: bibliography keys, the numbers file confidence code and the review flag.",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "description": "Keys in bibliography.json."
+        },
+        "conf": {
+          "type": "string",
+          "enum": ["Ln", "rel", "gen", "des"],
+          "description": "Confidence code of the numbers file."
+        },
+        "verify": {
+          "type": "boolean",
+          "description": "True: goes on the myrmecologist review list."
+        }
+      }
+    }
+  }
+}

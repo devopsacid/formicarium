@@ -333,7 +333,32 @@
       "region": "any"
     }
   ],
-  "predators": [],
+  "predators": {
+    "killBudgetPerWorkerPerGameDay": 0.02,
+    "animals": [
+      {
+        "animal": "wolf_spider",
+        "densityPerSquareMetreCount": 0.02,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21
+      },
+      {
+        "animal": "ground_beetle",
+        "densityPerSquareMetreCount": 0.04,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21,
+        "light": "night"
+      },
+      {
+        "animal": "bird",
+        "visitsPerGameDay": 0.167,
+        "maxKillsPerVisitCount": 4,
+        "seasonFromGameDays": 0,
+        "seasonToGameDays": 21,
+        "maxCanopyShadeFraction": 0.5
+      }
+    ]
+  },
   "tuningOverrides": {
     "water": {
       "rainGroundwaterRiseCm": 30

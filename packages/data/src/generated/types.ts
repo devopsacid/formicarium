@@ -555,6 +555,8 @@ export interface ScenarioDef {
   soil?: SoilDef;
   /** Biome id (ADR-012 3.3): world, soil, temperature and piles come from biomes/<id>.json, and the data hash adds the biome, surfaces and materials-env files. */
   biome?: string;
+  /** The Predators switch of Choose a world (ADR-015 addendum E): on, off, or hidden (absent means hidden). The client default only; it is not hashed. */
+  predatorsSwitch?: 'on' | 'off' | 'hidden';
 }
 
 export interface EntranceDef {
@@ -1063,8 +1065,7 @@ export interface BiomeDef {
   light: BiomeLightDef;
   /** Food pile rules (ADR-009 5.1) with the nearKind extension of ADR-012 G1. */
   pileRules: BiomePileRuleDef[];
-  /** Reserved until M3.5; validated against nothing. */
-  predators: BiomePredatorDef[];
+  predators: BiomePredatorsDef;
   tuningOverrides?: BiomeTuningOverridesDef;
   /** JSON Pointer of a number to its source record (ADR-005 section 4). */
   sources: Record<string, SourceRecord>;
@@ -1231,12 +1232,11 @@ export interface BiomePileRuleDef {
   perObjectCount?: number;
 }
 
-/** Reserved for M3.5. */
-export interface BiomePredatorDef {
-  /** Animal id. */
-  animal: string;
-  /** Animals per square metre. Unit Count. */
-  densityPerSquareMetreCount: number;
+/** Predators of the biome (ADR-015 addendum E). Hashed only by a run with the predators flag on (flag off: hashed as an empty array). */
+export interface BiomePredatorsDef {
+  /** Colony kill budget accrual per living worker per game day. Unit PerGameDay. */
+  killBudgetPerWorkerPerGameDay: number;
+  animals: BiomePredatorDef[];
 }
 
 /** Per-biome tuning values (ADR-012 G6): a closed allow-list. Each range equals the tuning schema range of that key; the validator also checks it against the tuning schema. */
@@ -1382,6 +1382,26 @@ export interface BiomeRainEventDef {
   intensityFraction: number;
 }
 
+/** One animal of the biome: a hunter has a density, the bird has visits. */
+export interface BiomePredatorDef {
+  /** Animal id in predators.json. */
+  animal: string;
+  /** Hunters per square metre; the spawn count is round(density x area). Unit Count. */
+  densityPerSquareMetreCount?: number;
+  /** Bird visits per game day. Unit PerGameDay. */
+  visitsPerGameDay?: number;
+  /** Bird kills per visit. Unit Count. */
+  maxKillsPerVisitCount?: number;
+  /** Active from this game day of the year. Unit GameDays. */
+  seasonFromGameDays: number;
+  /** Active until this game day of the year. Unit GameDays. */
+  seasonToGameDays: number;
+  /** The bird lands only where the canopy shade is below this. Unit Fraction. */
+  maxCanopyShadeFraction?: number;
+  /** Overrides the kind light. */
+  light?: 'day' | 'night';
+}
+
 /** Overrides of tuning.water. */
 export interface BiomeWaterOverridesDef {
   /** tuning.water.rainGroundwaterRiseCm. Unit Cm. */
@@ -1424,6 +1444,162 @@ export interface BiomeStepDef {
   wobbleAmplitudeCm: number;
   /** Wavelength of that noise. Unit Cm, class design. */
   wobbleWavelengthCm: number;
+}
+
+/** Predator profiles and shared rules of slice 1 (ADR-015). Hashed only by a run with the predators flag on. */
+export interface PredatorsDef {
+  /** Shape version of this file. Unit Version. */
+  schemaVersion: number;
+  /** Rules every predator obeys, wild or dropped (ADR-015 addendum E). */
+  shared: PredatorShared;
+  kinds: PredatorKind[];
+}
+
+/** Rules every predator obeys, wild or dropped (ADR-015 addendum E). */
+export interface PredatorShared {
+  /** No strike and no bird kill within this distance of any entrance of the victim colony. Unit Cm. */
+  entranceSafeRadiusCm: number;
+  /** While the colony has fewer living workers than this, every strike misses. Unit Count. */
+  predationMinWorkersCount: number;
+  /** Stored kill budget never exceeds this many game days of accrual plus one kill. Unit GameDays. */
+  killBudgetMaxGameDays: number;
+  /** Kills a player-dropped predator may take the budget below zero. Unit Count. */
+  killBudgetOverdrawCount: number;
+  /** Scales the ADR-008 outside hazard while the predators flag is on. Unit Fraction. */
+  outsideHazardScaleFraction: number;
+  /** Alarm deposited at the victim position at a kill. Unit Units. */
+  killAlarmUnits: number;
+  /** Alarm deposited at the attacked ant position at a miss. Unit Units. */
+  missAlarmUnits: number;
+  /** Probe target of the panic duration (not a timer). Unit S, class behaviour. */
+  panicFleeS: number;
+  /** Probe target of the nest hold duration (not a timer). Unit S, class behaviour. */
+  panicNestHoldS: number;
+  /** No-entry deposit per cell of the patch around a kill or miss site. Unit Units. */
+  avoidNoEntryUnits: number;
+  /** Edge of the square field-cell patch around the site (odd). Unit Count. */
+  avoidPatchCellsCount: number;
+  /** Cap per cell after stacking. Unit Units. */
+  avoidSiteMaxUnits: number;
+  /** Design goal of the avoidance patch (probe target). Unit S, class behaviour. */
+  avoidTargetS: number;
+  /** Probability that a new anchor is searched near a food trail. Unit Fraction. */
+  trailAnchorFraction: number;
+  /** Search radius around the current anchor for a trail cell. Unit Cm. */
+  trailAnchorSearchCm: number;
+  /** Own-colony food trail needed at a probe. Unit Units. */
+  trailAnchorMinUnits: number;
+  /** Format bound: habitat cells tried per anchor search. Unit Count. */
+  anchorAttemptsCount: number;
+  /** Ticks between target scans and strike decisions of one hunter. Unit Ticks. */
+  strikeCheckPeriodTicks: number;
+  /** Hunters shelter above this surface temperature (inert until M3.1). Unit C. */
+  activeMaxSurfaceC: number;
+  /** A hiding predator fades for this long, then is freed. Unit S, class behaviour. */
+  hideS: number;
+  /** The alarm field and its detection threshold. */
+  alarm: PredatorAlarm;
+  /** The place tool. */
+  player: PredatorPlayer;
+}
+
+/** One animal profile. */
+export interface PredatorKind {
+  /** Animal id. */
+  id: string;
+  /** Protocol AnimalKind. Unit Id. */
+  kindId: number;
+  /** hunter walks; areaEvent is the bird. */
+  role: 'hunter' | 'areaEvent';
+  /** When the kind hunts. */
+  light?: 'day' | 'night';
+  /** Walk speed. Unit CmS, class behaviour, needs a sources entry. */
+  walkSpeedCmS?: number;
+  /** Walk speed after the first kill of the day (beetle). Unit CmS, class behaviour, needs a sources entry. */
+  walkSpeedFedCmS?: number;
+  /** Pounce speed (wolf spider). Unit CmS, class behaviour, needs a sources entry. */
+  sprintSpeedCmS?: number;
+  /** Detection radius. Unit Cm, needs a sources entry. */
+  detectRadiusCm?: number;
+  /** Strike reach. Unit Cm, needs a sources entry. */
+  strikeReachCm?: number;
+  /** Probability that a strike hits. Unit Fraction, needs a sources entry. */
+  strikeSuccessFraction?: number;
+  /** Seconds after a miss. Unit S, class behaviour. */
+  strikeCooldownS?: number;
+  /** Seconds standing after a kill. Unit S, class behaviour, needs a sources entry. */
+  handlingS?: number;
+  /** Tight search after a kill (beetle). Unit S, class behaviour, needs a sources entry. */
+  searchAfterKillS?: number;
+  /** Satiation: kills per game day. Unit PerGameDay. */
+  maxKillsPerGameDay?: number;
+  /** Wait before a relocation (wolf spider). Unit S, class behaviour. */
+  ambushS?: number;
+  /** Shortest relocation. Unit Cm. */
+  relocateMinCm?: number;
+  /** Longest relocation. Unit Cm. */
+  relocateMaxCm?: number;
+  /** Range around the anchor. Unit Cm. */
+  homeRangeRadiusCm?: number;
+  /** Hunters shelter below this surface temperature (inert until M3.1). Unit C. */
+  activeMinSurfaceC?: number;
+  /** Surface feature kinds the anchor may sit on. */
+  habitatKinds?: string[];
+  /** The anchor sits next to one of these kinds (jumping spider). */
+  anchorNextToKinds?: string[];
+  /** The shelter sits next to one of these kinds (beetle). */
+  shelterNextToKinds?: string[];
+  /** Bird disc radius. Unit Cm, needs a sources entry. */
+  radiusCm?: number;
+  /** Circling (the shadow warning) and leaving duration. Unit S, class behaviour. */
+  warningS?: number;
+  /** Striking duration. Unit S, class behaviour, needs a sources entry. */
+  visitS?: number;
+  /** Probability per worker in the disc per second. Unit S. */
+  killProbPerAntPerS?: number;
+  /** The bird lands at least this far from every entrance. Unit Cm. */
+  minEntranceDistanceCm?: number;
+  /** A visit is skipped with fewer workers than this in the disc. Unit Count. */
+  minAntsCount?: number;
+  /** Landing is drawn among this many fullest cells. Unit Count. */
+  landingTopCellsCount?: number;
+  /** JSON Pointer of a number to its source record (ADR-005 section 4). */
+  sources: Record<string, SourceRecord>;
+}
+
+/** The alarm field and its detection threshold. */
+export interface PredatorAlarm {
+  field: PredatorAlarmField;
+  /** A forager panics when its stronger antenna reads at least this (equals war.json). Unit Units. */
+  detectUnits: number;
+}
+
+/** The place tool. */
+export interface PredatorPlayer {
+  /** Walking predators the player may have at once. Unit Count. */
+  maxAliveCount: number;
+  /** Lifetime of a dropped hunter. Unit GameDays. */
+  lifetimeGameDays: number;
+  /** Seconds after a dropped bird visit before another may be dropped. Unit S, class behaviour. */
+  birdCooldownS: number;
+}
+
+/** The alarm field. It must equal war.json alarm.field (rule test): one pheromone, one set of numbers. */
+export interface PredatorAlarmField {
+  /** Pheromone type id: PheromoneType.Alarm. Unit Id. */
+  typeId: number;
+  /** Half-life of the field in seconds (toy colony model; living colonies read the species file). Unit S, class behaviour. */
+  halfLifeS: number;
+  /** 5-point diffusion weight per pass; at most 0.2 for stability (ADR-002). Unit D. */
+  diffusionD: number;
+  /** Values below this become exactly 0 after evaporation and diffusion. Unit Units. */
+  floorUnits: number;
+  /** A chunk whose cell sum falls below this is freed. Unit Units. */
+  chunkFreeSumUnits: number;
+  /** Largest value a cell can hold. Unit Units. */
+  maxUnits: number;
+  /** A brush stroke of strength 255 deposits this much per cell. Unit Units. */
+  brushMaxDepositUnits: number;
 }
 
 /** Bibliography (ADR-005 section 4). Not hashed. */

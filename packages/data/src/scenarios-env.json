@@ -34,7 +34,8 @@
       "pupaCount": 0
     },
     "biome": "garden",
-    "piles": []
+    "piles": [],
+    "predatorsSwitch": "on"
   },
   {
     "id": "env-forest",
@@ -71,7 +72,8 @@
       "pupaCount": 0
     },
     "biome": "forest_floor",
-    "piles": []
+    "piles": [],
+    "predatorsSwitch": "on"
   },
   {
     "id": "env-steppe",
@@ -108,7 +110,8 @@
       "pupaCount": 0
     },
     "biome": "steppe",
-    "piles": []
+    "piles": [],
+    "predatorsSwitch": "on"
   },
   {
     "id": "env-urban",
@@ -145,7 +148,8 @@
       "pupaCount": 0
     },
     "biome": "urban",
-    "piles": []
+    "piles": [],
+    "predatorsSwitch": "on"
   },
   {
     "id": "bench-20k-terrain",

@@ -24,6 +24,7 @@ export const SCHEMA_NAMES = [
   'surfaces',
   'materials-env',
   'biome',
+  'predators',
   'bibliography',
 ] as const;
 
