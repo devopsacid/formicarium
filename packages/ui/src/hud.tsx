@@ -20,6 +20,12 @@ import { LayersButton, LayersSheet, ToolStrip, ToolSwitch, ZoomStack } from './l
 import type { PolicyHandlers } from './policy/policy-panel.tsx';
 import { InspectCard, type InspectHandlers } from './inspect/inspect-card.tsx';
 import {
+  PredatorPicker,
+  PredatorReason,
+  PredatorToolButton,
+  toolStateOf,
+} from './predators/predator-tool.tsx';
+import {
   BlueprintBar,
   BlueprintPanel,
   type BlueprintHandlers,
@@ -37,7 +43,13 @@ import {
   type HudStore,
   type NewWorldChoice,
 } from './hud-store.ts';
-import { BRUSH_TYPES, OVERLAY_VAR, overlayDescKey, overlayLabelKey } from './overlay-meta.ts';
+import {
+  BRUSH_TYPES,
+  OVERLAY_VAR,
+  overlayDescKey,
+  overlayExtraKey,
+  overlayLabelKey,
+} from './overlay-meta.ts';
 import { aliveSummary } from './war/war-format.ts';
 import { ViewToggle } from './view-toggle.tsx';
 import { CameraButtons, ViewModeToggle, type View3dHandlers } from './view3d/view3d-controls.tsx';
@@ -178,6 +190,11 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
   const war = state.warActive;
   const label_ = (type: number): MessageKey => overlayLabelKey(type, war);
   const desc_ = (type: number): MessageKey => overlayDescKey(type, war);
+  // the full description: the field's own line, then the predator line while predators are on
+  const full_ = (type: number): string => {
+    const extra = overlayExtraKey(type, state.predators);
+    return extra === null ? t(desc_(type)) : `${t(desc_(type))} ${t(extra)}`;
+  };
   return (
     <div class="view-bar">
       <div role="group" aria-label={t('overlay.legend')} class="legend">
@@ -188,7 +205,7 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
             key={type}
             aria-pressed={state.overlays.includes(type)}
             aria-describedby={`overlay-desc-${type}`}
-            title={t(desc_(type))}
+            title={full_(type)}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ overlays: toggleOverlay(state.overlays, type) });
@@ -198,7 +215,7 @@ export function ViewBar(props: { state: HudState; store: HudStore; handlers: Hud
             {t(label_(type))}
             <kbd>{i + 1}</kbd>
             <span id={`overlay-desc-${type}`} class="sr-only">
-              {t(desc_(type))}
+              {full_(type)}
             </span>
           </button>
         ))}
@@ -452,6 +469,7 @@ export function ToolPanel(props: {
   const brush = state.tool === 'brush';
   const inspect = state.tool === 'inspect';
   const plan = state.tool === 'blueprint';
+  const hunt = state.tool === 'predator';
   const canBrush = !state.warObserver;
   const inSoilNest = state.viewLayer !== 0 && state.soilReady;
   return (
@@ -475,7 +493,7 @@ export function ToolPanel(props: {
           <button
             type="button"
             id="tool-pan"
-            aria-pressed={!brush && !inspect && !plan}
+            aria-pressed={!brush && !inspect && !plan && !hunt}
             onClick={(e) => {
               releaseFocus(e, handlers);
               store.set({ tool: 'pan' });
@@ -511,6 +529,7 @@ export function ToolPanel(props: {
             {t('tools.inspect')}
             <kbd>I</kbd>
           </button>
+          <PredatorToolButton state={state} store={store} handlers={handlers} id="tool-predator" />
           {inSoilNest && props.blueprint && (
             <button
               type="button"
@@ -532,12 +551,19 @@ export function ToolPanel(props: {
             </button>
           )}
         </div>
+        <PredatorReason state={state} />
         {inSoilNest && plan && props.blueprint && (
           <BlueprintPanel
             state={state}
             store={props.blueprint.store}
             handlers={props.blueprint.handlers}
           />
+        )}
+        {hunt && !toolStateOf(state).disabled && (
+          <fieldset class="predator">
+            <legend>{t('tools.predator')}</legend>
+            <PredatorPicker state={state} store={store} handlers={handlers} />
+          </fieldset>
         )}
         {inSoilNest && (
           <NestViewPanel

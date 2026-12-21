@@ -225,6 +225,45 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the Predator tool (ADR-015): the dock row holds Pan, Brush, Inspect and Predator, the nest view adds Blueprint */
+:root[data-band='P'] .tool-switch:has(> :nth-child(5)) > button {
+  font-size: var(--fs-xs);
+  padding: 0 2px;
+}
+.predator-picker {
+  display: grid;
+  gap: var(--phone-gap);
+}
+.predator-mode,
+.predator-hint,
+.predator-reason {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--ink-muted);
+}
+.predator-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--phone-gap);
+}
+.predator-kinds > button {
+  min-width: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-band='L'] .predator-kinds {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+:root[data-band='L'] .predator-mode {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 /* four tools (the nest view adds Blueprint) on a narrow phone: the small size keeps every label whole */
 :root[data-band='P'] .tool-switch:has(> :nth-child(4)) > button,
 :root[data-band='P'] .dock-tools-row:has(.tool-switch > :nth-child(4)) > .layers-button {

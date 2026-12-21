@@ -95,6 +95,10 @@ export function skipStopText(event: number, detail: number): string | null {
       );
     case SkipEvent.WAR_ENDED:
       return t('skip.stop.warEnded');
+    case SkipEvent.BIRD:
+      return t('skip.stop.bird');
+    case SkipEvent.FIRST_PREDATOR_KILL:
+      return t('skip.stop.firstPredatorKill');
     default:
       return null;
   }

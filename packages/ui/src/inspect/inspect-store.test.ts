@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureCellInfo, fixtureInspectWorker } from '@formicarium/protocol';
 import {
+  applyAnimal,
   applyAnswer,
   applyCellAnswer,
   clear,
@@ -97,5 +98,35 @@ describe('cell target', () => {
     expect(clear(s).cell).toBeNull();
     expect(sameTarget({ kind: 'cell', ...at }, { kind: 'cell', ...at })).toBe(true);
     expect(sameTarget({ kind: 'cell', ...at }, { kind: 'cell', ...at, y: 0 })).toBe(false);
+  });
+});
+
+describe('animal target (ADR-015)', () => {
+  const row = {
+    posX: 1,
+    posY: 2,
+    heading: 0,
+    gen: 3,
+    kind: 1,
+    state: 0,
+    layer: 0,
+    flags: 1,
+    kills: 0,
+    timer: 0,
+  };
+  it('is the same target only for the same slot and generation', () => {
+    expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 3 })).toBe(true);
+    expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'animal', slot: 1, gen: 4 })).toBe(false);
+    expect(sameTarget({ kind: 'animal', slot: 1, gen: 3 }, { kind: 'entity', id: 1 })).toBe(false);
+  });
+  it('takes the row, keeps the last one when the animal goes, and forgets it on close', () => {
+    let s = select(initialInspectState, { kind: 'animal', slot: 1, gen: 3 });
+    s = applyAnimal(s, row);
+    expect(s.animal).toEqual(row);
+    s = applyAnimal(s, null);
+    expect(s.animal).toEqual(row);
+    expect(s.animalGone).toBe(true);
+    expect(clear(s).animal).toBeNull();
+    expect(applyAnimal(initialInspectState, row).animal).toBeNull();
   });
 });

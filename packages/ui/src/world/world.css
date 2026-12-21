@@ -200,3 +200,33 @@
 .help-dialog li + li {
   margin-top: var(--sp-1);
 }
+
+/* the Predators switch (ADR-015): one row under the cards, shown for the worlds that have it */
+.world-predators {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.world-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--target-compact);
+  font-weight: 600;
+  cursor: pointer;
+}
+.world-predators-hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--fs-sm);
+}
+:root:is([data-band='P'], [data-band='L']) .world-switch {
+  min-height: var(--target);
+}
+:root:is([data-band='P'], [data-band='L']) .world-switch input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}

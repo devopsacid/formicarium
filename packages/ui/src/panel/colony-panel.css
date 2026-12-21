@@ -500,3 +500,13 @@
 .day-net[data-sign='-1'] strong {
   color: var(--warn);
 }
+
+/* the cause hint under the death legend, and the Predators section (ADR-015) */
+.colony-cause-hint {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+#colony-predators .colony-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

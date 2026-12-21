@@ -149,7 +149,9 @@ export {
   runEndOf,
 } from './founding/founding-state.ts';
 export type { Banner, FoundingInput, FoundingModel, RunEnd } from './founding/founding-state.ts';
-export { applyCellAnswer } from './inspect/inspect-store.ts';
+export { applyAnimal, applyCellAnswer } from './inspect/inspect-store.ts';
+export { PredatorWatch, isDaylight, pickAnimal, predatorToolState } from './predators/model.ts';
+export type { PredatorsMode } from './predators/model.ts';
 export { climateTexts, tagName, materialName } from './inspect/cell-format.ts';
 export { createWarStore, samePanel } from './war/war-store.ts';
 export type { WarState as WarUiState, WarStore } from './war/war-store.ts';

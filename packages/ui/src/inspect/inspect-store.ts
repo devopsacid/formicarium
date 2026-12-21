@@ -1,4 +1,4 @@
-import type { CellInfo, InspectInfo, Nest } from '@formicarium/protocol';
+import type { AnimalRow, CellInfo, InspectInfo, Nest } from '@formicarium/protocol';
 import type { PileCardInput } from './inspect-format.ts';
 import type { RoomCardInput } from './room-card-format.ts';
 
@@ -15,7 +15,9 @@ export type InspectTarget =
   /** A soil cell of a nest row (protocol 5, `inspectCell`); `y` is negative above the ground line. */
   | { kind: 'cell'; nest: number; x: number; y: number }
   /** A ground cell of an environment world (ADR-012); the kind and water depth are read when picked. */
-  | { kind: 'ground'; tx: number; ty: number; feature: number; depthHq: number };
+  | { kind: 'ground'; tx: number; ty: number; feature: number; depthHq: number }
+  /** A predator (ADR-015): its animal row `slot` and the generation it had when picked. */
+  | { kind: 'animal'; slot: number; gen: number };
 
 /** One worker answer for an entity, plus what only the snapshot knows. */
 export interface InspectAnswer {
@@ -42,6 +44,10 @@ export interface InspectState {
   room: RoomCardInput | null;
   /** The room card was opened from the keyboard: move the focus into it. */
   focusCard: boolean;
+  /** The picked animal's newest row (read from the snapshot by the page, 4 Hz); null until read. */
+  animal: AnimalRow | null;
+  /** The picked animal is gone (hid, or its row was reused): the card keeps its last row with a notice. */
+  animalGone: boolean;
 }
 
 export interface InspectStore {
@@ -59,6 +65,8 @@ export const initialInspectState: InspectState = {
   nests: [],
   room: null,
   focusCard: false,
+  animal: null,
+  animalGone: false,
 };
 
 export function createInspectStore(initial: Partial<InspectState> = {}): InspectStore {
@@ -81,6 +89,7 @@ export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): bo
   if (a === null || b === null) return a === b;
   if (a.kind === 'entity') return b.kind === 'entity' && a.id === b.id;
   if (a.kind === 'pile') return b.kind === 'pile' && a.index === b.index;
+  if (a.kind === 'animal') return b.kind === 'animal' && a.slot === b.slot && a.gen === b.gen;
   if (a.kind === 'ground') return b.kind === 'ground' && a.tx === b.tx && a.ty === b.ty;
   if (a.kind === 'cell')
     return b.kind === 'cell' && a.nest === b.nest && a.x === b.x && a.y === b.y;
@@ -98,7 +107,16 @@ export const sameTarget = (a: InspectTarget | null, b: InspectTarget | null): bo
 /** Start inspecting `target`: the previous answers are forgotten. */
 export function select(state: InspectState, target: InspectTarget): InspectState {
   if (sameTarget(state.target, target)) return state;
-  return { ...state, target, answer: null, lastAlive: null, cell: null, room: null };
+  return {
+    ...state,
+    target,
+    answer: null,
+    lastAlive: null,
+    cell: null,
+    room: null,
+    animal: null,
+    animalGone: false,
+  };
 }
 
 /** Stop inspecting. */
@@ -113,6 +131,8 @@ export function clear(state: InspectState): InspectState {
         cell: null,
         room: null,
         focusCard: false,
+        animal: null,
+        animalGone: false,
       };
 }
 
@@ -136,4 +156,10 @@ export function applyCellAnswer(
   if (wanted === undefined || nest !== at.nest || wanted.x !== at.x || wanted.y !== at.y)
     return state;
   return { ...state, cell: info };
+}
+
+/** Take the animal row the page read for the target; `row` null means the animal is gone (the last row stays). */
+export function applyAnimal(state: InspectState, row: AnimalRow | null): InspectState {
+  if (state.target?.kind !== 'animal') return state;
+  return row === null ? { ...state, animalGone: true } : { ...state, animal: row, animalGone: false };
 }

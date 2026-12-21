@@ -13,7 +13,19 @@ import {
   type HudStore,
 } from '../hud-store.ts';
 import { t, tt, type MessageKey } from '../i18n/index.ts';
-import { BRUSH_TYPES, OVERLAY_VAR, overlayDescKey, overlayLabelKey } from '../overlay-meta.ts';
+import {
+  PredatorPicker,
+  PredatorReason,
+  PredatorToolButton,
+  toolStateOf,
+} from '../predators/predator-tool.tsx';
+import {
+  BRUSH_TYPES,
+  OVERLAY_VAR,
+  overlayDescKey,
+  overlayExtraKey,
+  overlayLabelKey,
+} from '../overlay-meta.ts';
 import { releaseFocus, type FocusHandlers } from '../release-focus.ts';
 import { ViewToggle } from '../view-toggle.tsx';
 import { CameraButtons, ViewModeToggle, type View3dHandlers } from '../view3d/view3d-controls.tsx';
@@ -72,6 +84,7 @@ export function ToolSwitch(props: {
   const brush = state.tool === 'brush';
   const inspect = state.tool === 'inspect';
   const plan = state.tool === 'blueprint';
+  const hunt = state.tool === 'predator';
   const canBrush = !state.warObserver;
   const inSoilNest = state.viewLayer !== 0 && state.soilReady;
   const pick = (tool: HudState['tool']) => (e: MouseEvent) => {
@@ -83,7 +96,7 @@ export function ToolSwitch(props: {
       <button
         type="button"
         id="dock-tool-pan"
-        aria-pressed={!brush && !inspect && !plan}
+        aria-pressed={!brush && !inspect && !plan && !hunt}
         onClick={pick('pan')}
       >
         {t('tools.pan')}
@@ -102,6 +115,7 @@ export function ToolSwitch(props: {
       >
         {t('tools.inspect')}
       </button>
+      <PredatorToolButton state={state} store={store} handlers={handlers} id="dock-tool-predator" />
       {inSoilNest && props.blueprint && (
         <button
           type="button"
@@ -175,6 +189,20 @@ export function ToolStrip(props: {
           handlers={props.blueprint.handlers}
           compact
         />
+      </div>
+    );
+  }
+  if (state.tool === 'predator' && !toolStateOf(state).disabled) {
+    return (
+      <div class="tool-strip" id="tool-strip" data-tool="predator">
+        <PredatorPicker state={state} store={store} handlers={handlers} compact />
+      </div>
+    );
+  }
+  if (state.predatorReasonOpen && toolStateOf(state).disabled) {
+    return (
+      <div class="tool-strip" id="tool-strip" data-tool="predator-reason">
+        <PredatorReason state={state} />
       </div>
     );
   }
@@ -433,6 +461,14 @@ export function LayersSheet(props: {
                   <span class="layer-name">{t(overlayLabelKey(type, war) as MessageKey)}</span>
                   <span class="layer-desc" id={`overlay-desc-${type}`}>
                     {t(overlayDescKey(type, war) as MessageKey)}
+                    {overlayExtraKey(type, state.predators) !== null && (
+                      <>
+                        {' '}
+                        <span class="layer-extra">
+                          {t(overlayExtraKey(type, state.predators) as MessageKey)}
+                        </span>
+                      </>
+                    )}
                   </span>
                 </span>
               </button>

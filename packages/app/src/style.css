@@ -145,7 +145,8 @@ button[aria-pressed='true'] {
   color: var(--danger);
   border-color: var(--danger);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -413,8 +414,9 @@ button[aria-pressed='false'] > .swatch {
 }
 .tool-panel #tool-pan,
 .tool-panel #tool-brush,
-.tool-panel #tool-inspect {
-  /* three tools share one row: tight padding keeps longer translations from clipping */
+.tool-panel #tool-inspect,
+.tool-panel #tool-predator {
+  /* the tools share one row: tight padding keeps longer translations from clipping */
   min-width: 0;
   padding: 0 5px;
   gap: 4px;
@@ -424,6 +426,31 @@ button[aria-pressed='false'] > .swatch {
 }
 .tool-panel .tool-row button {
   flex: 1 1 auto;
+}
+/* Predator tool (ADR-015): kind picker, hint and the reason line of the disabled tool */
+.tool-panel .predator-picker {
+  display: grid;
+  gap: 6px;
+}
+.tool-panel .predator-mode {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+.tool-panel .predator-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+.tool-panel .predator-hint,
+.tool-panel .predator-reason {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+.tool-panel .predator-reason:not([hidden]) {
+  padding: var(--sp-1) var(--sp-2);
+  border-left: 3px solid var(--accent-line);
 }
 /* A group of the panel is a titled rule, not a box inside the box: the legend sits on the rule
    at the panel's left edge and the controls get the full width. */

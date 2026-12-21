@@ -33,7 +33,21 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
   if (!open) return null;
   // nothing runs after an unknown address: the default world is not "running now"
   const running = state.problem?.kind === 'unknownScenario' ? null : state.scenario;
-  const choice = parseNewWorld(state.draftScenario, state.draftSeed, state.draftAnts);
+  const cards = worldChoices(
+    state.warScenarios,
+    state.livingScenarios,
+    state.nestScenarios,
+    state.envScenarios,
+  );
+  // the Predators switch belongs to the worlds that have one, in builds that can run predators
+  const hasSwitch =
+    state.predatorsOffered && cards.some((c) => c.id === state.draftScenario && c.predatorSwitch);
+  const choice = parseNewWorld(
+    state.draftScenario,
+    state.draftSeed,
+    state.draftAnts,
+    hasSwitch ? state.draftPredators : undefined,
+  );
   const close = (): void => {
     store.set({ worldOpen: false });
     const opener = document.getElementById('btn-menu');
@@ -83,12 +97,7 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
           </div>
           <fieldset class="world-cards">
             <legend>{t('world.scenario')}</legend>
-            {worldChoices(
-              state.warScenarios,
-              state.livingScenarios,
-              state.nestScenarios,
-              state.envScenarios,
-            ).map((c) => (
+            {cards.map((c) => (
               <label
                 class="world-card"
                 key={c.id}
@@ -120,6 +129,24 @@ export function WorldDialog(props: { state: HudState; store: HudStore; handlers:
               </label>
             ))}
           </fieldset>
+          {hasSwitch && (
+            <div class="world-predators" id="world-predators-row">
+              <label class="world-switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  id="world-predators"
+                  checked={state.draftPredators}
+                  aria-describedby="world-predators-hint"
+                  onChange={(e) => store.set({ draftPredators: e.currentTarget.checked })}
+                />
+                <span>{t('world.predators')}</span>
+              </label>
+              <p class="world-predators-hint" id="world-predators-hint">
+                {t('world.predators.hint')}
+              </p>
+            </div>
+          )}
           <details class="world-advanced">
             <summary>{t('world.advanced')}</summary>
             <label class="field">

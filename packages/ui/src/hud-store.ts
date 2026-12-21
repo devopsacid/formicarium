@@ -16,7 +16,7 @@ import {
   type FoundingModel,
 } from './founding/founding-state.ts';
 
-export type ToolId = 'pan' | 'brush' | 'inspect' | 'blueprint';
+export type ToolId = 'pan' | 'brush' | 'inspect' | 'blueprint' | 'predator';
 /** Room colour of the nest view, one exclusive choice (the renderer's `RoomColourMode`). */
 export type RoomColourChoice = 'departments' | 'temperature' | 'humidity' | 'co2' | 'none';
 export const ROOM_COLOUR_CHOICES: readonly RoomColourChoice[] = [
@@ -141,6 +141,24 @@ export interface HudState {
   nestScenarios: boolean;
   /** Offer the four environments (`env-*`, ADR-012) in the World dialog. */
   envScenarios: boolean;
+  /**
+   * Predators of the run (ADR-015): `hidden` = this world has no switch (no tool), `off` = it has
+   * one and the run's flag is off (the tool is shown disabled with the reason), `on` = the run
+   * has predators (`ready.predators`).
+   */
+  predators: 'hidden' | 'off' | 'on';
+  /** The player pressed the disabled Predator tool: its reason is shown. */
+  predatorReasonOpen: boolean;
+  /** The kind the Predator tool lets loose (`AnimalKind`, 1..4). */
+  predatorKind: number;
+  /** Sim tick of the newest status, for the day and night the bird button depends on. */
+  predatorTick: number;
+  /** Night fraction of the biome (`light.nightFraction`) the bird rule reads. */
+  predatorNightFraction: number;
+  /** This build can run predators: the World dialog shows the switch for the worlds that have one. */
+  predatorsOffered: boolean;
+  /** The switch of the World dialog (the draft of the next world). */
+  draftPredators: boolean;
   /** The running world, as chosen by the URL. */
   scenario: string;
   seed: number;
@@ -219,6 +237,13 @@ export const initialHudState: HudState = {
   livingScenarios: false,
   nestScenarios: false,
   envScenarios: false,
+  predators: 'hidden',
+  predatorReasonOpen: false,
+  predatorKind: 1,
+  predatorTick: 0,
+  predatorNightFraction: 0.49,
+  predatorsOffered: false,
+  draftPredators: true,
   scenario: 'env-garden',
   seed: 1,
   draftScenario: 'env-garden',
@@ -293,18 +318,26 @@ export interface NewWorldChoice {
   tutorial?: { chapter: ChapterId; step: StepId };
   /** Undefined = the scenario's own ant count. */
   antCount?: number;
+  /** The Predators switch; only for a world that has one. */
+  predators?: boolean;
 }
 
 /** Parse the "New world" drafts; null if the seed or the ant count is not valid. */
-export function parseNewWorld(scenario: string, seed: string, ants: string): NewWorldChoice | null {
+export function parseNewWorld(
+  scenario: string,
+  seed: string,
+  ants: string,
+  predators?: boolean,
+): NewWorldChoice | null {
   const s = seed.trim() === '' ? '1' : seed.trim();
   if (!/^\d{1,10}$/.test(s) || Number(s) >= 2 ** 32) return null;
+  const extra = predators === undefined ? {} : { predators };
   const a = ants.trim();
-  if (a === '') return { scenario, seed: Number(s) };
+  if (a === '') return { scenario, seed: Number(s), ...extra };
   if (!/^\d{1,6}$/.test(a)) return null;
   const n = Number(a);
   if (n < 1 || n > MAX_NEW_WORLD_ANTS) return null;
-  return { scenario, seed: Number(s), antCount: n };
+  return { scenario, seed: Number(s), antCount: n, ...extra };
 }
 
 /** Two Int32 aggregate words (hash A, B) as the 16-digit hash the log and `fm` print. */

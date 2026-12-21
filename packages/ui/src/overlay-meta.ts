@@ -38,3 +38,13 @@ export const overlayLabelKey = (type: number, war: boolean): MessageKey =>
   (war ? WAR_OVERLAY_LABEL[type] : undefined) ?? (OVERLAY_LABEL[type] as MessageKey);
 export const overlayDescKey = (type: number, war: boolean): MessageKey =>
   (war ? WAR_OVERLAY_DESC[type] : undefined) ?? (OVERLAY_DESC[type] as MessageKey);
+
+/**
+ * A second line of an overlay's description (ADR-015 addendum C): while the run has predators the
+ * No entry field also holds the patches kills leave behind, and the legend says so.
+ */
+export const overlayExtraKey = (
+  type: number,
+  predators: 'hidden' | 'off' | 'on',
+): MessageKey | null =>
+  type === PheromoneType.NoEntry && predators === 'on' ? 'overlay.noEntry.predator' : null;

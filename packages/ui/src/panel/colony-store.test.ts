@@ -9,6 +9,7 @@ describe('createColonyStore', () => {
       open: false,
       history: [],
       where: null,
+      predators: null,
     });
   });
   it('merges patches and notifies subscribers until they unsubscribe', () => {
@@ -18,7 +19,7 @@ describe('createColonyStore', () => {
     store.set({ open: true });
     const panel = fixtureColonyPanel() as ColonyPanel;
     store.set({ panel });
-    expect(store.get()).toEqual({ panel, open: true, history: [], where: null });
+    expect(store.get()).toEqual({ panel, open: true, history: [], where: null, predators: null });
     off();
     store.set({ open: false });
     expect(seen).toEqual([true, true]);

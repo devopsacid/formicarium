@@ -1,4 +1,4 @@
-import type { ColonyPanel } from '@formicarium/protocol';
+import type { ColonyPanel, PredatorPanel } from '@formicarium/protocol';
 
 /** One hourly sample of the colony (the page's `TaskHistory`): workers per task id 0..7 and brood. */
 export interface HistorySample {
@@ -29,6 +29,8 @@ export interface ColonyState {
   history: readonly HistorySample[];
   /** Null while no nest is viewed or the worker has not sent occupancy. */
   where: WhereView | null;
+  /** The predator panel while the run has predators (ADR-015), else null. */
+  predators: PredatorPanel | null;
 }
 
 export interface ColonyStore {
@@ -38,7 +40,7 @@ export interface ColonyStore {
 }
 
 export function createColonyStore(initial: Partial<ColonyState> = {}): ColonyStore {
-  let state: ColonyState = { panel: null, open: false, history: [], where: null, ...initial };
+  let state: ColonyState = { panel: null, open: false, history: [], where: null, predators: null, ...initial };
   const listeners = new Set<(s: ColonyState) => void>();
   return {
     get: () => state,

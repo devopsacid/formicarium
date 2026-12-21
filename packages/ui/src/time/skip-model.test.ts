@@ -57,16 +57,15 @@ describe('skip texts', () => {
   it('has a note for each stop event, none for a cancel', () => {
     setLocale('en');
     const events = Object.values(SkipEvent).filter(
-      // BIRD and FIRST_PREDATOR_KILL (protocol 9) get their texts in lane PRED-C (ADR-015 section 9)
-      (e) =>
-        e !== SkipEvent.NONE &&
-        e !== SkipEvent.CANCELLED &&
-        e !== SkipEvent.BIRD &&
-        e !== SkipEvent.FIRST_PREDATOR_KILL,
+      (e) => e !== SkipEvent.NONE && e !== SkipEvent.CANCELLED,
     );
     for (const e of events) expect(skipStopText(e, 5), `event ${e}`).toEqual(expect.any(String));
     expect(skipStopText(SkipEvent.CANCELLED, 0)).toBeNull();
     expect(skipStopText(SkipEvent.SEALED, 0)).toBe('The queen has sealed herself in.');
+    expect(skipStopText(SkipEvent.BIRD, 0)).toBe('A bird has appeared over the colony.');
+    expect(skipStopText(SkipEvent.FIRST_PREDATOR_KILL, 0)).toBe(
+      'A predator has caught its first forager.',
+    );
     expect(skipStopText(SkipEvent.WORKER_MILESTONE, 25)).toBe('The colony has reached 25 workers.');
     expect(skipStopText(SkipEvent.SEASON, 2)).toBe('A new season begins: Autumn.');
     expect(skipStopText(SkipEvent.NEST_ATTACKED, NestWarState.BREACHED)).toBe(

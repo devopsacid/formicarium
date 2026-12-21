@@ -2,6 +2,8 @@ import { PU_PER_CM } from '@formicarium/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
 import { lazyModule } from '../lazy-module.ts';
+import { animalView } from '../predators/model.ts';
+import { PredatorGuide } from '../predators/guide.tsx';
 import { cellView } from './cell-format.ts';
 import {
   groundView,
@@ -47,6 +49,8 @@ interface Shown {
   starving: boolean;
   gone: boolean;
   at: { x: number; y: number } | null;
+  /** Field-guide entry of an animal card. */
+  guide?: 'wolf_spider' | 'jumping_spider' | 'ground_beetle' | 'bird' | null;
 }
 
 /** What the card shows for the state: null while the first worker answer is still on its way. */
@@ -65,6 +69,20 @@ function shownFor(state: InspectState): Shown | null {
     const zone = state.nests[target.nest]?.zones[target.zone];
     if (zone === undefined) return null;
     return { ...zoneView(zone), kind: 'zone', alive: true, starving: false, gone: false, at: null };
+  }
+  if (target.kind === 'animal') {
+    if (state.animal === null) return null;
+    const v = animalView(state.animal);
+    return {
+      title: v.title,
+      kind: 'animal',
+      rows: v.rows,
+      alive: !state.animalGone,
+      starving: false,
+      gone: state.animalGone,
+      at: { x: state.animal.posX / PU_PER_CM, y: state.animal.posY / PU_PER_CM },
+      guide: v.guide,
+    };
   }
   if (target.kind === 'ground') {
     return {
@@ -214,6 +232,7 @@ export function InspectCard(props: { store: InspectStore; handlers: InspectHandl
           ))}
         </dl>
       )}
+      {shown?.guide != null && <PredatorGuide id={shown.guide} />}
     </aside>
   );
 }

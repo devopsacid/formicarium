@@ -12,6 +12,8 @@ export interface WorldChoiceDef {
   tag: WorldTag;
   /** The environment of the world (shown by its name on the card). */
   biome?: BiomeName;
+  /** The world has the Predators switch (the environments; ADR-015 owner decision P1). */
+  predatorSwitch?: true;
 }
 
 const TOYS: readonly WorldChoiceDef[] = [
@@ -69,6 +71,7 @@ const ENVS: readonly WorldChoiceDef[] = [
     desc: 'world.desc.env-garden',
     tag: 'env',
     biome: 'garden',
+    predatorSwitch: true,
   },
   {
     id: 'env-forest',
@@ -76,6 +79,7 @@ const ENVS: readonly WorldChoiceDef[] = [
     desc: 'world.desc.env-forest',
     tag: 'env',
     biome: 'forest_floor',
+    predatorSwitch: true,
   },
   {
     id: 'env-steppe',
@@ -83,6 +87,7 @@ const ENVS: readonly WorldChoiceDef[] = [
     desc: 'world.desc.env-steppe',
     tag: 'env',
     biome: 'steppe',
+    predatorSwitch: true,
   },
   {
     id: 'env-urban',
@@ -90,6 +95,7 @@ const ENVS: readonly WorldChoiceDef[] = [
     desc: 'world.desc.env-urban',
     tag: 'env',
     biome: 'urban',
+    predatorSwitch: true,
   },
 ];
 

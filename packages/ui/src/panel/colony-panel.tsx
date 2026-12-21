@@ -1,4 +1,4 @@
-import { ColonyFlag, type ColonyPanel } from '@formicarium/protocol';
+import { ColonyFlag, DeathCause, type ColonyPanel } from '@formicarium/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatNumber, formatPercent, plural, t, type MessageKey } from '../i18n/index.ts';
@@ -19,6 +19,7 @@ import {
   taskSlices,
 } from './colony-format.ts';
 import type { ColonyState, ColonyStore } from './colony-store.ts';
+import { PredatorSection } from '../predators/predator-section.tsx';
 import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
 import { lazyModule } from '../lazy-module.ts';
 import './colony-panel.css';
@@ -52,7 +53,7 @@ export function ColonyDrawer(props: {
   policy?: PolicyHandlers;
 }) {
   const { store } = props;
-  const { panel, open, history, where } = useColonyState(store);
+  const { panel, open, history, where, predators } = useColonyState(store);
   useLocale();
   const toggle = useRef<HTMLButtonElement>(null);
   if (panel === null) return null;
@@ -120,6 +121,9 @@ export function ColonyDrawer(props: {
         <FoodSection panel={panel} />
         <BroodSection panel={panel} />
         <DaySection panel={panel} />
+        {predators !== null && predators.enabled && (
+          <PredatorSection panel={panel} predators={predators} />
+        )}
       </div>
     </aside>
   );
@@ -499,6 +503,11 @@ function DaySection({ panel }: { panel: ColonyPanel }) {
               share
               rows={deaths.map((s) => [cause(s.cause), n(s.count), formatPercent(s.share)])}
             />
+            {deaths.some((s) => s.cause === DeathCause.PREDATION) && (
+              <p class="colony-cause-hint" id="colony-cause-hint">
+                {t('colony.cause.3.hint')}
+              </p>
+            )}
           </>
         )}
       </figure>
