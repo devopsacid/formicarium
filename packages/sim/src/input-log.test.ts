@@ -66,8 +66,8 @@ describe('InputLogWriter and readInputLog', () => {
     w.appendEnd(150, 1, 0xffffffff);
     const log = readInputLog(w.finish());
     expect(log.header).toMatchObject({
-      logVersion: 5, protocolVersion: 8, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
-      startHashA: 0, startHashB: 0, entityLayoutVersion: 3, snapshotLayoutVersion: 5, setup: null,
+      logVersion: 6, protocolVersion: 9, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
+      startHashA: 0, startHashB: 0, entityLayoutVersion: 3, snapshotLayoutVersion: 6, setup: null, worldFlags: 0,
     }); // prettier-ignore
     expect(log.records).toHaveLength(6);
     const [r0, r1, r2, r3, r4, r5] = log.records;
@@ -196,23 +196,97 @@ describe('InputLogWriter and readInputLog', () => {
       new DataView(bytes.buffer, bytes.byteOffset).getUint16(6, true);
     const closed = (): Uint8Array => closeAt(new InputLogWriter({ ...header, startTick: 0 }), 200);
 
-    it('reads protocol 6, 7 and 8 logs, refuses 5 and unknown values', () => {
+    it('reads protocol 6, 7, 8 and 9 logs, refuses 5 and unknown values', () => {
       expect(readInputLog(withProtocol(closed(), 6)).header.protocolVersion).toBe(6);
       expect(readInputLog(withProtocol(closed(), 7)).header.protocolVersion).toBe(7);
       expect(readInputLog(withProtocol(closed(), 8)).header.protocolVersion).toBe(8);
-      for (const bad of [0, 5, 9, 65_535])
+      expect(readInputLog(withProtocol(closed(), 9)).header.protocolVersion).toBe(9);
+      for (const bad of [0, 5, 10, 65_535])
         expect(() => readInputLog(withProtocol(closed(), bad))).toThrow(/unsupported protocol/);
     });
 
     it('resume stamps the current protocol and keeps every other byte', () => {
       const old = withProtocol(closed(), 6);
       const resumed = InputLogWriter.resume(old).finishWithEnd(200, 1, 2);
-      expect(protocolOf(resumed)).toBe(8);
+      expect(protocolOf(resumed)).toBe(9);
       expect(resumed.length).toBe(old.length);
       const a = old.slice();
       const b = resumed.slice();
       a[6] = b[6] = 0;
       expect([...b]).toEqual([...a]);
+    });
+  });
+  describe('input log 6 and world flags (ADR-015 section 6.4)', () => {
+    const closed = (init: object = {}): Uint8Array =>
+      closeAt(new InputLogWriter({ ...header, startTick: 0, ...init }), 200);
+    /** What a build before the predator bump wrote: log 5, protocol 8, snapshot layout 5. */
+    const asV5 = (bytes: Uint8Array): Uint8Array => {
+      const copy = bytes.slice();
+      const v = new DataView(copy.buffer);
+      v.setUint16(4, 5, true);
+      v.setUint16(6, 8, true);
+      v.setUint16(30, 5, true);
+      return copy;
+    };
+
+    it('writes log version 6 with flags 0 by default', () => {
+      const bytes = closed();
+      const v = new DataView(bytes.buffer);
+      expect(v.getUint16(4, true)).toBe(6);
+      expect(v.getUint16(30, true)).toBe(6);
+      expect(bytes[41]).toBe(0);
+      expect(readInputLog(bytes).header.worldFlags).toBe(0);
+    });
+
+    it('writes and reads the predators flag', () => {
+      const bytes = closed({ worldFlags: 1 });
+      expect(bytes[41]).toBe(1);
+      expect(readInputLog(bytes).header.worldFlags).toBe(1);
+    });
+
+    it('reads a log 5 file as flags 0, keeping its own version words', () => {
+      const log = readInputLog(asV5(closed()));
+      expect(log.header).toMatchObject({
+        logVersion: 5,
+        protocolVersion: 8,
+        snapshotLayoutVersion: 5,
+        worldFlags: 0,
+        scenario: 'trail-toy',
+      });
+    });
+
+    it('refuses log versions 4 and 7, snapshot layouts 4 and 7, and unknown flag bits', () => {
+      for (const ver of [4, 7]) {
+        const b = closed();
+        new DataView(b.buffer).setUint16(4, ver, true);
+        expect(() => readInputLog(b)).toThrow(/unsupported log version/);
+        const l = closed();
+        new DataView(l.buffer).setUint16(30, ver, true);
+        expect(() => readInputLog(l)).toThrow(/snapshot layout/);
+      }
+      const f = closed();
+      f[41] = 2;
+      expect(() => readInputLog(f)).toThrow(/world flags/);
+    });
+
+    it('resume turns a log 5 into a log 6 with flags 0 and keeps the records', () => {
+      const old = asV5(closed());
+      const resumed = InputLogWriter.resume(old).finishWithEnd(200, 1, 2);
+      const v = new DataView(resumed.buffer);
+      expect([
+        v.getUint16(4, true),
+        v.getUint16(6, true),
+        v.getUint16(30, true),
+        resumed[41],
+      ]).toEqual([6, 9, 6, 0]);
+      expect(resumed.length).toBe(old.length);
+      expect(readInputLog(resumed).records).toEqual(readInputLog(old).records);
+    });
+
+    it('resume keeps the world flags of a log 6', () => {
+      const on = closed({ worldFlags: 1 });
+      const resumed = InputLogWriter.resume(on).finishWithEnd(200, 1, 2);
+      expect(readInputLog(resumed).header.worldFlags).toBe(1);
     });
   });
 });

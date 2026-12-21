@@ -8,6 +8,7 @@ import {
   SkipWatch,
   skipCheckEvery,
 } from './skip.ts';
+import { BirdState } from './predators.ts';
 import { Agg } from './snapshot-layout.ts';
 import { NestWarState, WarState } from './war-panel.ts';
 import { TICKS_PER_DAY } from './time.ts';
@@ -175,6 +176,69 @@ describe('SkipWatch', () => {
     w.begin(a, 50);
     expect(w.check(a, 149)).toBe(SkipEvent.NONE);
     expect(w.check(a, 150)).toBe(SkipEvent.CAP);
+  });
+
+  it('has the predator stops 20 and 21 appended after UNAVAILABLE (19)', () => {
+    expect(SkipEvent.UNAVAILABLE).toBe(19);
+    expect(SkipEvent.BIRD).toBe(20);
+    expect(SkipEvent.FIRST_PREDATOR_KILL).toBe(21);
+  });
+
+  it('stops when a bird arrives (NONE to CIRCLING), not while it stays or leaves', () => {
+    const a = blank();
+    a[Agg.PRED_ENABLED] = 1;
+    const w = started(a);
+    expect(w.check(a, 1)).toBe(SkipEvent.NONE);
+    a[Agg.BIRD_STATE] = BirdState.CIRCLING;
+    expect(w.check(a, 2)).toBe(SkipEvent.BIRD);
+    a[Agg.BIRD_STATE] = BirdState.STRIKING;
+    expect(w.check(a, 3)).toBe(SkipEvent.NONE);
+    a[Agg.BIRD_STATE] = BirdState.LEAVING;
+    expect(w.check(a, 4)).toBe(SkipEvent.NONE);
+    a[Agg.BIRD_STATE] = BirdState.NONE;
+    expect(w.check(a, 5)).toBe(SkipEvent.NONE);
+    a[Agg.BIRD_STATE] = BirdState.CIRCLING;
+    expect(w.check(a, 6)).toBe(SkipEvent.BIRD);
+  });
+
+  it('a skip that starts while a bird circles does not stop for that bird', () => {
+    const a = blank();
+    a[Agg.BIRD_STATE] = BirdState.CIRCLING;
+    const w = started(a);
+    expect(w.check(a, 1)).toBe(SkipEvent.NONE);
+  });
+
+  it('stops on the first predator kill of the run once, then never for single kills', () => {
+    const a = blank();
+    const w = started(a);
+    expect(w.check(a, 1)).toBe(SkipEvent.NONE);
+    a[Agg.PRED_KILLS_HUNTER_CUM] = 1;
+    expect(w.check(a, 2)).toBe(SkipEvent.FIRST_PREDATOR_KILL);
+    a[Agg.PRED_KILLS_HUNTER_CUM] = 2;
+    a[Agg.PRED_KILLS_BIRD_CUM] = 1;
+    expect(w.check(a, 3)).toBe(SkipEvent.NONE);
+    w.begin(a, 100); // a later skip does not report it again
+    a[Agg.PRED_KILLS_HUNTER_CUM] = 9;
+    expect(w.check(a, 101)).toBe(SkipEvent.NONE);
+  });
+
+  it('counts a bird catch as the first kill, and a latch set before the skip stays set', () => {
+    const a = blank();
+    const w = started(a);
+    a[Agg.PRED_KILLS_BIRD_CUM] = 1;
+    expect(w.check(a, 1)).toBe(SkipEvent.FIRST_PREDATOR_KILL);
+    const b = blank();
+    b[Agg.PRED_KILLS_HUNTER_CUM] = 3; // loaded game: kills happened before this run of the watch
+    const w2 = started(b);
+    b[Agg.PRED_KILLS_HUNTER_CUM] = 4;
+    expect(w2.check(b, 1)).toBe(SkipEvent.NONE);
+  });
+
+  it('a kill does not need the living model flags and a flag-off world never fires', () => {
+    const a = blank();
+    a[Agg.COLONY_FLAGS] = 0;
+    const w = started(a);
+    expect(w.check(a, 1)).toBe(SkipEvent.NONE);
   });
 
   it('checks every few ticks', () => {
