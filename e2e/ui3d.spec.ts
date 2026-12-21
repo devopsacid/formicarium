@@ -439,6 +439,10 @@ test.describe('3D on the real app', () => {
           }),
         )
         .toEqual([0, 0, 0, 0, w, h]);
+      // on a phone the rotate and tilt buttons open from "Angle" (they take the place of +, -, Fit)
+      const angle = page.locator('#btn-camera');
+      if ((await angle.count()) > 0 && (await angle.getAttribute('aria-pressed')) !== 'true')
+        await angle.click();
       // the 3D controls stay inside the screen (the layout settles after a resize: poll)
       for (const id of ['btn-view-3d', 'btn-rotate-left', 'btn-tilt-down'])
         await expect(page.locator(`#${id}`), `${id} at ${w}x${h}`).toBeVisible();
@@ -658,6 +662,31 @@ test.describe('3D on phone and tablet emulation', () => {
         return [Math.round(b.width), Math.round(b.height)];
       });
       expect(fits).toEqual([s.w, s.h]);
+      // a phone folds rotate and tilt behind "Angle": one tap swaps them in for +, - and Fit, so
+      // the stack is at most seven buttons long and the buttons after Angle do not move
+      if (s.w < 600 || s.h <= 500) {
+        await expect(page.locator('#btn-rotate-left')).toHaveCount(0);
+        const stack = page.locator('#zoom-stack');
+        expect(await stack.locator('button').count()).toBeLessThanOrEqual(7);
+        const closed = await stack.boundingBox();
+        if (s.w < 600) expect(closed?.height ?? 999).toBeLessThanOrEqual(7 * 56);
+        // landscape: columns on the right edge, the middle of the view stays clear
+        else expect(closed?.x ?? 0).toBeGreaterThanOrEqual(s.w * 0.7);
+        const helpBefore = await page.locator('#btn-help').boundingBox();
+        await page.locator('#btn-camera').tap();
+        await expect(page.locator('#btn-camera')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('#btn-zoom-in')).toHaveCount(0);
+        await expect(page.locator('#btn-view-3d')).toBeVisible();
+        const helpAfter = await page.locator('#btn-help').boundingBox();
+        if (s.w < 600) {
+          // one column: Help, below Angle, has not moved
+          expect(helpAfter?.x).toBeCloseTo(helpBefore?.x ?? -1, 0);
+          expect(helpAfter?.y).toBeCloseTo(helpBefore?.y ?? -1, 0);
+        }
+        const dockTop = (await page.locator('.dock').boundingBox())?.y ?? 0;
+        const open = await stack.boundingBox();
+        expect((open?.y ?? 0) + (open?.height ?? 0)).toBeLessThanOrEqual(dockTop + 0.5);
+      }
       for (const id of [
         'btn-view-3d',
         'btn-rotate-left',
@@ -678,6 +707,12 @@ test.describe('3D on phone and tablet emulation', () => {
       await expect.poll(async () => (await orbit(page)).pitch).toBeLessThan(o0.pitch - 0.1);
       await page.locator('#btn-tilt-up').tap();
       await page.locator('#btn-rotate-left').tap();
+      if (s.w < 600 || s.h <= 500) {
+        // a second tap brings +, - and Fit back
+        await page.locator('#btn-camera').tap();
+        await expect(page.locator('#btn-zoom-in')).toBeVisible();
+        await expect(page.locator('#btn-rotate-left')).toHaveCount(0);
+      }
       expect(errors).toEqual([]);
       await ctx.close();
     });
@@ -766,6 +801,7 @@ test.describe('screenshots (UI3D_SHOTS=<dir>)', () => {
         await to3d(page);
         await frames(page, 6);
         await page.screenshot({ path: `${dir}/${browserName}-${s.name}-${scheme}-3d.png` });
+        if (s.name === 'phone') await page.locator('#btn-camera').click(); // rotate and tilt open from "Angle"
         for (let i = 0; i < 4; i++) await page.locator('#btn-tilt-down').click();
         await page.locator('#btn-rotate-right').click();
         await frames(page, 8);

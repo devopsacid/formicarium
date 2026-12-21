@@ -216,9 +216,22 @@
   gap: var(--phone-gap);
 }
 .tool-switch > button {
-  flex: 1 1 0;
-  min-width: 0;
+  /* content-sized shares (Pan needs less than Blueprint), and a label that cannot fit is cut with
+     an ellipsis instead of running into its neighbour */
+  flex: 1 1 auto;
+  min-width: var(--target);
   padding: 0 var(--sp-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* four tools (the nest view adds Blueprint) on a narrow phone: the small size keeps every label whole */
+:root[data-band='P'] .tool-switch:has(> :nth-child(4)) > button,
+:root[data-band='P'] .dock-tools-row:has(.tool-switch > :nth-child(4)) > .layers-button {
+  font-size: var(--fs-small);
+}
+:root[data-band='P'] .dock-tools-row:has(.tool-switch > :nth-child(4)) > .layers-button {
+  padding: 0 var(--sp-2);
 }
 .layers-button {
   flex: none;
@@ -248,7 +261,8 @@
 }
 :root:is([data-band='P'], [data-band='L']) .dock .clock {
   flex: none;
-  min-width: 0;
+  /* wide enough for "Day 99": the row does not re-flow as the days pass */
+  min-width: 6ch;
   flex-direction: column;
   align-items: flex-end;
   gap: 0;
@@ -256,24 +270,25 @@
   line-height: 1.2;
 }
 
-/* band L: one row, tools on the left, time on the right; what sits above the dock floats over it */
+/* band L: one row, tools on the left, time on the right, when both fit whole (about 700 px and
+   wider); on a narrower screen, or with longer words, the time row wraps under the tools instead
+   of squeezing the labels and pushing the clock off the screen. */
 :root[data-band='L'] .dock {
   position: relative;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
 }
 :root[data-band='L'] .dock-tools-row {
   flex: 1 1 auto;
 }
 :root[data-band='L'] .dock-time-row {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
 }
 :root[data-band='L'] .dock .time-bar {
   width: auto;
 }
-:root[data-band='L'] .dock .time-controls {
-  flex: none;
-}
+/* what sits above the dock floats over the view (a war notice, the end banner) ... */
 :root[data-band='L'] .dock-above {
   position: absolute;
   bottom: 100%;
@@ -282,6 +297,15 @@
   padding: 0 var(--gutter-r) var(--phone-gap) var(--gutter-l);
   box-sizing: border-box;
   justify-content: flex-end;
+}
+/* ... except what the active tool needs (the brush strip, the blueprint strip and its bar): that
+   is the dock's first row, in flow. The free area above the dock shrinks by its height, so the
+   zoom columns and the story card re-flow above it and nothing lies under it. */
+:root[data-band='L'] .dock-above:has(> .tool-strip):not(:has(> .war-banner)) {
+  position: static;
+  flex: 1 1 100%;
+  width: auto;
+  padding: 0;
 }
 
 /* ---- tool strip: what the active tool needs, above the tool row ---- */
@@ -349,27 +373,19 @@
 :root[data-band='L'] .brush-steppers {
   flex: 3 1 240px;
 }
-/* band L: the status chip floats at the top right and the zoom buttons form a row under it, so
-   the brush strip and the dock keep the whole width */
+/* band L: the status chip floats at the top right and the zoom buttons hang under it as columns
+   on the right edge (two to four buttons each, by the free height), so the middle of the view
+   stays clear and the brush strip and the dock keep the whole width */
 :root[data-band='L'] .zoom-stack {
   top: calc(var(--gutter-t) + var(--target) + var(--phone-gap));
-  bottom: auto;
+  bottom: var(--phone-gap);
   max-height: none;
-  max-width: calc(100% - var(--gutter-l) - var(--gutter-r));
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 /* band P with a hint card in the slot (at most 30 % tall): the zoom column stays in the lower
    70 %, a second column opens to its left instead of growing up under the card */
 :root[data-band='P']:has(#mission-slot > *) .zoom-stack {
   max-height: calc(70% - var(--phone-gap));
-}
-/* band L with a hint card in the slot: the zoom buttons wrap in the free width right of the
-   card (same width as the slot), never under it */
-:root[data-band='L']:has(#mission-slot > *) .zoom-stack {
-  max-width: calc(100% - min(45vw, 360px) - var(--gutter-l) - var(--gutter-r) - var(--phone-gap));
 }
 .tool-strip .blueprint {
   margin: 0;
@@ -685,4 +701,53 @@
     radial-gradient(farthest-side at 50% 100%, var(--line-strong), transparent) bottom / 100% 8px
       no-repeat scroll,
     var(--surface-panel);
+}
+
+/* a short and narrow landscape screen (568x320): a tutorial tip is a strip above the two-row dock
+   and reaches the top of the free area, where the folded tracker sits. The tracker steps aside
+   while a tip shows, so it is never a control under another one (2026-12 pass). */
+@media (max-width: 599px) and (max-height: 500px) {
+  :root:has(#hint-region .hint) #mission-slot .mission[data-state='collapsed'] {
+    visibility: hidden;
+  }
+}
+
+/* ---- "Skip to next event" in the dock (2026-12 pass): five time buttons and the clock share
+   the row. On a narrow phone, and while a skip runs ("Skipping..." is long; the note above the
+   dock says it in full), the button is its icon; the accessible name stays. ---- */
+:root:is([data-band='P'], [data-band='L']) .dock .btn-skip {
+  gap: var(--sp-1);
+}
+:root:is([data-band='P'], [data-band='L']) .dock .btn-skip[aria-pressed='true'] .skip-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 374px) {
+  :root[data-band='P'] .dock .btn-skip .skip-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  :root[data-band='P'] .dock .time-controls button {
+    min-width: 44px;
+  }
+}
+
+/* ---- a tablet with a touch screen (band D, coarse pointer): the dense rows of the nest panel
+   grow to the 44 px touch target (2026-12 pass) ---- */
+@media (pointer: coarse) {
+  :root[data-band='D'] .work-legend .task-legend button {
+    min-height: 44px;
+  }
+  /* a summary keeps its marker (display: list-item), so it grows by padding */
+  :root[data-band='D'] .soil-legend > summary {
+    padding-block: 11px;
+  }
 }

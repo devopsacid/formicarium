@@ -1,6 +1,6 @@
 import { PheromoneType } from '@formicarium/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { NestBuildSummary, BlueprintPanel } from '../blueprint/blueprint-panel.tsx';
 import type { BlueprintHandlers } from '../blueprint/blueprint-panel.tsx';
 import type { BlueprintStore } from '../blueprint/blueprint-store.ts';
@@ -260,7 +260,7 @@ export function LayersButton(props: { state: HudState; store: HudStore; handlers
 /**
  * Zoom without a gesture (WCAG 2.5.1): +, -, Fit, Help and, when a nest exists, the surface and
  * nest switch. A column on the right edge above the dock; it wraps into a second column when the
- * free height is short.
+ * free height is short. In the 3D view the rotate and tilt buttons open from "Angle".
  */
 export function ZoomStack(props: {
   state: HudState;
@@ -273,46 +273,78 @@ export function ZoomStack(props: {
     };
 }) {
   const { state, store, handlers } = props;
+  // Rotate and tilt are four buttons: on a phone "Angle" swaps them in for +, - and Fit, so the
+  // stack stays short and the buttons after them keep their place (ux-mobile, 2026-12 pass).
+  const [angleOpen, setAngleOpen] = useState(false);
+  const hasCamera = state.view === '3d' && handlers.onRotate !== undefined;
+  const angle = angleOpen && hasCamera;
   return (
-    <div role="group" aria-label={t('zoom.group')} class="zoom-stack" id="zoom-stack">
-      <button
-        type="button"
-        id="btn-zoom-in"
-        aria-label={t('zoom.in')}
-        title={t('zoom.in')}
-        onClick={(e) => {
-          releaseFocus(e, handlers);
-          handlers.onZoom?.(1.5);
-        }}
-      >
-        +
-      </button>
-      <button
-        type="button"
-        id="btn-zoom-out"
-        aria-label={t('zoom.out')}
-        title={t('zoom.out')}
-        onClick={(e) => {
-          releaseFocus(e, handlers);
-          handlers.onZoom?.(1 / 1.5);
-        }}
-      >
-        −
-      </button>
-      <button
-        type="button"
-        id="btn-reset-view"
-        title={t('view.reset')}
-        aria-label={t('view.reset')}
-        onClick={(e) => {
-          releaseFocus(e, handlers);
-          handlers.onResetView();
-        }}
-      >
-        {t('view.resetShort')}
-      </button>
+    <div
+      role="group"
+      aria-label={t('zoom.group')}
+      class="zoom-stack"
+      id="zoom-stack"
+      data-angle={angle}
+    >
+      {angle ? (
+        <CameraButtons state={state} handlers={handlers} />
+      ) : (
+        <>
+          <button
+            type="button"
+            id="btn-zoom-in"
+            aria-label={t('zoom.in')}
+            title={t('zoom.in')}
+            onClick={(e) => {
+              releaseFocus(e, handlers);
+              handlers.onZoom?.(1.5);
+            }}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            id="btn-zoom-out"
+            aria-label={t('zoom.out')}
+            title={t('zoom.out')}
+            onClick={(e) => {
+              releaseFocus(e, handlers);
+              handlers.onZoom?.(1 / 1.5);
+            }}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            id="btn-reset-view"
+            title={t('view.reset')}
+            aria-label={t('view.reset')}
+            onClick={(e) => {
+              releaseFocus(e, handlers);
+              handlers.onResetView();
+            }}
+          >
+            {t('view.resetShort')}
+          </button>
+        </>
+      )}
       <ViewModeToggle state={state} handlers={handlers} />
-      <CameraButtons state={state} handlers={handlers} />
+      {hasCamera && (
+        <button
+          type="button"
+          id="btn-camera"
+          class="zoom-angle"
+          aria-pressed={angle}
+          aria-label={t('view3d.group')}
+          title={t('view3d.group')}
+          onClick={(e) => {
+            releaseFocus(e, handlers);
+            setAngleOpen(!angle);
+          }}
+        >
+          {t('view3d.angleShort')}
+        </button>
+      )}
       <ViewToggle
         state={state}
         onToggle={(e) => {

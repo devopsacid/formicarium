@@ -1002,6 +1002,7 @@ export const sk: Record<MessageKey, string> = {
   'view3d.toggleOn': '3D pohľad je zapnutý. Vrátiť sa k plochému 2D pohľadu',
   'view3d.loading': 'Načítava sa 3D pohľad...',
   'view3d.group': 'Uhol kamery',
+  'view3d.angleShort': 'Uhol',
   'view3d.rotateLeft': 'Otočiť pohľad doľava',
   'view3d.rotateRight': 'Otočiť pohľad doprava',
   'view3d.tiltUp': 'Sklopiť nahor, pohľad zhora',

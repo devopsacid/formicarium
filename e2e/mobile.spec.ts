@@ -182,7 +182,9 @@ for (const d of DEVICES) {
           // in the thumb zone: the bottom 40 %
           expect(brush.y).toBeGreaterThanOrEqual(d.h * 0.6);
           expect(dock.y + dock.h).toBeCloseTo(d.h, 0);
-          if (d.band === 'P') expect(dock.h).toBeLessThanOrEqual(128);
+          // P: two rows. L: one row where the tools and the time controls fit whole (about
+          // 700 px and wider), else the time row wraps under the tools (2026-12 pass)
+          if (d.band === 'P' || d.w < 700) expect(dock.h).toBeLessThanOrEqual(128);
           else expect(dock.h).toBeLessThanOrEqual(72);
           // --dock-h is the dock's height
           expect(Math.abs((await cssPx(page, '--dock-h')) - dock.h)).toBeLessThanOrEqual(1);
@@ -826,16 +828,22 @@ for (const d of PHONES) {
       await expect(page.locator('.coach-ring')).toBeVisible();
       const inside = (b: Box): boolean =>
         b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= d.w + 0.5 && b.y + b.h <= d.h + 0.5;
-      const mission = await need(page, '#mission');
       const hint = await need(page, '.hint');
       const dock = await need(page, '.dock');
       const ring = await need(page, '.coach-ring');
       const brush = await need(page, '#dock-tool-brush');
-      expect(inside(mission)).toBe(true);
       expect(inside(hint)).toBe(true);
-      expect(mission.h).toBeLessThanOrEqual(64); // folded to its head
       expect(hint.y + hint.h).toBeLessThanOrEqual(dock.y + 0.5);
-      expect(overlaps(hint, mission)).toBe(false);
+      if (d.band === 'L' && d.w < 600) {
+        // a short and narrow screen: the tip strip above the two-row dock reaches the top of the
+        // free area, so the folded tracker steps aside while the tip shows (2026-12 pass)
+        await expect(page.locator('#mission')).toBeHidden();
+      } else {
+        const mission = await need(page, '#mission');
+        expect(inside(mission)).toBe(true);
+        expect(mission.h).toBeLessThanOrEqual(64); // folded to its head
+        expect(overlaps(hint, mission)).toBe(false);
+      }
       // the ring is a ring around the dock tool, drawn outside it
       expect(ring.x).toBeLessThanOrEqual(brush.x);
       expect(ring.y).toBeLessThanOrEqual(brush.y);
@@ -922,5 +930,99 @@ test.describe('tutorial card on a laptop (S7)', () => {
     });
     const m = await need(page, '#mission');
     expect(m.h).toBeLessThanOrEqual(64);
+  });
+});
+
+// ---------------------------------------------------------------------------- 2026-12 pass
+
+/** Dock labels that are cut (an ellipsis) or run into a neighbour, and dock controls that overlap. */
+async function dockDefects(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const els = [
+      ...document.querySelectorAll<HTMLElement>('.dock-row button, .dock-row .clock'),
+    ].filter((e) => e.getBoundingClientRect().width > 0);
+    for (const el of els) {
+      if (el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${el.id || el.className}`);
+    }
+    for (let i = 0; i < els.length; i++)
+      for (let j = i + 1; j < els.length; j++) {
+        const a = (els[i] as HTMLElement).getBoundingClientRect();
+        const b = (els[j] as HTMLElement).getBoundingClientRect();
+        if (
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5
+        )
+          out.push(`overlap: ${els[i]?.id} / ${els[j]?.id || els[j]?.className}`);
+      }
+    return out;
+  });
+}
+
+test.describe('the dock holds four tools and the time row (2026-12 pass)', () => {
+  const SIZES = [
+    { name: '320x640', w: 320, h: 640, rows: 2 },
+    { name: '360x640', w: 360, h: 640, rows: 2 },
+    { name: '390x844', w: 390, h: 844, rows: 2 },
+    { name: '568x320', w: 568, h: 320, rows: 2 },
+    { name: '667x375', w: 667, h: 375, rows: 2 },
+    { name: '844x390', w: 844, h: 390, rows: 1 },
+  ] as const;
+  for (const d of SIZES)
+    for (const lang of ['en', 'sk'] as const)
+      test(`${d.name} ${lang}: in the nest view no label is cut, nothing overlaps, the clock is on screen`, async ({
+        browser,
+        browserName,
+      }) => {
+        test.skip(browserName === 'firefox', 'software GL has no WebGL in firefox here');
+        const { ctx, page } = await device(browser, browserName, d, { lang });
+        await ready(page, '/?scenario=stub:v4');
+        await page.locator('#btn-view-toggle').click();
+        await expect(page.locator('#dock-tool-blueprint')).toBeVisible({ timeout: 20_000 });
+        await pauseSim(page);
+        expect(await dockDefects(page)).toEqual([]);
+        expect(await outsideViewport(page)).toEqual([]);
+        expect(await smallTargets(page)).toEqual([]);
+        expect(await noHScroll(page)).toBe(true);
+        const clock = await need(page, '.dock .clock');
+        expect(clock.x).toBeGreaterThanOrEqual(0);
+        expect(clock.x + clock.w).toBeLessThanOrEqual(d.w + 0.5);
+        expect(clock.y + clock.h).toBeLessThanOrEqual(d.h + 0.5);
+        // one row of 48 px where it fits, two rows otherwise, never more
+        const dock = await need(page, '.dock');
+        expect(dock.h).toBeLessThanOrEqual(d.rows === 1 ? 72 : 128);
+        expect(Math.abs((await cssPx(page, '--dock-h')) - dock.h)).toBeLessThanOrEqual(1);
+        // neighbours keep their gap
+        const tools = await page
+          .locator('#dock-tools > button')
+          .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+        for (let i = 1; i < tools.length; i++)
+          expect(
+            (tools[i] as DOMRect).left - (tools[i - 1] as DOMRect).right,
+          ).toBeGreaterThanOrEqual(7.5);
+        await ctx.close();
+      });
+});
+
+test.describe('a tablet with a touch screen (2026-12 pass)', () => {
+  test('768x1024 nest view: the work rows and the soil key are 44 px targets', async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'Firefox cannot emulate a touch device');
+    const { ctx, page } = await device(browser, browserName, { w: 768, h: 1024 });
+    await ready(page, '/?scenario=stub:v4');
+    await page.locator('#btn-view-toggle').click();
+    await expect(page.locator('#work-task-0')).toBeVisible({ timeout: 20_000 });
+    await pauseSim(page);
+    expect(await smallTargets(page)).toEqual([]);
+    for (const sel of ['#work-task-0', '#soil-legend > summary']) {
+      const b = await need(page, sel);
+      expect(b.h, sel).toBeGreaterThanOrEqual(44);
+    }
+    expect(await outsideViewport(page)).toEqual([]);
+    await ctx.close();
   });
 });

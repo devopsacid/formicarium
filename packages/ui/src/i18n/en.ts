@@ -962,6 +962,7 @@ export const en = {
   'view3d.toggleOn': 'The 3D view is on. Go back to the flat 2D view',
   'view3d.loading': 'Loading the 3D view...',
   'view3d.group': 'Camera angle',
+  'view3d.angleShort': 'Angle',
   'view3d.rotateLeft': 'Rotate the view left',
   'view3d.rotateRight': 'Rotate the view right',
   'view3d.tiltUp': 'Tilt up, look from above',
