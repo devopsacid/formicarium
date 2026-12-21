@@ -37,7 +37,10 @@ export interface PredatorSeed {
   /** Deaths summed over the samples that had at least 100 workers (PR4). */
   pred100: number;
   outside100: number;
-  /** Sum over samples of workers / samples per game day. */
+  /**
+   * Worker-days while the colony had at least `predationMinWorkersCount` (10) workers: the budget
+   * accrues only then, so the days of the founding colony do not dilute PR3.
+   */
   workerDays: number;
   killsHunter: number;
   killsBird: number;
@@ -81,7 +84,7 @@ export function measurePredatorSeed(
       outside100 += outside - prev.outside;
     }
     prev = { pred, outside };
-    workerSamples += p.workers;
+    if (p.workers >= 10) workerSamples += p.workers;
     last = { workers: p.workers, queens: p.queens, pred, outside, starve };
   }
   const w = c.predators?.world.counters;

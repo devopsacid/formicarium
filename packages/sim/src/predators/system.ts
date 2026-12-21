@@ -21,7 +21,7 @@ import type { DeathSystem } from '../death.ts';
 import type { FieldSet } from '../fields.ts';
 import { rand, systemKey, SystemId } from '../rng.ts';
 import { due, type TickContext } from '../scheduler.ts';
-import type { Sim, World } from '../sim.ts';
+import type { Sim } from '../sim.ts';
 import type { LayeredSpatialHash } from '../spatial-hash.ts';
 import { Flag, Kind, idIndex, type AntStore } from '../store.ts';
 import type { TerrainSim } from '../terrain/sim.ts';
@@ -221,7 +221,7 @@ export class PredatorSystem {
   // ------------------------------------------------------------ the intent
 
   /** The `placePredator` handler (phase 1): validated by `validateIntent`, refusals counted. */
-  applyPlace = (intent: PlacePredatorIntent, _w: World): void => {
+  applyPlace = (intent: PlacePredatorIntent): void => {
     const rt = this.#rt;
     const w = this.#w;
     const tick = this.#o.sim.nextTick;
@@ -899,16 +899,17 @@ export class PredatorSystem {
       w.counters[Counter.REFUSED_ENTRANCE] = (w.counters[Counter.REFUSED_ENTRANCE] as number) + 1;
       return false;
     }
-    if (ok && (w.workersAtAccrual[colony] as number) < rt.minWorkers) {
-      w.counters[Counter.REFUSED_SMALL] = (w.counters[Counter.REFUSED_SMALL] as number) + 1;
+    if ((w.workersAtAccrual[colony] as number) < rt.minWorkers) {
+      // a colony below `predationMinWorkersCount`: the strike is made and misses, with its alarm
+      if (ok) w.counters[Counter.REFUSED_SMALL] = (w.counters[Counter.REFUSED_SMALL] as number) + 1;
       ok = false;
-    }
-    if (ok) {
-      const need = placed ? 1000 - 1000 * rt.overdrawCount : 1000;
-      if ((w.budget[colony] as number) < need) {
-        w.counters[Counter.REFUSED_BUDGET] = (w.counters[Counter.REFUSED_BUDGET] as number) + 1;
-        ok = false;
-      }
+    } else if ((w.budget[colony] as number) < (placed ? 1000 - 1000 * rt.overdrawCount : 1000)) {
+      // PRED-S deviation (as-built addendum): a predator whose colony has no kill left to spend does
+      // not strike at all, so there is no alarm and no avoidance patch. Counting it as a miss (the
+      // ADR text) made every strike a miss once the budget was spent, and the alarm and no-entry
+      // patches alone cut the median workers at game day 28 to 6 % of the flag-off run.
+      w.counters[Counter.REFUSED_BUDGET] = (w.counters[Counter.REFUSED_BUDGET] as number) + 1;
+      return false;
     }
     if (ok && this.#o.death.die(victim, DeathCause.PREDATION)) {
       this.#o.ants.kill(victim);

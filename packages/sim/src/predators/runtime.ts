@@ -3,7 +3,7 @@
  * 5): speeds in 1/4096 cm per tick, radii in pu, probabilities in Q16, times in ticks, surface
  * kind names in masks. No predator system reads a `@formicarium/data` object inside a tick.
  */
-import type { BiomeDef, PredatorsDef, SurfacesDef } from '@formicarium/data';
+import type { BiomeDef, PredatorsDef } from '@formicarium/data';
 import { TICKS_PER_DAY } from '../time.ts';
 import { behaviourTicksOf, q16, speedUnits, toInt32 } from '../runtime/convert.ts';
 import { SURFACE_NAMES } from '../runtime/terrain.ts';
@@ -108,11 +108,7 @@ function mask(names: readonly string[] | undefined, path: string): Uint8Array | 
   return m;
 }
 
-export function loadPredatorRuntime(
-  data: PredatorsDef,
-  biome: BiomeDef,
-  _surfaces: SurfacesDef,
-): RuntimePredators {
+export function loadPredatorRuntime(data: PredatorsDef, biome: BiomeDef): RuntimePredators {
   const sh = data.shared;
   const area = (biome.world.worldWidthCm * biome.world.worldHeightCm) / 10_000;
   const tempC = biome.climate.temperatureC;

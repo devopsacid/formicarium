@@ -3,7 +3,7 @@
  * per-colony kill budget (ADR-015 section 2.5 and addendum B, D). All of it is hashed and saved
  * in the ANIMALS section.
  */
-import type { StateSection, WordSink, WordSource, World } from '../sim.ts';
+import type { StateSection, WordSink, WordSource } from '../sim.ts';
 import { MAX_COLONIES } from '../world.ts';
 import { ANIMAL_REGISTRY_VERSION, type AnimalStore } from './store.ts';
 
@@ -91,7 +91,7 @@ export function animalsSection(store: AnimalStore, pw: PredatorWorld, tag: numbe
       for (const w of pw.carry) h.word(w >>> 0);
       for (const w of pw.workersAtAccrual) h.word(w >>> 0);
     },
-    read(src: WordSource, _w: World): void {
+    read(src: WordSource): void {
       const hwm = src.word();
       if (hwm > store.capacity) throw new Error(`animal hwm ${hwm} is over the capacity`);
       for (const c of store.columns) if (c.hashed) src.bytes(store.u8, c.offset, hwm * c.slotBytes);

@@ -57,7 +57,7 @@ const place = (
 };
 const hashOf = (c: Colony): string => {
   const l = c.sim.hash();
-  return `${(l[0] as number).toString(16)}${(l[1] as number).toString(16)}`;
+  return `${((l[0] as number) >>> 0).toString(16)}${((l[1] as number) >>> 0).toString(16)}`;
 };
 /** The slot indices of the living hunters. */
 function hunters(c: Colony): number[] {
@@ -136,8 +136,9 @@ describe('the initial population (D 4.1)', () => {
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x).toBeLessThan(t.widthPu);
       for (let e = 0; e < t.entranceCount; e++) {
-        const d = Math.hypot(x - (t.entranceX[e] as number), y - (t.entranceY[e] as number));
-        expect(d).toBeGreaterThanOrEqual(10 * PU);
+        const dx = x - (t.entranceX[e] as number);
+        const dy = y - (t.entranceY[e] as number);
+        expect(dx * dx + dy * dy).toBeGreaterThanOrEqual(10 * PU * 10 * PU);
       }
     }
   });
@@ -309,7 +310,7 @@ describe('kills, the budget and the safety rules', () => {
     }
     // other workers on the trail may be taken elsewhere, but never one inside the safe radius
     const wc = preds(c).world.counters;
-    expect(cols.flags[worker] as number & Flag.ALIVE).toBe(Flag.ALIVE);
+    expect((cols.flags[worker] as number) & Flag.ALIVE).toBe(Flag.ALIVE);
     expect(wc[Counter.REFUSED_ENTRANCE] as number).toBeGreaterThan(0);
     if ((wc[Counter.LAST_KILL_TICK] as number) >= 0) {
       const dx = (wc[Counter.LAST_KILL_X] as number) - ex;

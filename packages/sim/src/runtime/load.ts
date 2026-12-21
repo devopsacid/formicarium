@@ -130,9 +130,7 @@ export function loadRuntime(
             tuning.colony.physiologyPeriodTicks,
           ),
     predators:
-      predatorsOn && biome !== undefined
-        ? loadPredatorRuntime(bundle.predators, biome, bundle.surfaces)
-        : null,
+      predatorsOn && biome !== undefined ? loadPredatorRuntime(bundle.predators, biome) : null,
     dataHash: dataHashFor(scenarioId, bundle, predatorsOn ? { predators: true } : {}),
   };
 }

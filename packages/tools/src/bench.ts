@@ -25,6 +25,8 @@ export interface BenchOptions {
   rain?: boolean;
   /** Run a biome scenario without its terrain systems: the control of the paired terrain bench. */
   noTerrain?: boolean;
+  /** Run with the predators flag on (ADR-015): the variant of the paired predator bench. */
+  predators?: boolean;
 }
 
 export interface PhaseStat {
@@ -68,6 +70,7 @@ export function runBench(options: BenchOptions): BenchResult {
       scenario: options.scenario,
       antCount: ants,
       ...(options.noTerrain === true ? { noTerrain: true } : {}),
+      ...(options.predators === true ? { predators: true } : {}),
     });
     c.sim.run(options.warmupTicks);
     const reduced = options.reducedDetail === true;
@@ -170,6 +173,8 @@ export interface PairOptions {
   rain: boolean;
   /** The baseline is the variant scenario with its terrain systems off (diagnostic control). */
   baselineNoTerrain?: boolean;
+  /** The variant runs with the predators flag on (the paired predator bench, ADR-015 section 7). */
+  variantPredators?: boolean;
 }
 
 export interface PairRound {
@@ -209,11 +214,13 @@ export function runPair(
   o: PairOptions,
   progress: (line: string) => void = () => undefined,
   /** Measure one scenario; the default is a fresh child process, so neither run sees the other's JIT feedback. */
-  measureOne: (scenario: string, rain: boolean, noTerrain: boolean) => BenchRun = (
-    scenario,
-    rain,
-    noTerrain,
-  ) => measureInChild(o, scenario, rain, noTerrain),
+  measureOne: (
+    scenario: string,
+    rain: boolean,
+    noTerrain: boolean,
+    predators: boolean,
+  ) => BenchRun = (scenario, rain, noTerrain, predators) =>
+    measureInChild(o, scenario, rain, noTerrain, predators),
 ): PairResult {
   const rounds: PairRound[] = [];
   for (let k = 0; k < o.rounds; k++) {
@@ -224,14 +231,16 @@ export function runPair(
         o.baseline,
         o.baselineNoTerrain === true ? o.rain : false,
         o.baselineNoTerrain === true,
+        false,
       );
-      b = measureOne(o.variant, o.rain, false);
+      b = measureOne(o.variant, o.rain, false, o.variantPredators === true);
     } else {
-      b = measureOne(o.variant, o.rain, false);
+      b = measureOne(o.variant, o.rain, false, o.variantPredators === true);
       a = measureOne(
         o.baseline,
         o.baselineNoTerrain === true ? o.rain : false,
         o.baselineNoTerrain === true,
+        false,
       );
     }
     const round = {
@@ -276,6 +285,7 @@ function measureInChild(
   scenario: string,
   rain: boolean,
   noTerrain: boolean,
+  predators: boolean,
 ): BenchRun {
   const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
   const args = [
@@ -291,6 +301,7 @@ function measureInChild(
     String(o.measureTicks),
     ...(rain ? ['--rain'] : []),
     ...(noTerrain ? ['--no-terrain'] : []),
+    ...(predators ? ['--predators', 'on'] : []),
   ];
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 });
   if (r.status !== 0) throw new Error(`bench ${scenario} failed: ${r.stderr}${r.stdout}`);
