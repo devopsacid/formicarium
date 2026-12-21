@@ -157,6 +157,7 @@ export class PredatorLayer {
   private readonly cueCounts = new Int32Array(3);
   private readonly body: Rgb = [0, 0, 0];
   private readonly halo: Rgb = [0, 0, 0];
+  private readonly rim: Rgb = [0, 0, 0];
   private readonly ground: Rgb = [0, 0, 0];
   private shadowAt = { x: NaN, y: NaN, r: NaN };
   private readonly off = { x: 0, y: 0 };
@@ -215,6 +216,7 @@ export class PredatorLayer {
     const c = predatorColors(theme);
     lin(c.body, this.body);
     lin(c.halo, this.halo);
+    lin(c.rim, this.rim);
     lin(COLORS.ground, this.ground);
     this.cueMat.color.setHex(0xffffff);
     this.wingMat.color.setHex(c.ink);
@@ -253,6 +255,7 @@ export class PredatorLayer {
     this.cueCounts.fill(0);
     const bodyLin = this.body;
     const haloLin = this.halo;
+    const rimLin = this.rim;
     const gr = this.ground;
     for (let i = 0; i < n; i++) {
       const kind = o.kind[i] as number;
@@ -287,7 +290,7 @@ export class PredatorLayer {
         const cc = (cm.instanceColor as InstancedBufferAttribute).array as Float32Array;
         for (let ch = 0; ch < 3; ch++)
           cc[cat * 3 + ch] =
-            (gr[ch] as number) + ((haloLin[ch] as number) - (gr[ch] as number)) * fade;
+            (gr[ch] as number) + ((rimLin[ch] as number) - (gr[ch] as number)) * fade;
       }
     }
     for (let k = 0; k < 3; k++) {

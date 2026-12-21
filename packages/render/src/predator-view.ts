@@ -208,7 +208,7 @@ function makeTextures(app: Application, theme: CanvasTheme): Textures {
   };
   return {
     bodies: BODY_PLANS.map(body),
-    cues: [stalkCue(app, c.halo), strikeCue(app, c.halo), handleCue(app, c.halo)],
+    cues: [stalkCue(app, c.rim), strikeCue(app, c.rim), handleCue(app, c.rim)],
     shadow: shadowTexture(app, c.ink, c.rim),
     wing: wingTexture(app, c.ink),
     kill: killTexture(app, c.halo, c.body),
