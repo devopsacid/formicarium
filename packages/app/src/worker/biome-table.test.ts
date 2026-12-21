@@ -14,6 +14,12 @@ describe('biome table (main thread copy of data facts)', () => {
       expect(s?.biome, row.id).toBe(row.id);
     }
   });
+  it('has the night fraction of the data (the client computes daylight from it)', () => {
+    for (const row of BIOME_TABLE) {
+      const b = BIOMES.find((x) => x.id === row.id);
+      expect(row.nightFraction, row.id).toBe(b?.light.nightFraction);
+    }
+  });
   it('finds the biome of a scenario, null for a world without one', () => {
     expect(biomeOfScenario('env-forest')).toBe('forest_floor');
     expect(biomeOfScenario('bench-20k-terrain')).toBe('garden');

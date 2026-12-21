@@ -10,6 +10,7 @@ import {
   PheromoneType,
   blueprintBoundsError,
   isPolicyValue,
+  isPlaceAnimalKind,
   isSpeedLevel,
   type IntentPayload,
 } from '@formicarium/protocol';
@@ -108,6 +109,13 @@ export function validateIntentPayload(payload: unknown, world: WorldBounds): str
       const { x, y } = p as Record<string, unknown>;
       if (!isInt(x, 0, world.widthPu) || !isInt(y, 0, world.heightPu))
         return 'nest site outside the world';
+      return null;
+    }
+    case 'placePredator': {
+      const { animal, x, y } = p as Record<string, unknown>;
+      if (typeof animal !== 'number' || !isPlaceAnimalKind(animal)) return 'unknown predator kind';
+      if (!isInt(x, 0, world.widthPu) || !isInt(y, 0, world.heightPu))
+        return 'predator outside the world';
       return null;
     }
     default:

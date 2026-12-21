@@ -235,6 +235,7 @@ export class SimHost {
       seed: message.seed,
       scenario: message.scenario,
       ...(message.antCount === undefined ? {} : { antCount: message.antCount }),
+      ...(message.predators === true ? { predators: true } : {}),
       data: message.data,
       capacity: message.capacity,
     });
@@ -350,6 +351,7 @@ export class SimHost {
       bridge: message.bridge,
       canSave: backend.saveState !== undefined,
       ...(backend.readTerrain?.() ? { terrain: true } : {}),
+      predators: backend.predators === true,
     });
     this.pumpWorld(true);
     if (!isLoad) this.postTerrain(backend); // a load sends it after `loaded` instead

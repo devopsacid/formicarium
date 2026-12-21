@@ -1,6 +1,10 @@
 import { STUBS_ENABLED } from '../stubs-enabled.ts';
 import { CHAPTERS, isStepId, type ChapterId, type StepId } from '@formicarium/ui';
-import { KNOWN_SCENARIOS } from './scenario-table.ts';
+import {
+  KNOWN_SCENARIOS,
+  PREDATORS_REAL_ENABLED,
+  predatorsSwitchOf,
+} from './scenario-table.ts';
 
 /** URL parameters that choose the world: `?scenario=`, `?seed=`, `?ants=`, `?dots=`, `?replay=`. */
 export const DEFAULT_SCENARIO = 'env-garden';
@@ -28,12 +32,19 @@ export interface WorldParams {
   replayRejected: boolean;
   /** Tutorial mode, or null (no parameter, an unknown value, or the wrong scenario). */
   tutorial: TutorialParam | null;
+  /**
+   * The run's predators flag (`?predators=1|0`, ADR-015 section 6.4): the URL value, else the
+   * scenario's default; false for a world without the switch and for a build without predators.
+   */
+  predators: boolean;
 }
 
 export interface WorldChoice {
   scenario: string;
   seed: number;
   antCount?: number;
+  /** The predators switch; undefined = the scenario's default. Dropped for a world without the switch. */
+  predators?: boolean;
   /** Start a tutorial chapter in this world (the only way `tutorial` reaches the URL). */
   tutorial?: { chapter: ChapterId; step: StepId };
 }
@@ -45,7 +56,8 @@ export function isSafeReplayPath(path: string): boolean {
 }
 
 /** Stub scenarios (dev and e2e builds): N dots, the v2 to v4 fixtures, the scripted wars. */
-const STUB_ID = 'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw)';
+const STUB_ID =
+  'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw|predators)';
 const SCENARIO_RE = new RegExp(`^(?:[a-z0-9][a-z0-9-]{0,40}|${STUB_ID})$`);
 const STUB_RE = new RegExp(`^${STUB_ID}$`);
 /** Tools-only scenarios the e2e budget specs start by URL (dev and e2e builds only, like the stubs). */
@@ -66,6 +78,19 @@ function parseTutorial(
   if (chapter === undefined || chapter.scenario !== scenario) return null;
   const known = isStepId(step) && chapter.steps.some((s) => s.id === step);
   return { chapter: chapter.id, step: known ? (step as StepId) : null };
+}
+
+/** Whether this build can run predators at all: the real sim has them, or the stub backend is in the build. */
+function predatorsBuild(stubs: boolean): boolean {
+  return PREDATORS_REAL_ENABLED || stubs;
+}
+
+/** The flag a run starts with: the URL value (anything but `0`) else the scenario's default. */
+function predatorsFlag(raw: string | null, scenario: string, stubs: boolean): boolean {
+  const sw = predatorsSwitchOf(scenario);
+  if (sw === 'hidden' || !predatorsBuild(stubs)) return false;
+  if (raw === null) return sw === 'on';
+  return raw !== '0';
 }
 
 /** `stubs`: whether `stub:N` scenarios exist in this build (dev and e2e builds only). */
@@ -97,16 +122,24 @@ export function parseWorldParams(search: string, stubs: boolean = STUBS_ENABLED)
     replay: replay !== null && isSafeReplayPath(replay) ? replay : null,
     replayRejected: replay !== null && !isSafeReplayPath(replay),
     tutorial,
+    predators: predatorsFlag(p.get('predators'), scenario, stubs),
   };
 }
 
 /** Query string for `choice`, keeping unrelated parameters (bridge mode) of `current`. */
-export function worldSearch(current: string, choice: WorldChoice): string {
+export function worldSearch(
+  current: string,
+  choice: WorldChoice,
+  stubs: boolean = STUBS_ENABLED,
+): string {
   const p = new URLSearchParams(current);
-  for (const key of ['dots', 'replay', 'ants', 'tutorial', 'step']) p.delete(key);
+  for (const key of ['dots', 'replay', 'ants', 'tutorial', 'step', 'predators']) p.delete(key);
   p.set('scenario', choice.scenario);
   p.set('seed', String(choice.seed));
   if (choice.antCount !== undefined) p.set('ants', String(choice.antCount));
+  const sw = predatorsSwitchOf(choice.scenario);
+  if (sw !== 'hidden' && predatorsBuild(stubs))
+    p.set('predators', (choice.predators ?? sw === 'on') ? '1' : '0');
   if (choice.tutorial !== undefined) {
     p.set('tutorial', choice.tutorial.chapter);
     p.set('step', choice.tutorial.step);

@@ -18,6 +18,7 @@ describe('parseWorldParams', () => {
       replayRejected: false,
       tutorial: null,
       unknownScenario: null,
+      predators: true,
     });
     expect(DEFAULT_SCENARIO).toBe('env-garden');
     expect(KNOWN_SCENARIOS).toContain(DEFAULT_SCENARIO);
@@ -180,5 +181,44 @@ describe('tutorial parameter', () => {
         tutorial: { chapter: 'duel', step: 'd1' },
       }),
     ).toBe('?x=1&scenario=tutorial-duel&seed=3&tutorial=duel&step=d1');
+  });
+});
+
+describe('predators parameter (ADR-015 section 6.4)', () => {
+  it('is on by default in the four environments and off elsewhere', () => {
+    for (const id of ['env-garden', 'env-forest', 'env-steppe', 'env-urban'])
+      expect(parseWorldParams(`?scenario=${id}`, true).predators, id).toBe(true);
+    for (const id of ['trail-toy', 'two-sources', 'm1-colony', 'm2-nest', 'war-duel'])
+      expect(parseWorldParams(`?scenario=${id}`, true).predators, id).toBe(false);
+  });
+  it('reads ?predators=0|1 for a world with the switch and drops it for the others', () => {
+    expect(parseWorldParams('?scenario=env-forest&predators=0', true).predators).toBe(false);
+    expect(parseWorldParams('?scenario=env-forest&predators=1', true).predators).toBe(true);
+    expect(parseWorldParams('?scenario=env-forest&predators=yes', true).predators).toBe(true);
+    expect(parseWorldParams('?scenario=trail-toy&predators=1', true).predators).toBe(false);
+    expect(parseWorldParams('?scenario=m1-colony&predators=1', true).predators).toBe(false);
+  });
+  it('the predator stub has the switch on', () => {
+    expect(parseWorldParams('?scenario=stub:predators', true).scenario).toBe('stub:predators');
+    expect(parseWorldParams('?scenario=stub:predators', true).predators).toBe(true);
+    expect(parseWorldParams('?scenario=stub:predators', false).unknownScenario).toBe(
+      'stub:predators',
+    );
+  });
+  it('is forced off while no backend of this build has predators', () => {
+    expect(parseWorldParams('?scenario=env-garden', false).predators).toBe(false);
+    expect(parseWorldParams('?scenario=env-garden&predators=1', false).predators).toBe(false);
+  });
+  it('worldSearch writes predators for a world with the switch only', () => {
+    const on = worldSearch('', { scenario: 'env-steppe', seed: 3, predators: true }, true);
+    expect(new URLSearchParams(on).get('predators')).toBe('1');
+    const off = worldSearch('', { scenario: 'env-steppe', seed: 3, predators: false }, true);
+    expect(new URLSearchParams(off).get('predators')).toBe('0');
+    const unset = worldSearch('', { scenario: 'env-steppe', seed: 3 }, true);
+    expect(new URLSearchParams(unset).get('predators')).toBe('1');
+    const toy = worldSearch('?predators=1', { scenario: 'trail-toy', seed: 3, predators: true }, true);
+    expect(new URLSearchParams(toy).has('predators')).toBe(false);
+    const hidden = worldSearch('', { scenario: 'env-steppe', seed: 3, predators: true }, false);
+    expect(new URLSearchParams(hidden).has('predators')).toBe(false);
   });
 });

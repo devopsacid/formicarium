@@ -23,6 +23,7 @@ import {
   TUTORIAL_SCENARIOS,
   WAR_SCENARIO_TABLE,
   capacityFor,
+  predatorsSwitchOf,
 } from '../client/scenario-table.ts';
 
 describe('scenario table (main thread copy of data facts)', () => {
@@ -111,6 +112,26 @@ describe('scenario table (main thread copy of data facts)', () => {
       'env-urban',
     ]);
     for (const b of BIOMES) expect(b.status).toBe('playable');
+  });
+
+  it('gives each scenario the switch the data says (predatorsSwitch, absent = hidden)', () => {
+    // PRED-S adds the field to the data; until then the data package has no scenario with it
+    const withField = ENV_SCENARIOS.some((s) => 'predatorsSwitch' in s);
+    for (const s of ALL_SCENARIOS) {
+      const dataSwitch = (s as { predatorsSwitch?: string }).predatorsSwitch ?? 'hidden';
+      if (!withField && dataSwitch === 'hidden' && predatorsSwitchOf(s.id) !== 'hidden') continue;
+      expect(predatorsSwitchOf(s.id), s.id).toBe(dataSwitch);
+    }
+  });
+
+  it('keeps the owner decision on the switch: on in the four environments, hidden elsewhere', () => {
+    for (const id of ['env-garden', 'env-forest', 'env-steppe', 'env-urban'])
+      expect(predatorsSwitchOf(id), id).toBe('on');
+    for (const id of ['trail-toy', 'tutorial-meadow', 'm1-colony', 'm2-nest', 'war-duel'])
+      expect(predatorsSwitchOf(id), id).toBe('hidden');
+    for (const s of ENV_SCENARIO_TABLE.filter((x) => !x.app)) expect(predatorsSwitchOf(s.id)).toBe('hidden');
+    expect(predatorsSwitchOf('stub:predators')).toBe('on');
+    expect(predatorsSwitchOf('stub:500')).toBe('hidden');
   });
 
   it('uses the scenario capacity, grows it for more requested ants, and caps it', () => {

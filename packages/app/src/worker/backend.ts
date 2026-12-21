@@ -12,6 +12,11 @@ export interface SimInitOptions {
   scenario: string;
   /** Initial ants; undefined = the scenario's own count. */
   antCount?: number;
+  /**
+   * The run's predators flag (`init.predators`, ADR-015 section 6.4). Undefined = off. A backend
+   * without predators ignores it and reports `predators` false.
+   */
+  predators?: boolean;
   /** Data bundle bytes as sent in `init`. */
   data: ArrayBuffer;
   /** Entity capacity; the snapshot buffers are sized for it. */
@@ -80,6 +85,11 @@ export interface SimBackend {
   readonly capacity: number;
   /** The next tick to run; equals the number of ticks completed so far. */
   readonly nextTick: number;
+  /**
+   * Whether the run has predators after `init` or `load` (the `ready.predators` word). Optional:
+   * a backend without the field has none.
+   */
+  readonly predators?: boolean;
   init(options: SimInitOptions): void;
   /**
    * Queue a stamped intent. It is applied in phase 1 of tick `intent.tick`, in `seq` order.

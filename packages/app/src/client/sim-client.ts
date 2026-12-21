@@ -60,6 +60,8 @@ export interface SimClientOptions {
   env?: BridgeEnv;
   /** Force a mode regardless of env (tests). */
   mode?: BridgeMode;
+  /** The run's predators flag (ADR-015 section 6.4); omitted from `init` when false. */
+  predators?: boolean;
   /** A `.fmsave` to load instead of a scenario (transferred; `capacity` must equal its header's). */
   load?: ArrayBuffer;
 }
@@ -164,6 +166,8 @@ export class SimClient {
     capacity: number,
     reader: SnapshotReader,
     readonly canSave: boolean = true,
+    /** The run has predators (`ready.predators`; absent from an older worker means none). */
+    readonly predators: boolean = false,
   ) {
     this.mode = mode;
     this.capacity = capacity;
@@ -218,7 +222,14 @@ export class SimClient {
             worker.postMessage({ type: 'returnBuffer', buffer }, [buffer]),
           );
         }
-        client = new SimClient(worker, mode, capacity, reader, msg.canSave === true);
+        client = new SimClient(
+          worker,
+          mode,
+          capacity,
+          reader,
+          msg.canSave === true,
+          msg.predators === true,
+        );
         resolve(client);
       };
       const base = {
@@ -228,6 +239,7 @@ export class SimClient {
         scenario: options.load === undefined ? (options.scenario ?? 'stub:5000') : '',
         ...(options.antCount === undefined ? {} : { antCount: options.antCount }),
         ...(options.load === undefined ? {} : { load: options.load }),
+        ...(options.predators === true && options.load === undefined ? { predators: true } : {}),
         data,
         capacity,
       };

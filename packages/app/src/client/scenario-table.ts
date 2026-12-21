@@ -93,6 +93,26 @@ export const ENV_SCENARIO_TABLE = [
   { id: 'env-golden', capacity: 2048, biome: 'garden', app: false },
 ] as const;
 
+/**
+ * The predator switch of a scenario (ADR-015 addendum E, `predatorsSwitch` in the scenario data,
+ * `x-nohash`; absent means hidden): `on` and `off` show the switch in Choose a world with that
+ * default, `hidden` has no switch and the flag is off. The scenario-table test keeps this equal
+ * to the data once PRED-S adds the field. `stub:predators` is the app worker's predator stub.
+ */
+export type PredatorsSwitch = 'on' | 'off' | 'hidden';
+const SWITCH_ON: readonly string[] = ['env-garden', 'env-forest', 'env-steppe', 'env-urban'];
+export const PREDATORS_STUB_SCENARIO = 'stub:predators';
+export function predatorsSwitchOf(scenario: string): PredatorsSwitch {
+  return SWITCH_ON.includes(scenario) || scenario === PREDATORS_STUB_SCENARIO ? 'on' : 'hidden';
+}
+
+/**
+ * The real sim has predators (the wiring step of ADR-015 section 9, after PRED-S merges). While
+ * false, a production build shows no switch and no tool and starts every run with the flag off;
+ * dev and e2e builds (`STUBS_ENABLED`) keep both so the stub backend can be driven.
+ */
+export const PREDATORS_REAL_ENABLED = false;
+
 /** The terrain sim is merged (S-TER) and the views draw it: the four environments are offered. */
 export const ENV_SCENARIOS_ENABLED = true;
 
