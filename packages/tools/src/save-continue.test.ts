@@ -47,6 +47,7 @@ const boundsOf = (c: Colony) => ({
   widthPu: c.tables.widthPu,
   heightPu: c.tables.heightPu,
   colonyCount: c.scenario.colonyCount,
+  predators: c.predators !== null,
 });
 
 interface Variant {
@@ -54,6 +55,8 @@ interface Variant {
   scenario: string;
   seed: number;
   script?: Intent[];
+  /** The run's predators flag (ADR-015). */
+  predators?: boolean;
   /** Run length and save points when the variant needs more than the default 3,000 ticks. */
   total?: number;
   saves?: number[];
@@ -92,6 +95,23 @@ const ENV_GARDEN: Intent[] = [
   { kind: 'nestSite', colony: 0, x: 150 * 256, y: 310 * 256, tick: 30, seq: 1 },
 ];
 
+/**
+ * ADR-015: the predator world. A wolf spider is placed on the trail area (tick 1,500), a bird at 3,000
+ * (CIRCLING 3,000 to 3,030, STRIKING to 3,480), a jumping spider at 3,600; the golden's span at 3x and
+ * 10x follows. The saves land before the first drop, while the bird circles and strikes, during and
+ * after a spider's handling of a kill, and inside the 10x span, so the ANIMALS section (animal columns,
+ * bird record, budget, counters) and the world flag are exercised.
+ */
+const PREDATORS: Intent[] = [
+  { kind: 'focus', layer: 0, cx0: 0, cy0: 0, cx1: 8, cy1: 8, tick: 10, seq: 1 },
+  { kind: 'placePredator', animal: 1, x: 296 * 256, y: 298 * 256, tick: 1500, seq: 2 },
+  { kind: 'placePredator', animal: 4, x: 317 * 256, y: 318 * 256, tick: 3000, seq: 3 },
+  { kind: 'placePredator', animal: 2, x: 340 * 256, y: 302 * 256, tick: 3600, seq: 4 },
+  { kind: 'speed', level: 3, tick: 4000, seq: 5 },
+  { kind: 'speed', level: 10, tick: 4600, seq: 6 },
+  { kind: 'speed', level: 1, tick: 5200, seq: 7 },
+];
+
 const VARIANTS: Variant[] = [
   { name: 'trail-toy', scenario: 'trail-toy', seed: 7 },
   { name: 'war-duel', scenario: 'war-duel', seed: 7 },
@@ -121,6 +141,15 @@ const VARIANTS: Variant[] = [
     total: 9400,
     saves: [7000, 7425, 7900, 8700],
   },
+  {
+    name: 'env-predators with placed predators, a bird and a 10x span',
+    scenario: 'env-predators',
+    seed: 7,
+    predators: true,
+    script: PREDATORS,
+    total: 6000,
+    saves: [1499, 1600, 3010, 3300, 3700, 4399, 4500, 4800, 5300],
+  },
   { name: 'm1-colony at 10x reduced detail', scenario: 'm1-colony', seed: 3, script: REDUCED },
   { name: 'm2-nest at 10x reduced detail', scenario: 'm2-nest', seed: 3, script: REDUCED },
   { name: 'trail-toy at 10x reduced detail', scenario: 'trail-toy', seed: 7, script: REDUCED },
@@ -128,8 +157,13 @@ const VARIANTS: Variant[] = [
 
 /** Queue the script into a fresh colony and its log, as the worker does at the start. */
 function prepare(v: Variant): { colony: Colony; log: InputLogWriter } {
-  const colony = buildColony({ seed: v.seed, scenario: v.scenario });
+  const colony = buildColony({
+    seed: v.seed,
+    scenario: v.scenario,
+    ...(v.predators === true ? { predators: true } : {}),
+  });
   const log = new InputLogWriter({
+    worldFlags: colony.worldFlags,
     seed: v.seed,
     dataHash: colony.sim.world.dataHash,
     capacity: colony.sim.world.ants.capacity,
