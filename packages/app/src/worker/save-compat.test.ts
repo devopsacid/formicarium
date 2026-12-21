@@ -76,7 +76,7 @@ describe('protocol 6 saves on a protocol 9 build', () => {
   });
 
   it('refuses protocol 5 and malformed protocol words with the existing message', async () => {
-    for (const bad of [5, 0, 9, 65_535]) {
+    for (const bad of [5, 0, 10, 65_535]) {
       const err = await unpackSave(patchProtocol(p6, bad)).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(SaveFormatError);
       expect((err as SaveFormatError).reason).toBe('version');

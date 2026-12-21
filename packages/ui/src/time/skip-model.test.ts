@@ -57,7 +57,12 @@ describe('skip texts', () => {
   it('has a note for each stop event, none for a cancel', () => {
     setLocale('en');
     const events = Object.values(SkipEvent).filter(
-      (e) => e !== SkipEvent.NONE && e !== SkipEvent.CANCELLED,
+      // BIRD and FIRST_PREDATOR_KILL (protocol 9) get their texts in lane PRED-C (ADR-015 section 9)
+      (e) =>
+        e !== SkipEvent.NONE &&
+        e !== SkipEvent.CANCELLED &&
+        e !== SkipEvent.BIRD &&
+        e !== SkipEvent.FIRST_PREDATOR_KILL,
     );
     for (const e of events) expect(skipStopText(e, 5), `event ${e}`).toEqual(expect.any(String));
     expect(skipStopText(SkipEvent.CANCELLED, 0)).toBeNull();
