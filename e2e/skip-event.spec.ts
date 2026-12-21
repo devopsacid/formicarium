@@ -55,7 +55,7 @@ async function skipToTenWorkers(page: Page): Promise<void> {
   expect(said).toContain('reached 10 workers');
 }
 
-/** The note is on screen, clear of the skip button, and the button is a 44 px touch target on phones. */
+/** The note is on screen, clear of the skip button, and the button is as tall as Pause (the touch target) on phones. */
 async function expectNoteAndTarget(page: Page, tag: string): Promise<void> {
   const view = page.viewportSize() as { width: number; height: number };
   type Box = { x: number; y: number; width: number; height: number };
@@ -71,8 +71,10 @@ async function expectNoteAndTarget(page: Page, tag: string): Promise<void> {
   if (tag === 'desktop') {
     expect(n.y).toBeGreaterThanOrEqual(b.y + b.height - 1); // a row below the buttons
   } else {
-    expect(b.height).toBeGreaterThanOrEqual(44);
-    expect(b.width).toBeGreaterThanOrEqual(44);
+    // the same touch size as the other time buttons (the --target token), and as wide as it is tall
+    const p = (await page.locator('#btn-pause').boundingBox()) as Box;
+    expect(b.height).toBeGreaterThanOrEqual(p.height - 1);
+    expect(b.width).toBeGreaterThanOrEqual(p.height - 1);
     // portrait: the note floats above the dock; landscape: it sits left of the button in the chip
     if (tag === 'phone') expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
     else expect(n.x + n.width).toBeLessThanOrEqual(b.x + 1);
