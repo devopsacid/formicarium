@@ -94,6 +94,12 @@ export class PhysiologySystem implements System<World> {
    */
   surfaceHook: ((i: number, tick: number) => boolean) | null = null;
   /**
+   * Scale of the outside hazard in Q16 (65,536 = unchanged). A run with the predators flag sets
+   * `outsideHazardScaleFraction` (ADR-015 addendum E); every other run keeps 65,536 and the
+   * original comparison.
+   */
+  hazardScaleQ16 = 65_536;
+  /**
    * Gate of `surfaceHook` (ADR-012 ruling idea 4): per environment cell 1 where drowning may
    * happen. The hook runs only for a worker whose cell is set; null means no gate.
    */
@@ -182,7 +188,11 @@ export class PhysiologySystem implements System<World> {
       // outside hazard (colony.outsideHazardEnabled), workers on the surface
       if (hazardOn && onSurface && !queen) {
         randInto(this.#r, 0, seed, this.#key, tick, id, 1);
-        if ((this.#r[0] as number) < sp.worker.outsideHazardQ32 * period) {
+        const hazard = sp.worker.outsideHazardQ32 * period;
+        if (
+          (this.#r[0] as number) <
+          (this.hazardScaleQ16 === 65_536 ? hazard : (hazard * this.hazardScaleQ16) / 65_536)
+        ) {
           this.#die(cols, i, DeathCause.OUTSIDE, tick);
           continue;
         }

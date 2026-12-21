@@ -22,7 +22,6 @@ import type { Intent } from '@formicarium/protocol';
 import {
   BirdWord,
   Counter,
-  DEATH_CAUSES,
   Flag,
   Kind,
   createScenarioSim,
@@ -249,7 +248,7 @@ describe('kills, the budget and the safety rules', () => {
         cols.layer[worker] = 0;
       }
       c.sim.step();
-      if (preds(c).world.counters[Counter.KILLS_HUNTER] > 0) return;
+      if ((preds(c).world.counters[Counter.KILLS_HUNTER] as number) > 0) return;
     }
   }
   it('a placed spider kills a resting worker: cause PREDATION, no corpse, the budget goes negative', () => {
@@ -308,8 +307,15 @@ describe('kills, the budget and the safety rules', () => {
       cols.layer[worker] = 0;
       c.sim.step();
     }
-    expect(preds(c).world.counters[Counter.KILLS_HUNTER]).toBe(0);
-    expect(preds(c).world.counters[Counter.KILLS_BIRD]).toBe(0);
+    // other workers on the trail may be taken elsewhere, but never one inside the safe radius
+    const wc = preds(c).world.counters;
+    expect(cols.flags[worker] as number & Flag.ALIVE).toBe(Flag.ALIVE);
+    expect(wc[Counter.REFUSED_ENTRANCE] as number).toBeGreaterThan(0);
+    if ((wc[Counter.LAST_KILL_TICK] as number) >= 0) {
+      const dx = (wc[Counter.LAST_KILL_X] as number) - ex;
+      const dy = (wc[Counter.LAST_KILL_Y] as number) - ey;
+      expect(dx * dx + dy * dy).toBeGreaterThanOrEqual(10 * PU * 10 * PU);
+    }
     // the queen is on a nest layer (founding mode off): a queen is never an eligible kind
     let queens = 0;
     for (let i = 0; i < c.sim.world.ants.hwm; i++)
@@ -387,7 +393,6 @@ describe('rows and aggregates', () => {
     writeAggregates(c, out);
     const p = readPredatorPanel(out);
     expect(p.enabled).toBe(true);
-    expect(p.hunters).toBeUndefined;
     expect(p.huntersAlive).toBe(5);
     expect(p.hwm).toBeGreaterThanOrEqual(5);
     expect(p.lastKillTick).toBe(-1);

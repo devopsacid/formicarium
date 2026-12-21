@@ -41,6 +41,8 @@ export interface RecordOptions {
   /** Scenario id and initial ant count, stored in the log header so the log can rebuild the run. */
   scenario?: string;
   antCount?: number;
+  /** `WorldFlag` bits of the run, stored in the log header (ADR-015 section 6.4). */
+  worldFlags?: number;
 }
 
 /**
@@ -57,6 +59,7 @@ export function recordRun(sim: Sim, options: RecordOptions): Uint8Array {
     capacity: sim.world.ants.capacity,
     antCount: options.antCount ?? 0,
     scenario: options.scenario ?? '',
+    worldFlags: options.worldFlags ?? 0,
   });
   const previous = sim.onCheckpoint;
   sim.onCheckpoint = (tick, a, b) => writer.appendCheckpoint(tick, a, b);

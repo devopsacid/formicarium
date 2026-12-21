@@ -17,6 +17,7 @@ import {
   type RuntimeTerrain,
 } from './terrain.ts';
 import { loadSpecies, type RuntimeSpecies } from './species.ts';
+import { loadPredatorRuntime, type RuntimePredators } from '../predators/runtime.ts';
 import { loadTuning, type RuntimeTuning } from './tuning.ts';
 
 export interface Runtime {
@@ -33,6 +34,8 @@ export interface Runtime {
    * runtime belongs to one seed: the soil variant and the tuning overrides depend on it.
    */
   readonly terrain: RuntimeTerrain | null;
+  /** The predators of a run with the flag on (ADR-015), else null. */
+  readonly predators: RuntimePredators | null;
   /** `dataHashFor(scenarioId)`: the FLG1 header word of a run of this scenario. */
   readonly dataHash: number;
 }
@@ -42,6 +45,8 @@ export interface LoadOptions {
   daysPerSeason?: number;
   /** The run seed; required for a scenario that names a biome (the soil variant is a function of it). */
   seed?: number;
+  /** The run's predators flag (ADR-015): converts `predators.json` and hashes it. Needs a biome scenario. */
+  predators?: boolean;
 }
 
 /**
@@ -53,6 +58,7 @@ export function loadRuntime(
   scenarioId: string,
   options: LoadOptions = {},
 ): Runtime {
+  const predatorsOn = options.predators === true;
   const declared = bundle.scenarios.find((s) => s.id === scenarioId);
   if (declared === undefined) throw new Error(`unknown scenario ${scenarioId}`);
   const basis = timeBasis(options.daysPerSeason ?? DEFAULT_DAYS_PER_SEASON);
@@ -62,6 +68,8 @@ export function loadRuntime(
     declared.biome === undefined ? undefined : bundle.biomes.find((b) => b.id === declared.biome);
   if (declared.biome !== undefined && biome === undefined)
     throw new Error(`scenario(${scenarioId}).biome: unknown ${declared.biome}`);
+  if (predatorsOn && biome === undefined)
+    throw new Error(`scenario(${scenarioId}): the predators flag needs a scenario with a biome`);
   if (biome !== undefined && options.seed === undefined)
     throw new Error(`scenario(${scenarioId}) names a biome: loadRuntime needs options.seed`);
   const variant = biome === undefined ? -1 : pickSoilVariant(options.seed as number, biome.soil);
@@ -121,7 +129,11 @@ export function loadRuntime(
             variant,
             tuning.colony.physiologyPeriodTicks,
           ),
-    dataHash: dataHashFor(scenarioId, bundle),
+    predators:
+      predatorsOn && biome !== undefined
+        ? loadPredatorRuntime(bundle.predators, biome, bundle.surfaces)
+        : null,
+    dataHash: dataHashFor(scenarioId, bundle, predatorsOn ? { predators: true } : {}),
   };
 }
 

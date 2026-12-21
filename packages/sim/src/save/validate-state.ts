@@ -11,6 +11,7 @@ import { MAX_ENTITY_GEN, Flag, Kind, idIndex, NO_NEST, idGen } from '../store.ts
 import { NO_ENTRANCE, ZONE_CELL_SHIFT } from '../nest.ts';
 import { SOIL_HEADROOM } from '../soil.ts';
 import { Carried } from '../tasks.ts';
+import { validatePredators } from '../predators/validate.ts';
 
 const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
 
@@ -105,5 +106,5 @@ export function validateState(colony: Colony): string | null {
     const n = tables.entranceNest[e] as number;
     if (n !== 255 && n >= nests.count) return `entrance ${e}: bad nest ${n}`;
   }
-  return null;
+  return validatePredators(colony);
 }

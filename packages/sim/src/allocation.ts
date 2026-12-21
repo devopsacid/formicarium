@@ -426,6 +426,8 @@ export class AllocationSystem implements System<World> {
   nurse: NurseHooks | null = null;
   /** Idle REST, MILL and FEED (idle.ts); null = idle ants stay where they are. */
   idle: IdleHooks | null = null;
+  /** Per nest row, 1 while the predators' alarm holds idle ants inside (ADR-015); null without predators. */
+  nestHold: Uint8Array | null = null;
   /** The digging (dig.ts): marked faces for the DIG stimulus; null = DIG stimulus 0. */
   dig: DigHooks | null = null;
   /** Test switch: keep the stimuli as set (`setStimulus`) instead of recomputing them. */
@@ -645,7 +647,11 @@ export class AllocationSystem implements System<World> {
     const state = c.taskState[i] as number;
     const id = this.#ants.idOf(i);
     if (task === TaskId.IDLE) {
-      if (!this.#engage(i, id, col, ctx)) this.idle?.settle(i, ctx);
+      // alarm at the entrance holds idle ants inside (ADR-015 addendum C); null without predators
+      const hold = this.nestHold;
+      const nest = this.#nests.nestOfLayer(c.layer[i] as number);
+      if ((hold !== null && hold[nest] === 1) || !this.#engage(i, id, col, ctx))
+        this.idle?.settle(i, ctx);
       return;
     }
     const evaluable =

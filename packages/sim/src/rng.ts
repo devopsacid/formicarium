@@ -31,6 +31,10 @@ export const SystemId = {
   WAR_AI: 27,
   WAR: 28,
   WAR_SPAWN: 29,
+  // predators (ADR-015 section 2.1): drawn with `systemKey(id, 1)`, store 1 = the animals
+  PREDATOR: 30,
+  PREDATOR_SPAWN: 31,
+  BIRD: 32,
 } as const;
 export type SystemId = (typeof SystemId)[keyof typeof SystemId];
 

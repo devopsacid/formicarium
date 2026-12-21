@@ -348,6 +348,14 @@ export class TerrainSim {
     return s;
   }
 
+  /**
+   * True when a walking animal may not enter the point: a blocking kind, or water deeper than
+   * `waterBlockDepthHq` (the cells ants cannot enter; ADR-015 section 2.4). Outside the world: false.
+   */
+  blockedAt(xPu: number, yPu: number): boolean {
+    return this.#blocked(xPu >> TERRAIN_CELL_SHIFT, yPu >> TERRAIN_CELL_SHIFT);
+  }
+
   /** True while a step may be blocked: a blocking kind exists, or water stands somewhere. */
   get mayBlock(): boolean {
     return this.planes.hasBlocking || this.wetCellCount !== 0;

@@ -5,6 +5,7 @@
  * for billions of steps or index outside its tables.
  */
 import {
+  AnimalKind,
   BRUSH_POINTS_MAX,
   BRUSH_POINTS_MIN,
   BRUSH_RADIUS_MAX,
@@ -31,6 +32,11 @@ export interface WorldBounds {
   heightPu: number;
   /** Colonies of the scenario; default `MAX_COLONIES`. */
   colonyCount?: number;
+  /**
+   * The run's predators flag (ADR-015): `false` refuses `placePredator`; `undefined` (a log read
+   * without its scenario) checks the shape only.
+   */
+  predators?: boolean;
 }
 
 /** Bounds used when the world is not known (reading a log without its scenario). */
@@ -113,6 +119,13 @@ export function validateIntent(intent: Intent, bounds: WorldBounds): string | nu
         return `bad colony ${String(intent.colony)}`;
       if (!isUint(intent.x, bounds.widthPu) || !isUint(intent.y, bounds.heightPu))
         return 'nest site outside the world';
+      return null;
+    case 'placePredator':
+      if (bounds.predators === false) return 'predators are off in this run';
+      if (!isUint(intent.animal, AnimalKind.BIRD) || intent.animal === AnimalKind.NONE)
+        return `bad animal ${String(intent.animal)}`;
+      if (!isUint(intent.x, bounds.widthPu - 1) || !isUint(intent.y, bounds.heightPu - 1))
+        return 'predator outside the world';
       return null;
     default:
       return 'unknown intent kind';

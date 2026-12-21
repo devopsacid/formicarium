@@ -296,4 +296,44 @@ export class LayeredSpatialHash {
     }
     return n;
   }
+
+  /**
+   * Write the slot indices of the buckets that overlap the box `[x0, x1] x [y0, y1]` (pu) on one
+   * layer into `out`, at most `max`; returns how many. Row-major buckets, ascending slot inside
+   * each (ADR-015 section 2.6). Slots outside the box but inside an overlapped bucket are
+   * included: the caller tests distances. No allocation.
+   */
+  collectInBox(
+    layer: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    out: Int32Array,
+    max: number,
+  ): number {
+    const s = this.#slot(layer);
+    if (s < 0) return 0;
+    this.order();
+    const bx = this.#bucketsX[s] as number;
+    const by = this.#bucketsY[s] as number;
+    const base = this.#bucketBase[s] as number;
+    const start = this.bucketStart;
+    const entries = this.entries;
+    const bx0 = Math.max(0, x0 >> BUCKET_SHIFT);
+    const bx1 = Math.min(bx - 1, x1 >> BUCKET_SHIFT);
+    const by0 = Math.max(0, y0 >> BUCKET_SHIFT);
+    const by1 = Math.min(by - 1, y1 >> BUCKET_SHIFT);
+    let n = 0;
+    for (let j = by0; j <= by1; j++) {
+      for (let i = bx0; i <= bx1; i++) {
+        const b = base + j * bx + i;
+        for (let k = start[b] as number, e = start[b + 1] as number; k < e; k++) {
+          if (n >= max) return n;
+          out[n++] = entries[k] as number;
+        }
+      }
+    }
+    return n;
+  }
 }

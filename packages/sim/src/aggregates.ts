@@ -16,6 +16,7 @@
  * window close (colony.ts), the ledger, the stores and the death counters. The stimulus and
  * policy words stay 0 until the allocation view is wired (`book.allocation`).
  */
+import { writePredatorAggregates } from './predators/install.ts';
 import {
   Agg,
   ColonyFlag,
@@ -49,6 +50,11 @@ const sum = (a: ArrayLike<number>, from: number, n: number): number => {
 };
 
 export function writeAggregates(c: Colony, out: Int32Array, offset = 0): void {
+  writeBaseAggregates(c, out, offset);
+  writePredatorAggregates(c, out, offset);
+}
+
+function writeBaseAggregates(c: Colony, out: Int32Array, offset: number): void {
   if (c.living !== null) {
     writeLiving(c, c.living, out, offset);
     return;

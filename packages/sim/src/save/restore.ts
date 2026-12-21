@@ -7,6 +7,7 @@
 import {
   SaveFormatError,
   SaveTag,
+  checkSaveWorldFlags,
   decodeLogHeader,
   parseSaveBody,
   type Intent,
@@ -97,13 +98,18 @@ export function restoreSave(colony: Colony, input: RestoreInput): RestoreResult 
     widthPu: colony.tables.widthPu,
     heightPu: colony.tables.heightPu,
     colonyCount: colony.scenario.colonyCount,
+    predators: colony.predators !== null,
   };
   let log: InputLogWriter;
   const logPayload = (byTag.get(SaveTag.LOG) as { payload: Uint8Array }).payload;
   let rebased: boolean;
   try {
     log = InputLogWriter.resume(logPayload);
-    rebased = decodeLogHeader(logPayload).header.startTick !== 0;
+    const logHeader = decodeLogHeader(logPayload).header;
+    rebased = logHeader.startTick !== 0;
+    // the world flags of the run are fixed at load: a save of the other kind is refused (ADR-015 6.4)
+    if (checkSaveWorldFlags(colony.worldFlags, logHeader.worldFlags ?? 0) !== null)
+      throw corrupt('the saved world flags differ from this run');
   } catch (error) {
     if (error instanceof InputLogError) throw corrupt(`log: ${error.message}`);
     throw error;

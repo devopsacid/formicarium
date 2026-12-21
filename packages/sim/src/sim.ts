@@ -37,6 +37,8 @@ export const HashTag = {
   // 12 is the founding section (M2-F); the war section is 16 (ADR-011)
   /** Terrain water, ledger and counters of a biome scenario (ADR-012 2.7). */
   TERRAIN: 13,
+  /** Predator animals, bird, counters and kill budget of a run with the flag on (ADR-015 section 2.5). */
+  ANIMALS: 14,
 } as const;
 
 export interface World extends SystemWorld {

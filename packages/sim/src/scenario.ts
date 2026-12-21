@@ -6,6 +6,7 @@
 import {
   ALL_SCENARIOS,
   ENV_SCENARIOS,
+  PREDATOR_SCENARIOS,
   NEST_SCENARIOS,
   TUNING,
   WAR,
@@ -45,6 +46,8 @@ import { ColonyLedger, QueenSystem } from './queen.ts';
 import { ColonyBook, ColonySystem, livingColonySection } from './colony.ts';
 import { NestStores } from './stores.ts';
 import { dataHashFor } from './runtime/data-hash.ts';
+import { WorldFlag } from '@formicarium/protocol';
+import { createPredators, installPredators, type PredatorHandles } from './predators/install.ts';
 import { loadDefaultRuntime, type Runtime } from './runtime/load.ts';
 import { NestMode, pileOf, type RuntimeNestM2 } from './runtime/scenario.ts';
 import { TerrainSim } from './terrain/sim.ts';
@@ -127,6 +130,11 @@ export interface ScenarioSimOptions {
    * run differs from the real one and has no TERRAIN section.
    */
   noTerrain?: boolean;
+  /**
+   * The run's predators flag (ADR-015): needs a biome scenario. Off by default; every flag-off run
+   * is unchanged. The flag is part of the run's identity (data hash, input log, saves).
+   */
+  predators?: boolean;
 }
 
 /** A sim with a scenario loaded. */
@@ -162,6 +170,10 @@ export interface Colony {
   readonly war: WarHandles | null;
   /** The terrain of a biome scenario (ADR-012), else null; `terrain.view()` is the worker's read-only accessor. */
   readonly terrain: TerrainSim | null;
+  /** The predators of a run with the flag on (ADR-015), else null. */
+  readonly predators: PredatorHandles | null;
+  /** `WorldFlag` bits of the run (0 or `WorldFlag.PREDATORS`): the input log and save header word. */
+  readonly worldFlags: number;
 }
 
 /**
@@ -204,7 +216,7 @@ const isLiving = (s: ScenarioDef): boolean => s.colonyModel === 'living';
 
 function runtimeFor(
   scenario: ScenarioDef,
-  options: Pick<ScenarioSimOptions, 'runtime' | 'seed'>,
+  options: Pick<ScenarioSimOptions, 'runtime' | 'seed' | 'predators'>,
 ): Runtime {
   if (options.runtime !== undefined) {
     if (options.runtime.terrain !== null && options.runtime.terrain.seed !== options.seed >>> 0)
@@ -216,11 +228,15 @@ function runtimeFor(
   if (
     !ALL_SCENARIOS.some((x) => x === scenario) &&
     !NEST_SCENARIOS.some((x) => x === scenario) &&
-    !ENV_SCENARIOS.some((x) => x === scenario)
+    !ENV_SCENARIOS.some((x) => x === scenario) &&
+    !PREDATOR_SCENARIOS.some((x) => x === scenario)
   )
     throw new Error(`living scenario ${scenario.id} needs options.runtime (loadRuntime)`);
   // a biome scenario's soil variant and overrides are a function of the seed
-  return loadDefaultRuntime(scenario.id, { seed: options.seed >>> 0 });
+  return loadDefaultRuntime(scenario.id, {
+    seed: options.seed >>> 0,
+    ...(options.predators === true ? { predators: true } : {}),
+  });
 }
 
 /** Entities a living scenario spawns at tick 0, over all colonies. */
@@ -233,6 +249,8 @@ function founderTotal(rt: Runtime, colonyCount: number): number {
 export function createScenarioSim(options: ScenarioSimOptions): Colony {
   const scenario =
     typeof options.scenario === 'string' ? getScenario(options.scenario) : options.scenario;
+  if (options.predators === true && !isLiving(scenario))
+    throw new Error(`scenario(${scenario.id}): the predators flag needs a scenario with a biome`);
   const capacity = options.capacity ?? scenario.capacityAnts;
   let antCount = options.antCount ?? scenario.antCount;
   let dataHash = ALL_SCENARIOS.some((x) => x.id === scenario.id)
@@ -264,7 +282,7 @@ export function loadScenario(
   scenario: ScenarioDef,
   options: Pick<
     ScenarioSimOptions,
-    'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war' | 'noTerrain'
+    'antCount' | 'tuning' | 'maxFieldChunks' | 'runtime' | 'war' | 'noTerrain' | 'predators'
   > = {},
 ): Colony {
   if (isLiving(scenario))
@@ -327,6 +345,8 @@ export function loadScenario(
     living: null,
     war: null,
     terrain: null,
+    predators: null,
+    worldFlags: 0,
   };
   if (warRuntime !== null) {
     // a war scenario spawns its colonies itself, interleaved (ADR-011 section 3.2)
@@ -543,6 +563,7 @@ function loadLiving(
     heightPu: tables.heightPu,
     colonyCount: scenario.colonyCount,
     tuning,
+    ...(rt.predators === null ? {} : { extraTypes: [rt.predators.alarmField] }),
     ...(options.maxFieldChunks === undefined ? {} : { maxChunks: options.maxFieldChunks }),
     pendingCapacity: 5 * sim.world.ants.capacity + 1024,
   });
@@ -606,6 +627,25 @@ function loadLiving(
   living.book.allocation = allocation;
   living.brood.killBrood = (i) => void death.die(i, DeathCause.CANNIBALISED);
   book.troph = living.trophallaxis.counters; // S2-D
+  let predators: PredatorHandles | null = null;
+  if (rt.predators !== null) {
+    if (terrain === null) throw new Error(`scenario(${scenario.id}): predators need the terrain`);
+    predators = createPredators(
+      {
+        sim,
+        scenario,
+        tuning: rt.tuning,
+        tables,
+        fields,
+        hash,
+        nests,
+        terrain: terrain.sim,
+        death,
+        book,
+      },
+      rt.predators,
+    );
+  }
   const colony: Colony = {
     model: 'living',
     sim,
@@ -625,9 +665,12 @@ function loadLiving(
     living,
     war: null,
     terrain: terrain === null ? null : terrain.sim,
+    predators,
+    worldFlags: predators === null ? 0 : WorldFlag.PREDATORS,
   };
   installLivingSystems(colony, fields, options.disease ?? rs.nestM2 !== null);
   spawnFounders(colony);
+  installPredators(colony);
   return colony;
 }
 
@@ -757,6 +800,7 @@ function installLivingSystems(c: Colony, fields: FieldSet, withDisease: boolean)
     ledger: living.ledger,
     nav,
     terrain,
+    panic: c.predators === null ? null : c.predators.panic,
   });
   // surface drowning of an ant caught in deep water (ADR-012 2.4 item 3)
   if (terrain !== null) {

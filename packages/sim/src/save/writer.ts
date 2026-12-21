@@ -47,6 +47,8 @@ export interface SaveCapture {
   hashB: number;
   /** The embedded log restarts at `tick`. */
   rebased: boolean;
+  /** `WorldFlag` bits of the run (the save header word at byte 62, ADR-015 section 6.4). */
+  worldFlags: number;
   /** Sections ascending, optional PENDING, LOG (`encodeSaveBody`). A copy the caller owns. */
   body: Uint8Array;
   meta: SaveDisplayMeta;
@@ -162,6 +164,7 @@ export function captureSave(colony: Colony, options: CaptureOptions): SaveCaptur
       startTick: tick,
       startHashA: hashA,
       startHashB: hashB,
+      worldFlags: colony.worldFlags,
     });
     logBytes = w.finishWithEnd(tick, hashA, hashB);
   }
@@ -179,6 +182,7 @@ export function captureSave(colony: Colony, options: CaptureOptions): SaveCaptur
     hashA,
     hashB,
     rebased,
+    worldFlags: colony.worldFlags,
     body: encodeSaveBody(records),
     meta: displayMeta(colony, tick),
   };

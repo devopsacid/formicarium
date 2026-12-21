@@ -56,6 +56,7 @@ import {
 } from './tasks.ts';
 import type { RuntimeAnt, RuntimeTuning } from './tuning.ts';
 import type { TerrainSim } from './terrain/sim.ts';
+import type { PanicState } from './predators/panic.ts';
 import type { ColonyStats, WorldTables } from './world.ts';
 /** Module copies of imported constants: a hot path reads a variable, not an export getter. */
 const F_EXIT = Field.EXIT;
@@ -112,6 +113,8 @@ export interface LivingOptions {
   nav: NestNavigation;
   /** The terrain of a biome run (ADR-012 2.4), else null: speed factors, the sweep and the deposit rule. */
   terrain: TerrainSim | null;
+  /** The predators of the run (ADR-015 addendum C): panic and bird-disc turns; null when the flag is off. */
+  panic?: PanicState | null;
 }
 
 export class AntSystem {
@@ -132,6 +135,8 @@ export class AntSystem {
   readonly #foodField: Int32Array;
   readonly #homeField: Int32Array;
   readonly #noEntryField: Int32Array;
+  /** Predator panic (ADR-015), null without the flag: then every panic branch is one compare. */
+  readonly #panic: PanicState | null;
   readonly #ringX: Int32Array;
   readonly #ringY: Int32Array;
   readonly #keyDecision = systemKey(SystemId.DECISION, 0);
@@ -183,6 +188,7 @@ export class AntSystem {
   ) {
     this.#living = living ?? null;
     this.#terrain = living?.terrain ?? null;
+    this.#panic = living?.panic ?? null;
     this.#nestCrowd = tuning.colony.nestCrowdSlowdown;
     this.#sourceFeedTicks = tuning.colony.sourceFeedTicks;
     this.#scoutQ16 = tuning.colony.scoutQ16;
@@ -273,12 +279,46 @@ export class AntSystem {
    */
   #noEntryTurn(colony: number, x: number, y: number, h: number, tick: number, tie: number): number {
     const field = this.#noEntryField[colony] as number;
+    if (field >= 0 && this.#fields.fieldChunkCount(field) !== 0) {
+      this.#sense(field, x, y, h, tick);
+      const l = this.#sense2[0] as number;
+      const r = this.#sense2[1] as number;
+      if ((l > r ? l : r) >= this.#a.noEntryMin) {
+        const turn = this.#a.noEntryTurnBam;
+        return l > r ? turn : r > l ? -turn : tie & 1 ? turn : -turn;
+      }
+    }
+    const panic = this.#panic;
+    return panic === null ? 0 : this.#panicTurn(panic, colony, x, y, h, tick, tie);
+  }
+
+  /**
+   * Predator panic (ADR-015 addendum C), after no-entry: inside the bird's disc a forager turns
+   * away from its centre; where the colony's own alarm reads at least `detectUnits` on the stronger
+   * antenna it turns away from the stronger side. Stateless: the alarm's half-life ends it.
+   */
+  #panicTurn(
+    panic: PanicState,
+    colony: number,
+    x: number,
+    y: number,
+    h: number,
+    tick: number,
+    tie: number,
+  ): number {
+    const turn = this.#a.noEntryTurnBam;
+    if (panic.birdActive !== 0) {
+      const dx = x - panic.birdX;
+      const dy = y - panic.birdY;
+      if (dx * dx + dy * dy <= panic.birdR2)
+        return headingDiff(h, atan2Bam(dy, dx)) >= 0 ? turn : -turn;
+    }
+    const field = panic.alarmField[colony] as number;
     if (field < 0 || this.#fields.fieldChunkCount(field) === 0) return 0;
     this.#sense(field, x, y, h, tick);
     const l = this.#sense2[0] as number;
     const r = this.#sense2[1] as number;
-    if ((l > r ? l : r) < this.#a.noEntryMin) return 0;
-    const turn = this.#a.noEntryTurnBam;
+    if ((l > r ? l : r) < panic.detectUnits) return 0;
     return l > r ? turn : r > l ? -turn : tie & 1 ? turn : -turn;
   }
 

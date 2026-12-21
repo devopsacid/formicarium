@@ -19,7 +19,10 @@ import {
   isCompatibleSnapshotLayout,
   isSpeedLevel,
   readBlueprintPayload,
+  PLACE_PREDATOR_PAYLOAD_BYTES,
   readNestSitePayload,
+  readPlacePredatorPayload,
+  writePlacePredatorPayload,
   readPolicyPayload,
   writeBlueprintPayload,
   writeNestSitePayload,
@@ -202,10 +205,16 @@ export class InputLogWriter {
         writeNestSitePayload(v(), p, intent);
         break;
       }
-      case 'placePredator':
-        // record kind 8 is written and read by lane PRED-S (ADR-015 section 9); until then
-        // `validateIntent` refuses the intent, and a stray one must not vanish from the log
-        throw new InputLogError('placePredator records are not supported yet');
+      case 'placePredator': {
+        const p = this.#begin(
+          intent.tick,
+          intent.seq,
+          LogKind.PlacePredator,
+          PLACE_PREDATOR_PAYLOAD_BYTES,
+        );
+        writePlacePredatorPayload(v(), p, intent);
+        break;
+      }
       case 'focus': {
         const p = this.#begin(intent.tick, intent.seq, LogKind.Focus, LogPayloadBytes.Focus);
         this.#bytes[p] = intent.layer;
@@ -350,6 +359,16 @@ function readRecords(
         expectSize(LogPayloadBytes.NestSite);
         try {
           records.push({ kind: 'nestSite', ...readNestSitePayload(v, p), tick, seq });
+        } catch (error) {
+          throw new InputLogError(
+            `${error instanceof Error ? error.message : String(error)} at byte ${at}`,
+          );
+        }
+        break;
+      case LogKind.PlacePredator:
+        expectSize(PLACE_PREDATOR_PAYLOAD_BYTES);
+        try {
+          records.push({ kind: 'placePredator', ...readPlacePredatorPayload(v, p), tick, seq });
         } catch (error) {
           throw new InputLogError(
             `${error instanceof Error ? error.message : String(error)} at byte ${at}`,
