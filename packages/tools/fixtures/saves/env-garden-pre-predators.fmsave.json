@@ -1,0 +1,10 @@
+{
+  "scenario": "env-garden",
+  "seed": 7,
+  "capacity": 4096,
+  "antCount": 200,
+  "tick": 1200,
+  "hash": "3d62758580beef17",
+  "continueTicks": 600,
+  "finalHash": "c794e0b6ce01ed4c"
+}
