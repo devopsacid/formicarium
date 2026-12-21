@@ -45,40 +45,14 @@ async function skipOnce(page: Page): Promise<string> {
   return (await note(page).textContent()) ?? '';
 }
 
-/** Skip from event to event until the workers have opened the nest; the next skip is a long one. */
-async function skipToOpen(page: Page): Promise<void> {
+/**
+ * Skip from event to event until the colony has ten workers (about 31,000 ticks in). The next
+ * event is the new season, 19,600 ticks further: seconds of skipping, long enough to cancel.
+ */
+async function skipToTenWorkers(page: Page): Promise<void> {
   let said = '';
-  for (let i = 0; i < 12 && !/opened the nest/.test(said); i++) said = await skipOnce(page);
-  expect(said).toContain('opened the nest');
-}
-
-/** The note is on screen, clear of the time buttons, and the skip button is a 44 px touch target. */
-async function expectNoteAndTarget(page: Page, phone: boolean): Promise<void> {
-  const view = page.viewportSize() as { width: number; height: number };
-  const n = (await note(page).boundingBox()) as {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
-  const b = (await skip(page).boundingBox()) as {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
-  expect(n.x).toBeGreaterThanOrEqual(0);
-  expect(n.x + n.width).toBeLessThanOrEqual(view.width);
-  expect(n.y).toBeGreaterThanOrEqual(0);
-  expect(n.y + n.height).toBeLessThanOrEqual(view.height);
-  expect(b.x + b.width).toBeLessThanOrEqual(view.width);
-  // clear of the skip button: above it on a phone (the note floats over the map), a row below on desktop
-  if (phone) expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
-  else expect(n.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
-  if (phone) {
-    expect(b.height).toBeGreaterThanOrEqual(44);
-    expect(b.width).toBeGreaterThanOrEqual(44);
-  }
+  for (let i = 0; i < 14 && !/reached 10 workers/.test(said); i++) said = await skipOnce(page);
+  expect(said).toContain('reached 10 workers');
 }
 
 test.describe('skip to the next event', () => {
@@ -139,8 +113,8 @@ test.describe('skip to the next event', () => {
     await landed(page);
     await pickSite(page);
     await page.locator('#btn-speed-3').click();
-    // the nest is open; the next event (five workers, or a new season) is far enough to cancel
-    await skipToOpen(page);
+    // ten workers; the next event is a new season, far enough to cancel
+    await skipToTenWorkers(page);
     await skip(page).click();
     await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
     await expect(note(page)).toContainText('Skipping');
@@ -198,7 +172,7 @@ test.describe('skip to the next event', () => {
         await pickSite(page);
         await skipOnce(page);
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-stopped.png` });
-        await skipToOpen(page);
+        await skipToTenWorkers(page);
         await skip(page).click(); // a long skip, caught while it runs
         await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-running.png` });

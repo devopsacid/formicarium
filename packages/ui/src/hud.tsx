@@ -3,7 +3,7 @@ import { startsWithQueen } from './world/world-choices.ts';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
-import { SkipButton, SkipNote } from './time/skip-control.tsx';
+import { SkipButton, SkipChip, SkipNote } from './time/skip-control.tsx';
 import type { SkipBlock } from './time/skip-model.ts';
 import { formatNumber, plural, t, tt, type MessageKey } from './i18n/index.ts';
 import { useLocale } from './i18n/use-locale.ts';
@@ -98,8 +98,14 @@ export function useHudState(store: HudStore): HudState {
   return state;
 }
 
-export function TimeControls(props: { state: HudState; handlers: TimeHandlers }) {
+export function TimeControls(props: {
+  state: HudState;
+  handlers: TimeHandlers;
+  /** The skip button and its note sit in the time bar; false when a phone in landscape floats them above the dock. */
+  skipInline?: boolean;
+}) {
   const { state, handlers } = props;
+  const skipInline = props.skipInline !== false;
   const clock = worldClock(state.tick);
   const season = t(`clock.season.${clock.season}` as MessageKey);
   return (
@@ -138,7 +144,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
             {t(key)}
           </button>
         ))}
-        {handlers.onSkip && <SkipButton state={state} handlers={handlers} />}
+        {handlers.onSkip && skipInline && <SkipButton state={state} handlers={handlers} />}
       </div>
       <div
         class="clock"
@@ -151,7 +157,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
         </span>
         <span id="clock-time">{formatClock(clock)}</span>
       </div>
-      {handlers.onSkip && <SkipNote state={state} />}
+      {handlers.onSkip && skipInline && <SkipNote state={state} />}
     </div>
   );
 }
@@ -974,6 +980,7 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
           {phone ? (
             <>
               <div class="dock-above">
+                {band === 'L' && handlers.onSkip && <SkipChip state={state} handlers={handlers} />}
                 {props.war && (
                   <>
                     <WarNotice store={props.war.store} />
@@ -1016,7 +1023,7 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
                 <LayersButton state={state} store={store} handlers={handlers} />
               </div>
               <div class="dock-row dock-time-row">
-                <TimeControls state={state} handlers={handlers} />
+                <TimeControls state={state} handlers={handlers} skipInline={band !== 'L'} />
               </div>
             </>
           ) : (

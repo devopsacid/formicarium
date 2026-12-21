@@ -28,10 +28,23 @@
 .skip-note[data-state='running'] {
   font-variant-numeric: tabular-nums;
 }
-:root:is([data-band='P'], [data-band='L']) .dock {
-  position: relative; /* the note floats above it */
+/* phones: the label gives way to the icon (the name stays in aria-label and the title) */
+:root:is([data-band='P'], [data-band='L']) .btn-skip .skip-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-:root:is([data-band='P'], [data-band='L']) .dock .skip-note {
+:root:is([data-band='P'], [data-band='L']) .btn-skip {
+  min-width: var(--target);
+}
+/* portrait: the note floats above the dock, over the map */
+:root[data-band='P'] .dock {
+  position: relative;
+}
+:root[data-band='P'] .dock .skip-note {
   position: absolute;
   bottom: 100%;
   left: var(--gutter-l, 8px);
@@ -43,4 +56,21 @@
   border-radius: var(--r-lg);
   box-sizing: border-box;
   pointer-events: none;
+}
+/* landscape: the chip (note and button) is the first thing of the floating row above the dock */
+.skip-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--phone-gap, 6px);
+  align-self: flex-end;
+  max-width: 100%;
+}
+.skip-chip .skip-note {
+  flex: 0 1 auto;
+  padding: 4px 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  text-align: right;
 }
