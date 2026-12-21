@@ -24,6 +24,7 @@ import {
   type SoilReader,
   type OccupancyReader,
   readOccupancy,
+  type SkipEvent,
   type SpeedLevel,
   type TerrainReader,
   type ToWorker,
@@ -151,6 +152,7 @@ export class SimClient {
     { resolve: (r: SaveResult) => void; reject: (e: Error) => void }
   >();
   private readonly snapshotEmitter = new Emitter<[number]>();
+  private readonly skipEndEmitter = new Emitter<[number, SkipEvent, number]>();
   private readonly ackEmitter = new Emitter<[number, number, IntentKind]>();
   private readonly errorEmitter = new Emitter<[string, string]>();
   private logResolvers: ((buffer: ArrayBuffer) => void)[] = [];
@@ -257,6 +259,14 @@ export class SimClient {
 
   setPaused(paused: boolean): void {
     this.send({ kind: 'pause', paused });
+  }
+
+  /**
+   * Start or cancel "skip to the next event" (protocol 8): the worker runs ticks unthrottled until
+   * an event and answers with `skipEnd`. Not an intent: nothing is logged.
+   */
+  skip(on: boolean): void {
+    this.worker.postMessage({ type: 'skip', on });
   }
 
   /** Set a colony policy slider (ADR-008 g.1): `value` is an integer inside the key's range. */
@@ -441,6 +451,11 @@ export class SimClient {
     return this.snapshotEmitter.on(listener);
   }
 
+  /** A skip to the next event ended or was refused: `(tick, event, detail)` (protocol 8). */
+  onSkipEnd(listener: (tick: number, event: SkipEvent, detail: number) => void): Unsubscribe {
+    return this.skipEndEmitter.on(listener);
+  }
+
   onIntentAck(listener: (seq: number, tick: number, kind: IntentKind) => void): Unsubscribe {
     return this.ackEmitter.on(listener);
   }
@@ -549,6 +564,9 @@ export class SimClient {
       case 'loaded':
         this.lastLoaded = { tick: msg.tick, rebased: msg.rebased };
         this.loadedEmitter.emit(msg.tick, msg.rebased);
+        break;
+      case 'skipEnd':
+        this.skipEndEmitter.emit(msg.tick, msg.event, msg.detail);
         break;
       case 'intentAck':
         this.ackEmitter.emit(msg.seq, msg.tick, msg.kind);

@@ -1,6 +1,9 @@
 import {
+  AGGREGATE_BYTES,
   Agg,
+  ColonyFlag,
   ENTITY_LAYOUT_VERSION,
+  FoundingState,
   CELL_INFO_WORDS,
   HDR_FLAG_PAUSED,
   Hdr,
@@ -11,6 +14,9 @@ import {
   SOIL_NO_NEST,
   SOIL_MAX_NEST_ROWS,
   SaveFormatError,
+  SkipEvent,
+  SkipWatch,
+  skipCheckEvery,
   isLoadRefusal,
   encodeCellInfo,
   encodeWorldObjects,
@@ -39,6 +45,10 @@ import { currentSaveBuild, packSave, unpackSave } from './save-host.ts';
 export const BATCH_BUDGET_MS = 40;
 export const STATUS_INTERVAL_MS = 250;
 export const MAX_STEP_TICKS = 100;
+/** Wall time of stepping per loop pass while skipping; the worker answers messages in between. */
+export const SKIP_BUDGET_MS = 40;
+/** While skipping, a snapshot is published at most this often (ms), so the view shows progress. */
+export const SKIP_PUBLISH_MS = 100;
 const TICK_AVG_ALPHA = 0.1;
 
 export interface HostIO {
@@ -97,6 +107,14 @@ export class SimHost {
   private haltedBy: string | null = null;
   /** An `init.load` is being checked and inflated (the file is read asynchronously). */
   private loading = false;
+  /** A skip to the next event runs (protocol 8): the pacer is bypassed, not changed. */
+  private skipOn = false;
+  private readonly skipWatch = new SkipWatch();
+  private readonly skipAgg = new Int32Array(AGGREGATE_BYTES / 4);
+  private skipSinceCheck = 0;
+  private skipLastPublish = 0;
+  /** A `nestSite` intent was accepted: the queen leaves LANDED on the next tick, so a skip may start. */
+  private siteChosen = false;
 
   constructor(
     private readonly io: HostIO,
@@ -152,6 +170,10 @@ export class SimHost {
         case 'save':
           this.onSave(message.requestId);
           break;
+        case 'skip':
+          if (message.on) this.startSkip();
+          else if (this.skipOn) this.endSkip(SkipEvent.CANCELLED, 0);
+          break;
       }
     } catch (error) {
       this.fail('exception', error);
@@ -164,6 +186,10 @@ export class SimHost {
     if (backend === null || this.halted) return;
     const start = this.io.now();
     let ran = 0;
+    if (this.skipOn) {
+      this.skipSlice(backend, start);
+      return;
+    }
     try {
       const due = this.pacer.begin(start);
       while (ran < due) {
@@ -377,6 +403,10 @@ export class SimHost {
       return;
     }
     this.intentsApplied++;
+    if (intent.kind === 'nestSite') this.siteChosen = true;
+    // a pause or a speed choice ends a skip before it takes effect (the skip is not an input)
+    if (this.skipOn && (intent.kind === 'speed' || intent.kind === 'pause'))
+      this.endSkip(SkipEvent.CANCELLED, 0);
     if (intent.kind === 'speed') this.pacer.setLevel(intent.level);
     else if (intent.kind === 'pause') {
       this.pacer.setPaused(intent.paused, this.io.now());
@@ -392,7 +422,7 @@ export class SimHost {
 
   private onStep(ticks: number): void {
     const backend = this.backend;
-    if (backend === null || !this.pacer.paused) return;
+    if (backend === null || !this.pacer.paused || this.skipOn) return;
     const n = Math.min(Math.max(Math.trunc(ticks), 0), MAX_STEP_TICKS);
     if (n === 0) return;
     try {
@@ -598,13 +628,104 @@ export class SimHost {
       paused: this.pacer.paused,
       lagTicks: this.pacer.lagTicks,
       tickMsAvg: this.avgTickUs / 1000,
+      ...(this.skipOn ? { skipping: true } : {}),
     });
+  }
+
+  /**
+   * `skip` on (protocol 8): run ticks as fast as the time slices allow until the stop rule
+   * (`SkipWatch`) finds an event. Refused while the queen waits for a nest site (only the player
+   * ends that) and after the colony ended. The pacer is left alone, so the speed or the pause
+   * the player had comes back by itself; nothing is logged.
+   */
+  private startSkip(): void {
+    const backend = this.backend;
+    if (this.skipOn) return;
+    if (backend === null || this.halted) {
+      this.io.post({ type: 'skipEnd', tick: this.tick, event: SkipEvent.UNAVAILABLE, detail: 0 });
+      return;
+    }
+    const agg = this.skipAgg;
+    backend.writeAggregates(agg);
+    if (((agg[Agg.COLONY_FLAGS] as number) & ColonyFlag.LIVING_MODEL) !== 0) {
+      const founding = agg[Agg.FOUNDING_STATE] as number;
+      if (founding === FoundingState.ENDED) {
+        this.io.post({
+          type: 'skipEnd',
+          tick: this.tick,
+          event: SkipEvent.COLONY_ENDED,
+          detail: 0,
+        });
+        return;
+      }
+      if (
+        founding === FoundingState.LANDED &&
+        !this.siteChosen &&
+        (backend.readWorldObjects().nests ?? []).length === 0
+      ) {
+        this.io.post({ type: 'skipEnd', tick: this.tick, event: SkipEvent.NEEDS_SITE, detail: 0 });
+        return;
+      }
+    }
+    this.skipWatch.begin(agg, backend.nextTick);
+    this.skipOn = true;
+    this.skipSinceCheck = 0;
+    this.skipLastPublish = this.io.now();
+    this.postStatus();
+  }
+
+  /** One loop pass of a skip: step for at most `SKIP_BUDGET_MS`, look for an event every few ticks. */
+  private skipSlice(backend: SimBackend, start: number): void {
+    let event: SkipEvent = SkipEvent.NONE;
+    try {
+      for (;;) {
+        this.runTick(backend);
+        if (++this.skipSinceCheck >= skipCheckEvery) {
+          this.skipSinceCheck = 0;
+          backend.writeAggregates(this.skipAgg);
+          event = this.skipWatch.check(this.skipAgg, backend.nextTick);
+          if (event !== SkipEvent.NONE) break;
+        }
+        if (this.io.now() - start > SKIP_BUDGET_MS) break;
+      }
+      if (event !== SkipEvent.NONE || start - this.skipLastPublish >= SKIP_PUBLISH_MS) {
+        this.skipLastPublish = start;
+        this.publish();
+      }
+      this.pumpFields(backend);
+      this.pumpWater(backend);
+    } catch (error) {
+      this.halt(error);
+      return;
+    }
+    if (event !== SkipEvent.NONE) {
+      this.endSkip(event, this.skipWatch.detail);
+      return;
+    }
+    if (start >= this.nextStatusAt) {
+      this.nextStatusAt = start + STATUS_INTERVAL_MS;
+      this.postStatus();
+    }
+  }
+
+  /** Leave skip mode: the pacer restarts from now (no catch-up burst), one `skipEnd`, a fresh view. */
+  private endSkip(event: SkipEvent, detail: number): void {
+    if (!this.skipOn) return;
+    this.skipOn = false;
+    this.pacer.setPaused(this.pacer.paused, this.io.now());
+    this.io.post({ type: 'skipEnd', tick: this.tick, event, detail });
+    this.publish();
+    this.postStatus();
   }
 
   /** First tick failure: stop pacing, show the run as paused, post exactly one error. */
   private halt(error: unknown): void {
     if (this.haltedBy !== null) return;
     this.haltedBy = error instanceof Error ? error.message : String(error);
+    if (this.skipOn) {
+      this.skipOn = false;
+      this.io.post({ type: 'skipEnd', tick: this.tick, event: SkipEvent.UNAVAILABLE, detail: 0 });
+    }
     this.pacer.setPaused(true, this.io.now());
     this.writer?.setPaused(true);
     this.fail('tick', error);
