@@ -13,6 +13,7 @@ import {
   Texture,
 } from 'pixi.js';
 import {
+  Agg,
   BADGE_LINE_K,
   BADGE_PLATE_R,
   BADGE_RIM_W,
@@ -87,6 +88,8 @@ import {
 } from './nest-geometry.ts';
 import { OVERLAY_MAX_ALPHA, fieldBytesToRgba, pheromoneColor, retintRgba } from './field-colors.ts';
 import { applyCanvasTheme, currentCanvasTheme } from './canvas-theme.ts';
+import type { PredatorView } from './predator-view.ts';
+import type { PredatorInfo } from './predator-size.ts';
 import { computeAlpha, interpolateAnts, type AntColumns } from './interpolate.ts';
 import { StrokePreviews } from './stroke-preview.ts';
 import { COLORS, type CanvasTheme } from './tokens.ts';
@@ -183,6 +186,8 @@ export interface RenderInfo {
   drawnMarkers: number[];
   /** Work marks (nest-detail-view 3.2): state, badges drawn, the crowd rule and the counts per task. */
   work: { on: boolean; isolate: number | null; drawn: number; reduced: boolean; counts: number[] };
+  /** Predators (ADR-015): hunters, bird shadow and kill marker drawn in the last frame; zeros with the flag off. */
+  predators: PredatorInfo;
   /** Brush stroke previews still shown. */
   previews: number;
   /** Nest view: texts currently shown (zone names, surface, gauges) and the store gauge fills. */
@@ -406,6 +411,12 @@ export class Renderer implements ViewRenderer {
   };
   private lastSeq = -1;
   private arrivalMs = 0;
+  private alpha = 1;
+  /** Predator view (ADR-015): built from a lazy chunk on the first frame that has predators on. */
+  private predators: PredatorView | null = null;
+  private predatorsLoading = false;
+  private destroyed = false;
+  private still = false;
   private ringRadiusCm = 0;
   private ringAt: { x: number; y: number } | null = null;
   private lastView = { x: -1, y: -1, zoom: -1 };
@@ -423,6 +434,7 @@ export class Renderer implements ViewRenderer {
     this.cam = cam;
     this.textures = textures;
     this.previews = new StrokePreviews(() => options.reducedMotion === true);
+    this.still = options.reducedMotion === true;
     this.setLabels(options.labels ?? { nest: '' });
     this.surfaceW = cam.worldW;
     this.surfaceH = cam.worldH;
@@ -1092,6 +1104,10 @@ export class Renderer implements ViewRenderer {
         reduced: this.workReduced,
         counts: Array.from(this.workCountsArr),
       },
+      predators:
+        this.predators === null
+          ? { hunters: 0, shadow: false, kill: false }
+          : { ...this.predators.drawn },
       previews: this.previews.list.length,
       nestLabels: [...this.nestLabelsShown],
       nestStore: this.stores.map((l) => Math.round(l.fill * 1000) / 1000),
@@ -1140,6 +1156,7 @@ export class Renderer implements ViewRenderer {
       this.originY + cam.viewH / 2 - (cam.y - this.offY) * cam.zoom,
     );
     if (frame !== null) this.drawAnts(frame, nowMs);
+    this.drawPredators(frame);
     if (Math.abs(this.objectsZoom - cam.zoom) > this.objectsZoom * 0.05) this.drawObjects();
     this.drawPreviews(nowMs);
     this.terrainView.update(this.viewLayer === 0);
@@ -1165,6 +1182,9 @@ export class Renderer implements ViewRenderer {
   }
 
   destroy(): void {
+    this.destroyed = true;
+    this.predators?.destroy();
+    this.predators = null;
     this.soilView.destroy();
     this.terrainView.destroy();
     for (const key of [...this.chunks.keys()]) this.dropChunk(key);
@@ -1185,6 +1205,7 @@ export class Renderer implements ViewRenderer {
       h[Hdr.SPEED] as number,
       ((h[Hdr.FLAGS] as number) & HDR_FLAG_PAUSED) !== 0,
     );
+    this.alpha = alpha;
     const cap = frame.latest.capacity;
     if (this.cols.x.length < cap) {
       this.cols = {
@@ -1233,6 +1254,38 @@ export class Renderer implements ViewRenderer {
     else this.drawClose(n);
     this.drawn = n;
     this.drawWarNests();
+  }
+
+  /**
+   * Predators (ADR-015 section 9). With the run's flag off, or in a layout-5 slot, nothing is
+   * created and nothing is drawn; the first frame with the flag on loads the view's chunk.
+   */
+  private drawPredators(frame: SnapshotFrame | null): void {
+    const v = this.predators;
+    if (v !== null) {
+      if (frame === null) v.update(null, null, 1, 0, 0, this.still);
+      else
+        v.update(frame.latest, frame.prev, this.alpha, this.cam.zoom, this.viewLayer, this.still);
+      return;
+    }
+    if (
+      frame === null ||
+      this.predatorsLoading ||
+      frame.latest.animals === undefined ||
+      ((frame.latest.aggregates[Agg.PRED_ENABLED] as number) & 1) === 0
+    )
+      return;
+    this.predatorsLoading = true;
+    void import('./predator-view.ts')
+      .then(({ PredatorView: View }) => {
+        if (this.destroyed) return;
+        const view = new View(this.app, currentCanvasTheme());
+        const wl = this.worldLayer;
+        wl.addChildAt(view.under, wl.getChildIndex(this.densitySprite));
+        wl.addChildAt(view.over, wl.getChildIndex(this.markGfx));
+        this.predators = view;
+      })
+      .catch(() => {});
   }
 
   private drawDensity(n: number): void {
@@ -1696,6 +1749,7 @@ export class Renderer implements ViewRenderer {
    */
   setTheme(theme: CanvasTheme): void {
     applyCanvasTheme(theme);
+    this.predators?.setTheme(theme);
     this.app.renderer.background.color = COLORS.background;
     const old = this.textures;
     const next = makeTextures(this.app);

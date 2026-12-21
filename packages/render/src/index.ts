@@ -52,3 +52,6 @@ export { TerrainStore } from './terrain-store.ts';
 export type { ChunkSink, SurfaceInfo, TerrainInfo, TerrainPlanesView } from './terrain-store.ts';
 export * from './terrain-colors.ts';
 export type { ViewLabels, ViewRenderer } from './view-renderer.ts';
+export * from './predator-size.ts';
+export { predatorColors, PREDATOR_COLORS } from './predator-colors.ts';
+export type { PredatorColors } from './predator-colors.ts';

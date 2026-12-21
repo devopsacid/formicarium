@@ -4,6 +4,12 @@
  * radius is in cm too (a few screen pixels divided by the zoom). No DOM, no Pixi.
  */
 import {
+  ANIMAL_ROWS,
+  ANIMAL_ROW_WORDS,
+  Agg,
+  AnimalCol,
+  AnimalKind,
+  AnimalRowFlag,
   EntityFlag,
   Hdr,
   PU_PER_CM,
@@ -11,6 +17,7 @@ import {
   type Nest,
   type SlotViews,
 } from '@formicarium/protocol';
+import { ANIMAL_PICK_PX, ANIMAL_SPAN_CM } from './predator-size.ts';
 
 /** An entity id is `gen * 2^18 + index` (ADR-003). */
 export const ENTITY_INDEX_BITS = 18;
@@ -118,4 +125,65 @@ export function pickZone(
     }
   }
   return null;
+}
+
+export interface AnimalHit {
+  /** Animal row (slot) in the snapshot's animal block; `readAnimalRow(views.animals, index)`. */
+  index: number;
+  /** Generation of the row: a card that shows the animal checks it, as an entity id does. */
+  gen: number;
+  kind: number;
+  distCm: number;
+}
+
+/**
+ * The live hunter of `layer` nearest to (xCm, yCm) within `radiusCm`, or null (ADR-015 section 6.2:
+ * a nearest-row test on the latest snapshot; in 3D the point is the ground hit of the ray). The
+ * bird has no row. Ties go to the lower row.
+ */
+export function pickAnimal(
+  views: SlotViews,
+  layer: number,
+  xCm: number,
+  yCm: number,
+  radiusCm: number,
+): AnimalHit | null {
+  if (views.animals === undefined) return null;
+  const hwm = Math.min(Math.max(views.aggregates[Agg.PRED_HWM] as number, 0), ANIMAL_ROWS);
+  const w = views.animals;
+  let best = -1;
+  let bestD2 = radiusCm * radiusCm;
+  for (let i = 0; i < hwm; i++) {
+    const at = i * ANIMAL_ROW_WORDS;
+    const ks = w[at + AnimalCol.KIND_STATE] as number;
+    const kind = ks & 0xff;
+    if (
+      ((ks >>> 24) & AnimalRowFlag.ALIVE) === 0 ||
+      kind < AnimalKind.WOLF_SPIDER ||
+      kind > AnimalKind.GROUND_BEETLE ||
+      ((ks >>> 16) & 0xff) !== layer
+    )
+      continue;
+    const dx = (w[at + AnimalCol.POS_X] as number) / PU_PER_CM - xCm;
+    const dy = (w[at + AnimalCol.POS_Y] as number) / PU_PER_CM - yCm;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= bestD2 && (best < 0 || d2 < bestD2)) {
+      best = i;
+      bestD2 = d2;
+    }
+  }
+  if (best < 0) return null;
+  const at = best * ANIMAL_ROW_WORDS;
+  return {
+    index: best,
+    gen: ((w[at + AnimalCol.HEADING_GEN] as number) >>> 16) & 0xffff,
+    kind: (w[at + AnimalCol.KIND_STATE] as number) & 0xff,
+    distCm: Math.sqrt(bestD2),
+  };
+}
+
+/** Pick radius for `pickAnimal` at `pxPerCm`: half the biggest hunter's span, or a fingertip. */
+export function animalPickRadiusCm(pxPerCm: number): number {
+  const half = (ANIMAL_SPAN_CM[AnimalKind.WOLF_SPIDER] as number) / 2;
+  return Math.max(half, pxPerCm > 0 ? ANIMAL_PICK_PX / pxPerCm : half);
 }

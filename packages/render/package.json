@@ -30,7 +30,11 @@
     "./work-marks": "./src/work-marks.ts",
     "./soil-view": "./src/soil-view.ts",
     "./view-renderer": "./src/view-renderer.ts",
-    "./stroke-buffer": "./src/stroke-buffer.ts"
+    "./stroke-buffer": "./src/stroke-buffer.ts",
+    "./predator-draw": "./src/predator-draw.ts",
+    "./predator-shapes": "./src/predator-shapes.ts",
+    "./predator-size": "./src/predator-size.ts",
+    "./predator-colors": "./src/predator-colors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
