@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { expect, test, type Page } from '@playwright/test';
 import { tickOf, watchErrors, worldToScreen } from './helpers.ts';
 import { needCanvas, siteStats, workerTick } from './nest-helpers.ts';
@@ -11,17 +13,25 @@ const skip = (page: Page): ReturnType<Page['locator']> => page.locator('#btn-ski
 const phase = (page: Page): Promise<string | null> =>
   page.locator('#founding-state').getAttribute('data-value');
 
-async function landed(page: Page): Promise<void> {
+/**
+ * The queen has landed. The pick timeout (120 s at 1x) would send her walking by herself, and a
+ * loaded host easily takes that long: `pause` freezes the sim so LANDED stays.
+ */
+async function landed(page: Page, pause = false): Promise<void> {
   await page.goto(FOUNDING);
   await needCanvas(page);
   await expect(page.locator('#founding-state')).toHaveAttribute('data-value', '0', {
     timeout: 20_000,
   });
+  await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(5);
+  if (pause) {
+    await page.locator('#btn-pause').click();
+    await expect(page.locator('#btn-pause')).toHaveAttribute('aria-pressed', 'true');
+  }
 }
 
 /** Click the ground 12 cm right of the queen (world cm 140, 300). */
 async function pickSite(page: Page): Promise<void> {
-  await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(5);
   const p = await worldToScreen(page, 140, 300);
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await siteStats(page)).siteIntents).toBe(1);
@@ -40,7 +50,7 @@ test.describe('skip to the next event', () => {
 
   test('is blocked while the queen waits for a site, and says why', async ({ page }) => {
     const errors = watchErrors(page);
-    await landed(page);
+    await landed(page, true);
     await expect(skip(page)).toHaveAttribute('aria-disabled', 'true');
     await expect(skip(page)).toHaveAttribute('title', /nest site/);
     const tick = await workerTick(page);
@@ -48,7 +58,7 @@ test.describe('skip to the next event', () => {
     await expect(note(page)).toContainText('nest site');
     await page.keyboard.press('k');
     await expect(note(page)).toContainText('nest site');
-    expect(await workerTick(page)).toBeLessThan(tick + 200); // nothing ran away
+    expect(await workerTick(page)).toBe(tick); // nothing ran
     expect(errors).toEqual([]);
   });
 
@@ -65,7 +75,9 @@ test.describe('skip to the next event', () => {
     // back at the speed before: running at 1x, not paused
     await expect(page.locator('#btn-speed-1')).toHaveAttribute('aria-pressed', 'true');
     await expect(skip(page)).toHaveAttribute('aria-pressed', 'false');
-    // sealed in, then the brood and the first workers, one press each
+    // sealed in, then the brood and the first workers, one press each (timed: dug in to first workers)
+    const wall0 = Date.now();
+    const tick0 = await workerTick(page);
     let said = await skipOnce(page);
     expect(said).toContain('sealed');
     const seen: string[] = [];
@@ -76,6 +88,12 @@ test.describe('skip to the next event', () => {
     expect(seen.join(' | ')).toMatch(/first egg/);
     expect(said).toContain('first workers');
     expect(await phase(page)).toBe('4');
+    const secs = (Date.now() - wall0) / 1000;
+    const ticks = (await workerTick(page)) - tick0;
+    console.log(
+      `skip speed: dug in -> first workers ${ticks} ticks in ${secs.toFixed(1)} s wall ` +
+        `(${Math.round(ticks / secs)} ticks/s, load ${loadavg()[0]?.toFixed(1)})`,
+    );
     expect(errors).toEqual([]);
   });
 
@@ -84,7 +102,8 @@ test.describe('skip to the next event', () => {
     await landed(page);
     await pickSite(page);
     await page.locator('#btn-speed-3').click();
-    // dug in is the first stop; seal is far enough away to cancel while it runs
+    // dug in, then sealed in; the first egg is a few thousand ticks further: time to cancel
+    await skipOnce(page);
     await skipOnce(page);
     await skip(page).click();
     await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
@@ -122,4 +141,31 @@ test.describe('skip to the next event', () => {
     await page.locator('#btn-help').click();
     await expect(page.locator('#help-keys')).toContainText('Skip to the next event');
   });
+
+  // SKIP_SHOTS=<dir> writes the screenshots of the control (desktop light and dark, phone)
+  const SHOTS = process.env['SKIP_SHOTS'];
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const size of [
+      { tag: 'desktop', width: 1280, height: 800 },
+      { tag: 'phone', width: 390, height: 844 },
+    ] as const) {
+      test(`screenshots: ${size.tag} ${scheme}`, async ({ page }) => {
+        test.skip(SHOTS === undefined, 'set SKIP_SHOTS=<dir>');
+        mkdirSync(SHOTS as string, { recursive: true });
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize({ width: size.width, height: size.height });
+        await landed(page, true);
+        await skip(page).click(); // blocked: the note says why
+        await expect(note(page)).toContainText('nest site');
+        await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-blocked.png` });
+        await pickSite(page);
+        await skipOnce(page);
+        await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-stopped.png` });
+        await skip(page).click(); // sealed in: a longer skip, caught while it runs
+        await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
+        await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-running.png` });
+        await expect(note(page)).toHaveAttribute('data-state', 'stopped', { timeout: 60_000 });
+      });
+    }
+  }
 });
