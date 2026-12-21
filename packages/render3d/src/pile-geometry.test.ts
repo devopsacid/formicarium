@@ -113,6 +113,14 @@ describe('pile geometry', () => {
     }
     // six legs of two triangles each, the head and two feelers; every tip is outside the diamond
     expect(legs).toBe(15);
+    // no leg crosses the diagonals at 0.72 of the radius: the shape still measures as a diamond
+    for (let i = 0; i < p.count; i += 3) {
+      if (Math.abs(p.getZ(i) - LEG_Z) > 1e-6) continue;
+      for (let v = 0; v < 3; v++)
+        expect(
+          Math.hypot(Math.abs(p.getX(i + v)) - 0.72, Math.abs(p.getY(i + v)) - 0.72),
+        ).toBeGreaterThan(0.12);
+    }
     expect(beyond).toBe(15);
     expect(p.count / 3).toBeLessThanOrEqual(70);
   });

@@ -36,6 +36,16 @@ import {
 } from 'three';
 import { TERRAIN_CHUNK_CELLS, type TerrainObject } from '@formicarium/protocol';
 import type { CanvasTheme } from '@formicarium/render/tokens';
+import {
+  COVER_DENSITY,
+  COVER_MAX,
+  COVER_MESHES,
+  buildCover,
+  chipSoup,
+  createCoverSet,
+  fillCoverTints,
+  type CoverSet,
+} from './art/ground-cover.ts';
 import { applyLook } from './art/look.ts';
 import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
 import { fillPropTints } from './art/prop-tints.ts';
@@ -139,6 +149,14 @@ export class TerrainLayer {
   private biome = 0;
   private preset: QualityPreset = 'medium';
   private propTints: Float32Array[] = [];
+  /** Ground cover (art/ground-cover.ts): made on the first world that has terrain, then reused. */
+  private cover: {
+    set: CoverSet;
+    tints: Float32Array[];
+    meshes: InstancedMesh[];
+    mats: MeshLambertMaterial[];
+  } | null = null;
+  private coverOn = true;
   private readonly propTintCounts: number[] = PROP_MESHES.map(() => 0);
   /** Triangles and draw calls the last frame asked for (tile levels, water, props). */
   tilesDrawn = 0;
@@ -314,6 +332,67 @@ export class TerrainLayer {
     this.group.add(this.waterMesh);
     this.applyTheme(this.theme);
     this.rebuildProps();
+    this.rebuildCover();
+  }
+
+  /** Whether the world gets ground cover (a flat test world has no feature plane to scatter on). */
+  setCoverOn(on: boolean): void {
+    this.coverOn = on;
+  }
+
+  /** Scatter the ground cover again for the current planes, biome and preset. */
+  private rebuildCover(): void {
+    const planes = this.planes;
+    const density = this.coverOn ? COVER_DENSITY[this.preset] : 0;
+    if (planes === null || (this.cover === null && density <= 0)) return;
+    if (this.cover === null) {
+      const set = createCoverSet();
+      const tints = COVER_MESHES.map(() => new Float32Array(COVER_MAX * 3));
+      const mats = COVER_MESHES.map(() => createPropMaterial('cards'));
+      const meshes = COVER_MESHES.map((kind, k) => {
+        let geo: BufferGeometry;
+        if (kind === 'sprig') geo = buildPropGeometry('cards');
+        else {
+          const soup = chipSoup();
+          geo = new BufferGeometry();
+          geo.setAttribute('position', new Float32BufferAttribute(soup.p, 3));
+          geo.setAttribute('normal', new Float32BufferAttribute(soup.n, 3));
+          geo.setAttribute('color', new Float32BufferAttribute(soup.c, 3));
+        }
+        const mesh = new InstancedMesh(geo, mats[k] as MeshLambertMaterial, COVER_MAX);
+        mesh.instanceMatrix = new InstancedBufferAttribute(set.matrices[k] as Float32Array, 16);
+        mesh.instanceColor = new InstancedBufferAttribute(tints[k] as Float32Array, 3);
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+        return mesh;
+      });
+      this.cover = { set, tints, meshes, mats };
+    }
+    const { set, meshes } = this.cover;
+    buildCover(
+      planes.feature,
+      planes.tw,
+      planes.th,
+      CELL_CM,
+      (tx, ty) => planes.zAt(tx, ty),
+      this.biome,
+      density,
+      set,
+    );
+    meshes.forEach((mesh, k) => {
+      const n = set.counts[k] as number;
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    this.refreshCoverTints();
+  }
+
+  private refreshCoverTints(): void {
+    const c = this.cover;
+    if (c === null) return;
+    fillCoverTints(c.set, this.theme, this.biome, c.tints);
+    for (const m of c.meshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   /** Water sheets from a `water` message (`waterHq` as the wire carries it). */
@@ -438,6 +517,7 @@ export class TerrainLayer {
     this.biome = biome;
     // the meshes of some objects are the biome's (potted plants), and so is the sun's height
     this.rebuildProps();
+    this.rebuildCover();
     this.applyArt();
   }
 
@@ -445,6 +525,7 @@ export class TerrainLayer {
   setPreset(preset: QualityPreset): void {
     if (preset === this.preset) return;
     this.preset = preset;
+    this.rebuildCover();
     this.applyArt();
   }
 
@@ -463,6 +544,7 @@ export class TerrainLayer {
       this.preset,
     );
     this.refreshPropTints();
+    this.refreshCoverTints();
   }
 
   /** Fog thickness (per cm of view depth). */
@@ -600,6 +682,15 @@ export class TerrainLayer {
     this.terrainMat.dispose();
     this.waterMat.dispose();
     this.tableMat.dispose();
+    if (this.cover !== null) {
+      for (const m of this.cover.meshes) {
+        this.group.remove(m);
+        m.geometry.dispose();
+        m.dispose();
+      }
+      for (const m of this.cover.mats) m.dispose();
+      this.cover = null;
+    }
     for (const m of this.propMats) m.dispose();
   }
 }

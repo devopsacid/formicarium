@@ -190,14 +190,15 @@ const LEGS: readonly Tri[] = (() => {
   // a leg is two thin triangles: from the shell out to the knee, then back and out to the foot
   for (const side of [1, -1])
     for (const [x, kneeX, footX] of [
-      [0.66, 0.84, 1.08],
+      [0.74, 0.98, 1.22],
       [0.3, 0.32, 0.22],
       [-0.34, -0.5, -0.86],
     ] as const) {
       const w = 0.06;
       const y0 = edgeY(x) * 0.94;
-      const kneeY = edgeY(x) + 0.24;
-      const footY = edgeY(x) + 0.44;
+      // the front legs reach forwards, well clear of the diagonals (the diamond's sides stay bare there)
+      const kneeY = edgeY(x) + (x > 0.5 ? 0.2 : 0.24);
+      const footY = edgeY(x) + (x > 0.5 ? 0.3 : 0.44);
       out.push([x - w, side * y0, x + w, side * y0, kneeX, side * kneeY]);
       out.push([kneeX - w, side * kneeY, kneeX + w, side * kneeY, footX, side * footY]);
     }

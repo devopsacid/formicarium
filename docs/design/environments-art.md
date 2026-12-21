@@ -10,13 +10,43 @@ and rules here are binding for the code; the code is the source of the values:
 | 3D light per theme, biome and preset; `moundViewScale` | `packages/render3d/src/art/lighting.ts` |
 | Terrain grain, soft kind borders, water shader | `packages/render3d/src/art/terrain-shader.ts` |
 | Prop meshes and their shade colours | `packages/render3d/src/art/prop-geometry.ts`, `prop-tints.ts` |
+| Which mesh an object gets, thinning | `packages/render3d/src/props.ts` (`propMeshFor`, `keepMesh`) |
+| Soil block, table shadow, fixture colours (3D only) | `packages/render3d/src/art/block-colors.ts`; shader in `terrain-shader.ts` |
+| Props' ground shade | `packages/render3d/src/art/shade-map.ts` |
+| Ground cover scatter | `packages/render3d/src/art/ground-cover.ts` |
+| Food piles, entrance crater | `packages/render3d/src/pile-geometry.ts`, `art/mound-geometry.ts` |
 | Ant near mesh | `packages/render3d/src/art/ant-mesh.ts` |
-| Tests that hold the rules below | `packages/render/src/terrain-colors.test.ts`, `packages/render3d/src/art/art.test.ts` |
+| Tests that hold the rules below | `packages/render/src/terrain-colors.test.ts`, `packages/render3d/src/art/*.test.ts`, `props.test.ts`, `pile-geometry.test.ts`, `decor-layer.test.ts` |
 
 Screenshots for the owner's sign-off: `/home/claude/share/formicarium-m0/art/` (contact sheet
 `contact-sheet.png`: four biomes x dark/light x 2D/3D, Chromium, seed 7, tick 1,200; the 2D
 shots are the real app, the 3D shots `view3d-spike.html` at pitch 50; `before/` holds the same
 views at `c0caff5`, `webkit/` the 3D views in WebKit).
+
+## 0. Direction applied on 2026-12-21 (lane design-world)
+
+The owner asked for a better-looking world. Reviewed at 1280 x 800 and 390 x 844 in both themes,
+the four worlds read as pale map sheets with coloured markers on them. What was changed, in order
+of what it did for the picture (before and after pairs: `/home/claude/share/formicarium-m0/design-team/world/`):
+
+1. **A place, not a sheet.** The world is a cut block of soil standing on the page: dark topsoil
+   over paler subsoil on its sides, a soft shadow on the page (section 4a).
+2. **Objects sit on the ground.** Every prop darkens the ground under it and throws a short shadow
+   away from the sun (section 4a). No shadow pass: one byte per cell, stamped once.
+3. **Everything the map has is drawn.** Stones, logs, roots, trunks and walls are never thinned
+   (a thinned log was a bare stair-stepped ridge); stumps, the courtyard's bin, bench and potted
+   planters, and plant clumps got meshes (section 3).
+4. **Food looks like food.** Sugar is a drop of syrup with a glint, prey a banded shell with legs,
+   in the P2 colours, footprints and rims (section 3a).
+5. **The nest has a door.** A crater of spoil round each entrance (section 3b).
+6. **More colour inside the same contrast band.** Light theme: greener turf, moss and beds, warmer
+   soil and litter (section 2.2). Dark theme unchanged.
+7. **Texture up close.** Soft blotches instead of 2 cm blocks, and a sparse scatter of grass
+   sprigs, leaves and pebbles (sections 2.4, 3c).
+
+Shape language: low-poly, faceted or softly rounded, no outlines; light always from the upper left
+of the map; every prop a little lighter than the ground in the dark theme and darker in the light
+one; meanings (food, Home, no-entry, colonies) keep the only saturated colours on the map.
 
 ## 1. What each biome should read as
 
@@ -37,7 +67,10 @@ Every kind an ant can stand on (all kinds but WALL, WATER, TRUNK) sits in one li
 theme, so every P2 map meaning (ux-direction section 8.2) keeps its contrast on every ground:
 
 - **dark ("night soil")**: relative luminance at most 0.032 (OKLCH L 0.15 to 0.31);
-- **light ("paper notebook")**: relative luminance at least 0.642 (OKLCH L 0.866 to 0.968).
+- **light ("paper notebook")**: relative luminance at least 0.642 (OKLCH L 0.866 to 0.968). Since
+  2026-12-21 the vegetation, soil and litter kinds use the lower half of that band with more chroma
+  than the first table's recipe allowed (0.072): the lowest walkable kind is at
+  0.651, and the thresholds of section 2.3 hold unchanged (their minima moved by at most 0.17).
 
 Inside the band, kinds are told apart by lightness rank first (beds and logs darkest, sand and
 slabs lightest), then hue and chroma. **CRACK** (a one-cell joint line) is darker than the band in
@@ -55,18 +88,18 @@ table and the tests together.
 
 | Kind | garden dark / light | forest_floor dark / light | steppe dark / light | urban dark / light |
 | --- | --- | --- | --- | --- |
-| BARE | `#271703` / `#f7debb` | `#201203` / `#f0d9bb` | `#2b1b01` / `#fae2b8` | `#221404` / `#f1dbbc` |
-| SHORT_GRASS | `#1d2104` / `#e0edb6` | `#1f2102` / `#e6eab7` | `#262101` / `#f1e9b5` | `#1d2104` / `#e0edb6` |
-| TALL_GRASS | `#181900` / `#dfe4ad` | `#1b1a00` / `#e4e5ad` | `#251c00` / `#f5e3ad` | `#181900` / `#dfe4ad` |
-| LEAF_LITTER | `#281301` / `#ffd9ad` | `#2a1501` / `#ffdbae` | `#281301` / `#ffd9ad` | `#281301` / `#ffd9ad` |
-| NEEDLE_LITTER | `#231000` / `#fcd6a9` | `#251200` / `#fed7ab` | `#231000` / `#fcd6a9` | `#231000` / `#fcd6a9` |
-| MOSS | `#1f1e01` / `#e8e8b0` | `#222203` / `#e9ecb4` | `#1f1e01` / `#e8e8b0` | `#1f1e01` / `#e8e8b0` |
+| BARE | `#271703` / `#f2d6ab` | `#201203` / `#ead0ae` | `#2b1b01` / `#f6dbac` | `#221404` / `#f1dbbc` |
+| SHORT_GRASS | `#1d2104` / `#d4eb9e` | `#1f2102` / `#dbe7a3` | `#262101` / `#f0e4a6` | `#1d2104` / `#d4eb9e` |
+| TALL_GRASS | `#181900` / `#cfe392` | `#1b1a00` / `#d6e196` | `#251c00` / `#f2dd9c` | `#181900` / `#cfe392` |
+| LEAF_LITTER | `#281301` / `#ffd9ad` | `#2a1501` / `#fbd09c` | `#281301` / `#ffd9ad` | `#281301` / `#ffd9ad` |
+| NEEDLE_LITTER | `#231000` / `#fcd6a9` | `#251200` / `#f6cd9d` | `#231000` / `#fcd6a9` | `#231000` / `#fcd6a9` |
+| MOSS | `#1f1e01` / `#dde69b` | `#222203` / `#d9e79b` | `#1f1e01` / `#e8e8b0` | `#1f1e01` / `#e8e8b0` |
 | STONE | `#2d2923` / `#f5efe3` | `#2a281f` / `#f1eedf` | `#322b21` / `#faf0df` | `#2e2923` / `#f5eee4` |
 | GRAVEL | `#2a2319` / `#f3e9d7` | `#2a2319` / `#f3e9d7` | `#1e180f` / `#e9dfcf` | `#27211a` / `#f0e7da` |
 | SAND | `#3b2b09` / `#fff0bc` | `#3b2b09` / `#fff0bc` | `#3a2e0a` / `#fff3bd` | `#3b2b09` / `#fff0bc` |
 | LOG | `#1e0d00` / `#f0d5b3` | `#190b00` / `#ead2b5` | `#1e0d00` / `#f0d5b3` | `#1e0d00` / `#f0d5b3` |
 | ROOT | `#1b0c01` / `#edd3b7` | `#160901` / `#e6d1b9` | `#1b0c01` / `#edd3b7` | `#1b0c01` / `#edd3b7` |
-| PLANT | `#0f1000` / `#d7dca5` | `#111200` / `#d8dda7` | `#191600` / `#e2e0b2` | `#101200` / `#d6deab` |
+| PLANT | `#0f1000` / `#c6dc8c` | `#111200` / `#c9dc90` | `#191600` / `#dcdc9d` | `#101200` / `#c6dc8c` |
 | PAVING | `#302b25` / `#f7f0e5` | `#302b25` / `#f7f0e5` | `#302b25` / `#f7f0e5` | `#312b21` / `#f9f0df` |
 | CRACK | `#0b0401` / `#ab9b8e` | `#0b0401` / `#ab9b8e` | `#0b0401` / `#ab9b8e` | `#0b0401` / `#ab9b8d` |
 | WALL | `#9c917e` / `#908472` | `#8d8579` / `#877f73` | `#a89d8a` / `#9b917e` | `#ae9b7f` / `#bda788` |
@@ -92,15 +125,15 @@ Agreed thresholds, asserted by `terrain-colors.test.ts` and, after the 3D flat-l
 
 | Mark | garden dark / light | forest_floor dark / light | steppe dark / light | urban dark / light |
 | --- | --- | --- | --- | --- |
-| ant | 9.78 / 10.96 | 9.78 / 10.65 | 9.54 / 10.96 | 9.78 / 10.96 |
-| food trail | 10.34 / 1.55 | 10.34 / 1.50 | 10.08 / 1.55 | 10.34 / 1.55 |
-| home trail | 4.00 / 3.71 | 4.00 / 3.61 | 3.90 / 3.71 | 4.00 / 3.71 |
-| no-entry | 4.47 / 3.17 | 4.47 / 3.08 | 4.36 / 3.17 | 4.47 / 3.17 |
-| colony A | 3.96 / 3.31 | 3.96 / 3.22 | 3.86 / 3.31 | 3.96 / 3.31 |
-| colony B | 3.19 / 4.31 | 3.19 / 4.19 | 3.11 / 4.31 | 3.19 / 4.31 |
-| sugar fill | 5.93 / 1.60 | 5.93 / 1.56 | 5.78 / 1.60 | 5.93 / 1.60 |
-| sugar rim | 11.49 / 7.95 | 11.49 / 7.73 | 11.21 / 7.95 | 11.49 / 7.95 |
-| prey fill | 3.54 / 2.69 | 3.54 / 2.61 | 3.45 / 2.69 | 3.54 / 2.69 |
+| ant | 9.78 / 10.52 | 9.78 / 10.60 | 9.54 / 10.96 | 9.78 / 10.52 |
+| food trail | 10.34 / 1.49 | 10.34 / 1.50 | 10.08 / 1.55 | 10.34 / 1.49 |
+| home trail | 4.00 / 3.57 | 4.00 / 3.59 | 3.90 / 3.71 | 4.00 / 3.57 |
+| no-entry | 4.47 / 3.04 | 4.47 / 3.06 | 4.36 / 3.17 | 4.47 / 3.04 |
+| colony A | 3.96 / 3.18 | 3.96 / 3.20 | 3.86 / 3.31 | 3.96 / 3.18 |
+| colony B | 3.19 / 4.14 | 3.19 / 4.17 | 3.11 / 4.31 | 3.19 / 4.14 |
+| sugar fill | 5.93 / 1.54 | 5.93 / 1.55 | 5.78 / 1.60 | 5.93 / 1.54 |
+| sugar rim | 11.49 / 7.63 | 11.49 / 7.69 | 11.21 / 7.95 | 11.49 / 7.63 |
+| prey fill | 3.54 / 2.58 | 3.54 / 2.60 | 3.45 / 2.69 | 3.54 / 2.58 |
 | ant on CRACK | 14.56 / 5.86 | 14.56 / 5.86 | 14.56 / 5.86 | 14.56 / 5.86 |
 
 The tight dark band (colony B needs ground luminance at most 0.032) is why the dark theme is very
@@ -111,7 +144,8 @@ dark in 3D; see section 8, open decision 1.
 - **2D**: one texel per 2 cm cell, the kind colour x a hillshade x a per-cell brightness hash of
   +-3.5 % (`cellVariant`). Hillshade: light from the upper left, gain 3, strength 0.75, clamped to
   0.78..1.18 (first pass 1.1 within 0.55..1.45 read as stains and broke the ant contrast on slopes).
-- **3D**: the same colours plus a per-cell +-5 % hash, a value-noise grain per kind (amplitude and
+- **3D**: the same colours plus a per-cell +-5 % brightness (hard 2 cm cells far away and on `low`,
+  blended between cell centres into soft blotches as the camera comes close, 2026-12-21), a value-noise grain per kind (amplitude and
   scale in `TERRAIN_GRAIN`: fine turf 0.09 at 2.4/cm, leaf blotches 0.13 at 0.7/cm, gravel speckle
   0.14 at 3.2/cm, smooth slabs 0.03), and kind borders softened by shifting the nearest-cell lookup
   up to half a cell with a smooth noise, so 2 cm stair steps read as organic patches. Grain and soft
@@ -119,22 +153,70 @@ dark in 3D; see section 8, open decision 1.
 
 ## 3. Props (3D)
 
-Low-poly, flat or smooth Lambert, one instanced mesh per kind (no new draw calls). Geometry is in
-unit space (`props.ts` conventions); a `color` attribute holds shade factors that multiply the
-per-instance albedo, so colours stay in `terrain-colors.ts` (`PROP_COLORS`).
+Low-poly, flat or smooth Lambert, one instanced mesh per kind (one draw call each, only for the
+kinds a world has). Geometry is in unit space (`props.ts` conventions); a `color` attribute holds
+shade factors that multiply the per-instance albedo, so colours stay in `terrain-colors.ts`
+(`PROP_COLORS`) and, for the courtyard fixtures, `art/block-colors.ts` (`FIXTURE_COLORS`).
 
-| Mesh | Shape | Triangles | Shade |
-| --- | --- | --- | --- |
-| stone | icosphere, vertices pushed +-14 % (shared, no cracks), flat bottom, faceted; turned by `variant` | 80 | 0.62 underneath to 1.07 on a slightly warm top |
-| log | 7-sided prism, slight bulge, two caps | 42 | bark sides alternate 1.0 / 0.74; cut ends pale (1.55 centre, 1.15 rim) |
-| root | 5-sided tube that tapers to half and arches up out of the soil | 30 | alternate 1.0 / 0.82, darker at the buried end |
-| trunk | 10-sided grooved column, root flare at the foot (1.38 x), lid | 70 | grooves 0.7, foot 0.7, lid 1.3 |
-| tuft / plant | seven tapered blades fanned and leaning out, normals leaning up | 7 | 0.55 at the base to 1.25 at the tip |
-| wall | box, open bottom | 10 | damp foot 0.72, coping 1.06 |
+| Mesh | Drawn for | Shape | Triangles | Shade |
+| --- | --- | --- | --- | --- |
+| stone | STONE | icosphere, vertices pushed +-14 % (shared, no cracks), flat bottom, faceted; turned by `variant` | 80 | 0.62 underneath to 1.07 on a slightly warm top |
+| log | LOG segment | 7-sided prism, slight bulge, two caps; as thick as the log's ridge in the height map and 6 % + 0.8 cm wider, lying on the ground under it | 42 | bark sides alternate 1.0 / 0.74; cut ends pale (1.55 centre, 1.15 rim) |
+| root | ROOT | 5-sided tube that tapers to half and arches up out of the soil | 30 | alternate 1.0 / 0.82, darker at the buried end |
+| trunk | TRUNK; LOG point (a stump) | 10-sided grooved column, root flare at the foot (1.38 x), lid | 70 | grooves 0.7, foot 0.7, lid 1.3 |
+| tuft (`cards`) | TALL_GRASS | seven tapered blades fanned and leaning out, normals leaning up | 7 | 0.55 at the base to 1.25 at the tip |
+| frond | PLANT (not urban) | nine broad leaves arching out and five standing in the middle, each a kite | 28 | 0.55 at the base to 1.22 at the tip, alternate leaves 0.86 |
+| planter | PLANT in the courtyard | tapered terracotta pot with a thick rim and dark soil, a faceted bush on top | 150 | pot 0.82 to 1.12; the bush carries the factors that turn terracotta into olive |
+| drum | WALL point (bin, bench) | 12-sided cylinder, foot band, lighter top band, inset lid | 108 | 0.7 foot to 1.15 band |
+| wall | WALL segment | box, open bottom | 10 | damp foot 0.72, coping 1.06 |
 
 Prop albedo is lighter than the band in dark and darker than it in light (props stand on their
 cells and must read as objects): stones grey-brown, wood warm brown, tufts olive (steppe:
-straw-gold), plants deeper olive. Each object varies +-9 % by its `variant` byte.
+straw-gold), plants deeper olive, pots terracotta (`#a77b66` light, `#6e4a3a` dark: a brown-orange
+well under the chroma of prey), bin and bench muted grey-green (`#8d9886` / `#4e574b`). Each object
+varies +-9 % by its `variant` byte.
+
+**Thinning** (`keepMesh`): the quality preset thins only the tufts (`propDensity`). Every other
+prop is also a bump in the height map, and a bump without its mesh is a bare stepped ridge.
+
+### 3a. Food piles
+
+Palette P2 holds: sugar blue and round, prey vermillion and a diamond, each with its rim colour as
+a band round the base, sized like the 2D marker. Unlit vertex colours, so the meaning colours stay
+exact; the light is baked from the upper left.
+
+- **Sugar: a drop of syrup.** Low dome (height 0.5 of the radius), 24 x 6 facets, fill x (0.62 to
+  0.98) by the baked light, one white glint near the top, and a pale glow low on the side away from
+  the light (a translucent drop gathers light there).
+- **Prey: a dead beetle.** A diamond shell in four bands (alternate bands x 0.8, four faces x 0.62
+  to 1.0), height 0.5; six jointed legs, a small head and two feelers lying on the ground, in the
+  fill colour x 0.5. 63 triangles.
+
+### 3b. Nest entrance
+
+The P2 marker (dark hole, ring in the entrance colour) is unchanged. Round it lies a crater of
+spoil: a faceted ring from 1.5 to 3.4 hole radii, crest at 2.15, a third of the hole's radius tall
+times `moundViewScale` of the biome, in the biome's subsoil colour, lit like the props. Far out,
+where the marker is held at 7 px and grows past 2.4 cm, the crater keeps its real size and
+flattens into an apron (flat from 4 cm).
+
+### 3c. Ground cover
+
+View-only scatter so turf and litter have something in them when the camera is close: `sprig` (the
+tuft mesh, 1 to 3.4 cm) and `chip` (a flat pointed oval, 0.4 to 3.2 cm, lying 0.04 cm above the
+ground and so under the ants). One candidate per 6 cm, jittered, kept by a hash against the rule's
+chance; the same on every load, no state, nothing read from the sim but the feature plane.
+
+| Biome | Sprigs on | Chips on |
+| --- | --- | --- |
+| garden | lawn 0.2, tall grass 0.6, beds 0.5 | bare soil 0.1 and gravel 0.5 (pebbles) |
+| forest_floor | moss 0.4, grass 0.25 to 0.5 | leaf litter 0.42, needles 0.3, bare soil 0.14 (leaves, bark) |
+| steppe | short grass 0.12 | crust 0.12, bare 0.1, sand 0.06, gravel 0.55 (pebbles) |
+| urban | joints 0.55 (weeds), tree pit 0.25, grass 0.25, moss 0.4 | gravel 0.5 |
+
+Sprigs are the tuft or plant colour moved 35 % towards their ground; chips are the wood or stone
+colour; +-12 % per instance. Presets: none on `low`, 55 % on `medium`, all on `high`; at most 4,000
+instances per mesh. A flat test world (no terrain message) gets none.
 
 ## 4. Light (3D)
 
@@ -159,7 +241,29 @@ colour: the contrast of section 2.3 then holds on flat 3D ground (tested). The s
 Props use three's Lambert lights with intensities matched to the terrain on flat ground
 (`(sky + sun z) / pi = flat^2.2`). Before ART the props' directional light came from a different
 direction than the terrain's sun (y sign); both now come from one `sunDir`. No shadow map: the
-`high` preset's shadow stays undrawn (budget); the stronger sun share stands in for it.
+shade map of section 4a stands in for it on every preset.
+
+### 4a. The soil block, its shadow and the props' shade
+
+- **Block.** The rim skirt of the terrain drops to a flat bottom 16 cm under the lowest ground and
+  is painted as a cut: a lip in the surface kind's colour x 0.84, then dark topsoil 3.2 cm thick
+  with a wavy lower edge, then paler subsoil with faint strata and a few stones, darker over the
+  last 40 % towards the table. Each side is lit by the sun on its outward normal. Colours per biome
+  and theme are `BLOCK_COLORS` (loam over clay, humus, loess, rubble).
+- **Table shadow.** One transparent quad at the block's foot: a tight contact shade all round
+  (14 cm) and a softer cast shadow (46 cm) offset away from the sun by the side's height; alpha
+  0.36 of `#5a4a30` on paper, 0.55 of black on night soil (hardly visible there, by design). Nothing
+  is drawn under the block itself, so the cut-away nest view looks into clear space.
+- **Shade map** (`shade-map.ts`). One byte per 2 cm cell, read with one linear fetch in the terrain
+  shader and multiplied in as `mix(1, shade tint, value)`; the tint is a cool grey (`#b9bccb`
+  light, `#80808f` dark, about x 0.73 and x 0.5 at full strength). Each prop stamps a contact patch
+  and a cast shadow `height / tan(sun elevation)` long, at most 26 cm, with a 2.6 cm soft rim;
+  strengths per mesh are `SHADE_STRENGTH` (stone 0.62 / 0.8, tuft 0.3 / 0.26). Restamped on a
+  world, prop-density or biome change. The sun's height is the biome's, so courtyard shadows are
+  the longest and steppe ones the shortest. Known limit: in a full-strength shadow in the light
+  theme, home trail, no-entry and colony A fall under 3:1 (ground x 0.78, the same factor as the
+  steepest hillshade); the patches are a few cm wide. Reusable: `stampCapsule` is exported for a
+  later lane's moving shadows (a bird) or new props.
 
 ## 5. Ants (3D near mesh)
 
@@ -215,6 +319,13 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   preset; and the constructor now applies its `theme` option to the terrain (before, a renderer made
   with `theme: 'light'` drew the dark palette until the first `setTheme`).
 - `packages/render3d/src/props.ts`: stones are turned by their `variant` byte.
+- 2026-12-21 (design-world): `props.ts` chooses the mesh per object (`propMeshFor`, with the biome)
+  and thins only tufts (`keepMesh`); `terrain-layer.ts` owns the shade texture, the table quad and
+  the two cover meshes and rebuilds them on a world, biome or preset change; `shaders.ts` (terrain
+  vertex shader: rim skirt to the block's foot, wall light; `TABLE_VS`); `decor-layer.ts` draws the
+  crater and takes its colour and lift through `setMoundLook`; `renderer3d.ts` passes both and
+  turns the cover off for a flat world. No protocol, sim or data change; the 2D view changes only
+  through the light palette values.
 
 ## 8. Open art decisions for the owner
 
@@ -222,6 +333,21 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
    luminance 0.032: the dark 3D view is a night scene. Relaxing colony B and prey fill to 2.5:1
    (they are ant bodies and piles with rims and shapes) would allow grounds up to about 0.05 and a
    visibly lighter dark theme.
-2. **Food piles in 3D** are flat discs in the meaning colours; P2 says prey is a diamond. Spec to
-   frontend-dev: low dome for sugar, low four-sided pyramid for prey, both with the P2 rim.
-3. **Mound art** (`moundViewScale` 2.5 for the forest) waits for the lane that draws mounds.
+2. **Food piles in 3D** (a dome and a pyramid since an earlier lane; redrawn 2026-12-21 as a drop
+   and a beetle shell, section 3a). Open: whether prey should turn by pile so the shells do not all
+   face east, and whether a pile should throw a ground shadow (it changes size as it is eaten, so
+   it would restamp the shade map on those `world` messages).
+3. **Mound art**: the entrance crater (section 3b) uses `moundViewScale`; a wood-ant thatch mound
+   as a prop of its own still waits for the sim to describe one.
+4. **Light-theme colour** (2026-12-21): the greener, warmer light grounds are a visible change of
+   the P2 "paper notebook" look in 2D as well. Every contrast threshold holds; say so if the paler
+   paper was preferred.
+5. **The nest section** is still the flat per-cell soil colours of `soil-colors.ts`, the same
+   bright browns in both themes; a dark-theme soil palette and softer grain belong to a nest-art
+   lane.
+6. **Sky and time of day.** The page background is the UI token and stays flat; neither renderer
+   draws day and night or seasons yet, so this lane added none (they would need the sim's clock
+   and season as view inputs: a spec for frontend-dev, not an art change).
+7. **Predators** (planned): reuse `stampCapsule` for a moving bird shadow, `createPropMaterial`
+   and the shade-factor convention of `prop-geometry.ts` for spider and beetle meshes, and
+   `FIXTURE_COLORS` as the place for colours that are no ground kind.

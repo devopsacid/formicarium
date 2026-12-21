@@ -1044,6 +1044,7 @@ export class Renderer3D implements ViewRenderer {
     this.pendingPlanes = null;
     if (!this.flatWorld) p.finish();
     this.terrain.setBiome(this.store.info?.biomeIndex ?? 0);
+    this.terrain.setCoverOn(!this.flatWorld);
     this.terrain.setPlanes(p);
     this.installed = true;
     if (!this.flatWorld) this.terrain.setObjects(this.store.objects);
