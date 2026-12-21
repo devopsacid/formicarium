@@ -56,3 +56,17 @@
   box-sizing: border-box;
   pointer-events: none;
 }
+
+/* a landscape phone that is narrow and short (568x320): tools and time buttons fill the one dock row
+   and a sixth button would wrap it into two rows, which leaves the founding card too little height.
+   The Skip button goes to the middle of the top strip, between Menu and the status chip, a 48 px
+   target as in the dock. It stays the same button (same id, key and state). */
+@media (max-width: 599px) and (max-height: 500px) {
+  :root[data-band='L'] .dock .btn-skip {
+    position: fixed;
+    top: var(--gutter-t, 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+  }
+}
