@@ -45,6 +45,13 @@ async function skipOnce(page: Page): Promise<string> {
   return (await note(page).textContent()) ?? '';
 }
 
+/** Skip from event to event until the workers have opened the nest; the next skip is a long one. */
+async function skipToOpen(page: Page): Promise<void> {
+  let said = '';
+  for (let i = 0; i < 12 && !/opened the nest/.test(said); i++) said = await skipOnce(page);
+  expect(said).toContain('opened the nest');
+}
+
 test.describe('skip to the next event', () => {
   test.setTimeout(240_000);
 
@@ -54,7 +61,8 @@ test.describe('skip to the next event', () => {
     await expect(skip(page)).toHaveAttribute('aria-disabled', 'true');
     await expect(skip(page)).toHaveAttribute('title', /nest site/);
     const tick = await workerTick(page);
-    await skip(page).click();
+    await skip(page).click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
+
     await expect(note(page)).toContainText('nest site');
     await page.keyboard.press('k');
     await expect(note(page)).toContainText('nest site');
@@ -102,9 +110,8 @@ test.describe('skip to the next event', () => {
     await landed(page);
     await pickSite(page);
     await page.locator('#btn-speed-3').click();
-    // dug in, then sealed in; the first egg is a few thousand ticks further: time to cancel
-    await skipOnce(page);
-    await skipOnce(page);
+    // the nest is open; the next event (five workers, or a new season) is far enough to cancel
+    await skipToOpen(page);
     await skip(page).click();
     await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
     await expect(note(page)).toContainText('Skipping');
@@ -155,16 +162,18 @@ test.describe('skip to the next event', () => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: size.width, height: size.height });
         await landed(page, true);
-        await skip(page).click(); // blocked: the note says why
+        await skip(page).click({ force: true }); // blocked: the note says why
         await expect(note(page)).toContainText('nest site');
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-blocked.png` });
         await pickSite(page);
         await skipOnce(page);
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-stopped.png` });
-        await skip(page).click(); // sealed in: a longer skip, caught while it runs
+        await skipToOpen(page);
+        await skip(page).click(); // a long skip, caught while it runs
         await expect(skip(page)).toHaveAttribute('aria-pressed', 'true');
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-running.png` });
-        await expect(note(page)).toHaveAttribute('data-state', 'stopped', { timeout: 60_000 });
+        await page.keyboard.press('k'); // the same key stops it
+        await expect(skip(page)).toHaveAttribute('aria-pressed', 'false');
       });
     }
   }
