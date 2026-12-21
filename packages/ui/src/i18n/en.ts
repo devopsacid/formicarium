@@ -1045,7 +1045,7 @@ export const en = {
   'skip.running': 'Skipping…',
   'skip.title': 'Skip to the next event ({key})',
   'skip.cancelTitle': 'Stop skipping ({key})',
-  'skip.progress': 'Skipping to the next event… {elapsed} of game time so far',
+  'skip.progress': 'Skipping to the next event… {elapsed}',
   'skip.span': '{days} d {time}',
   'skip.block.noColony': 'There is no living colony here, so there are no events to skip to.',
   'skip.block.needsSite':

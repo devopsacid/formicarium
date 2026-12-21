@@ -1084,7 +1084,7 @@ export const sk: Record<MessageKey, string> = {
   'skip.running': 'Preskakujem…',
   'skip.title': 'Preskočiť na ďalšiu udalosť ({key})',
   'skip.cancelTitle': 'Zastaviť preskakovanie ({key})',
-  'skip.progress': 'Preskakujem na ďalšiu udalosť… zatiaľ uplynulo {elapsed} herného času',
+  'skip.progress': 'Preskakujem na ďalšiu udalosť… {elapsed}',
   'skip.span': '{days} d {time}',
   'skip.block.noColony': 'Tu nie je žijúca kolónia, takže nie je na čo preskakovať.',
   'skip.block.needsSite':
