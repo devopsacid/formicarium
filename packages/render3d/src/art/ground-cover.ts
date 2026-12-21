@@ -180,35 +180,37 @@ const toLinear = (c: number): number => {
   return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 };
 
-/** A sprig is its foliage colour moved `SPRIG_GROUND` of the way to its ground: part of the turf. */
-export const SPRIG_GROUND = 0.35;
-function blend(a: number, b: number): number {
+/**
+ * How far a cover colour moves towards its ground: sprigs are part of the turf, and leaves and
+ * pebbles must not pepper the far view with dark dots.
+ */
+export const COVER_GROUND = { sprig: 0.35, wood: 0.5, stone: 0.3 } as const;
+function blend(a: number, b: number, t: number): number {
   const ch = (sh: number): number =>
-    Math.round(((a >> sh) & 255) * (1 - SPRIG_GROUND) + ((b >> sh) & 255) * SPRIG_GROUND);
+    Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
 /**
- * Albedo of an instance: sprigs take the tuft or plant colour of the biome; chips the wood or
- * stone colour, or their ground's colour moved off the band (darker on paper, lighter on night
- * soil) so they read as things lying on it. Varied +-12 % per instance.
+ * Albedo of an instance: sprigs take the tuft or plant colour of the biome, chips the wood or
+ * stone colour, each moved towards the colour of its ground (`COVER_GROUND`). Varied +-12 % per
+ * instance.
  */
 export function coverColor(theme: CanvasTheme, biome: number, kind: number): number {
   const r = (COVER_RULES[biome] ?? (COVER_RULES[0] as Rules))[kind];
+  const ground = terrainColor(theme, kind, biome);
+  const prop = (k: number): number => propColor(theme, biome, k);
   switch (r?.paint) {
     case 'tuft':
-      return blend(
-        propColor(theme, biome, FeatureKind.TALL_GRASS),
-        terrainColor(theme, kind, biome),
-      );
+      return blend(prop(FeatureKind.TALL_GRASS), ground, COVER_GROUND.sprig);
     case 'plant':
-      return blend(propColor(theme, biome, FeatureKind.PLANT), terrainColor(theme, kind, biome));
+      return blend(prop(FeatureKind.PLANT), ground, COVER_GROUND.sprig);
     case 'wood':
-      return propColor(theme, biome, FeatureKind.LOG);
+      return blend(prop(FeatureKind.LOG), ground, COVER_GROUND.wood);
     case 'stone':
-      return propColor(theme, biome, FeatureKind.STONE);
+      return blend(prop(FeatureKind.STONE), ground, COVER_GROUND.stone);
     default:
-      return terrainColor(theme, kind, biome);
+      return ground;
   }
 }
 

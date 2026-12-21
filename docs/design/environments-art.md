@@ -214,8 +214,9 @@ chance; the same on every load, no state, nothing read from the sim but the feat
 | steppe | short grass 0.12 | crust 0.12, bare 0.1, sand 0.06, gravel 0.55 (pebbles) |
 | urban | joints 0.55 (weeds), tree pit 0.25, grass 0.25, moss 0.4 | gravel 0.5 |
 
-Sprigs are the tuft or plant colour moved 35 % towards their ground; chips are the wood or stone
-colour; +-12 % per instance. Presets: none on `low`, 55 % on `medium`, all on `high`; at most 4,000
+Sprigs are the tuft or plant colour moved 35 % towards their ground, leaves the wood colour moved
+50 %, pebbles the stone colour moved 30 % (pure wood brown peppered the far view with dark dots);
++-12 % per instance. Presets: none on `low`, 55 % on `medium`, all on `high`; at most 4,000
 instances per mesh. A flat test world (no terrain message) gets none.
 
 ## 4. Light (3D)
