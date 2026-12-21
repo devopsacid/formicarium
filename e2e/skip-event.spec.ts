@@ -75,8 +75,9 @@ async function expectNoteAndTarget(page: Page, tag: string): Promise<void> {
     const p = (await page.locator('#btn-pause').boundingBox()) as Box;
     expect(b.height).toBeGreaterThanOrEqual(p.height - 1);
     expect(b.width).toBeGreaterThanOrEqual(p.height - 1);
-    // the note floats over the map above the dock, clear of the button in the dock
-    expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
+    // the note floats over the map above the dock; at 568x320 the button is in the top strip
+    if (tag === 'landscape') expect(b.y + b.height).toBeLessThanOrEqual(n.y + 1);
+    else expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
   }
 }
 
