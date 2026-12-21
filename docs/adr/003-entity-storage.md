@@ -271,3 +271,11 @@ this addendum wins.
     topology commit (about -0.5 ms, larger change); a separate, coarser cadence for LEAVE and UNLOAD only
     (-0.3 ms); a bench scene with a shorter entry path (changes the scenario, an owner decision); or the WASM
     decision.
+
+## Addendum 2026-12-21: the animal store is planned (ADR-015)
+
+ADR-015 §1 builds the second store that §1 above planned for M3: a `ColumnStore` with the registry
+`ANIMAL_COLUMNS` (`storeId 1`, capacity 64), first used by predators. Its commit runs right after
+`ants.commit` in the `commit` phase. Animals never go far: they step every tick and ignore
+`focus`. Its hash and save section is ANIMALS (tag 14), registered only when a run has predators
+on. The ant registry and `SIM_ENTITY_LAYOUT_VERSION` (3) do not change.

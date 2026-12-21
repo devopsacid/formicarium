@@ -535,3 +535,16 @@ the sidecars are byte-identical.
 **Future bumps.** A protocol is added to `COMPATIBLE_PROTOCOLS` only when files of the old and
 new protocol differ in nothing but the header word. A bump that changes any saved byte or log
 record must not be added and keeps refusing old files.
+
+## Addendum 2026-12-21: world flags at @62, older saves stay loadable (ADR-015)
+
+ADR-015 §6.4 and §6.5 (planned; PRED-P records the as-built):
+
+- The reserved header u16 at @62 becomes `worldFlags` (bit0 PREDATORS; other bits are refused as
+  `version`). It must equal the embedded log header's flags. `SAVE_FORMAT_VERSION` stays 1.
+- `checkSaveHeader` accepts input log 5 or 6 and snapshot layout 5 or 6. A file holds no snapshot
+  bytes, and a v5 log is a subset of v6.
+- A save from before predators therefore loads with predators off: same data hash, no ANIMALS
+  section.
+- With predators on, the body gains the ANIMALS section (tag 14).
+- Fixture: `packages/tools/fixtures/saves/env-garden-pre-predators.fmsave`.

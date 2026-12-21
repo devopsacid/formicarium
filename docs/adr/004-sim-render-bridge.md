@@ -548,3 +548,18 @@ addendum of this date. An FLG1 log of protocol 6 is still replayable. This repla
 fixtures rewritten format-only" plan in the 2026-12-13 addendum above, except for the three
 `.flg` logs, whose 2 header bytes were rewritten because the golden tests regenerate them byte
 for byte.
+
+## Addendum 2026-12-21: protocol 9, snapshot layout 6, input log 6 planned (ADR-015)
+
+ADR-015 §5 and §6 define the predator contract. Lane PRED-P lands it after skip-event (protocol 8)
+and records the as-built here. In summary:
+
+- `PROTOCOL_VERSION` 9: `init.predators`, `ready.predators` and the `placePredator` intent.
+- `SNAPSHOT_LAYOUT_VERSION` 6: aggregate words 656..671, and an animal block of 64 × 6 words at
+  slot byte 3,136, so `ENTITY_COLUMNS_OFFSET` becomes 4,672.
+- `INPUT_LOG_VERSION` 6: header byte 40 is `u8 idLength` and byte 41 is `u8 worldFlags`; record
+  kind 8 `PlacePredator` has 12 bytes.
+- New compatibility sets `COMPATIBLE_INPUT_LOGS` [5, 6] and, for files only,
+  `COMPATIBLE_SNAPSHOT_LAYOUTS` [5, 6]. `COMPATIBLE_PROTOCOLS` becomes [6, 7, 8, 9].
+- The `ready` handshake stays strict. The golden `.flg` files are rewritten format-only, and their
+  hashes are unchanged.

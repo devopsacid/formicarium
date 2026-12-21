@@ -2435,3 +2435,16 @@ on 2026-12-12 after a native review, and commit `56447eb` removed their markers 
 Still open: "spraš" (loess, in `world.desc.env-steppe`, still marked in `sk.ts`), the biome blurbs
 (not in the catalog yet) and "kopec" (the wood-ant mound term), as `docs/design/environments.md`
 lists them.
+
+## Addendum 2026-12-21: the biome `predators` block is filled (ADR-015)
+
+ADR-015 §4.2 completes `BiomePredatorDef`:
+
+- `animal` (required, an id in the new `predators.json`);
+- `densityPerSquareMetreCount` (hunters);
+- `eventsPerGameDay` (one area event per biome at most).
+
+The biome `schemaVersion` stays 1 because the block was reserved and empty. `hashedDataFor` hashes
+the block as `[]` unless the run's predators flag is on (ADR-015 §4.5), so every `env-*` data hash
+and the `env-garden` golden are unchanged. Scenario rows gain the non-hashed
+`predatorsDefaultFlag` (true on the four `env-*` worlds).
