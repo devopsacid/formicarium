@@ -75,9 +75,8 @@ async function expectNoteAndTarget(page: Page, tag: string): Promise<void> {
     const p = (await page.locator('#btn-pause').boundingBox()) as Box;
     expect(b.height).toBeGreaterThanOrEqual(p.height - 1);
     expect(b.width).toBeGreaterThanOrEqual(p.height - 1);
-    // portrait: the note floats above the dock; landscape: it sits left of the button in the chip
-    if (tag === 'phone') expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
-    else expect(n.x + n.width).toBeLessThanOrEqual(b.x + 1);
+    // the note floats over the map above the dock, clear of the button in the dock
+    expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
   }
 }
 
@@ -196,7 +195,7 @@ test.describe('skip to the next event', () => {
         await expect(note(page)).toContainText('nest site');
         await expectNoteAndTarget(page, size.tag);
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-blocked.png` });
-        // the landscape phone's HUD covers the queen: no click to pick the site, the blocked chip is checked
+        // the landscape phone's HUD covers the queen: no click to pick the site, the blocked note is checked
         if (size.tag === 'landscape') return;
         await pickSite(page);
         await skipOnce(page);

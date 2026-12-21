@@ -82,16 +82,3 @@ export function SkipNote(props: { state: HudState }) {
     </div>
   );
 }
-
-/**
- * A phone in landscape has no room in the time row: the note and the button float together above
- * the dock, at the right.
- */
-export function SkipChip(props: { state: HudState; handlers: TimeHandlers }) {
-  return (
-    <div class="skip-chip">
-      <SkipNote state={props.state} />
-      <SkipButton state={props.state} handlers={props.handlers} />
-    </div>
-  );
-}
