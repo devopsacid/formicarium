@@ -37,8 +37,9 @@ Severity: **B** broken, **C** confusing, **R** cramped or inconsistent, **P** po
 | 10  | P   | **Key caps are outlined text.** Every button carries a boxed monospace letter that reads as a second label.                                                                                                                                                                                                                 | view bar, tools                                         | A key-cap look: faint fill, heavier bottom edge, centred glyph. Same contrast as before.                                                                                              | done            |
 | 11  | R   | **The right column is ragged while founding** (after `lane/activity-dock`): a narrow Colony chip above a wide activity card.                                                                                                                                                                                                | `founding-…` after the dock lane                        | The collapsed chip takes the column width while the card is under it, so the column has one left and one right edge.                                                                  | done (see 3.6)  |
 | 12  | C   | **The status chip repeats the Colony chip** ("0 workers" top left and again top right).                                                                                                                                                                                                                                     | `founding-…`                                            | Owner's call (section 5): drop the left chip on desktop, or give it something else to say (season, weather).                                                                          | open            |
-| 13  | R   | **SK: the three tools wrap to two rows** in the 256 px Tools panel ("Posun, Štetec" then "Skúmať" alone).                                                                                                                                                                                                                   | `founding-1280x800-light-sk`                            | Needs either a wider panel or tools as icon + label; both move the layout. Spec for frontend-dev in section 6.                                                                        | open            |
+| 13 | R | **Boxes inside the box.** Each group of the Tools panel (Pheromone, Room colour, Ants in this nest) is a bordered fieldset inside the bordered panel, which costs 16 px of width in a 256 px panel. | `brush-1280x800-dark-en`, `room-…` | A group is a titled rule: the legend sits on a hairline at the panel edge and the controls use the full width. | done |
 | 14  | P   | **The view bar is one undivided row** of 11 controls (overlays, view, camera, fit, help, scale).                                                                                                                                                                                                                            | `nest-…`                                                | Group rules need wrap-safe markup (a wrapper per group). Spec in section 6.                                                                                                           | open            |
+| 15 | B | **From 1440 px the mission slot starts 8 px under the Tools panel.** The slot is at a fixed `left: 288px`, the panel is `--left-w` wide (288 px at 1440, 300 px at 1500 and up). | `founding-1440x900-dark-en` (panel 8 to 296 px, slot from 288 px) | The slot starts at `--left-w` plus the gutters. Geometry test with the tutorial tracker at four sizes. | done |
 
 ## 2. Direction
 
@@ -120,7 +121,9 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
 6. **Founding activity card** (`founding.css`): title on the text's left edge, 32 px head, the
    opened field-guide note set as a quoted block. In the right column (after
    `lane/activity-dock`) the collapsed Colony chip spans the column while the card is under it.
-7. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
+7. **Tools panel** (`style.css`): groups are titled rules, not boxes in the box; the mission slot
+   (`menu.css`) starts right of the panel at every width.
+8. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
 
 ## 4. Checks
 
@@ -141,8 +144,6 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
    (`--target-compact`); the Tools panel, the bars and the dialogs still use 40 px. A denser
    desktop (32 px in the view bar too) would give the world about 16 px more height.
    Recommended: keep 40 px for the bars, they are the main controls.
-3. **Tool labels in SK** (finding 13): widen the Tools panel to 272 px minimum, or move to
-   icon-over-label tools. Recommended: icons with labels, done together with the illustrator.
 
 ## 6. Specs handed to frontend-dev
 
@@ -151,9 +152,5 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
   (b) surface/nest, 2D/3D and the camera buttons, (c) fit, help and the scale bar. CSS then draws
   a rule between groups (`.view-group + .view-group { border-left: 1px solid var(--line);
   padding-left: var(--sp-2); }`) and wraps whole groups, not single buttons, at 1024 px.
-- **Tools as icon + label** (finding 13). Each tool button gets
-  `<span class="tool-icon" aria-hidden="true">` (an inline SVG component, no `foreignObject`)
-  before its label; the key cap moves to the `title`/help table. The row becomes a three or
-  four-column grid with the label under the icon, so no translation wraps the row.
 - **Status chip content** (finding 12), if the owner picks (b): `StatusChip` shows
   `clock.season` and the weather state on desktop; the worker count stays in the Colony chip.

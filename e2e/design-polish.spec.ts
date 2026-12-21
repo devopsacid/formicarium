@@ -272,6 +272,27 @@ test.describe('desktop polish: cards and panels', () => {
     });
 
   for (const vp of SIZES)
+    test(`${vp.w}x${vp.h}: while founding, the Colony chip and the activity card form one column`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: vp.w, height: vp.h });
+      await open(page, FOUNDING);
+      await expect(page.locator('#founding-banner')).toBeVisible();
+      const chip = await box(page, '#colony-drawer');
+      const card = await box(page, '#founding-banner');
+      // one left edge, one right edge, the card one gap under the chip
+      expect(Math.abs(chip.x - card.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(chip.x + chip.w - (card.x + card.w))).toBeLessThanOrEqual(0.5);
+      expect(card.y - (chip.y + chip.h)).toBeGreaterThanOrEqual(7.5);
+      expect(card.y - (chip.y + chip.h)).toBeLessThanOrEqual(8.5);
+      expect(Math.abs(vp.w - (card.x + card.w) - 8)).toBeLessThanOrEqual(0.5);
+      // the count ends at the chip's right edge, the title starts at its left
+      const meta = await box(page, '#colony-tab-meta');
+      expect(chip.x + chip.w - (meta.x + meta.w)).toBeLessThanOrEqual(24);
+      await noHorizontalScroll(page);
+    });
+
+  for (const vp of SIZES)
     test(`${vp.w}x${vp.h}: the tutorial tracker sits right of the Tools panel, never under it`, async ({
       page,
     }) => {
