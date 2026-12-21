@@ -1,6 +1,7 @@
 import type { IntentKind, IntentPayload, PheromoneType } from './intents.ts';
 import type { GameSetup } from './setup.ts';
 import type { LoadRefusal } from './save-format.ts';
+import type { SkipEvent } from './skip.ts';
 import type { SpeedLevel } from './time.ts';
 import type {
   ENTITY_LAYOUT_VERSION,
@@ -83,7 +84,12 @@ export type ToWorker =
   /** Take a save at the next tick boundary (protocol 5); answered with `saved` or an error. */
   | { type: 'save'; requestId: number }
   /** Headless replay of an FLG1 log; needs no `init`. Answered with `replayResult`. */
-  | { type: 'replay'; log: ArrayBuffer };
+  | { type: 'replay'; log: ArrayBuffer }
+  /**
+   * Start (`on`) or cancel a skip to the next event (protocol 8, `skip.ts`). Not an intent and not
+   * logged: the worker only runs ticks faster. Answered with `skipEnd` when it stops or is refused.
+   */
+  | { type: 'skip'; on: boolean };
 
 /** Worker to main thread (ADR-004 section 2). */
 export type FromWorker =
@@ -126,7 +132,11 @@ export type FromWorker =
       paused: boolean;
       lagTicks: number;
       tickMsAvg: number;
+      /** Protocol 8: a skip to the next event is running. Absent means no. */
+      skipping?: boolean;
     }
+  /** A skip ended or was refused (protocol 8). `detail` goes with the event (`SkipWatch.detail`). */
+  | { type: 'skipEnd'; tick: number; event: SkipEvent; detail: number }
   | { type: 'log'; buffer: ArrayBuffer }
   | { type: 'replayResult'; result: ReplayReport }
   /**

@@ -75,7 +75,7 @@ const part = (over: Partial<TerrainPartInput> = {}): TerrainPartInput => ({
 
 describe('terrain constants', () => {
   it('fixes the ids and sizes of ADR-012 section 5', () => {
-    expect(PROTOCOL_VERSION).toBe(7);
+    expect(PROTOCOL_VERSION).toBe(8);
     expect(BIOME_IDS).toEqual(['garden', 'forest_floor', 'steppe', 'urban']);
     expect(biomeIndexOf('steppe')).toBe(2);
     expect(biomeIndexOf('nope')).toBe(-1);

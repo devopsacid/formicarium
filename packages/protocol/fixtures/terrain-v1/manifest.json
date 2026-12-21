@@ -1,7 +1,7 @@
 {
  "terrainFormat": 1,
  "waterFormat": 1,
- "protocol": 7,
+ "protocol": 8,
  "chunkBytes": 12296,
  "hills": {
   "biome": "garden",

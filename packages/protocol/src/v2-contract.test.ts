@@ -55,7 +55,7 @@ import {
 
 describe('versions', () => {
   it('are the ADR-009 section 8.1 values (protocol 4, layout 3, log 4)', () => {
-    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([7, 5, 5]);
+    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([8, 5, 5]);
   });
 });
 

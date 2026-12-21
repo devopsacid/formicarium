@@ -40,11 +40,15 @@
  * nest, `occupancy.ts`) and `taskOfVisual`. Nothing else changes, so files of protocol 6 stay
  * readable (`COMPATIBLE_PROTOCOLS`).
  *
+ * Protocol 8 (lane skip-event, ADR-004 addendum 2026-12-21) adds the `skip` message, the `skipEnd`
+ * message and the optional `status.skipping` (`skip.ts`). A skip is not an input: no intent, no log
+ * record, no state change. Everything else stays, so files of protocol 6 and 7 stay readable.
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
-export const PROTOCOL_VERSION = 7 as const;
+export const PROTOCOL_VERSION = 8 as const;
 /**
  * Wire protocols whose saves and input logs this build reads (ADR-007 addendum 2026-12-13). Protocol
  * 7 adds only the `occupancy` message; the save body, snapshot layout 5, entity layout 3 and input
@@ -52,7 +56,7 @@ export const PROTOCOL_VERSION = 7 as const;
  * client and worker stays strict equality with `PROTOCOL_VERSION`. Add a protocol here only when
  * its files are byte-compatible in everything but the header word.
  */
-export const COMPATIBLE_PROTOCOLS: readonly number[] = [6, 7];
+export const COMPATIBLE_PROTOCOLS: readonly number[] = [6, 7, 8];
 export function isCompatibleProtocol(protocol: number): boolean {
   return COMPATIBLE_PROTOCOLS.includes(protocol);
 }

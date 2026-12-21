@@ -32,7 +32,7 @@ describe('InputLogWriter and readInputLog', () => {
     expect(dv.getUint32(0, true)).toBe(LOG_MAGIC);
     expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x46, 0x4c, 0x47, 0x31]); // "FLG1"
     expect(dv.getUint16(4, true)).toBe(5); // log version
-    expect(dv.getUint16(6, true)).toBe(7); // protocol version
+    expect(dv.getUint16(6, true)).toBe(8); // protocol version
     expect(dv.getUint32(8, true)).toBe(0xdeadbeef);
     expect(dv.getUint32(12, true)).toBe(0x12345678);
     expect(dv.getUint32(16, true)).toBe(0);
@@ -66,7 +66,7 @@ describe('InputLogWriter and readInputLog', () => {
     w.appendEnd(150, 1, 0xffffffff);
     const log = readInputLog(w.finish());
     expect(log.header).toMatchObject({
-      logVersion: 5, protocolVersion: 7, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
+      logVersion: 5, protocolVersion: 8, capacity: 1024, antCount: 300, scenario: 'trail-toy', seed: 0xdeadbeef, dataHash: 0x12345678, startTick: 0,
       startHashA: 0, startHashB: 0, entityLayoutVersion: 3, snapshotLayoutVersion: 5, setup: null,
     }); // prettier-ignore
     expect(log.records).toHaveLength(6);
@@ -196,17 +196,18 @@ describe('InputLogWriter and readInputLog', () => {
       new DataView(bytes.buffer, bytes.byteOffset).getUint16(6, true);
     const closed = (): Uint8Array => closeAt(new InputLogWriter({ ...header, startTick: 0 }), 200);
 
-    it('reads protocol 6 and 7 logs, refuses 5 and unknown values', () => {
+    it('reads protocol 6, 7 and 8 logs, refuses 5 and unknown values', () => {
       expect(readInputLog(withProtocol(closed(), 6)).header.protocolVersion).toBe(6);
       expect(readInputLog(withProtocol(closed(), 7)).header.protocolVersion).toBe(7);
-      for (const bad of [0, 5, 8, 65_535])
+      expect(readInputLog(withProtocol(closed(), 8)).header.protocolVersion).toBe(8);
+      for (const bad of [0, 5, 9, 65_535])
         expect(() => readInputLog(withProtocol(closed(), bad))).toThrow(/unsupported protocol/);
     });
 
     it('resume stamps the current protocol and keeps every other byte', () => {
       const old = withProtocol(closed(), 6);
       const resumed = InputLogWriter.resume(old).finishWithEnd(200, 1, 2);
-      expect(protocolOf(resumed)).toBe(7);
+      expect(protocolOf(resumed)).toBe(8);
       expect(resumed.length).toBe(old.length);
       const a = old.slice();
       const b = resumed.slice();

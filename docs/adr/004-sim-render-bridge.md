@@ -549,6 +549,52 @@ fixtures rewritten format-only" plan in the 2026-12-13 addendum above, except fo
 `.flg` logs, whose 2 header bytes were rewritten because the golden tests regenerate them byte
 for byte.
 
+## Addendum 2026-12-21: protocol 8, skip to the next event (lane skip-event)
+
+`PROTOCOL_VERSION` 7 → 8. The owner asked to jump to the next event instead of waiting at 10×.
+Messages (`messages.ts`, rule and event codes in `skip.ts`):
+
+- `ToWorker { type: 'skip'; on: boolean }`: start or cancel a skip.
+- `FromWorker { type: 'skipEnd'; tick; event: SkipEvent; detail }`: a skip ended or was refused.
+  `detail` goes with the event (the worker-count milestone, the season 0..3, the `NestWarState`).
+- `status.skipping?: boolean` (additive; absent means no) while a skip runs.
+
+**A skip is not an input.** It adds no intent, no log record and no state: the worker only runs
+ticks faster than the pacer would. The FLG1 log and the golden hashes are untouched, and a replay
+never sees a skip. A test proves it: the same run stepped N ticks one by one and run to the same
+tick by a skip has the same state hash and the same exported log bytes
+(`worker/sim-host-skip.test.ts`). Intents that arrive during a skip are stamped at the tick they
+reach as always.
+
+**Host loop (`SimHost.skipSlice`).** While `skipOn` the loop bypasses `Pacer.begin` and steps for
+at most `SKIP_BUDGET_MS` (40 ms) per pass, so the worker answers messages between passes. Every
+`skipCheckEvery` (5) ticks it writes the aggregates into a preallocated buffer and asks the
+pure stop rule `SkipWatch` (no allocation, outside the tick). Snapshots are published at most
+every `SKIP_PUBLISH_MS` (100 ms) and status goes out at its normal 4 Hz, so the view and the
+clock show progress. The pacer is not changed: a skip from 3× returns to 3× and a skip from
+Pause stays paused (the skip is a look ahead, not an unpause). On the end the pacer is
+resynchronised (`setPaused(paused, now)`), so there is no catch-up burst. `pause` and `speed`
+intents, `skip off` and a throwing tick end the skip (`CANCELLED`, `CANCELLED`, `UNAVAILABLE`).
+A debug `step` is ignored while skipping. A hidden tab does not cancel a skip (the worker is not
+throttled and a skip is a fine way to wait); the hard cap `SKIP_CAP_TICKS` is one game season
+(a season change stops it first, the cap is a backstop).
+
+**Stop rule (`SkipWatch`, reads aggregates only, baselines per skip, "firsts" latched per run).**
+Priority order when several happen in one check: colony ended, queen died, founding state change
+(dug in, sealed, first workers, nest open), war ended, player nest attacked, rain started,
+season changed, first egg / larva / pupa, first worker and then worker milestones
+`1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000`, then the cap. Colony events need the
+living model flag. **Refused at the start** (`skipEnd` at once, no tick): `NEEDS_SITE` while the
+founding queen is LANDED, no nest exists and no `nestSite` was accepted; `COLONY_ENDED`;
+`UNAVAILABLE` before init or after a halt. The page disables the button for the same reasons
+(`aria-disabled`, reason as title and as the note of a press) and for scenarios without a living
+colony.
+
+**Compatibility.** Nothing else changes: snapshot layout 5, input log 5, entity layout 3, save
+format 1. `COMPATIBLE_PROTOCOLS` is `{6, 7, 8}`, so earlier saves and logs stay readable; the
+golden `.flg` headers carry the protocol word and were rewritten format-only (hashes and sidecars
+unchanged), as for protocol 7. The `ready` handshake still requires equal versions.
+
 ## Addendum 2026-12-21: protocol 9, snapshot layout 6, input log 6 planned (ADR-015)
 
 ADR-015 §5 and §6 define the predator contract. Lane PRED-P lands it after skip-event (protocol 8)

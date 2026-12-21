@@ -79,7 +79,7 @@ describe('versions and sizes (ADR-009 section 8.1)', () => {
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([7, 5, 3, 5]);
+    ]).toEqual([8, 5, 3, 5]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(MAX_NESTS).toBe(16);
   });
