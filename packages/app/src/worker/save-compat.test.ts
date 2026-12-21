@@ -39,14 +39,14 @@ function patchProtocol(file: Uint8Array, protocol: number): Uint8Array {
   return copy;
 }
 
-describe('protocol 6 saves on a protocol 8 build', () => {
+describe('protocol 6 saves on a protocol 9 build', () => {
   it('the fixture really is a protocol 6 file', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+    expect(PROTOCOL_VERSION).toBe(9);
     const { header } = decodeSaveHeader(p6);
     expect(header.protocolVersion).toBe(6);
   });
 
-  it('loads, continues to the sidecar hash, and re-saves with protocol 8 in both headers', async () => {
+  it('loads, continues to the sidecar hash, and re-saves with protocol 9 in both headers', async () => {
     const { header, body } = await unpackSave(p6);
     expect(header.protocolVersion).toBe(6);
     const b = new SimBackendReal();
@@ -59,17 +59,17 @@ describe('protocol 6 saves on a protocol 8 build', () => {
     });
     const r = b.loadState({ header, body });
     expect(hex(r.hashA, r.hashB)).toBe(meta.hash);
-    // the embedded log header of the loaded run is protocol 8 once exported
-    expect(decodeLogHeader(new Uint8Array(b.exportLog())).header.protocolVersion).toBe(8);
+    // the embedded log header of the loaded run is protocol 9 once exported
+    expect(decodeLogHeader(new Uint8Array(b.exportLog())).header.protocolVersion).toBe(9);
     const snap = b.saveState();
     const again = await packSave(snap);
     const reread = await unpackSave(again);
-    expect(reread.header.protocolVersion).toBe(8);
+    expect(reread.header.protocolVersion).toBe(9);
     const logRecord = parseSaveBody(reread.body).find((x) => x.tag === SaveTag.LOG);
     expect(logRecord).toBeDefined();
     expect(
       decodeLogHeader((logRecord as { payload: Uint8Array }).payload).header.protocolVersion,
-    ).toBe(8);
+    ).toBe(9);
     for (let i = 0; i < meta.continueTicks; i++) b.step();
     const l = b.saveState();
     expect(hex(l.hashA, l.hashB)).toBe(meta.finalHash);
