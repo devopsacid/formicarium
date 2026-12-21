@@ -28,6 +28,9 @@
 .skip-note[data-state='running'] {
   font-variant-numeric: tabular-nums;
 }
+:root:is([data-band='P'], [data-band='L']) .dock {
+  position: relative; /* the note floats above it */
+}
 :root:is([data-band='P'], [data-band='L']) .dock .skip-note {
   position: absolute;
   bottom: 100%;

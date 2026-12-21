@@ -52,6 +52,35 @@ async function skipToOpen(page: Page): Promise<void> {
   expect(said).toContain('opened the nest');
 }
 
+/** The note is on screen, clear of the time buttons, and the skip button is a 44 px touch target. */
+async function expectNoteAndTarget(page: Page, phone: boolean): Promise<void> {
+  const view = page.viewportSize() as { width: number; height: number };
+  const n = (await note(page).boundingBox()) as {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  const b = (await skip(page).boundingBox()) as {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  expect(n.x).toBeGreaterThanOrEqual(0);
+  expect(n.x + n.width).toBeLessThanOrEqual(view.width);
+  expect(n.y).toBeGreaterThanOrEqual(0);
+  expect(n.y + n.height).toBeLessThanOrEqual(view.height);
+  expect(b.x + b.width).toBeLessThanOrEqual(view.width);
+  // clear of the skip button: above it on a phone (the note floats over the map), a row below on desktop
+  if (phone) expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
+  else expect(n.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
+  if (phone) {
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.width).toBeGreaterThanOrEqual(44);
+  }
+}
+
 test.describe('skip to the next event', () => {
   test.setTimeout(240_000);
 
@@ -164,6 +193,7 @@ test.describe('skip to the next event', () => {
         await landed(page, true);
         await skip(page).click({ force: true }); // blocked: the note says why
         await expect(note(page)).toContainText('nest site');
+        await expectNoteAndTarget(page, size.tag === 'phone');
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-blocked.png` });
         await pickSite(page);
         await skipOnce(page);
