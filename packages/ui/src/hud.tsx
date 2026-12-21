@@ -916,7 +916,9 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
         {!fatal && (
           <div class="mission-slot" id="mission-slot">
             {props.mission?.()}
-            <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
+            {phone && (
+              <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
+            )}
           </div>
         )}
         <div class="hud-right">
@@ -933,6 +935,9 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
               {...(props.policy ? { policy: props.policy } : {})}
               {...(handlers.onReleaseFocus ? { onReleaseFocus: handlers.onReleaseFocus } : {})}
             />
+          )}
+          {!phone && !fatal && (
+            <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
           )}
           <DebugReadout state={state} store={store} />
         </div>

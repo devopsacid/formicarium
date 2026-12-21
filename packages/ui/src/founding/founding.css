@@ -65,3 +65,14 @@
     padding: 4px 10px 6px;
   }
 }
+
+/* Desktop: the card docks in the right column under the Colony chip/drawer (.hud-right). It keeps
+   its height; the drawer above shrinks and scrolls instead. Its right edge is the chip's. */
+.hud-right > .founding-banner {
+  position: static;
+  flex: 0 0 auto;
+  width: var(--colony-w);
+  max-width: 100%;
+  max-height: 50%;
+  overflow-y: auto;
+}
