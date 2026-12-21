@@ -3,6 +3,8 @@ import { startsWithQueen } from './world/world-choices.ts';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatClock, worldClock } from './clock.ts';
+import { SkipButton, SkipNote } from './time/skip-control.tsx';
+import type { SkipBlock } from './time/skip-model.ts';
 import { formatNumber, plural, t, tt, type MessageKey } from './i18n/index.ts';
 import { useLocale } from './i18n/use-locale.ts';
 import { scaleBar, scaleLabel } from './scale-bar.ts';
@@ -45,6 +47,10 @@ import type { WarStore } from './war/war-store.ts';
 export interface TimeHandlers extends FocusHandlers {
   onPause(paused: boolean): void;
   onSpeed(level: SpeedLevel): void;
+  /** Start (true) or stop (false) a skip to the next event; absent: no skip button (protocol 8). */
+  onSkip?(on: boolean): void;
+  /** The skip button was pressed while it cannot start: the page says why. */
+  onSkipBlocked?(block: SkipBlock): void;
 }
 
 export interface HudHandlers extends TimeHandlers, MenuHandlers, View3dHandlers {
@@ -105,6 +111,12 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
           aria-pressed={state.paused}
           onClick={(e) => {
             releaseFocus(e, handlers);
+            if (state.skipping) {
+              // Pause while skipping: stop the skip and end up paused (a skip from Pause stays paused)
+              handlers.onSkip?.(false);
+              if (!state.paused) handlers.onPause(true);
+              return;
+            }
             handlers.onPause(!state.paused);
           }}
         >
@@ -118,6 +130,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
             aria-pressed={!state.paused && state.speed === level}
             onClick={(e) => {
               releaseFocus(e, handlers);
+              if (state.skipping) handlers.onSkip?.(false);
               handlers.onSpeed(level);
               if (state.paused) handlers.onPause(false);
             }}
@@ -125,6 +138,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
             {t(key)}
           </button>
         ))}
+        {handlers.onSkip && <SkipButton state={state} handlers={handlers} />}
       </div>
       <div
         class="clock"
@@ -137,6 +151,7 @@ export function TimeControls(props: { state: HudState; handlers: TimeHandlers })
         </span>
         <span id="clock-time">{formatClock(clock)}</span>
       </div>
+      {handlers.onSkip && <SkipNote state={state} />}
     </div>
   );
 }

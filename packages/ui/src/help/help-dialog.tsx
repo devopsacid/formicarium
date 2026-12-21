@@ -1,6 +1,7 @@
 import { WORK_KEY } from '../blueprint/work-legend-logic.ts';
 import { startsWithQueen } from '../world/world-choices.ts';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { SKIP_KEY } from '../time/skip-model.ts';
 import { QUICKLOAD_KEY, QUICKSAVE_KEY } from '../saves/saves-store.ts';
 import { t, tt, type MessageKey } from '../i18n/index.ts';
 import type { HudState, HudStore } from '../hud-store.ts';
@@ -30,6 +31,7 @@ const SHORTCUTS: readonly { caps: readonly Cap[]; what: MessageKey }[] = [
   { caps: [{ text: 'N' }], what: 'help.key.nest' },
   { caps: [{ text: '[' }, { text: ']' }], what: 'help.key.rooms' },
   { caps: [{ text: WORK_KEY }], what: 'help.key.workMarks' },
+  { caps: [{ text: SKIP_KEY }], what: 'help.key.skip' },
   { caps: [{ text: QUICKSAVE_KEY }, { text: QUICKLOAD_KEY }], what: 'help.key.quick' },
   { caps: [{ key: 'help.cap.esc' }], what: 'help.key.escape' },
   { caps: [{ key: 'help.cap.tab' }], what: 'help.key.tab' },

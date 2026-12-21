@@ -55,7 +55,7 @@ pnpm --filter @formicarium/app dev        # http://localhost:5173
 
 The default page runs the real simulation (`packages/sim`) in a worker: the `trail-toy`
 scenario with 300 ants, pheromone overlays (food, home, no entry; keys 1 to 3), a brush (key B)
-that deposits real pheromone, pause and 1x/3x/10x (keyboard: Space pauses) in the top bar, and a **⋯ menu** with Saves,
+that deposits real pheromone, pause, 1x/3x/10x and "Skip to next event" (keyboard: Space pauses, K skips) in the top bar, and a **⋯ menu** with Saves,
 **World** (scenario cards, seed and ants), language, UI scale, help and shortcuts, and the
 **Developer panel** (live ants, carriers, food delivered and remaining, field chunks, tick time per
 phase and the last checkpoint hash; hidden unless `?debug=1` or switched on in the menu).

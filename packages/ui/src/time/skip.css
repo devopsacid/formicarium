@@ -1,0 +1,43 @@
+/* "Skip to next event" in the time bar (protocol 8) */
+.btn-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.btn-skip[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.skip-icon {
+  flex: none;
+}
+/* the note sits on its own row of the time bar; a phone dock floats it over the map instead */
+.skip-note {
+  flex: 1 1 100%;
+  max-width: 100%;
+  text-align: center;
+  font-size: var(--fs-small);
+  line-height: 1.3;
+  color: var(--ink);
+}
+.skip-note[hidden] {
+  display: none;
+}
+.skip-note[data-state='running'] {
+  font-variant-numeric: tabular-nums;
+}
+:root:is([data-band='P'], [data-band='L']) .dock .skip-note {
+  position: absolute;
+  bottom: 100%;
+  left: var(--gutter-l, 8px);
+  right: var(--gutter-r, 8px);
+  margin-bottom: var(--phone-gap, 6px);
+  padding: 4px 8px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-sizing: border-box;
+  pointer-events: none;
+}

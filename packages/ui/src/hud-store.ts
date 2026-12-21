@@ -7,6 +7,7 @@ import {
   type SpeedLevel,
 } from '@formicarium/protocol';
 
+import type { SkipNotice } from './time/skip-model.ts';
 import type { QualityId, ViewMode } from './view3d/view3d-settings.ts';
 import type { ChapterId, StepId, TutorialStatus } from './tutorial/types.ts';
 import {
@@ -57,6 +58,11 @@ export interface HudState {
   skipped: number;
   speed: SpeedLevel;
   paused: boolean;
+  /** A skip to the next event runs (protocol 8) and the tick it began at (for the elapsed time). */
+  skipping: boolean;
+  skipFromTick: number;
+  /** Why the last skip stopped, shown for a few seconds; null when there is nothing to say. */
+  skipNotice: SkipNotice | null;
   error: string | null;
   tool: ToolId;
   brushType: BrushType;
@@ -163,6 +169,9 @@ export const initialHudState: HudState = {
   skipped: 0,
   speed: 1,
   paused: false,
+  skipping: false,
+  skipFromTick: 0,
+  skipNotice: null,
   error: null,
   tool: 'pan',
   brushType: PheromoneType.FoodTrail,
@@ -252,7 +261,8 @@ export type ShortcutAction =
   | { kind: 'view' }
   | { kind: 'colony' }
   | { kind: 'nest' }
-  | { kind: 'work' };
+  | { kind: 'work' }
+  | { kind: 'skip' };
 
 export function shortcutFor(key: string): ShortcutAction | null {
   if (key === '0' || key === 'Home') return { kind: 'view' };
@@ -265,6 +275,7 @@ export function shortcutFor(key: string): ShortcutAction | null {
   if (key === 'c' || key === 'C') return { kind: 'colony' };
   if (key === 'n' || key === 'N') return { kind: 'nest' };
   if (key === 'm' || key === 'M') return { kind: 'work' };
+  if (key === 'k' || key === 'K') return { kind: 'skip' };
   return null;
 }
 

@@ -55,6 +55,8 @@ export {
 export type { QualityId, ViewMode } from './view3d/view3d-settings.ts';
 export { scaleBar, scaleLabel } from './scale-bar.ts';
 export { formatClock, formatTick, worldClock } from './clock.ts';
+export { skipBlock, skipBlockNotice } from './time/skip-model.ts';
+export type { SkipBlock, SkipNotice } from './time/skip-model.ts';
 export { ColonyDrawer } from './panel/colony-panel.tsx';
 export { createColonyStore } from './panel/colony-store.ts';
 export { PolicySection } from './policy/policy-panel.tsx';

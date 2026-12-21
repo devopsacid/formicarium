@@ -12,6 +12,7 @@ import {
   type NestBuildPanel,
   type WorldObjects,
   type SlotViews,
+  SkipEvent,
 } from '@formicarium/protocol';
 import {
   CLIMATE_RANGE,
@@ -103,6 +104,8 @@ import {
   savedUiScale,
   setLocale,
   shortcutFor,
+  skipBlock,
+  skipBlockNotice,
   t,
   type MessageKey,
   themeController,
@@ -113,6 +116,7 @@ import {
   type PileCardInput,
   type ChapterId,
   type KeyValueStore,
+  type SkipNotice,
   type StepId,
 } from '@formicarium/ui';
 import { createFrameLoop } from './client/frame-loop.ts';
@@ -806,11 +810,39 @@ async function boot(): Promise<void> {
       ? { timeScale: Number(new URLSearchParams(location.search).get('hintScale')) || 1 }
       : {}),
   });
+  // "Skip to next event": the reason a skip stopped stays in the time bar for a few seconds.
+  const SKIP_NOTICE_MS = 8000;
+  let skipNoticeTimer = 0;
+  const showSkipNotice = (notice: SkipNotice | null): void => {
+    window.clearTimeout(skipNoticeTimer);
+    store.set({ skipNotice: notice });
+    if (notice !== null)
+      skipNoticeTimer = window.setTimeout(() => store.set({ skipNotice: null }), SKIP_NOTICE_MS);
+  };
+  const toggleSkip = (): void => {
+    const st = store.get();
+    if (st.skipping) {
+      client?.skip(false);
+      return;
+    }
+    const block = skipBlock(st);
+    if (block !== null) {
+      showSkipNotice(skipBlockNotice(block));
+      return;
+    }
+    showSkipNotice(null);
+    client?.skip(true);
+  };
   mountHud(
     hud,
     store,
     {
       onPause: (paused) => client?.setPaused(paused),
+      onSkip: (on) => {
+        if (on) showSkipNotice(null);
+        client?.skip(on);
+      },
+      onSkipBlocked: (block) => showSkipNotice(skipBlockNotice(block)),
       onSpeed: (level) => {
         tutorial?.noteSpeed(level);
         client?.setSpeed(level);
@@ -1240,7 +1272,18 @@ async function boot(): Promise<void> {
       }
     });
     c.onStatus((s) =>
-      store.set({ speed: s.speed, paused: s.paused, lagTicks: s.lagTicks, tickMs: s.tickMsAvg }),
+      store.set({
+        speed: s.speed,
+        paused: s.paused,
+        lagTicks: s.lagTicks,
+        tickMs: s.tickMsAvg,
+        skipping: s.skipping === true,
+        // the tick the skip began at: the first status that says "skipping" carries it
+        ...(s.skipping === true && !store.get().skipping ? { skipFromTick: s.tick } : {}),
+      }),
+    );
+    c.onSkipEnd((_tick, event, detail) =>
+      showSkipNotice(event === SkipEvent.CANCELLED ? null : { event, detail }),
     );
     // War (layout 5): the panel words drive the war UI, the tint and the nest markers. In a normal
     // scenario every war word is 0, so nothing of this shows.
@@ -1429,7 +1472,14 @@ async function boot(): Promise<void> {
         (r as ViewHost).addStrokePreview(points, s.brushRadius * FIELD_CELL_CM, s.brushType);
         stats.brushIntents++;
       },
-      onSpaceTap: () => c.setPaused(!store.get().paused),
+      onSpaceTap: () => {
+        const st = store.get();
+        if (st.skipping) {
+          // Space during a skip stops it and leaves the game paused
+          c.skip(false);
+          if (!st.paused) c.setPaused(true);
+        } else c.setPaused(!st.paused);
+      },
       onTap: (x, y) => {
         if (store.get().tool === 'inspect') return; // a click inspects; it does not travel
         const st = store.get();
@@ -1812,6 +1862,8 @@ async function boot(): Promise<void> {
       else if (action.kind === 'nest') {
         // N: the same switch as the button, but not behind an open menu, Layers or phone drawer
         if (document.querySelector('.hud-layout[data-sheet="true"]') === null) toggleView();
+      } else if (action.kind === 'skip') {
+        toggleSkip();
       } else if (action.kind === 'work') {
         store.set({ workMarks: !store.get().workMarks, workIsolate: null });
       } else if (action.kind === 'colony') {
