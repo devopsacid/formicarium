@@ -609,3 +609,50 @@ and records the as-built here. In summary:
   `COMPATIBLE_SNAPSHOT_LAYOUTS` [5, 6]. `COMPATIBLE_PROTOCOLS` becomes [6, 7, 8, 9].
 - The `ready` handshake stays strict. The golden `.flg` files are rewritten format-only, and their
   hashes are unchanged.
+
+### As built (lane PRED-P, 2026-12-21)
+
+The contract of the section above is in `packages/protocol` and nothing simulates yet.
+
+- **Versions.** `PROTOCOL_VERSION` 9, `SNAPSHOT_LAYOUT_VERSION` 6, `INPUT_LOG_VERSION` 6; entity
+  layout 3, save format 1 and world objects 4 are unchanged. `COMPATIBLE_PROTOCOLS` [6, 7, 8, 9],
+  `COMPATIBLE_INPUT_LOGS` [5, 6], `COMPATIBLE_SNAPSHOT_LAYOUTS` [5, 6] (with `isCompatibleInputLog`
+  and `isCompatibleSnapshotLayout`). The shared and copy readers and the `ready` handshake accept
+  only layout 6.
+- **Layout 6.** Aggregate words are 768 as before. The animal block is `ANIMAL_ROWS` 64 ×
+  `ANIMAL_ROW_WORDS` 6 Int32 at slot byte `ANIMAL_BLOCK_OFFSET` 3,136, so `ENTITY_COLUMNS_OFFSET`
+  is 4,672 and `slotByteLength(64)` is 5,824. `SlotViews.animals` is the block. The layout 5
+  helpers are frozen as `ENTITY_COLUMNS_OFFSET_V5`, `slotByteLengthV5`, `slotColumnOffsetsV5`,
+  `createSlotViewsV5` and `SlotViewsV5` (`SlotViewsV4` is now `SlotViewsV5`).
+- **Words 656..673** (addendum G wins over §6.1): `PRED_ENABLED` (bit0 enabled, bit1 colony below
+  the predation minimum), `PRED_HWM`, `PRED_HUNTERS_ALIVE`, `PRED_PLACED_ALIVE`,
+  `PRED_KILLS_HUNTER_CUM`, `PRED_KILLS_BIRD_CUM`, `BIRD_STATE`, `BIRD_KIND`, `BIRD_X`, `BIRD_Y`,
+  `BIRD_RADIUS_PU`, `BIRD_PHASE_TICKS`, `BIRD_EVENTS_CUM`, `PRED_PLACE_REFUSED_CUM`,
+  `PRED_LAST_KILL_TICK` (−1 = none), `PRED_LAST_KILL_X`, `PRED_LAST_KILL_Y`,
+  `PRED_PLACE_REFUSED_WHY` (`PlaceRefusal`). 674..767 stay reserved. `readPredatorPanel` and
+  `writePredatorPanel` (`predators.ts`) are the codec.
+- **Rows.** `readAnimalRow(words, i)` and `writeAnimalRow(words, i, row)`; word 2 is heading
+  (bits 0..15) and gen (16..31), word 3 is kind, state, layer and flags (`AnimalRowFlag` ALIVE 1,
+  PLACED 2) in one byte each, word 4 kills, word 5 timer. Enums: `AnimalKind` (1 wolf spider, 2
+  jumping spider, 3 ground beetle, 4 bird), `PredatorState` (0 SEARCH … 7 HIDE), `BirdState`,
+  `WorldFlag.PREDATORS` 1, `PlaceRefusal` 0..5.
+- **Messages.** `init.predators?: boolean` and `ready.predators?: boolean`, both optional with
+  absent meaning false, as `ready.terrain` is (ADR-015 §6.4 wrote `ready.predators: boolean`).
+  There is no new message type.
+- **Intent and log.** `PlacePredatorIntent` joins `IntentPayload`; `LogKind.PlacePredator` 8 and
+  `LogPayloadBytes.PlacePredator` 12; codec `writePlacePredatorPayload` and
+  `readPlacePredatorPayload` (throws on non-zero pad bytes and animal 0). FLG1 v6 header: byte 40
+  is `u8` id length, byte 41 `u8 worldFlags`; `decodeLogHeader` reads a log 5 as flags 0 and
+  refuses unknown flag bits; `encodeLogHeader` always writes version 6. `InputLogHeader.worldFlags`
+  is optional on encode and always present on decode.
+- **Skip.** `SkipEvent.BIRD` 20 (the baseline bird state is NONE and the state becomes CIRCLING) and
+  `SkipEvent.FIRST_PREDATOR_KILL` 21 (a latch on the sum of words 660 and 661; a kill count already
+  above 0 when a skip begins counts as seen).
+- **Sim.** `InputLogWriter` takes `worldFlags`; `resume` restamps log version, protocol and
+  snapshot layout (a log 5 becomes a log 6 with flags 0, records unchanged); `readInputLog`
+  accepts snapshot layouts 5 and 6. Record kind 8 is not read or written yet (lane PRED-S): the
+  reader reports an unknown record kind and `appendIntent` throws instead of dropping the intent.
+- **Fixtures.** `packages/protocol/fixtures/snapshot-v6/` (`snapshot-v6-fixture.ts`; six animal
+  rows and a bird event across two slots). The three `.flg` goldens were regenerated with the writer: the
+  diff is bytes 4, 6 and 30 of each (log version, protocol, snapshot layout), and the sidecars and
+  hashes are unchanged. `golden-compat.test.ts` replays them with the old header words.

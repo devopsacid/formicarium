@@ -75,7 +75,7 @@ const part = (over: Partial<TerrainPartInput> = {}): TerrainPartInput => ({
 
 describe('terrain constants', () => {
   it('fixes the ids and sizes of ADR-012 section 5', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+    expect(PROTOCOL_VERSION).toBe(9);
     expect(BIOME_IDS).toEqual(['garden', 'forest_floor', 'steppe', 'urban']);
     expect(biomeIndexOf('steppe')).toBe(2);
     expect(biomeIndexOf('nope')).toBe(-1);
@@ -274,7 +274,7 @@ describe('terrain-v1 fixtures', () => {
       {
         terrainFormat: 1,
         waterFormat: 1,
-        protocol: PROTOCOL_VERSION,
+        protocol: 8, // frozen: the terrain-v1 fixtures were written under protocol 8
         chunkBytes: TERRAIN_CHUNK_BYTES,
         hills: {
           biome: 'garden',

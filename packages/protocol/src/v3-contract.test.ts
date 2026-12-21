@@ -79,7 +79,7 @@ describe('versions and sizes (ADR-009 section 8.1)', () => {
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([8, 5, 3, 5]);
+    ]).toEqual([9, 6, 3, 6]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(MAX_NESTS).toBe(16);
   });
@@ -88,8 +88,8 @@ describe('versions and sizes (ADR-009 section 8.1)', () => {
     expect(AGGREGATE_BYTES).toBe(3072);
     expect(ENTITY_BYTES).toBe(18);
     expect(ENTITY_BYTES_V3).toBe(17);
-    expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 3072);
-    expect(slotByteLength(1000)).toBe(Math.ceil((3136 + 18_000) / 64) * 64);
+    expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 3072 + 1536);
+    expect(slotByteLength(1000)).toBe(Math.ceil((4672 + 18_000) / 64) * 64);
     expect(slotByteLengthV3(1000)).toBe(Math.ceil((2112 + 17_000) / 64) * 64);
     expect(snapshotByteLength(64)).toBe(64 + 5 * slotByteLength(64));
   });
@@ -304,7 +304,7 @@ describe('FLG1 v4 header', () => {
     expect(length).toBe(bytes.length);
     expect(header.scenario).toBe('trail-toy');
     expect(header.setup).toBeNull();
-    expect(header.logVersion).toBe(5);
+    expect(header.logVersion).toBe(6);
   });
   it('writes a composed setup with setupKind 1, the difficulty byte and biome/start', () => {
     const setup = {

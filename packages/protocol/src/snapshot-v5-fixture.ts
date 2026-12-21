@@ -10,9 +10,9 @@ import {
   Agg,
   EntityFlag,
   Hdr,
-  createSlotViews,
-  slotByteLength,
-  type SlotViews,
+  createSlotViewsV5,
+  slotByteLengthV5,
+  type SlotViewsV5,
 } from './snapshot-layout.ts';
 import {
   NestWarState,
@@ -102,7 +102,7 @@ export function fixtureWarPanel(step: 0 | 1): WarPanel {
   };
 }
 
-function fillSlot(v: SlotViews, step: 0 | 1): void {
+function fillSlot(v: SlotViewsV5, step: 0 | 1): void {
   v.header[Hdr.TICK] = step === 0 ? FIXTURE_V5_TICK_A : FIXTURE_V5_TICK_B;
   v.header[Hdr.HWM] = FIXTURE_V5_ANTS;
   v.header[Hdr.LIVE_COUNT] = FIXTURE_V5_ANTS;
@@ -142,7 +142,7 @@ function fillSlot(v: SlotViews, step: 0 | 1): void {
 
 /** One slot (header, 768 aggregate words, entity columns) as bytes, `step` 0 = A, 1 = B. */
 export function buildSnapshotV5Slot(step: 0 | 1): ArrayBuffer {
-  const buf = new ArrayBuffer(slotByteLength(FIXTURE_V5_CAPACITY));
-  fillSlot(createSlotViews(buf, 0, FIXTURE_V5_CAPACITY), step);
+  const buf = new ArrayBuffer(slotByteLengthV5(FIXTURE_V5_CAPACITY));
+  fillSlot(createSlotViewsV5(buf, 0, FIXTURE_V5_CAPACITY), step);
   return buf;
 }

@@ -120,13 +120,13 @@ import {
 } from './index.ts';
 
 describe('versions (ADR-006 section 11.6)', () => {
-  it('are the protocol 8 values', () => {
+  it('are the protocol 9 values', () => {
     expect([
       PROTOCOL_VERSION,
       SNAPSHOT_LAYOUT_VERSION,
       ENTITY_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
-    ]).toEqual([8, 5, 3, 5]);
+    ]).toEqual([9, 6, 3, 6]);
     expect(WORLD_OBJECTS_FORMAT).toBe(4);
     expect(SAVE_FORMAT_VERSION).toBe(1);
   });
@@ -354,7 +354,7 @@ describe('blueprint intent and log record', () => {
     v.setInt16(8, 100, true); // x1 100 > x0 + 64
     expect(() => readBlueprintPayload(v, 0)).toThrow();
   });
-  it('the log header carries version 5', () => {
+  it('the log header carries version 6', () => {
     const bytes = encodeLogHeader({
       protocolVersion: PROTOCOL_VERSION,
       seed: 1,
@@ -368,7 +368,7 @@ describe('blueprint intent and log record', () => {
       antCount: 3,
       scenario: 'm2-nest',
     });
-    expect(decodeLogHeader(bytes).header).toMatchObject({ logVersion: 5, protocolVersion: 8 });
+    expect(decodeLogHeader(bytes).header).toMatchObject({ logVersion: 6, protocolVersion: 9 });
   });
 });
 
@@ -565,7 +565,7 @@ describe('save container', () => {
     expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('FSV1');
     expect(v.getUint16(4, true)).toBe(1);
     expect(v.getUint16(6, true)).toBe(1);
-    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([8, 3, 5, 5]);
+    expect([8, 10, 12, 14].map((o) => v.getUint16(o, true))).toEqual([9, 3, 6, 6]);
     expect(v.getUint32(16, true)).toBe(0xdeadbeef);
     expect(v.getUint32(20, true)).toBe(42);
     expect(v.getUint32(24, true)).toBe(7200);
@@ -591,7 +591,7 @@ describe('save container', () => {
       meta: new Uint8Array(0),
     });
     const { header: d, length } = decodeSaveHeader(encodeSaveHeader(h));
-    expect(d).toEqual({ ...h, saveFormatVersion: 1 });
+    expect(d).toEqual({ ...h, saveFormatVersion: 1, worldFlags: 0 });
     expect(length).toBe(64 + 28 + 0);
     const named = decodeSaveHeader(encodeSaveHeader(header()));
     expect(new TextDecoder().decode(named.header.meta)).toBe('{"slot":"a"}');
@@ -616,7 +616,8 @@ describe('save container', () => {
     expect(reason(patch((v) => v.setUint32(0, 1, true)))).toBe('magic');
     expect(reason(patch((v) => v.setUint16(4, 2, true)))).toBe('version');
     expect(reason(patch((v) => v.setUint16(6, 4, true)))).toBe('corrupt');
-    expect(reason(patch((v) => v.setUint16(62, 1, true)))).toBe('corrupt');
+    expect(reason(patch((v) => v.setUint16(62, 1, true)))).toBeNull(); // the predators world flag
+    expect(reason(patch((v) => v.setUint16(62, 2, true)))).toBe('version'); // an unknown flag bit
     expect(reason(patch((v) => v.setUint16(60, MAX_SAVE_META_BYTES + 1, true)))).toBe('too_large');
     expect(reason(patch((v) => v.setUint8(56, 1)))).toBe('corrupt'); // setup kind 1 with a scenario id
     expect(reason(patch((v) => v.setUint8(56, 9)))).toBe('corrupt');
@@ -649,7 +650,8 @@ describe('save container', () => {
     expect(checkSaveHeader({ ...h, protocolVersion: 6 }, length, total, build)).toBeNull();
     expect(checkSaveHeader({ ...h, protocolVersion: 7 }, length, total, build)).toBeNull();
     expect(checkSaveHeader({ ...h, protocolVersion: 8 }, length, total, build)).toBeNull();
-    for (const bad of [0, 9, 255, 65_535])
+    expect(checkSaveHeader({ ...h, protocolVersion: 9 }, length, total, build)).toBeNull();
+    for (const bad of [0, 10, 255, 65_535])
       expect(checkSaveHeader({ ...h, protocolVersion: bad }, length, total, build)).toBe('version');
     // the compatible set never excuses another version
     expect(
@@ -792,7 +794,7 @@ describe('snapshot-v4 fixtures', () => {
       JSON.stringify(
         {
           layout: 4, // frozen: the snapshot-v4 slots keep layout 4
-          protocol: PROTOCOL_VERSION,
+          protocol: 8, // frozen: the snapshot-v4 fixtures were written under protocol 8
           worldFormat: WORLD_OBJECTS_FORMAT,
           capacity: FIXTURE_CAPACITY,
           slotBytes: slotByteLengthV4(FIXTURE_CAPACITY),
@@ -932,7 +934,7 @@ describe('soil-v1 fixtures', () => {
       JSON.stringify(
         {
           soilFormat: 1,
-          protocol: PROTOCOL_VERSION,
+          protocol: 8, // frozen: written under protocol 8
           chunkBytes: SOIL_CHUNK_BYTES,
           nest0: {
             nest: 0,

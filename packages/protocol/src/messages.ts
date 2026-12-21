@@ -48,6 +48,12 @@ interface InitBase {
    * `capacity` equals the file header's.
    */
   load?: ArrayBuffer;
+  /**
+   * Protocol 9 (ADR-015 section 6.4): the run's predators flag (`WorldFlag.PREDATORS`). Absent
+   * means false (old callers, replays). With `load` the file decides, with `replay` the log
+   * header decides. `true` on a scenario without a biome is a fatal `init` error.
+   */
+  predators?: boolean;
   /** Data bundle bytes (transferred). */
   data: ArrayBuffer;
   capacity: number;
@@ -104,6 +110,11 @@ export type FromWorker =
       canSave?: boolean;
       /** Protocol 6: the run has a biome, so `terrain` and `water` follow `world`. Absent means no. */
       terrain?: boolean;
+      /**
+       * Protocol 9: the run's predators flag after `init`, `load` or `replay`, so the UI shows the
+       * tool and the panel lines also after a load. Absent means false.
+       */
+      predators?: boolean;
     }
   | { type: 'snapshot'; tick: number; buffer: ArrayBuffer }
   | { type: 'fields'; tick: number; buffer: ArrayBuffer }

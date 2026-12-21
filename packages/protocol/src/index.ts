@@ -31,3 +31,5 @@ export * from './terrain-fixture.ts';
 export * from './occupancy.ts';
 export * from './work-badge.ts';
 export * from './skip.ts';
+export * from './predators.ts';
+export * from './snapshot-v6-fixture.ts';

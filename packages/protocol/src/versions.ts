@@ -44,11 +44,17 @@
  * message and the optional `status.skipping` (`skip.ts`). A skip is not an input: no intent, no log
  * record, no state change. Everything else stays, so files of protocol 6 and 7 stay readable.
  *
+ * Protocol 9 (ADR-015, lane PRED-P) adds the per-run world flags (`predators.ts`: `init.predators`,
+ * `ready.predators`, FLG1 header byte 41, save header @62), the `placePredator` intent (FLG1 record
+ * kind 8), snapshot layout 6 (the 64-row animal block, aggregate words 656..673) and `SkipEvent`
+ * 20 and 21. Input log 6 and snapshot layout 6 are read together with 5 (`COMPATIBLE_INPUT_LOGS`,
+ * `COMPATIBLE_SNAPSHOT_LAYOUTS`): older files are a byte subset and load with predators off.
+ *
  * Entity layout 2 (S2-A, ADR-008 section i.4) appends columns `deathCause` and `deathTick`, the
  * scratch column `contactTick` and `Kind.CORPSE`. The sim writes the layout version into the state
  * hash header, so the bump changes the toy golden hash (header word and two zero columns only).
  */
-export const PROTOCOL_VERSION = 8 as const;
+export const PROTOCOL_VERSION = 9 as const;
 /**
  * Wire protocols whose saves and input logs this build reads (ADR-007 addendum 2026-12-13). Protocol
  * 7 adds only the `occupancy` message; the save body, snapshot layout 5, entity layout 3 and input
@@ -56,12 +62,29 @@ export const PROTOCOL_VERSION = 8 as const;
  * client and worker stays strict equality with `PROTOCOL_VERSION`. Add a protocol here only when
  * its files are byte-compatible in everything but the header word.
  */
-export const COMPATIBLE_PROTOCOLS: readonly number[] = [6, 7, 8];
+export const COMPATIBLE_PROTOCOLS: readonly number[] = [6, 7, 8, 9];
 export function isCompatibleProtocol(protocol: number): boolean {
   return COMPATIBLE_PROTOCOLS.includes(protocol);
 }
-export const SNAPSHOT_LAYOUT_VERSION = 5 as const;
-export const INPUT_LOG_VERSION = 5 as const;
+export const SNAPSHOT_LAYOUT_VERSION = 6 as const;
+export const INPUT_LOG_VERSION = 6 as const;
+/**
+ * Input log versions this build reads (ADR-015 section 6.5). Log 6 only adds header byte 41 (world
+ * flags; v5 had a zero high byte of the id length there) and record kind 8, so a log 5 reads as
+ * a log 6 with flags 0. Used by `decodeLogHeader`, `InputLogWriter.resume` and `checkSaveHeader`.
+ */
+export const COMPATIBLE_INPUT_LOGS: readonly number[] = [5, 6];
+export function isCompatibleInputLog(version: number): boolean {
+  return COMPATIBLE_INPUT_LOGS.includes(version);
+}
+/**
+ * Snapshot layouts a saved FILE may name (a file holds no snapshot bytes). The `ready` handshake
+ * and the shared and copy readers stay strict: they accept only `SNAPSHOT_LAYOUT_VERSION`.
+ */
+export const COMPATIBLE_SNAPSHOT_LAYOUTS: readonly number[] = [5, 6];
+export function isCompatibleSnapshotLayout(version: number): boolean {
+  return COMPATIBLE_SNAPSHOT_LAYOUTS.includes(version);
+}
 /** Entity column layout (ADR-003 section 2); owned by the sim, mirrored here for `ready`. */
 export const ENTITY_LAYOUT_VERSION = 3 as const;
 /** Save container (header and body framing, ADR-007 section 3 and 6); sections version themselves. */

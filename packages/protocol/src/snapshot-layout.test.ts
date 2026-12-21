@@ -20,11 +20,11 @@ import {
   snapshotByteLength,
 } from './snapshot-layout.ts';
 
-describe('snapshot layout (version 5)', () => {
+describe('snapshot layout (version 6)', () => {
   it('matches the ADR numbers', () => {
-    expect(ENTITY_COLUMNS_OFFSET).toBe(3136);
+    expect(ENTITY_COLUMNS_OFFSET).toBe(4672);
     expect(AGGREGATE_BYTES).toBe(3072);
-    expect(slotByteLength(32768)).toBe(3136 + 18 * 32768);
+    expect(slotByteLength(32768)).toBe(4672 + 18 * 32768);
     expect(slotByteLength(32768) / (1024 * 1024)).toBeCloseTo(0.57, 2);
     expect(snapshotByteLength(32768)).toBe(64 + 5 * slotByteLength(32768));
   });
@@ -32,8 +32,8 @@ describe('snapshot layout (version 5)', () => {
   it('keeps slot sizes multiples of 64 for any capacity', () => {
     for (const c of [0, 1, 3, 4, 5, 63, 100, 5000, 32768]) {
       expect(slotByteLength(c) % 64).toBe(0);
-      expect(slotByteLength(c)).toBeGreaterThanOrEqual(3136 + 18 * c);
-      expect(slotByteLength(c)).toBeLessThan(3136 + 18 * c + 64);
+      expect(slotByteLength(c)).toBeGreaterThanOrEqual(4672 + 18 * c);
+      expect(slotByteLength(c)).toBeLessThan(4672 + 18 * c + 64);
     }
   });
 
@@ -51,7 +51,7 @@ describe('snapshot layout (version 5)', () => {
       expect(o.visual).toBe(o.colony + c);
       expect(o.size).toBe(o.visual + c);
       expect(o.carried).toBe(o.size + c);
-      expect(o.carried + c).toBe(3136 + 18 * c);
+      expect(o.carried + c).toBe(4672 + 18 * c);
     }
   });
 

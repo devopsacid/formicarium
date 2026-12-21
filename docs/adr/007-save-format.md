@@ -548,3 +548,19 @@ ADR-015 §6.4 and §6.5 (planned; PRED-P records the as-built):
   section.
 - With predators on, the body gains the ANIMALS section (tag 14).
 - Fixture: `packages/tools/fixtures/saves/env-garden-pre-predators.fmsave`.
+
+### As built (lane PRED-P, 2026-12-21)
+
+- `SaveHeaderOffset.WORLD_FLAGS` 62 replaces `RESERVED`. `decodeSaveHeader` refuses bits other than
+  `WorldFlag.PREDATORS` as `version`; `encodeSaveHeader` throws on them and writes 0 when
+  `worldFlags` is absent. A decoded header always has `worldFlags`.
+- `checkSaveHeader` accepts an input log version in `COMPATIBLE_INPUT_LOGS` and a snapshot layout in
+  `COMPATIBLE_SNAPSHOT_LAYOUTS` when the build's own value is in the set too (the rule it already
+  had for protocols). Entity layout stays strict.
+- `checkSaveWorldFlags(headerFlags, logFlags)` returns `corrupt` on a mismatch. The loader calls it
+  after reading the LOG record: that call belongs to the PRED-S restore work (no save can carry the
+  flag until the sim writes it, so today both are 0).
+- `packages/tools/fixtures/saves/env-garden-pre-predators.fmsave` was recorded on the protocol 8
+  build (`fm save --scenario env-garden --seed 7 --ticks 1200 --ants 200 --capacity 4096
+  --continue-ticks 600`): state hash `3d62758580beef17` at tick 1200 and `c794e0b6ce01ed4c` after
+  600 more. `pre-predator-save.test.ts` loads it on the current build.

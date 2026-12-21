@@ -1,5 +1,5 @@
 /**
- * Snapshot buffer layout, version 5 (layout 2, 3 and 4 helpers are kept as `*V2`, `*V3` and `*_V4` for the frozen fixtures; ADR-004 section 3; ADR-008 section i). Pure maths and typed views; no
+ * Snapshot buffer layout, version 6 (layout 2, 3, 4 and 5 helpers are kept as `*V2`, `*V3`, `*_V4` and `*V5` for the frozen fixtures; ADR-004 section 3; ADR-008 section i; ADR-015 section 6). Pure maths and typed views; no
  * Atomics here (the hold protocol lives in `snapshot-bridge.ts`, which `sim` does not import).
  */
 
@@ -215,7 +215,37 @@ export const Agg = {
   WAR_END_REASON: 644,
   WAR_END_TICK: 645,
   WAR_MAX_TICK: 646,
-  // 647..655 reserved (war header); 656..767 reserved for M4 (territory, fog, density statistics).
+  // 647..655 reserved (war header).
+  // Layout 6 (ADR-015 section 6.1 and addendum G): predator words, see `predators.ts` for the
+  // panel codec. 674..767 are reserved for M4 (territory, fog, density statistics).
+  /** Bit 0 predators on for this run, bit 1 the player colony is below the predation minimum. */
+  PRED_ENABLED: 656,
+  /** Animal rows to scan (<= 64). */
+  PRED_HWM: 657,
+  PRED_HUNTERS_ALIVE: 658,
+  PRED_PLACED_ALIVE: 659,
+  /** All colonies. */
+  PRED_KILLS_HUNTER_CUM: 660,
+  PRED_KILLS_BIRD_CUM: 661,
+  /** `BirdState`. */
+  BIRD_STATE: 662,
+  /** `AnimalKind`. */
+  BIRD_KIND: 663,
+  /** pu. */
+  BIRD_X: 664,
+  BIRD_Y: 665,
+  BIRD_RADIUS_PU: 666,
+  /** Ticks left in the phase. */
+  BIRD_PHASE_TICKS: 667,
+  BIRD_EVENTS_CUM: 668,
+  PRED_PLACE_REFUSED_CUM: 669,
+  /** -1 = none. */
+  PRED_LAST_KILL_TICK: 670,
+  /** Where the last kill happened, pu (for the renderer's fading kill-site marker). */
+  PRED_LAST_KILL_X: 671,
+  PRED_LAST_KILL_Y: 672,
+  /** `PlaceRefusal` of the last refused drop. */
+  PRED_PLACE_REFUSED_WHY: 673,
 } as const;
 
 /** Names of the 12 tick phases in sim order (`TICK_PHASES` in sim; a test keeps them equal). */
@@ -249,6 +279,18 @@ export const EntityFlag = {
 } as const;
 
 /**
+ * Animal block (layout 6, ADR-015 section 6.2): `ANIMAL_ROWS` rows of `ANIMAL_ROW_WORDS` Int32
+ * words between the aggregates and the entity columns. Row `i` is animal slot `i`. The row codec
+ * is `readAnimalRow` and `writeAnimalRow` in `predators.ts`.
+ */
+export const ANIMAL_ROWS = 64;
+export const ANIMAL_ROW_WORDS = 6;
+export const ANIMAL_BLOCK_WORDS = ANIMAL_ROWS * ANIMAL_ROW_WORDS; // 384
+export const ANIMAL_BLOCK_BYTES = ANIMAL_BLOCK_WORDS * 4; // 1536
+/** Slot byte of the animal block: after the header and the 768 aggregate words. */
+export const ANIMAL_BLOCK_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 3136
+
+/**
  * Bytes per entity in the snapshot (layout 4 adds the u8 `carried`, the sim's `carriedType`;
  * layout 3 had 17 with the u8 `size`, layout 2 had 16).
  */
@@ -256,7 +298,9 @@ export const ENTITY_BYTES = 18;
 export const ENTITY_BYTES_V3 = 17;
 export const ENTITY_BYTES_V2 = 16;
 /** Slot bytes before the entity columns: header + aggregates. */
-export const ENTITY_COLUMNS_OFFSET = HEADER_BYTES + AGGREGATE_BYTES; // 3136
+export const ENTITY_COLUMNS_OFFSET = ANIMAL_BLOCK_OFFSET + ANIMAL_BLOCK_BYTES; // 4672
+/** Layout 5 (no animal block); frozen for the v5 fixtures. */
+export const ENTITY_COLUMNS_OFFSET_V5 = HEADER_BYTES + AGGREGATE_BYTES; // 3136
 export const ENTITY_COLUMNS_OFFSET_V4 = HEADER_BYTES + AGGREGATE_BYTES_V4; // 2112
 export const ENTITY_COLUMNS_OFFSET_V2 = HEADER_BYTES + AGGREGATE_BYTES_V2; // 1088
 
@@ -277,6 +321,11 @@ export function slotByteOffset(slotBytes: number, s: number): number {
 /** Total SharedArrayBuffer size: control block plus five slots. */
 export function snapshotByteLength(capacity: number): number {
   return CONTROL_BYTES + SLOT_COUNT * slotByteLength(capacity);
+}
+
+/** Bytes per slot for layout 5 (kept for the frozen snapshot-v5 fixtures). */
+export function slotByteLengthV5(capacity: number): number {
+  return ceil64(ENTITY_COLUMNS_OFFSET_V5 + ENTITY_BYTES * capacity);
 }
 
 /** Bytes per slot for layout 4 (kept for the frozen snapshot-v4 fixtures). */
@@ -314,6 +363,11 @@ export function slotColumnOffsets(capacity: number): SlotColumnOffsets {
   return columnOffsetsAt(ENTITY_COLUMNS_OFFSET, capacity);
 }
 
+/** Layout 5 column offsets (no animal block), for the frozen v5 fixtures. */
+export function slotColumnOffsetsV5(capacity: number): SlotColumnOffsets {
+  return columnOffsetsAt(ENTITY_COLUMNS_OFFSET_V5, capacity);
+}
+
 /** Layout 4 column offsets (512 aggregate words), for the frozen v4 and v3 fixtures. */
 export function slotColumnOffsetsV4(capacity: number): SlotColumnOffsets {
   return columnOffsetsAt(ENTITY_COLUMNS_OFFSET_V4, capacity);
@@ -340,6 +394,8 @@ export interface SlotViews {
   readonly capacity: number;
   readonly header: Uint32Array;
   readonly aggregates: Int32Array;
+  /** Layout 6: `ANIMAL_ROWS` x `ANIMAL_ROW_WORDS` words (`readAnimalRow`); zero beyond `PRED_HWM`. */
+  readonly animals: Int32Array;
   readonly posX: Int32Array;
   readonly posY: Int32Array;
   readonly heading: Uint16Array;
@@ -354,8 +410,10 @@ export interface SlotViews {
   readonly carried: Uint8Array;
 }
 
+/** Layout 5 slot views (no animal block); for the frozen v5 fixtures. */
+export type SlotViewsV5 = Omit<SlotViews, 'animals'>;
 /** Layout 3 slot views (no `carried` column); for the frozen v3 fixtures. */
-export type SlotViewsV3 = Omit<SlotViews, 'carried'>;
+export type SlotViewsV3 = Omit<SlotViews, 'carried' | 'animals'>;
 /** Layout 2 slot views (no `size` or `carried` column, 256 aggregate words); for the frozen v2 fixtures. */
 export type SlotViewsV2 = Omit<SlotViewsV3, 'size'>;
 
@@ -366,6 +424,32 @@ export function createSlotViews(
   capacity: number,
 ): SlotViews {
   const o = slotColumnOffsets(capacity);
+  const at = (rel: number): number => byteOffset + rel;
+  return {
+    capacity,
+    header: new Uint32Array(buffer, at(0), HEADER_WORDS),
+    aggregates: new Int32Array(buffer, at(AGGREGATE_OFFSET), AGGREGATE_WORDS),
+    animals: new Int32Array(buffer, at(ANIMAL_BLOCK_OFFSET), ANIMAL_BLOCK_WORDS),
+    posX: new Int32Array(buffer, at(o.posX), capacity),
+    posY: new Int32Array(buffer, at(o.posY), capacity),
+    heading: new Uint16Array(buffer, at(o.heading), capacity),
+    gen: new Uint16Array(buffer, at(o.gen), capacity),
+    layer: new Uint8Array(buffer, at(o.layer), capacity),
+    flags: new Uint8Array(buffer, at(o.flags), capacity),
+    colony: new Uint8Array(buffer, at(o.colony), capacity),
+    visual: new Uint8Array(buffer, at(o.visual), capacity),
+    size: new Uint8Array(buffer, at(o.size), capacity),
+    carried: new Uint8Array(buffer, at(o.carried), capacity),
+  };
+}
+
+/** Views over a layout 5 slot (read-only helper for the frozen v5 fixtures). */
+export function createSlotViewsV5(
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  capacity: number,
+): SlotViewsV5 {
+  const o = slotColumnOffsetsV5(capacity);
   const at = (rel: number): number => byteOffset + rel;
   return {
     capacity,
@@ -385,7 +469,7 @@ export function createSlotViews(
 }
 
 /** Layout 4 slot views (512 aggregate words); for the frozen v4 fixtures. */
-export type SlotViewsV4 = SlotViews;
+export type SlotViewsV4 = SlotViewsV5;
 
 /** Views over a layout 4 slot (read-only helper for the frozen v4 fixtures). */
 export function createSlotViewsV4(

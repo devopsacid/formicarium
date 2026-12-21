@@ -11,7 +11,8 @@ import {
   type Difficulty,
   type GameSetup,
 } from './setup.ts';
-import { INPUT_LOG_VERSION } from './versions.ts';
+import { isKnownWorldFlags } from './predators.ts';
+import { INPUT_LOG_VERSION, isCompatibleInputLog } from './versions.ts';
 
 export const LOG_MAGIC = 0x31474c46; // "FLG1" little-endian
 /** The fixed prefix shared by all log versions; version 2 appends more (see `logHeaderBytes`). */
@@ -31,6 +32,8 @@ export const LogKind = {
   NestSite: 6,
   /** ADR-006 section 7.5; log version 5. */
   Blueprint: 7,
+  /** ADR-015 section 5; log version 6. */
+  PlacePredator: 8,
   Checkpoint: 0x70,
   End: 0x7f,
 } as const;
@@ -62,6 +65,7 @@ export const LogPayloadBytes = {
   Policy: 4, // u8 colony, u8 key, i8 value, u8 0 (see policy.ts)
   NestSite: 12, // u8 colony, u8 0, u16 0, i32 x, i32 y (see nest-site.ts)
   Blueprint: 12, // u8 nest, op, tag, u8 0, i16 x0, y0, x1, y1 (see blueprint.ts)
+  PlacePredator: 12, // u8 animal, u8 0, u16 0, i32 x, i32 y (see predators.ts)
   Hash: 8,
 } as const;
 
@@ -87,6 +91,11 @@ export interface InputLogHeader {
    * takes either; with a setup it ignores `scenario`.
    */
   setup?: GameSetup | null;
+  /**
+   * Per-run world flags (log version 6, header byte 41; `WorldFlag`). A decoded header always has
+   * it (0 for a log 5); the encoder treats absent as 0.
+   */
+  worldFlags?: number;
 }
 
 export interface CheckpointRecord {
@@ -110,7 +119,8 @@ export type IntentLogKind =
   | typeof LogKind.Focus
   | typeof LogKind.Policy
   | typeof LogKind.NestSite
-  | typeof LogKind.Blueprint;
+  | typeof LogKind.Blueprint
+  | typeof LogKind.PlacePredator;
 
 /** Round up to the 4-byte record alignment. */
 export function alignRecord(bytes: number): number {
@@ -137,13 +147,20 @@ export function brushPayloadBytes(pointCount: number): number {
  * setupKind 0 = named scenario, the id is the scenario id (e.g. "trail-toy") and difficulty is
  * 0; setupKind 1 = composed setup, the id is `<biome>/<start>` and byte 43 is the difficulty.
  *
- * Records start at `logHeaderBytes(n)`. Older logs (versions 1..3) are not read any more.
+ * Log version 6 (ADR-015 section 6.4) makes byte 40 a u8 id length (ids are at most 255 bytes, so
+ * the high byte of version 5's u16 was always 0) and byte 41 a u8 `worldFlags`. Records and every
+ * other offset are unchanged, so a log 5 reads as a log 6 with flags 0 (`COMPATIBLE_INPUT_LOGS`).
+ *
+ * Records start at `logHeaderBytes(n)`. Logs of versions 1..3 are not read any more.
  */
 export const LOG_HEADER_FIXED_BYTES = 44;
 export const LogHeaderExtOffset = {
   CAPACITY: 32,
   ANT_COUNT: 36,
+  /** u8 since log version 6 (u16 before; the high byte was always 0). */
   SCENARIO_BYTES: 40,
+  /** u8 `WorldFlag` bits (log version 6); the high byte of the id length in a log 5. */
+  WORLD_FLAGS: 41,
   /** u8: 0 named scenario, 1 composed setup (log version 4). */
   SETUP_KIND: 42,
   /** u8: difficulty 0..2 for setupKind 1, else 0 (log version 4). */
@@ -167,6 +184,8 @@ export function encodeLogHeader(h: Omit<InputLogHeader, 'logVersion'>): Uint8Arr
   const id = setup !== null ? setupId(setup) : h.scenario;
   const n = id.length;
   if (n > LOG_SCENARIO_MAX_BYTES) throw new Error('scenario id too long');
+  const worldFlags = h.worldFlags ?? 0;
+  if (!isKnownWorldFlags(worldFlags)) throw new Error(`unsupported world flags ${worldFlags}`);
   const out = new Uint8Array(logHeaderBytes(n));
   const v = new DataView(out.buffer);
   v.setUint32(LogHeaderOffset.MAGIC, LOG_MAGIC, true);
@@ -181,7 +200,8 @@ export function encodeLogHeader(h: Omit<InputLogHeader, 'logVersion'>): Uint8Arr
   v.setUint16(LogHeaderOffset.SNAPSHOT_LAYOUT_VERSION, h.snapshotLayoutVersion, true);
   v.setUint32(LogHeaderExtOffset.CAPACITY, h.capacity, true);
   v.setUint32(LogHeaderExtOffset.ANT_COUNT, h.antCount, true);
-  v.setUint16(LogHeaderExtOffset.SCENARIO_BYTES, n, true);
+  v.setUint8(LogHeaderExtOffset.SCENARIO_BYTES, n);
+  v.setUint8(LogHeaderExtOffset.WORLD_FLAGS, worldFlags);
   v.setUint8(LogHeaderExtOffset.SETUP_KIND, setup !== null ? SetupKind.SETUP : SetupKind.SCENARIO);
   v.setUint8(LogHeaderExtOffset.DIFFICULTY, setup !== null ? setup.difficulty : 0);
   for (let i = 0; i < n; i++) {
@@ -198,9 +218,16 @@ export function decodeLogHeader(bytes: Uint8Array): { header: InputLogHeader; le
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (v.getUint32(LogHeaderOffset.MAGIC, true) !== LOG_MAGIC) throw new Error('bad log magic');
   const version = v.getUint16(LogHeaderOffset.LOG_VERSION, true);
-  if (version !== INPUT_LOG_VERSION) throw new Error(`unsupported log version ${version}`);
+  if (!isCompatibleInputLog(version)) throw new Error(`unsupported log version ${version}`);
   if (bytes.length < LOG_HEADER_FIXED_BYTES) throw new Error('log header too short');
-  const n = v.getUint16(LogHeaderExtOffset.SCENARIO_BYTES, true);
+  // log 5: u16 id length at 40 (ids are at most 255 bytes, so byte 41 is 0 for a valid one)
+  const n =
+    version === 5
+      ? v.getUint16(LogHeaderExtOffset.SCENARIO_BYTES, true)
+      : v.getUint8(LogHeaderExtOffset.SCENARIO_BYTES);
+  const worldFlags = version === 5 ? 0 : v.getUint8(LogHeaderExtOffset.WORLD_FLAGS);
+  if (n > LOG_SCENARIO_MAX_BYTES) throw new Error('scenario id too long');
+  if (!isKnownWorldFlags(worldFlags)) throw new Error(`unsupported world flags ${worldFlags}`);
   const length = logHeaderBytes(n);
   if (bytes.length < length) throw new Error('log header too short');
   let id = '';
@@ -236,6 +263,7 @@ export function decodeLogHeader(bytes: Uint8Array): { header: InputLogHeader; le
       antCount: v.getUint32(LogHeaderExtOffset.ANT_COUNT, true),
       scenario,
       setup,
+      worldFlags,
     },
   };
 }

@@ -8,7 +8,7 @@ import {
   AGGREGATE_WORDS_V4,
   Agg,
   ENTITY_BYTES,
-  ENTITY_COLUMNS_OFFSET,
+  ENTITY_COLUMNS_OFFSET_V5,
   ENTITY_COLUMNS_OFFSET_V4,
   ENTITY_LAYOUT_VERSION,
   EntityFlag,
@@ -33,6 +33,7 @@ import {
   buildSnapshotV4Slot,
   buildSnapshotV5Slot,
   createSlotViews,
+  createSlotViewsV5,
   createSlotViewsV4,
   fixtureWarPanel,
   readNestBuildPanel,
@@ -40,7 +41,8 @@ import {
   readWarPanel,
   slotByteLength,
   slotByteLengthV4,
-  slotColumnOffsets,
+  slotByteLengthV5,
+  slotColumnOffsetsV5,
   slotColumnOffsetsV4,
   writeWarPanel,
   FIXTURE_CAPACITY,
@@ -53,23 +55,23 @@ import {
 } from './snapshot-bridge.ts';
 
 describe('snapshot layout 5 versions and sizes', () => {
-  it('bumps only the snapshot layout', () => {
+  it('layout 5 words are frozen: the layout 6 build bumps protocol, layout and log', () => {
     expect([
       PROTOCOL_VERSION,
       SNAPSHOT_LAYOUT_VERSION,
       INPUT_LOG_VERSION,
       ENTITY_LAYOUT_VERSION,
       WORLD_OBJECTS_FORMAT,
-    ]).toEqual([8, 5, 5, 3, 4]);
+    ]).toEqual([9, 6, 6, 3, 4]);
   });
   it('has 768 aggregate words and the entity columns at byte 3136', () => {
     expect(AGGREGATE_WORDS).toBe(768);
     expect(AGGREGATE_BYTES).toBe(3072);
-    expect(ENTITY_COLUMNS_OFFSET).toBe(64 + 3072);
-    expect(ENTITY_COLUMNS_OFFSET).toBe(3136);
+    expect(ENTITY_COLUMNS_OFFSET_V5).toBe(64 + 3072);
+    expect(ENTITY_COLUMNS_OFFSET_V5).toBe(3136);
     expect(ENTITY_BYTES).toBe(18);
-    expect(slotByteLength(64)).toBe(Math.ceil((3136 + 18 * 64) / 64) * 64);
-    expect(slotByteLength(64) % 64).toBe(0);
+    expect(slotByteLengthV5(64)).toBe(Math.ceil((3136 + 18 * 64) / 64) * 64);
+    expect(slotByteLengthV5(64) % 64).toBe(0);
   });
   it('keeps the frozen layout 4 helpers', () => {
     expect(AGGREGATE_WORDS_V4).toBe(512);
@@ -78,11 +80,11 @@ describe('snapshot layout 5 versions and sizes', () => {
     expect(slotByteLengthV4(64)).toBe(3264);
     expect(slotByteLengthV4(1000)).toBe(Math.ceil((2112 + 18_000) / 64) * 64);
     expect(slotColumnOffsetsV4(100).posX).toBe(2112);
-    expect(slotColumnOffsets(100).posX).toBe(3136);
-    expect(slotColumnOffsets(100).carried - slotColumnOffsets(100).posX).toBe(17 * 100);
+    expect(slotColumnOffsetsV5(100).posX).toBe(3136);
+    expect(slotColumnOffsetsV5(100).carried - slotColumnOffsetsV5(100).posX).toBe(17 * 100);
     const v4 = createSlotViewsV4(new ArrayBuffer(slotByteLengthV4(9)), 0, 9);
     expect(v4.aggregates.length).toBe(512);
-    const v5 = createSlotViews(new ArrayBuffer(slotByteLength(9)), 0, 9);
+    const v5 = createSlotViewsV5(new ArrayBuffer(slotByteLengthV5(9)), 0, 9);
     expect(v5.aggregates.length).toBe(768);
   });
   it('rejects a layout 4 control block at the shared reader', () => {
@@ -233,10 +235,10 @@ describe('snapshot-v5 fixture', () => {
     'manifest.json':
       JSON.stringify(
         {
-          layout: SNAPSHOT_LAYOUT_VERSION,
-          protocol: PROTOCOL_VERSION,
+          layout: 5, // frozen: the snapshot-v5 slots keep layout 5
+          protocol: 8,
           capacity: FIXTURE_V5_CAPACITY,
-          slotBytes: slotByteLength(FIXTURE_V5_CAPACITY),
+          slotBytes: slotByteLengthV5(FIXTURE_V5_CAPACITY),
           tickA: FIXTURE_V5_TICK_A,
           tickB: FIXTURE_V5_TICK_B,
           files: ['slot-a.bin', 'slot-b.bin'],
@@ -255,7 +257,7 @@ describe('snapshot-v5 fixture', () => {
     for (const [name, data] of Object.entries(files)) {
       expect(readFileSync(dir + name).equals(Buffer.from(data)), name).toBe(true);
     }
-    expect(readFileSync(dir + 'slot-a.bin').length).toBe(slotByteLength(FIXTURE_V5_CAPACITY));
+    expect(readFileSync(dir + 'slot-a.bin').length).toBe(slotByteLengthV5(FIXTURE_V5_CAPACITY));
   });
   it('is deterministic', () => {
     expect(Buffer.from(buildSnapshotV5Slot(0)).equals(Buffer.from(buildSnapshotV5Slot(0)))).toBe(
@@ -267,7 +269,7 @@ describe('snapshot-v5 fixture', () => {
   });
   it('reads back through the views, and the counts add up', () => {
     for (const step of [0, 1] as const) {
-      const v = createSlotViews(buildSnapshotV5Slot(step), 0, FIXTURE_V5_CAPACITY);
+      const v = createSlotViewsV5(buildSnapshotV5Slot(step), 0, FIXTURE_V5_CAPACITY);
       const panel = readWarPanel(v.aggregates);
       expect(panel).toEqual(fixtureWarPanel(step));
       expect(v.header[Hdr.TICK]).toBe(step === 0 ? FIXTURE_V5_TICK_A : FIXTURE_V5_TICK_B);

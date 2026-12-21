@@ -72,7 +72,7 @@ describe('input log constants', () => {
   });
 });
 
-describe('log header (version 5; the layout is the version 2 one, bytes 42..43 reinterpreted)', () => {
+describe('log header (version 6; the layout is the version 2 one, bytes 40..43 reinterpreted)', () => {
   const h = {
     protocolVersion: 5,
     seed: 0xdeadbeef,
@@ -93,17 +93,18 @@ describe('log header (version 5; the layout is the version 2 one, bytes 42..43 r
     expect(bytes.length % 4).toBe(0);
     const v = new DataView(bytes.buffer);
     expect(v.getUint32(0, true)).toBe(LOG_MAGIC);
-    expect(v.getUint16(4, true)).toBe(5);
+    expect(v.getUint16(4, true)).toBe(6);
     expect(v.getUint32(8, true)).toBe(0xdeadbeef);
     expect(v.getUint32(32, true)).toBe(32768);
     expect(v.getUint32(36, true)).toBe(20000);
-    expect(v.getUint16(40, true)).toBe(9);
+    expect(v.getUint8(40)).toBe(9);
+    expect(v.getUint8(41)).toBe(0);
     expect(String.fromCharCode(...bytes.subarray(44, 53))).toBe('stub:5000');
   });
   it('round-trips, also with an empty scenario', () => {
     const { header, length } = decodeLogHeader(encodeLogHeader(h));
     expect(length).toBe(56);
-    expect(header).toEqual({ ...h, logVersion: 5, setup: null });
+    expect(header).toEqual({ ...h, logVersion: 6, setup: null, worldFlags: 0 });
     const e = decodeLogHeader(encodeLogHeader({ ...h, scenario: '' }));
     expect(e.length).toBe(44);
     expect(e.header.scenario).toBe('');

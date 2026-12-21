@@ -2,10 +2,11 @@
  * "Skip to next event" (ADR-004 addendum 2026-12-21, protocol 8): the events that stop a skip and
  * the pure rule that finds them. A skip is not an input: the worker only runs ticks faster, so it
  * is not logged and a replay never sees it. The rule reads the aggregates the worker already
- * writes (words of layouts 2, 4 and 5) and allocates nothing.
+ * writes (words of layouts 2, 4, 5 and 6) and allocates nothing.
  */
 import { ColonyFlag } from './aggregates-v2.ts';
 import { FoundingState } from './aggregates-v4.ts';
+import { BirdState } from './predators.ts';
 import { Agg } from './snapshot-layout.ts';
 import { DEFAULT_DAYS_PER_SEASON, SEASONS_PER_YEAR, TICKS_PER_DAY } from './time.ts';
 import { NestWarState, WarCol, WarState } from './war-panel.ts';
@@ -46,6 +47,10 @@ export const SkipEvent = {
   WAR_ENDED: 18,
   /** The worker has no run (or it halted). */
   UNAVAILABLE: 19,
+  /** Protocol 9: a bird event begins (`Agg.BIRD_STATE` goes from NONE to CIRCLING). */
+  BIRD: 20,
+  /** Protocol 9: the first predator kill of the run (a latch; single later kills never stop a skip). */
+  FIRST_PREDATOR_KILL: 21,
 } as const;
 export type SkipEvent = (typeof SkipEvent)[keyof typeof SkipEvent];
 
@@ -59,6 +64,10 @@ export const SKIP_WORKER_MILESTONES: readonly number[] = [
 ];
 
 const SEASON_TICKS = DEFAULT_DAYS_PER_SEASON * TICKS_PER_DAY;
+
+function predatorKills(agg: Int32Array): number {
+  return (agg[Agg.PRED_KILLS_HUNTER_CUM] as number) + (agg[Agg.PRED_KILLS_BIRD_CUM] as number);
+}
 
 function milestoneIndex(workers: number): number {
   let n = 0;
@@ -86,6 +95,8 @@ export class SkipWatch {
   private larvaSeen = false;
   private pupaSeen = false;
   private milestoneReached = 0;
+  private birdState = 0;
+  private predatorKillSeen = false;
 
   constructor(private readonly capTicks: number = SKIP_CAP_TICKS) {}
 
@@ -105,6 +116,8 @@ export class SkipWatch {
       this.milestoneReached,
       milestoneIndex(agg[Agg.WORKERS] as number),
     );
+    this.birdState = agg[Agg.BIRD_STATE] as number;
+    this.predatorKillSeen ||= predatorKills(agg) > 0;
   }
 
   private playerNestState(agg: Int32Array): number {
@@ -164,6 +177,10 @@ export class SkipWatch {
           SKIP_WORKER_MILESTONES[milestone - 1] as number,
         );
     }
+    const bird = agg[Agg.BIRD_STATE] as number;
+    if (bird === BirdState.CIRCLING && this.birdState === BirdState.NONE) hit(SkipEvent.BIRD);
+    const killSeen = predatorKills(agg) > 0;
+    if (killSeen && !this.predatorKillSeen) hit(SkipEvent.FIRST_PREDATOR_KILL);
     if (tick - this.startTick >= this.capTicks) hit(SkipEvent.CAP);
 
     this.founding = founding;
@@ -172,6 +189,8 @@ export class SkipWatch {
     this.nestWar = nestWar;
     this.season = Math.max(this.season, season);
     this.rain = rain;
+    this.birdState = bird;
+    this.predatorKillSeen ||= killSeen;
     if (living) {
       this.eggSeen ||= (agg[Agg.EGGS] as number) > 0 || (agg[Agg.EGGS_LAID_CUM] as number) > 0;
       this.larvaSeen ||= (agg[Agg.LARVAE] as number) > 0;

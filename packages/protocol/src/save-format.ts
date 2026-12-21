@@ -11,8 +11,11 @@
  * Decisions (ADR silent):
  * - Metadata is carried as raw UTF-8 bytes (`meta`); the caller owns JSON and UTF-8 conversion
  *   (`TextEncoder` is a host global the protocol lint forbids).
- * - Reserved header bits and the u16 at byte 62 must be zero; flags other than bit0 and bit1 are
- *   `corrupt`.
+ * - Reserved header bits must be zero; flags other than bit0 and bit1 are `corrupt`. The u16 at byte
+ *   62 is `worldFlags` since protocol 9 (ADR-015 section 6.4): bits other than `WorldFlag`s are
+ *   `version`, and the value must equal the embedded log header's (`checkSaveWorldFlags`). Builds
+ *   before protocol 9 refuse a non-zero value there as `corrupt`, so they never misread a
+ *   predators save.
  * - Body records: state sections have tags 1..0x6F in strictly ascending order; PENDING (0x7E) is
  *   optional (absent means empty) and comes after the sections; LOG (0x7F) is required and last;
  *   pad bytes are zero. Anything else (tags 0 and 0x70..0x7D, wrong order, duplicates, bytes after
@@ -23,7 +26,13 @@
  */
 import { SetupKind } from './input-log.ts';
 import { isDifficulty, parseSetupId } from './setup.ts';
-import { SAVE_FORMAT_VERSION, isCompatibleProtocol } from './versions.ts';
+import { isKnownWorldFlags } from './predators.ts';
+import {
+  SAVE_FORMAT_VERSION,
+  isCompatibleInputLog,
+  isCompatibleProtocol,
+  isCompatibleSnapshotLayout,
+} from './versions.ts';
 
 export const SAVE_MAGIC = 0x31565346; // "FSV1" little-endian
 export const SAVE_HEADER_BYTES = 64;
@@ -62,7 +71,8 @@ export const SaveHeaderOffset = {
   DIFFICULTY: 57, // u8
   ID_LENGTH: 58, // u16
   META_BYTES: 60, // u16
-  RESERVED: 62, // u16, 0
+  /** u16 `WorldFlag` bits (protocol 9; the reserved u16, always 0, before). */
+  WORLD_FLAGS: 62,
 } as const;
 
 /** Body record tags (ADR-007 section 3.2). State sections are 1..0x6F. */
@@ -138,6 +148,11 @@ export interface SaveHeader {
   id: string;
   /** Display-only UTF-8 JSON, at most `MAX_SAVE_META_BYTES`, not hashed. */
   meta: Uint8Array;
+  /**
+   * Per-run `WorldFlag` bits (protocol 9). Decoded headers always have it; the encoder treats
+   * absent as 0.
+   */
+  worldFlags?: number;
 }
 
 function align4(n: number): number {
@@ -161,6 +176,8 @@ export function encodeSaveHeader(h: Omit<SaveHeader, 'saveFormatVersion'>): Uint
   }
   if ((h.flags & ~(SaveFlag.COMPRESSED | SaveFlag.LOG_REBASED)) !== 0)
     throw new Error('unknown save flags');
+  const worldFlags = h.worldFlags ?? 0;
+  if (!isKnownWorldFlags(worldFlags)) throw new Error('unknown world flags');
   const out = new Uint8Array(saveHeaderTotalBytes(n, h.meta.length));
   const v = new DataView(out.buffer);
   v.setUint32(SaveHeaderOffset.MAGIC, SAVE_MAGIC, true);
@@ -184,6 +201,7 @@ export function encodeSaveHeader(h: Omit<SaveHeader, 'saveFormatVersion'>): Uint
   v.setUint8(SaveHeaderOffset.DIFFICULTY, h.difficulty);
   v.setUint16(SaveHeaderOffset.ID_LENGTH, n, true);
   v.setUint16(SaveHeaderOffset.META_BYTES, h.meta.length, true);
+  v.setUint16(SaveHeaderOffset.WORLD_FLAGS, worldFlags, true);
   for (let i = 0; i < n; i++) {
     const c = h.id.charCodeAt(i);
     if (c > 127) throw new Error('save id must be ASCII');
@@ -212,8 +230,9 @@ export function decodeSaveHeader(bytes: Uint8Array): { header: SaveHeader; lengt
   const flags = v.getUint16(SaveHeaderOffset.FLAGS, true);
   if ((flags & ~(SaveFlag.COMPRESSED | SaveFlag.LOG_REBASED)) !== 0)
     throw new SaveFormatError('corrupt', 'unknown save flags');
-  if (v.getUint16(SaveHeaderOffset.RESERVED, true) !== 0)
-    throw new SaveFormatError('corrupt', 'save header reserved field is not zero');
+  const worldFlags = v.getUint16(SaveHeaderOffset.WORLD_FLAGS, true);
+  if (!isKnownWorldFlags(worldFlags))
+    throw new SaveFormatError('version', `unsupported world flags ${worldFlags}`);
   const idLength = v.getUint16(SaveHeaderOffset.ID_LENGTH, true);
   const metaBytes = v.getUint16(SaveHeaderOffset.META_BYTES, true);
   if (idLength > SAVE_ID_MAX_BYTES) throw new SaveFormatError('corrupt', 'save id too long');
@@ -257,6 +276,7 @@ export function decodeSaveHeader(bytes: Uint8Array): { header: SaveHeader; lengt
     difficulty,
     id,
     meta: bytes.slice(metaAt, metaAt + metaBytes),
+    worldFlags,
   };
   return { header, length };
 }
@@ -278,6 +298,26 @@ function protocolAccepted(saved: number, build: number): boolean {
   return saved === build || (isCompatibleProtocol(saved) && isCompatibleProtocol(build));
 }
 
+/** Input log versions: equal to the build's, or both in `COMPATIBLE_INPUT_LOGS` (ADR-015 section 6.5). */
+function logAccepted(saved: number, build: number): boolean {
+  return saved === build || (isCompatibleInputLog(saved) && isCompatibleInputLog(build));
+}
+
+/** Snapshot layouts a file may name: the build's, or both in `COMPATIBLE_SNAPSHOT_LAYOUTS`. */
+function layoutAccepted(saved: number, build: number): boolean {
+  return (
+    saved === build || (isCompatibleSnapshotLayout(saved) && isCompatibleSnapshotLayout(build))
+  );
+}
+
+/**
+ * The save header's world flags must equal the embedded log header's (ADR-015 section 6.4): the
+ * loader calls this after reading the LOG record. `corrupt` on a mismatch, else null.
+ */
+export function checkSaveWorldFlags(headerFlags: number, logFlags: number): LoadRefusal | null {
+  return headerFlags === logFlags ? null : 'corrupt';
+}
+
 /**
  * Load step 1: the first failing reason, or null. Order: `version` (any of the build versions),
  * `capacity` (above the client cap, or different from `build.capacity`), `too_large` (declared
@@ -294,8 +334,8 @@ export function checkSaveHeader(
   if (
     !protocolAccepted(h.protocolVersion, build.protocolVersion) ||
     h.entityLayoutVersion !== build.entityLayoutVersion ||
-    h.inputLogVersion !== build.inputLogVersion ||
-    h.snapshotLayoutVersion !== build.snapshotLayoutVersion
+    !logAccepted(h.inputLogVersion, build.inputLogVersion) ||
+    !layoutAccepted(h.snapshotLayoutVersion, build.snapshotLayoutVersion)
   )
     return 'version';
   if (h.capacity > SAVE_MAX_CAPACITY || h.capacity < 1) return 'capacity';

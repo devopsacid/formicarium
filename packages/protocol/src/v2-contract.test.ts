@@ -44,6 +44,7 @@ import {
   readColonyPanel,
   readPolicyPayload,
   slotByteLength,
+  slotByteLengthV5,
   slotByteLengthV2,
   slotByteLengthV3,
   createSlotViewsV2,
@@ -55,7 +56,7 @@ import {
 
 describe('versions', () => {
   it('are the ADR-009 section 8.1 values (protocol 4, layout 3, log 4)', () => {
-    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([8, 5, 5]);
+    expect([PROTOCOL_VERSION, SNAPSHOT_LAYOUT_VERSION, INPUT_LOG_VERSION]).toEqual([9, 6, 6]);
   });
 });
 
@@ -193,8 +194,9 @@ describe('entity flags and visual codes', () => {
     expect(isCarryingVisual(packVisual(KindCode.WORKER, WorkerVisual.NURSE))).toBe(false);
     expect(isCarryingVisual(packVisual(KindCode.LARVA, 2))).toBe(false);
   });
-  it('slot size is 64 + 3072 + 18 per entity, rounded to 64 (layout 5; 2048 words in layout 4; 17 per entity in layout 3)', () => {
-    expect(slotByteLength(64)).toBe(4288);
+  it('slot size is 64 + 3072 + 1536 + 18 per entity, rounded to 64 (layout 6; 4288 in layout 5; 2048 words in layout 4; 17 per entity in layout 3)', () => {
+    expect(slotByteLength(64)).toBe(5824);
+    expect(slotByteLengthV5(64)).toBe(4288);
     expect(slotByteLengthV3(64)).toBe(3200);
     expect(slotByteLengthV2(64)).toBe(2112);
   });

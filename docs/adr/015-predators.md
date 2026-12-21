@@ -949,3 +949,28 @@ The existing emergence, living, war and disease gates stay pinned off, as in §7
 Body questions Q5 (tutorial), Q6 (skip stops), Q7 (switch fixed per run), Q8 (placeholder 3D art)
 and Q9 (harder garden, now settled by the 0.5 hazard scale) stand. Q1 is settled (workers only,
 D§2.1). Q2 is settled (360 s, 3 placed). Q3 is O2. Q4 is changed by §D (birds by day only).
+
+## Addendum 2026-12-21: PRED-P as built (lane `pred-p`)
+
+The protocol contract landed (see the as-built sections of ADR-004 and ADR-007). Where it differs
+from the text above:
+
+- **`ready.predators` is optional** (`predators?: boolean`, absent means false), like
+  `ready.terrain`, so the existing backends and test doubles keep compiling. PRED-C may tighten
+  it to required when it touches the backends. `init.predators` is optional as §6.4 says.
+- **`PRED_ENABLED` is a bit field** from the start (addendum G): `readPredatorPanel` returns
+  `enabled` and `colonySmall`.
+- **`SlotViews.animals`** exists in layout 6 only. The frozen layout 5 views are `SlotViewsV5`
+  (`SlotViewsV4` now aliases it).
+- **`placePredator` in the sim:** the reader and writer of record kind 8 are PRED-S work. Until then
+  `validateIntent` answers "unknown intent kind" and `InputLogWriter.appendIntent` throws
+  `InputLogError`, so a stray intent is refused loudly and never silently dropped. The record
+  codec (`readPlacePredatorPayload`, `writePlacePredatorPayload`) and `LogKind.PlacePredator` are
+  in the protocol and tested there.
+- **The pre-predator save fixture** (assigned to PRED-S in §9) was recorded by PRED-P on the
+  protocol 8 build as its own first commit, so the sim lane can start straight away.
+- **Fixture kinds.** `snapshot-v6-fixture.ts` fills six animal rows (two wolf spiders, two jumping
+  spiders of which one placed, two ground beetles) so that the stub backend and the renderers see
+  every hunter state of slice 1 across the two slots.
+- **Save @62 mismatch rule:** `checkSaveWorldFlags` is provided; the call after reading the LOG
+  record is part of PRED-S's restore work.

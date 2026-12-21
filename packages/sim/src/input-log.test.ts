@@ -31,20 +31,21 @@ describe('InputLogWriter and readInputLog', () => {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     expect(dv.getUint32(0, true)).toBe(LOG_MAGIC);
     expect([bytes[0], bytes[1], bytes[2], bytes[3]]).toEqual([0x46, 0x4c, 0x47, 0x31]); // "FLG1"
-    expect(dv.getUint16(4, true)).toBe(5); // log version
-    expect(dv.getUint16(6, true)).toBe(8); // protocol version
+    expect(dv.getUint16(4, true)).toBe(6); // log version
+    expect(dv.getUint16(6, true)).toBe(9); // protocol version
     expect(dv.getUint32(8, true)).toBe(0xdeadbeef);
     expect(dv.getUint32(12, true)).toBe(0x12345678);
     expect(dv.getUint32(16, true)).toBe(0);
     expect(dv.getUint32(20, true)).toBe(0);
     expect(dv.getUint32(24, true)).toBe(0);
     expect(dv.getUint16(28, true)).toBe(3); // entity layout
-    expect(dv.getUint16(30, true)).toBe(5); // snapshot layout
+    expect(dv.getUint16(30, true)).toBe(6); // snapshot layout
     expect(dv.getUint8(42)).toBe(0); // setup kind: named scenario
     expect(dv.getUint8(43)).toBe(0); // difficulty
     expect(dv.getUint32(32, true)).toBe(1024); // capacity
     expect(dv.getUint32(36, true)).toBe(300); // ant count
-    expect(dv.getUint16(40, true)).toBe(9); // scenario length
+    expect(dv.getUint8(40)).toBe(9); // scenario length (u8 since log 6)
+    expect(dv.getUint8(41)).toBe(0); // world flags
   });
 
   it('round-trips every record kind', () => {

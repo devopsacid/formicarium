@@ -3,6 +3,7 @@
  * `@formicarium/protocol`. Binary, little-endian, append-only, records 4-byte aligned.
  */
 import {
+  INPUT_LOG_VERSION,
   LOG_CHECKPOINT_INTERVAL_TICKS,
   LOG_RECORD_HEADER_BYTES,
   LogKind,
@@ -15,6 +16,7 @@ import {
   decodeLogHeader,
   encodeLogHeader,
   isCompatibleProtocol,
+  isCompatibleSnapshotLayout,
   isSpeedLevel,
   readBlueprintPayload,
   readNestSitePayload,
@@ -58,6 +60,8 @@ export interface InputLogInit {
   startTick?: number;
   startHashA?: number;
   startHashB?: number;
+  /** Per-run world flags (`WorldFlag`, log version 6; ADR-015 section 6.4). Default 0. */
+  worldFlags?: number;
 }
 
 export class InputLogWriter {
@@ -79,6 +83,7 @@ export class InputLogWriter {
       antCount: init.antCount,
       scenario: init.scenario,
       setup: init.setup ?? null,
+      worldFlags: init.worldFlags ?? 0,
     });
     this.#reserve(head.length);
     this.#bytes.set(head);
@@ -106,14 +111,19 @@ export class InputLogWriter {
       startTick: header.startTick,
       startHashA: header.startHashA,
       startHashB: header.startHashB,
+      worldFlags: header.worldFlags ?? 0,
     });
     const endBytes = LOG_RECORD_HEADER_BYTES + alignRecord(LogPayloadBytes.Hash);
     const keep = bytes.length - endBytes;
     w.#reserve(keep);
     w.#bytes.set(bytes.subarray(0, keep));
     w.#len = keep;
-    // the resumed log is written by this build: stamp its protocol (ADR-007 addendum 2026-12-13)
+    // the resumed log is written by this build: stamp its versions (ADR-007 addendum 2026-12-13;
+    // a log 5 becomes a log 6 with world flags 0, ADR-015 section 6.5). The header is otherwise
+    // byte-identical, and the records are copied unchanged.
+    w.#view.setUint16(LogHeaderOffset.LOG_VERSION, INPUT_LOG_VERSION, true);
     w.#view.setUint16(LogHeaderOffset.PROTOCOL_VERSION, PROTOCOL_VERSION, true);
+    w.#view.setUint16(LogHeaderOffset.SNAPSHOT_LAYOUT_VERSION, SNAPSHOT_LAYOUT_VERSION, true);
     return w;
   }
 
@@ -192,6 +202,10 @@ export class InputLogWriter {
         writeNestSitePayload(v(), p, intent);
         break;
       }
+      case 'placePredator':
+        // record kind 8 is written and read by lane PRED-S (ADR-015 section 9); until then
+        // `validateIntent` refuses the intent, and a stray one must not vanish from the log
+        throw new InputLogError('placePredator records are not supported yet');
       case 'focus': {
         const p = this.#begin(intent.tick, intent.seq, LogKind.Focus, LogPayloadBytes.Focus);
         this.#bytes[p] = intent.layer;
@@ -388,6 +402,11 @@ export function readInputLog(bytes: Uint8Array): InputLog {
   }
   if (!isCompatibleProtocol(header.protocolVersion)) {
     throw new InputLogError(`unsupported protocol version ${header.protocolVersion}`);
+  }
+  if (!isCompatibleSnapshotLayout(header.snapshotLayoutVersion)) {
+    throw new InputLogError(
+      `snapshot layout version ${header.snapshotLayoutVersion} is not supported`,
+    );
   }
   if (header.entityLayoutVersion !== SIM_ENTITY_LAYOUT_VERSION) {
     throw new InputLogError(`entity layout version ${header.entityLayoutVersion} is not supported`);
