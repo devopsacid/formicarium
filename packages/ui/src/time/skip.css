@@ -28,6 +28,16 @@
 .skip-note[data-state='running'] {
   font-variant-numeric: tabular-nums;
 }
+/* a landscape phone has one dock row for the tools and the time: the button is its icon there, so
+   the row does not wrap and take the height of the map (portrait does the same in layout/phone.css) */
+:root[data-band='L'] .dock .btn-skip .skip-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* phones (portrait and landscape): the note floats over the map above the dock. The label of the
    button gives way to the icon, and the zoom buttons keep clear of the note: layout/phone.css. */
 :root:is([data-band='P'], [data-band='L']) .dock {
