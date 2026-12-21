@@ -94,14 +94,19 @@ describe('terrain shader art', () => {
       'uSunDir',
       'uOverlay',
       'uShade',
+      'uArt',
       'uSoilTop',
       'uSoilSub',
     ])
       expect(TERRAIN_FS).toContain(u);
     for (const u of ['uWaterTint', 'uWaterDeep', 'uWaterShore', 'cameraPosition'])
       expect(WATER_FS).toContain(u);
-    // feature, overlay, density and the props' ground shade (the height is the vertex shader's)
-    expect((TERRAIN_FS.match(/sampler2D/g) ?? []).length).toBe(4);
+    // feature, overlay, density, the props' ground shade and the baked art texture (the height
+    // is the vertex shader's)
+    expect((TERRAIN_FS.match(/sampler2D/g) ?? []).length).toBe(5);
+    // noise budget: the warp (2), the blotch fallback hash and the grain; the soil cut and the
+    // blotches are texture fetches (a software rasteriser runs both sides of every branch)
+    expect((TERRAIN_FS.match(/vnoise\(/g) ?? []).length - 1).toBe(3);
     expect(WATER_FS).toContain('mix(0.4, 0.8, t)'); // the 2D water alpha range
   });
 });

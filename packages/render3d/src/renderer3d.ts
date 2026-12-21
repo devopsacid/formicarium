@@ -1091,6 +1091,7 @@ export class Renderer3D implements ViewRenderer {
   private updateTerrain(): void {
     const e = eyeOf(this.orbit);
     this.terrain.updateTiles(this.projView, { x: e.x, y: e.y, z: e.z }, this.preset);
+    this.terrain.setCoverZoom(this.pxPerCm());
   }
 
   private ensureCols(cap: number): void {

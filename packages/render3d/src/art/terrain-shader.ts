@@ -19,6 +19,7 @@ import {
   WATER_ALPHA_MIN,
   WATER_DEEP_HQ,
 } from '@formicarium/render/terrain-colors';
+import { ART_DEPTH_CM, ART_GAIN, ART_H, ART_W } from './soil-texture.ts';
 
 /** Grain per feature kind: [brightness amplitude (+-), noise cells per cm]. */
 export const TERRAIN_GRAIN: readonly (readonly [number, number])[] = (() => {
@@ -50,8 +51,7 @@ export const TERRAIN_GRAIN: readonly (readonly [number, number])[] = (() => {
 
 /** Depth of the soil block under the lowest ground, cm (the cut side the world stands on). */
 export const SKIRT_CM = 16;
-/** Thickness of the dark topsoil band on the cut side, cm. */
-export const TOPSOIL_CM = 3.2;
+export { TOPSOIL_CM } from './soil-texture.ts';
 /** Reach of the block's soft shadow on the table, cm. */
 export const TABLE_SHADOW_CM = 46;
 
@@ -85,6 +85,7 @@ uniform sampler2D uFeature;
 uniform sampler2D uOverlay;
 uniform sampler2D uDensity;
 uniform sampler2D uShade;
+uniform sampler2D uArt;
 uniform vec3 uShadeTint;
 uniform vec3 uSoilTop;
 uniform vec3 uSoilSub;
@@ -126,7 +127,7 @@ void main() {
   vec2 cell = floor(uv * uCells);
   // per-cell brightness: hard 2 cm blocks far away and on low, blended into soft blotches up close
   float cv = hash21(cell);
-  if (fade > 0.0) cv = mix(cv, vnoise(uv * uCells - 0.5), fade);
+  if (fade > 0.0) cv = mix(cv, texture2D(uArt, uv * uCells * vec2(${f(1 / ART_W)}, ${f(1 / ART_H)})).a, fade);
   col *= 0.95 + 0.1 * cv;
   if (fade > 0.0) {
     vec2 g = uGrain[kind];
@@ -137,17 +138,14 @@ void main() {
   float shade = texture2D(uShade, vUv).r;
   float top = 1.0;
   if (vEdge > 0.001) {
-    // the cut side of the soil block: a turf lip, dark topsoil with a wavy lower edge, paler
-    // subsoil with faint strata and stones, darker towards the table
+    // the cut side of the soil block: a turf lip, then the baked cut (art/soil-texture.ts: dark
+    // topsoil with a wavy lower edge, paler subsoil with faint strata and stones), darker
+    // towards the table
     float below = vTop - vW.z;
     float along = vW.x + vW.y;
-    float wave = vnoise(vec2(along * 0.11, 3.0));
-    float soilT = 1.0 - smoothstep(0.0, 1.6, below - ${f(TOPSOIL_CM)} - (wave - 0.5) * 3.0);
-    vec3 soil = mix(uSoilSub, uSoilTop, soilT);
-    soil *= 0.9 + 0.2 * vnoise(vec2(along * 1.3, below * 1.9));
-    soil *= 1.0 - 0.12 * smoothstep(0.62, 0.9, vnoise(vec2(along * 0.07, below * 1.1)));
-    float stone = smoothstep(0.8, 0.86, vnoise(vec2(along * 0.6, below * 0.8 + 9.0))) * (1.0 - soilT);
-    soil = mix(soil, uEdge, stone * 0.5);
+    vec4 cut = texture2D(uArt, vec2(along * ${f(1 / ART_W)}, min(below, ${f(ART_DEPTH_CM - 1)}) * ${f(1 / ART_DEPTH_CM)}));
+    vec3 soil = mix(uSoilSub, uSoilTop, cut.r) * (cut.g * ${f(ART_GAIN)});
+    soil = mix(soil, uEdge, cut.b * 0.5);
     col = mix(soil, col * 0.84, 1.0 - smoothstep(0.3, 0.7, below));
     light = (uAmbient + uSun * vWall) * (1.0 - 0.3 * smoothstep(0.6, 1.0, vEdge));
     shade = 0.0;

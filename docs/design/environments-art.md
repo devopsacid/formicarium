@@ -202,10 +202,12 @@ flattens into an apron (flat from 4 cm).
 
 ### 3c. Ground cover
 
-View-only scatter so turf and litter have something in them when the camera is close: `sprig` (the
-tuft mesh, 1 to 3.4 cm) and `chip` (a flat pointed oval, 0.4 to 3.2 cm, lying 0.04 cm above the
-ground and so under the ants). One candidate per 6 cm, jittered, kept by a hash against the rule's
-chance; the same on every load, no state, nothing read from the sim but the feature plane.
+View-only scatter so turf and litter have something in them when the camera is close: `sprig`
+(three blades, 3 triangles, 1 to 3.4 cm) and `chip` (a flat pointed oval, 2 triangles, 0.4 to
+3.2 cm, lying 0.04 cm above the ground and so under the ants). One candidate per 8 cm, jittered,
+kept by a hash against the rule's chance; the same on every load, no state, nothing read from the
+sim but the feature plane. Drawn only from 2.4 px per cm (`COVER_MIN_ZOOM`): in the whole-world
+view a sprig is a speck and the instances would only cost time (section 7).
 
 | Biome | Sprigs on | Chips on |
 | --- | --- | --- |
@@ -216,7 +218,7 @@ chance; the same on every load, no state, nothing read from the sim but the feat
 
 Sprigs are the tuft or plant colour moved 35 % towards their ground, leaves the wood colour moved
 50 %, pebbles the stone colour moved 30 % (pure wood brown peppered the far view with dark dots);
-+-12 % per instance. Presets: none on `low`, 55 % on `medium`, all on `high`; at most 4,000
++-12 % per instance. Presets: none on `low`, 50 % on `medium`, all on `high`; at most 4,000
 instances per mesh. A flat test world (no terrain message) gets none.
 
 ## 4. Light (3D)
@@ -249,7 +251,9 @@ shade map of section 4a stands in for it on every preset.
 - **Block.** The rim skirt of the terrain drops to a flat bottom 16 cm under the lowest ground and
   is painted as a cut: a lip in the surface kind's colour x 0.84, then dark topsoil 3.2 cm thick
   with a wavy lower edge, then paler subsoil with faint strata and a few stones, darker over the
-  last 40 % towards the table. Each side is lit by the sun on its outward normal. Colours per biome
+  last 40 % towards the table. The cut is baked once into a 128 x 64 RGBA texture
+  (`soil-texture.ts`: topsoil share, brightness, stones; its alpha is the blotch noise of section
+  2.4) that repeats every 128 cm along the side, so the fragment shader pays one fetch for it. Each side is lit by the sun on its outward normal. Colours per biome
   and theme are `BLOCK_COLORS` (loam over clay, humus, loess, rubble).
 - **Table shadow.** One transparent quad at the block's foot: a tight contact shade all round
   (14 cm) and a softer cast shadow (46 cm) offset away from the sun by the side's height; alpha
@@ -296,6 +300,13 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   biome, preset or world change. `fillPropTints` and the 2D bake are tested allocation-free.
 - No new draw call: props stay one instanced mesh per kind with an instance colour; the ant mesh
   keeps one draw.
+- **A software rasteriser runs both sides of a fragment-shader branch** for every pixel, and pays
+  per instance of an instanced draw. So: no procedural noise inside a branch of the terrain shader
+  (bake it into the art texture; a test counts the `vnoise` calls), and small scattered instances
+  only where the camera can see them (the cover's zoom gate). Found on 2026-12-21: the first
+  version of the soil side (four noise calls in a branch) and of the cover (about 5,000 instances in
+  every view) took the forest frame from about 200 ms to about 600 ms on this host's software GL
+  while `lastRenderMs` (JS only) showed nothing. Measure with a `readPixels` after the render.
 - Measured (2026-12-12, this host, software GL, 960 x 600, Chromium render CPU ms per frame, load
   6 to 10 from other lanes; same harness, seed 7, tick 1,200, pitch 50, before = `c0caff5`):
 

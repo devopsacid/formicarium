@@ -4,6 +4,15 @@ import { sceneLight } from './lighting.ts';
 import { moundSoup, MOUND_CREST, MOUND_INNER, MOUND_OUTER } from './mound-geometry.ts';
 import { SHADOW_MAX_CM, fillShadeMap, stampCapsule } from './shade-map.ts';
 import { blockColors, fixtureColor } from './block-colors.ts';
+import {
+  ART_DEPTH_CM,
+  ART_GAIN,
+  ART_H,
+  ART_W,
+  TOPSOIL_CM,
+  bakeArtTexture,
+} from './soil-texture.ts';
+import { SKIRT_CM } from './terrain-shader.ts';
 
 const TW = 100;
 const TH = 100;
@@ -103,5 +112,66 @@ describe('entrance mound', () => {
     expect(top).toBeLessThan(1.3);
     expect(Math.abs(topR - MOUND_CREST)).toBeLessThan(0.5);
     expect(moundSoup()).toEqual(s);
+  });
+});
+
+describe('baked art texture', () => {
+  const t = bakeArtTexture();
+  const at = (x: number, y: number, ch: number): number => t[(y * ART_W + x) * 4 + ch] as number;
+  const rowOf = (cm: number): number => Math.floor((cm / ART_DEPTH_CM) * ART_H);
+
+  it('is one small RGBA image, the same bytes on every bake', () => {
+    expect(t).toHaveLength(ART_W * ART_H * 4);
+    expect(ART_W * ART_H * 4).toBeLessThanOrEqual(32768);
+    expect(bakeArtTexture()).toEqual(t);
+  });
+
+  it('has topsoil above subsoil, with an edge that waves', () => {
+    const edge: number[] = [];
+    for (let x = 0; x < ART_W; x++) {
+      expect(at(x, 0, 0)).toBeGreaterThan(240); // topsoil under the turf
+      expect(at(x, rowOf(TOPSOIL_CM + 4), 0)).toBeLessThan(15); // subsoil below it
+      let y = 0;
+      while (at(x, y, 0) > 127) y++;
+      edge.push(y);
+    }
+    expect(Math.max(...edge) - Math.min(...edge)).toBeGreaterThanOrEqual(2);
+    // the block is at most 16 cm of skirt plus relief: well inside one repeat
+    expect(ART_DEPTH_CM).toBeGreaterThan(SKIRT_CM * 2);
+  });
+
+  it('tiles along the side: the last column meets the first as smoothly as any neighbours', () => {
+    let seam = 0;
+    let inner = 0;
+    for (let y = 0; y < ART_H; y++) {
+      seam = Math.max(seam, Math.abs(at(ART_W - 1, y, 0) - at(0, y, 0)));
+      for (let x = 1; x < ART_W; x++)
+        inner = Math.max(inner, Math.abs(at(x, y, 0) - at(x - 1, y, 0)));
+    }
+    expect(seam).toBeLessThanOrEqual(inner);
+  });
+
+  it('keeps brightness in range, stones out of the topsoil and the blotch noise spread', () => {
+    let lo = 255;
+    let hi = 0;
+    let sum = 0;
+    let stones = 0;
+    for (let y = 0; y < ART_H; y++)
+      for (let x = 0; x < ART_W; x++) {
+        const g = (at(x, y, 1) / 255) * ART_GAIN;
+        expect(g).toBeGreaterThan(0.75);
+        expect(g).toBeLessThanOrEqual(1.1001);
+        if (at(x, y, 0) > 250) expect(at(x, y, 2)).toBeLessThan(8);
+        if (at(x, y, 2) > 127) stones++;
+        lo = Math.min(lo, at(x, y, 3));
+        hi = Math.max(hi, at(x, y, 3));
+        sum += at(x, y, 3);
+      }
+    expect(stones).toBeGreaterThan(20);
+    expect(stones).toBeLessThan(ART_W * ART_H * 0.2);
+    expect(lo).toBeLessThan(10);
+    expect(hi).toBeGreaterThan(245);
+    expect(sum / (ART_W * ART_H)).toBeGreaterThan(110);
+    expect(sum / (ART_W * ART_H)).toBeLessThan(145);
   });
 });

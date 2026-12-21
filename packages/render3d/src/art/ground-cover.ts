@@ -19,11 +19,20 @@ export const COVER_MESHES: readonly CoverMesh[] = ['sprig', 'chip'];
 /** Share of the scatter each preset draws (`low` draws none: phones). */
 export const COVER_DENSITY: Readonly<Record<QualityPreset, number>> = {
   low: 0,
-  medium: 0.55,
+  medium: 0.5,
   high: 1,
 };
+/**
+ * The cover is drawn only from this zoom (px per cm) up: further out a sprig is a few px, and
+ * its vertices would cost a frame's time for specks (measured on software GL: section 7 of
+ * docs/design/environments-art.md).
+ */
+export const COVER_MIN_ZOOM = 2.4;
+export function coverShown(zoomPxPerCm: number): boolean {
+  return zoomPxPerCm >= COVER_MIN_ZOOM;
+}
 /** One candidate per this many cm, jittered inside its square. */
-export const COVER_STEP_CM = 6;
+export const COVER_STEP_CM = 8;
 /** Hard cap of instances per mesh, whatever the world size. */
 export const COVER_MAX = 4000;
 
@@ -243,27 +252,42 @@ export function fillCoverTints(
 }
 
 /**
- * The chip: a pointed oval lying flat (unit half-length along x, half-width 1 along y before the
- * instance narrows it), six triangles round a midrib; one half a little darker, like a curled leaf
- * or a pebble's shaded side.
+ * A chip: a flat pointed oval (leaf, bark flake, pebble) as two triangles on the long axis, a
+ * lighter and a darker half. Unit half-length 1, half-width 0.75.
  */
 export function chipSoup(): PropSoup {
   const s: PropSoup = { p: [], n: [], c: [] };
-  const rim: readonly (readonly [number, number])[] = [
-    [1, 0],
-    [0.35, 0.8],
-    [-0.5, 0.7],
-    [-1, 0],
-    [-0.5, -0.7],
-    [0.35, -0.8],
-  ];
-  for (let i = 0; i < rim.length; i++) {
-    const a = rim[i] as readonly [number, number];
-    const b = rim[(i + 1) % rim.length] as readonly [number, number];
-    const shade = i < 3 ? 1.06 : 0.84;
-    s.p.push(0, 0, 0.06, a[0], a[1], 0, b[0], b[1], 0);
+  for (const side of [1, -1]) {
+    const shade = side > 0 ? 1.08 : 0.84;
+    // counter-clockwise seen from above on both halves
+    if (side > 0) s.p.push(1, 0, 0, -0.1, 0.75, 0, -1, 0, 0);
+    else s.p.push(-1, 0, 0, -0.1, -0.75, 0, 1, 0, 0);
     s.n.push(0, 0, 1, 0, 0, 1, 0, 0, 1);
-    s.c.push(shade * 1.08, shade * 1.08, shade * 1.08, shade, shade, shade, shade, shade, shade);
+    s.c.push(shade, shade, shade, shade, shade, shade, shade, shade, shade);
+  }
+  return s;
+}
+
+/**
+ * A sprig: three blades fanned 120 degrees apart and leaning out, each one triangle, dark at the
+ * base and light at the tip, normals leaning up (the tuft's look at under half its vertices).
+ */
+export function sprigSoup(): PropSoup {
+  const s: PropSoup = { p: [], n: [], c: [] };
+  const lean = [0.62, 0.4, 0.7];
+  const tall = [1, 0.72, 0.86];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const w = 0.13;
+    const l = lean[i] as number;
+    s.p.push(-sa * w, ca * w, 0, sa * w, -ca * w, 0, ca * l, sa * l, tall[i] as number);
+    const nx = ca * 0.35;
+    const ny = sa * 0.35;
+    const nz = Math.sqrt(1 - nx * nx - ny * ny);
+    s.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    s.c.push(0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 1.22, 1.22, 1.22);
   }
   return s;
 }

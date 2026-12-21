@@ -5,12 +5,15 @@ import {
   COVER_DENSITY,
   COVER_MAX,
   COVER_MESHES,
+  COVER_MIN_ZOOM,
   COVER_RULES,
   buildCover,
   chipSoup,
   coverColor,
+  coverShown,
   createCoverSet,
   fillCoverTints,
+  sprigSoup,
 } from './ground-cover.ts';
 
 const TW = 300;
@@ -37,7 +40,7 @@ describe('ground cover', () => {
   it('scatters by kind: sprigs on a lawn, chips on leaf litter, nothing on paving or water', () => {
     const set = createCoverSet();
     buildCover(plane(FeatureKind.SHORT_GRASS), TW, TH, 2, () => 5, 0, 1, set);
-    expect(set.counts[SPRIG]).toBeGreaterThan(1200);
+    expect(set.counts[SPRIG]).toBeGreaterThan(900);
     expect(set.counts[SPRIG]).toBeLessThanOrEqual(COVER_MAX);
     expect(set.counts[CHIP]).toBe(0);
     // a sprig stands on the ground, inside the world, mirrored in y
@@ -50,7 +53,7 @@ describe('ground cover', () => {
 
     buildCover(plane(FeatureKind.LEAF_LITTER), TW, TH, 2, () => 5, 1, 1, set);
     expect(set.counts[SPRIG]).toBe(0);
-    expect(set.counts[CHIP]).toBeGreaterThan(2500);
+    expect(set.counts[CHIP]).toBeGreaterThan(2000);
     expect(set.matrices[CHIP]![14]).toBeCloseTo(5 + CHIP_LIFT_CM, 5);
     expect(CHIP_LIFT_CM).toBeLessThan(0.08); // under the ants
 
@@ -66,8 +69,8 @@ describe('ground cover', () => {
     const lawn = plane(FeatureKind.SHORT_GRASS);
     buildCover(lawn, TW, TH, 2, () => 0, 0, 1, a);
     buildCover(lawn, TW, TH, 2, () => 0, 0, COVER_DENSITY.medium, b);
-    expect(b.counts[SPRIG]).toBeLessThan(a.counts[SPRIG]! * 0.7);
-    expect(b.counts[SPRIG]).toBeGreaterThan(a.counts[SPRIG]! * 0.4);
+    expect(b.counts[SPRIG]).toBeLessThan(a.counts[SPRIG]! * 0.5);
+    expect(b.counts[SPRIG]).toBeGreaterThan(a.counts[SPRIG]! * 0.3);
     const again = createCoverSet();
     buildCover(lawn, TW, TH, 2, () => 0, 0, 1, again);
     expect(again.counts).toEqual(a.counts);
@@ -90,10 +93,37 @@ describe('ground cover', () => {
     );
   });
 
-  it('draws the chip as six flat triangles facing up', () => {
-    const s = chipSoup();
-    expect(s.p.length / 9).toBe(6);
-    for (let i = 2; i < s.n.length; i += 3) expect(s.n[i]).toBe(1);
-    for (const c of s.c) expect(c > 0.4 && c < 1.6).toBe(true);
+  it('keeps the cover cheap: two flat triangles a chip, three blades a sprig, both wound upwards', () => {
+    const chip = chipSoup();
+    expect(chip.p.length / 9).toBe(2);
+    for (let i = 2; i < chip.n.length; i += 3) expect(chip.n[i]).toBe(1);
+    const sprig = sprigSoup();
+    expect(sprig.p.length / 9).toBe(3);
+    for (const s of [chip, sprig]) {
+      for (const c of s.c) expect(c > 0.4 && c < 1.6).toBe(true);
+      for (let i = 0; i < s.n.length; i += 3) {
+        expect(Math.hypot(s.n[i]!, s.n[i + 1]!, s.n[i + 2]!)).toBeCloseTo(1, 5);
+        expect(s.n[i + 2]).toBeGreaterThan(0.9);
+      }
+    }
+    // the chip's two halves are counter-clockwise seen from above (front faces up)
+    for (let t = 0; t < 2; t++) {
+      const [ax, ay, , bx, by, , cx, cy] = chip.p.slice(t * 9, t * 9 + 9) as number[];
+      expect((bx! - ax!) * (cy! - ay!) - (by! - ay!) * (cx! - ax!)).toBeGreaterThan(0);
+    }
+    // a sprig stands up from the ground and stays inside its unit radius
+    const tips = [0, 1, 2].map((i) => sprig.p.slice(i * 9 + 6, i * 9 + 9));
+    for (const [x, y, z] of tips) {
+      expect(Math.hypot(x!, y!)).toBeLessThanOrEqual(1);
+      expect(z).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('is drawn only when the camera is close enough to see it', () => {
+    expect(coverShown(COVER_MIN_ZOOM - 0.01)).toBe(false);
+    expect(coverShown(COVER_MIN_ZOOM)).toBe(true);
+    // the smallest sprig (1 cm) is at least 1.5 px there, and the default whole-world view is below it
+    expect(COVER_MIN_ZOOM).toBeGreaterThanOrEqual(1.5);
+    expect(COVER_MIN_ZOOM).toBeLessThanOrEqual(2.5);
   });
 });

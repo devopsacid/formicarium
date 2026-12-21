@@ -27,6 +27,7 @@ import {
   NearestFilter,
   RGBAFormat,
   RedFormat,
+  RepeatWrapping,
   ShaderMaterial,
   Uint16BufferAttribute,
   UnsignedByteType,
@@ -42,11 +43,14 @@ import {
   COVER_MESHES,
   buildCover,
   chipSoup,
+  coverShown,
+  sprigSoup,
   createCoverSet,
   fillCoverTints,
   type CoverSet,
 } from './art/ground-cover.ts';
 import { applyLook } from './art/look.ts';
+import { ART_H, ART_W, bakeArtTexture } from './art/soil-texture.ts';
 import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
 import { fillPropTints } from './art/prop-tints.ts';
 import { fillShadeMap } from './art/shade-map.ts';
@@ -122,6 +126,8 @@ export class TerrainLayer {
   private overlayTex: DataTexture | null = null;
   private densityTex: DataTexture | null = null;
   private shadeTex: DataTexture | null = null;
+  /** The baked soil cut and blotch noise (art/soil-texture.ts): one for the layer's life. */
+  private readonly artTex: DataTexture;
   private tableMesh: Mesh | null = null;
   private tileMeshes: Mesh[] = [];
   private tileSet: TileSet = createTileSet(1, 1);
@@ -157,6 +163,7 @@ export class TerrainLayer {
     mats: MeshLambertMaterial[];
   } | null = null;
   private coverOn = true;
+  private coverNear = false;
   private readonly propTintCounts: number[] = PROP_MESHES.map(() => 0);
   /** Triangles and draw calls the last frame asked for (tile levels, water, props). */
   tilesDrawn = 0;
@@ -164,6 +171,8 @@ export class TerrainLayer {
   constructor(shared: SharedUniforms) {
     this.shared = shared;
     const palette = Array.from({ length: 19 }, () => new Vector3());
+    this.artTex = rgbaTexture(ART_W, ART_H, bakeArtTexture(), true);
+    this.artTex.wrapS = this.artTex.wrapT = RepeatWrapping;
     this.terrainMat = new ShaderMaterial({
       vertexShader: TERRAIN_VS,
       fragmentShader: TERRAIN_FS,
@@ -175,6 +184,7 @@ export class TerrainLayer {
         uOverlay: { value: null },
         uDensity: { value: null },
         uShade: { value: null },
+        uArt: { value: this.artTex },
         uShadeTint: { value: new Vector3(1, 1, 1) },
         uSoilTop: { value: new Vector3() },
         uSoilSub: { value: new Vector3() },
@@ -340,6 +350,17 @@ export class TerrainLayer {
     this.coverOn = on;
   }
 
+  /** Per frame: the cover is drawn only when the camera is close enough to see it (`coverShown`). */
+  setCoverZoom(zoomPxPerCm: number): void {
+    const near = coverShown(zoomPxPerCm);
+    if (near === this.coverNear) return;
+    this.coverNear = near;
+    const c = this.cover;
+    if (c === null) return;
+    for (let k = 0; k < c.meshes.length; k++)
+      (c.meshes[k] as InstancedMesh).visible = near && (c.set.counts[k] as number) > 0;
+  }
+
   /** Scatter the ground cover again for the current planes, biome and preset. */
   private rebuildCover(): void {
     const planes = this.planes;
@@ -350,15 +371,11 @@ export class TerrainLayer {
       const tints = COVER_MESHES.map(() => new Float32Array(COVER_MAX * 3));
       const mats = COVER_MESHES.map(() => createPropMaterial('cards'));
       const meshes = COVER_MESHES.map((kind, k) => {
-        let geo: BufferGeometry;
-        if (kind === 'sprig') geo = buildPropGeometry('cards');
-        else {
-          const soup = chipSoup();
-          geo = new BufferGeometry();
-          geo.setAttribute('position', new Float32BufferAttribute(soup.p, 3));
-          geo.setAttribute('normal', new Float32BufferAttribute(soup.n, 3));
-          geo.setAttribute('color', new Float32BufferAttribute(soup.c, 3));
-        }
+        const soup = kind === 'sprig' ? sprigSoup() : chipSoup();
+        const geo = new BufferGeometry();
+        geo.setAttribute('position', new Float32BufferAttribute(soup.p, 3));
+        geo.setAttribute('normal', new Float32BufferAttribute(soup.n, 3));
+        geo.setAttribute('color', new Float32BufferAttribute(soup.c, 3));
         const mesh = new InstancedMesh(geo, mats[k] as MeshLambertMaterial, COVER_MAX);
         mesh.instanceMatrix = new InstancedBufferAttribute(set.matrices[k] as Float32Array, 16);
         mesh.instanceColor = new InstancedBufferAttribute(tints[k] as Float32Array, 3);
@@ -382,7 +399,7 @@ export class TerrainLayer {
     meshes.forEach((mesh, k) => {
       const n = set.counts[k] as number;
       mesh.count = n;
-      mesh.visible = n > 0;
+      mesh.visible = n > 0 && this.coverNear;
       mesh.instanceMatrix.needsUpdate = true;
     });
     this.refreshCoverTints();
@@ -679,6 +696,7 @@ export class TerrainLayer {
   dispose(): void {
     this.disposeWorld();
     this.densityTex?.dispose();
+    this.artTex.dispose();
     this.terrainMat.dispose();
     this.waterMat.dispose();
     this.tableMat.dispose();
