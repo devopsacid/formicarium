@@ -3,6 +3,7 @@ import {
   LOG_RECORD_HEADER_BYTES,
   alignRecord,
   decodeLogHeader,
+  WorldFlag,
   isSpeedLevel,
 } from '@formicarium/protocol';
 import type { InputLogHeader, Intent } from '@formicarium/protocol';
@@ -25,6 +26,8 @@ export interface ScenarioOptions {
   capacity?: number;
   /** Initial ants; defaults to the scenario's `antCount`. */
   antCount?: number;
+  /** The run's predators flag (ADR-015); needs a biome scenario. Default off. */
+  predators?: boolean;
 }
 
 export interface RunOptions extends ScenarioOptions {
@@ -38,6 +41,7 @@ export function buildColony(options: ScenarioOptions): Colony {
     scenario: options.scenario,
     ...(options.capacity === undefined ? {} : { capacity: options.capacity }),
     ...(options.antCount === undefined ? {} : { antCount: options.antCount }),
+    ...(options.predators === true ? { predators: true } : {}),
   });
 }
 
@@ -97,6 +101,16 @@ export function parseScript(json: unknown): Intent[] {
           seq,
         });
         break;
+      case 'placePredator':
+        out.push({
+          kind: 'placePredator',
+          animal: Number(o['animal']),
+          x: Number(o['x']),
+          y: Number(o['y']),
+          tick,
+          seq,
+        });
+        break;
       default:
         fail(`script[${index}]: unknown kind ${String(o['kind'])}`);
     }
@@ -118,6 +132,7 @@ export function runCommand(options: RunOptions): RunResult {
     intents: options.script,
     scenario: colony.scenario.id,
     antCount: options.antCount ?? colony.scenario.antCount,
+    worldFlags: colony.worldFlags,
   });
   return { lines: describeLog(log), log };
 }
@@ -162,6 +177,7 @@ export function replayCommand(bytes: Uint8Array): ReplayOutcome {
         scenario: header.scenario,
         capacity: header.capacity,
         antCount: header.antCount,
+        predators: ((header.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0,
       });
       // the data hash is per run (ADR-005 section 8): this build's hash of the log's scenario
       const have = colony.sim.world.dataHash;
@@ -175,6 +191,7 @@ export function replayCommand(bytes: Uint8Array): ReplayOutcome {
           widthPu: colony.tables.widthPu,
           heightPu: colony.tables.heightPu,
           colonyCount: colony.scenario.colonyCount,
+          predators: colony.predators !== null,
         },
       };
     });

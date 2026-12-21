@@ -34,9 +34,11 @@
     "bench:war": "tsx packages/tools/src/cli.ts bench war-bench-10k --ants 10000 --warmup 600 --ticks 2400 --gate --gate-ants 10000 --max-ms 25",
     "test:war": "tsx packages/tools/src/cli.ts war war-symmetric-watch --seeds 10 --jobs 4 --gate",
     "war:gates": "tsx packages/tools/src/cli.ts war war-symmetric-watch --seeds 40 --jobs 8 --gate",
-    "golden:update": "tsx packages/tools/src/cli.ts run --scenario trail-toy --seed 7 --ticks 3000 --ants 300 --capacity 1024 --script packages/tools/fixtures/golden/trail-toy.script.json --log packages/tools/fixtures/golden/trail-toy.flg && pnpm run golden:update:save && pnpm run golden:update:env",
+    "golden:update": "tsx packages/tools/src/cli.ts run --scenario trail-toy --seed 7 --ticks 3000 --ants 300 --capacity 1024 --script packages/tools/fixtures/golden/trail-toy.script.json --log packages/tools/fixtures/golden/trail-toy.flg && pnpm run golden:update:save && pnpm run golden:update:env && pnpm run golden:update:predators",
     "golden:update:save": "tsx packages/tools/src/cli.ts save --scenario m2-nest --seed 7 --ticks 1200 --continue-ticks 600 --out packages/tools/fixtures/golden/m2-nest.fmsave",
     "golden:update:env": "tsx packages/tools/src/cli.ts run --scenario env-golden --seed 7 --ticks 9600 --ants 0 --capacity 2048 --script packages/tools/fixtures/golden/env-garden.script.json --log packages/tools/fixtures/golden/env-garden.flg",
+    "golden:update:predators": "tsx packages/tools/src/cli.ts run --scenario env-predators --predators on --seed 7 --ticks 6000 --ants 60 --capacity 4096 --script packages/tools/fixtures/golden/env-predators.script.json --log packages/tools/fixtures/golden/env-predators.flg",
+    "gate:predators": "tsx packages/tools/src/cli.ts replay packages/tools/fixtures/golden/env-predators.flg && vitest run packages/tools/src/env-predators-golden.test.ts packages/sim/src/predators && tsx packages/tools/src/cli.ts predators --seeds 20 --game-days 28 --jobs 4 --pr7-seeds 5 --pr7-days 7",
     "golden:update:war": "tsx packages/tools/src/cli.ts run --scenario war-duel --seed 7 --ticks 6000 --ants 40 --capacity 128 --log packages/tools/fixtures/golden/war-duel.flg"
   },
   "devDependencies": {

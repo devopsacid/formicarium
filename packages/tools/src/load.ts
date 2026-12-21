@@ -1,5 +1,5 @@
 /** `fm load`: open a `.fmsave`, rebuild its run, restore the state and continue it (ADR-007 section 4). */
-import { SaveFormatError, type SaveHeader } from '@formicarium/protocol';
+import { SaveFormatError, WorldFlag, type SaveHeader } from '@formicarium/protocol';
 import { restoreSave, type Colony, type RestoreResult } from '@formicarium/sim';
 import { buildColony } from './run.ts';
 import { hex, unpackSave } from './save.ts';
@@ -22,6 +22,7 @@ export function loadSaveFile(file: Uint8Array): LoadedSave {
       scenario: header.id,
       capacity: header.capacity,
       antCount: header.antCount,
+      predators: ((header.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0,
     });
   } catch (error) {
     throw new SaveFormatError(

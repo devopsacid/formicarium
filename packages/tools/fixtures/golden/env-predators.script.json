@@ -1,0 +1,47 @@
+[
+  {
+    "tick": 10,
+    "kind": "focus",
+    "layer": 0,
+    "cx0": 0,
+    "cy0": 0,
+    "cx1": 8,
+    "cy1": 8
+  },
+  {
+    "tick": 1500,
+    "kind": "placePredator",
+    "animal": 1,
+    "x": 75776,
+    "y": 76288
+  },
+  {
+    "tick": 3000,
+    "kind": "placePredator",
+    "animal": 4,
+    "x": 81152,
+    "y": 81408
+  },
+  {
+    "tick": 3600,
+    "kind": "placePredator",
+    "animal": 2,
+    "x": 87040,
+    "y": 77312
+  },
+  {
+    "tick": 4000,
+    "kind": "speed",
+    "level": 3
+  },
+  {
+    "tick": 4600,
+    "kind": "speed",
+    "level": 10
+  },
+  {
+    "tick": 5200,
+    "kind": "speed",
+    "level": 1
+  }
+]

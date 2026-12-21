@@ -53,6 +53,7 @@ export function packSave(capture: SaveCapture, options: { compress?: boolean } =
     bodyBytes: capture.body.length,
     storedBytes: stored.length,
     bodyChecksum: murmur3Bytes(capture.body, 0),
+    worldFlags: capture.worldFlags,
     setupKind: capture.setupKind,
     difficulty: capture.difficulty,
     id: capture.id,
@@ -126,12 +127,14 @@ export function saveCommand(options: SaveRunOptions): SaveRunResult {
     capacity: colony.sim.world.ants.capacity,
     antCount,
     scenario: colony.scenario.id,
+    worldFlags: colony.worldFlags,
   });
   colony.sim.onCheckpoint = (t, a, b) => log.appendCheckpoint(t, a, b);
   const bounds = {
     widthPu: colony.tables.widthPu,
     heightPu: colony.tables.heightPu,
     colonyCount: colony.scenario.colonyCount,
+    predators: colony.predators !== null,
   };
   for (const intent of [...options.script].sort((a, b) => a.tick - b.tick || a.seq - b.seq)) {
     const why = applyAndLogIntent(colony.sim, log, intent, bounds);

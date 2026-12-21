@@ -1,0 +1,9 @@
+{
+  "scenario": "env-predators",
+  "seed": 7,
+  "ticks": 6000,
+  "finalHash": "1809fcdd22bfe34c",
+  "predators": true,
+  "capacity": 4096,
+  "antCount": 60
+}

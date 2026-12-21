@@ -39,6 +39,14 @@ import { getScenario } from '@formicarium/data';
 import { budgetCommand } from './budget.ts';
 import { colonyCommand, formatColony, measureSeed } from './colony.ts';
 import { runColonyParallel } from './colony-parallel.ts';
+import {
+  PREDATOR_WORLDS,
+  formatPredatorsReport,
+  measurePredatorSeed,
+  runPredators,
+  runSeedHere,
+} from './predators-report.ts';
+import { runSeedChild } from './predators-parallel.ts';
 import { foundingCommand, formatFounding } from './founding.ts';
 import { formatNestRain, measureNestSeed, nestRainCommand } from './nest.ts';
 import { runNestRainParallel, runYearParallel } from './nest-parallel.ts';
@@ -68,6 +76,7 @@ const USAGE = `usage:
   fm founding [scenario] [--seeds N] [--days D] [--gate]   M2 founding bands F1 to F6 (ADR-006 section 8)
   fm nest [scenario] [--seeds N] [--days D] [--jobs N] [--save-seeds K] [--gate]   M2 year bands F7-F16, grain conservation, save-continue over a year (numbers file 9)
   fm nest-rain [scenario] [--seeds N] [--days D] [--jobs N] [--gate]   M2 rain bands F12, F12b, A3 (numbers file 9, 15.3)
+  fm predators [--scenario ID,..] [--seeds N] [--game-days D] [--jobs N] [--pr7-seeds N] [--pr7-days D] [--json] [--gate]   predator bands PR1-PR4, PR6, PR7, flag on against off
   fm war <watch-scenario> [--seeds N] [--jobs N] [--gate] [--json] [--mirror]   two-colony war win rates and gates (ADR-011)
   fm disease-bands [--seeds N] [--no-d2] [--no-d3b] [--gate]   disease bands D2 (corpse room), D3 (grooming pulse) and report-only D3b (numbers file 14.2, 15.4)
   fm budget [living-scenario]   forager share needed against available (exit 1 on failure)
@@ -142,6 +151,14 @@ export interface Io {
   err(text: string): void;
 }
 
+/** `--predators on|off` (default off): the run's world flag (ADR-015). */
+function predatorsFlag(flags: Map<string, string>): boolean {
+  const v = flags.get('predators');
+  if (v === undefined || v === 'off') return false;
+  if (v === 'on') return true;
+  throw new UsageError('--predators must be on or off');
+}
+
 function optInt(flags: Map<string, string>, name: string): number | undefined {
   return flags.has(name) ? intFlag(flags, name) : undefined;
 }
@@ -154,6 +171,8 @@ interface Sidecar {
   seed: number;
   ticks: number;
   finalHash: string;
+  /** Present (true) only for a run with the predators flag. */
+  predators: boolean;
 }
 
 export function main(args: readonly string[], io: Io): number | Promise<number> {
@@ -169,11 +188,13 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       const antCount = optInt(flags, 'ants');
       const seed = intFlag(flags, 'seed');
       const ticks = intFlag(flags, 'ticks');
+      const predators = predatorsFlag(flags);
       const result = runCommand({
         scenario,
         seed,
         ticks,
         script,
+        ...(predators ? { predators } : {}),
         ...(capacity === undefined ? {} : { capacity }),
         ...(antCount === undefined ? {} : { antCount }),
       });
@@ -183,6 +204,7 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         writeFileSync(logPath, result.log);
         const finalHash = (result.lines.at(-1) ?? '').split(' ')[2] ?? '';
         const sidecar: Partial<Sidecar> = { scenario, seed, ticks, finalHash };
+        if (predators) sidecar.predators = true;
         if (capacity !== undefined) sidecar.capacity = capacity;
         if (antCount !== undefined) sidecar.antCount = antCount;
         writeFileSync(`${logPath}.json`, `${JSON.stringify(sidecar, null, 2)}\n`);
@@ -199,8 +221,10 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
       const antCount = optInt(flags, 'ants');
       const continueTicks = optInt(flags, 'continue-ticks');
       const maxLog = optInt(flags, 'max-log-bytes');
+      const savePredators = predatorsFlag(flags);
       const result = saveCommand({
         scenario: flags.get('scenario') ?? 'trail-toy',
+        ...(savePredators ? { predators: true } : {}),
         seed: intFlag(flags, 'seed'),
         ticks: intFlag(flags, 'ticks'),
         script,
@@ -399,6 +423,42 @@ export function main(args: readonly string[], io: Io): number | Promise<number> 
         ),
       );
       return 0;
+    }
+    if (command === 'predators-seed') {
+      // internal: one run of `predators --jobs N`; prints the PredatorSeed as JSON
+      const [scenario] = positional;
+      if (scenario === undefined) throw new UsageError('predators-seed needs a scenario');
+      io.out(
+        JSON.stringify(
+          measurePredatorSeed(
+            scenario,
+            intFlag(flags, 'seed'),
+            intFlag(flags, 'days', 28),
+            predatorsFlag(flags),
+            flags.get('ten-x') === 'true',
+          ),
+        ),
+      );
+      return 0;
+    }
+    if (command === 'predators') {
+      const list = flags.get('scenario');
+      const scenarios = list === undefined ? [...PREDATOR_WORLDS] : list.split(',');
+      for (const id of scenarios) getScenario(id); // fail early on an unknown id
+      const jobs = intFlag(flags, 'jobs', 1);
+      const options = {
+        scenarios,
+        seeds: intFlag(flags, 'seeds', 20),
+        days: intFlag(flags, 'game-days', 28),
+        pr7Seeds: intFlag(flags, 'pr7-seeds', 0),
+        pr7Days: intFlag(flags, 'pr7-days', 7),
+        jobs,
+      };
+      return runPredators(options, jobs > 1 ? runSeedChild : runSeedHere).then((report) => {
+        if (flags.has('json')) io.out(`${JSON.stringify(report, null, 2)}\n`);
+        else for (const line of formatPredatorsReport(report)) io.out(`${line}\n`);
+        return flags.has('gate') && !report.pass ? 1 : 0;
+      });
     }
     if (command === 'colony-seed') {
       // internal: one seed of `colony --jobs N`; prints the SeedMeasure as JSON
