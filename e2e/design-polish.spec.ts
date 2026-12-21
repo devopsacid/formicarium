@@ -148,6 +148,52 @@ test.describe('desktop polish: top bar', () => {
     });
 });
 
+test.describe('desktop polish: the skip note', () => {
+  for (const vp of SIZES)
+    for (const locale of ['en', 'sk'] as const)
+      test(`${locale} ${vp.w}x${vp.h}: it hangs under the time bar and moves nothing`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: vp.w, height: vp.h });
+        await open(page, COLONY, { locale });
+        const before = {
+          time: await box(page, '.hud-topbar .time-bar'),
+          tools: await box(page, '.tool-panel'),
+          colony: await box(page, '#colony-drawer'),
+        };
+        await page.locator('#btn-skip').click();
+        await expect(page.locator('#skip-note')).toBeVisible({ timeout: 30_000 });
+        // wait for the note that stays (the stop reason), then measure
+        await expect(page.locator('#skip-note')).toHaveAttribute('data-state', 'stopped', {
+          timeout: 30_000,
+        });
+        const note = await box(page, '#skip-note');
+        const time = await box(page, '.hud-topbar .time-bar');
+        const tools = await box(page, '.tool-panel');
+        const colony = await box(page, '#colony-drawer');
+        // nothing moved or grew: the bar, the Tools panel and the right column are where they were
+        for (const [a, b] of [
+          [before.time, time],
+          [before.tools, tools],
+          [before.colony, colony],
+        ] as const) {
+          expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(a.h - b.h)).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(a.w - b.w)).toBeLessThanOrEqual(0.5);
+        }
+        // under the bar, centred on it, between the side columns
+        expect(note.y).toBeGreaterThanOrEqual(time.y + time.h);
+        expect(note.y - (time.y + time.h)).toBeLessThanOrEqual(8);
+        expect(Math.abs(note.x + note.w / 2 - (time.x + time.w / 2))).toBeLessThanOrEqual(1);
+        expect(note.x).toBeGreaterThanOrEqual(tools.x + tools.w + 8);
+        expect(note.x + note.w).toBeLessThanOrEqual(colony.x - 8);
+        expect(await contrast(page, '#skip-note', 'color', '#skip-note')).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        await noHorizontalScroll(page);
+      });
+});
+
 test.describe('desktop polish: the menu', () => {
   for (const locale of ['en', 'sk'] as const)
     for (const vp of [SIZES[0], SIZES[2]])

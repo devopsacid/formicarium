@@ -540,6 +540,29 @@ button[aria-pressed='false'] > .swatch {
 #clock-time {
   font-weight: 600;
 }
+/* Desktop: the skip note hangs under the time bar as its own small island. Inside the bar it
+   made the bar wider and the whole top row taller each time it appeared, which moved every
+   panel and re-fitted the world. It stays between the side columns and wraps there. */
+:root[data-band='D'] .hud-topbar .time-bar {
+  position: relative;
+}
+:root[data-band='D'] .hud-topbar .time-bar > .skip-note {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  box-sizing: border-box;
+  flex: none;
+  width: max-content;
+  max-width: min(60ch, 100vw - 2 * (var(--colony-w) + 2 * var(--gutter) + var(--sp-2)));
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--surface-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float);
+  text-wrap: balance;
+}
 /* desktop: a rule sets the read-out apart from the buttons that change it */
 :root[data-band='D'] .time-bar > .clock {
   align-self: stretch;

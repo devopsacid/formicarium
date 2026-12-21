@@ -41,6 +41,8 @@ Severity: **B** broken, **C** confusing, **R** cramped or inconsistent, **P** po
 | 14  | P   | **The view bar is one undivided row** of 11 controls (overlays, view, camera, fit, help, scale).                                                                                                                                                                                                                            | `nest-…`                                                | Group rules need wrap-safe markup (a wrapper per group). Spec in section 6.                                                                                                           | open            |
 | 15 | B | **From 1440 px the mission slot starts 8 px under the Tools panel.** The slot is at a fixed `left: 288px`, the panel is `--left-w` wide (288 px at 1440, 300 px at 1500 and up). | `founding-1440x900-dark-en` (panel 8 to 296 px, slot from 288 px) | The slot starts at `--left-w` plus the gutters. Geometry test with the tutorial tracker at four sizes. | done |
 | 16 | C | **Three of four disclosures have no marker.** "Cell details" (room card), "Advanced" (World dialog) and the field-guide note are flex rows, which drops the native triangle; "Soil key" shows the browser's own. | `room-…`, `world-…`, `founding-…` | One CSS marker on every desktop disclosure, pointing right when closed and down when open. | done |
+| 17 | B | **The skip note resizes the HUD** (after `lane/skip-event`). The note is a second row inside the time bar: the bar grows from about 460 to 660 px wide and the top row gets 24 px taller, so every panel moves down and the world is fitted again each time a note comes or goes. | measured on the lane build at 1280 px: note 654 px wide inside the bar, bar 672 px | On desktop the note hangs under the time bar as its own small island (absolute, centred, at most the width between the side columns). Geometry test at four sizes, EN and SK. | done |
+| 18 | R | **SK at 1024 px: the three tools wrap to two rows** ("Posun, Štetec" then "Skúmať" alone) because the Tools panel is at its 248 px minimum. It was so before this lane; at 1280 px and up they share one row. | `founding-1024x768-light-sk` | Needs a wider minimum (264 px moves the world fit) or tools as icon over label. Owner decision 3 and the spec in section 6. | open |
 
 ## 2. Direction
 
@@ -126,7 +128,9 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
    (`menu.css`) starts right of the panel at every width.
 8. **Disclosures** (`style.css`): one marker for "Cell details", "Advanced", "Soil key" and the
    field-guide note.
-9. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
+9. **Skip note** (`style.css`): hangs under the time bar; the bar, the panels and the world
+   fit stay where they are while it shows.
+10. **Details**: key caps, accent checkboxes, thin panel scrollbars, radii and sizes from tokens.
 
 ## 4. Checks
 
@@ -148,6 +152,10 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
    desktop (32 px in the view bar too) would give the world about 16 px more height.
    Recommended: keep 40 px for the bars, they are the main controls.
 
+3. **Tools row in SK at 1024 px** (finding 18). Options: (a) raise the Tools panel minimum from
+   248 to 264 px, which takes 16 px from the world at 1024 to 1300 px; (b) tools as icon over
+   label, which also frees the key caps. Recommended: (b), drawn with the illustrator.
+
 ## 6. Specs handed to frontend-dev
 
 - **View bar groups** (finding 14). Wrap the controls of `ViewBar` in three groups:
@@ -157,3 +165,7 @@ cards. Nothing moves or scales. `prefers-reduced-motion` turns all of it off (th
   padding-left: var(--sp-2); }`) and wraps whole groups, not single buttons, at 1024 px.
 - **Status chip content** (finding 12), if the owner picks (b): `StatusChip` shows
   `clock.season` and the weather state on desktop; the worker count stays in the Colony chip.
+- **Tools as icon over label** (finding 18), if the owner picks (b). Each tool button gets
+  `<span class="tool-icon" aria-hidden="true">` (an inline SVG component, no `foreignObject`)
+  above its label; the key stays in the `title` and the Help table. The row becomes a grid of
+  equal columns, so no translation wraps it.
