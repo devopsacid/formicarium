@@ -596,3 +596,356 @@ before PRED-S lands.
 | Q7 | Turning predators on in an old or running game | Not possible: the switch is chosen in Choose a world. A later option could rebase the log at the switch tick (ADR-007 §2.4) |
 | Q8 | 3D look of predators | Placeholder low-poly shapes now; illustrator art in a later ART lane |
 | Q9 | A predators-on garden is harder than today's | Accepted. The designer balances with `outsideHazardScaleFraction` and the densities |
+
+---
+
+## Addendum 2026-12-21: reconciled with `docs/design/predators.md` (architect, lane `predator-adr2`)
+
+The design file landed on main as `31f8ed8`, after the body of this ADR. **This addendum replaces
+every `W` above and wins wherever it and the body differ.** "D§x" cites `docs/design/predators.md`.
+The orchestrator settled four points on 2026-12-21:
+
+- `outsideHazardScaleFraction` 0.5 (D§5);
+- placed lifetime 360 s with at most 3 placed;
+- densities that round to the designer's counts;
+- the place tool stays disabled while the switch is off.
+
+The rest are architect decisions. The entity model, intents, protocol and versions of the body
+stand except where listed here.
+
+### A. Kinds, states and enums (replaces §6.3 and the §2.2 table)
+
+- **`AnimalKind`:** 0 NONE, **1 WOLF_SPIDER, 2 JUMPING_SPIDER, 3 GROUND_BEETLE, 4 BIRD**. 5 is
+  reserved for *Zodarion* (slice 2, D§10.1 Q2) and 6..15 for later kinds. The jumping spider stays
+  in slice 1 as designed (D§3.2).
+- **`PredatorState`:** 0 SEARCH (was WANDER), 1 STALK, 2 STRIKE, 3 HANDLE, 4 SHELTER (was REST),
+  5 AMBUSH, 6 AREA_SEARCH, 7 HIDE.
+- `BirdState` is unchanged: NONE, CIRCLING (= the warning), STRIKING (= the visit), LEAVING.
+
+| Kind (D§3) | Moves in SEARCH | Detection and strike | After a kill |
+| --- | --- | --- | --- |
+| Wolf spider | AMBUSH for `ambushS`, then SEARCH: a relocation of a drawn `relocateMinCm..relocateMaxCm` at `walkSpeedCmS`, then AMBUSH again | STALK at `walkSpeedCmS`; **`sprintSpeedCmS` inside 2 × `strikeReachCm`** (the dash); strike within `strikeReachCm` | HANDLE `handlingS` |
+| Jumping spider | SEARCH at `walkSpeedCmS` around its anchor | STALK (creep) at `walkSpeedCmS`; the strike is the jump within `strikeReachCm` (4 cm) | HANDLE |
+| Ground beetle | SEARCH at `walkSpeedCmS` (hungry) or `walkSpeedFedCmS` once `killsToday > 0` | contact: `detectRadiusCm` = `strikeReachCm` = 1.5 cm | HANDLE, then AREA_SEARCH for `searchAfterKillS`: the turn noise is doubled and the hunter stays inside `detectRadiusCm × 8` of the kill site |
+
+- **All hunters:**
+  - The target scan and the strike decision run every `strikeCheckPeriodTicks` (5), on the slot
+    stagger. This replaces the body's `scanPeriodTicks`.
+  - A target is lost when it leaves `detectRadiusCm` (there is no separate lose radius).
+  - The turn noise in SEARCH is `tuning.ant.searchTurnNoiseBam` (2,200), the ants' own search
+    noise. No new number.
+  - Beyond `homeRangeRadiusCm` from the anchor, a hunter turns toward the anchor.
+  - After a miss: `strikeCooldownS`.
+- **Satiation:** a new column `killsToday` (u8) replaces `killsSinceRest`. It resets when
+  `tick % 7200 === 0`. At `maxKillsPerGameDay` a wild hunter goes to SHELTER until the next game
+  day, and a placed one goes to HIDE.
+- **Activity** (D§2.3):
+  - Daylight is from `dayStartTick = round(3600 × nightFraction)` to `7200 − dayStartTick` in the
+    tick of the day. `light.nightFraction` comes from the biome; 0.49 gives 05:53–18:07.
+  - `light: "day" | "night"` comes per kind, and a biome entry may override it (the steppe beetle
+    hunts by day).
+  - The season window is the biome entry's `seasonFromGameDays..seasonToGameDays` against
+    `floor(tick / 7200) % 28`.
+  - The surface temperature gates `activeMinSurfaceC` and `activeMaxSurfaceC` are compared with
+    the biome's constant `climate.temperatureC` until M3.1.
+  - **An inactive hunter goes to SHELTER at its anchor.** The row stays alive and published, with
+    state 4; the client draws it half-faded (D§2.3).
+- **Anchor** (D§2.5):
+  - It is chosen at spawn and again at the start of each active period.
+  - With Q16 probability `trailAnchorFraction`, try up to `anchorAttemptsCount` (16, a format
+    bound) habitat cells drawn uniformly within `trailAnchorSearchCm` of the current anchor.
+    Accept the first cell whose 3 × 3 probe on a 20 cm grid reads own-colony FoodTrail ≥
+    `trailAnchorMinUnits`.
+  - Otherwise, and if no probe hits, use a uniform habitat cell.
+  - Habitat cells are the kind's `habitatKinds`. The jumping spider uses walkable cells next to an
+    `anchorNextToKinds` cell; the beetle's shelter is next to `shelterNextToKinds`.
+  - Names map to `surfaces.json` ids at init. The draws use `PREDATOR_SPAWN` with the animal id as
+    entity.
+- **HIDE:** lasts `hideS` (5 s, the designer's `hideFadeS`), so the client can fade the row out.
+  The row is then freed. This replaces "despawn at lifetime".
+
+### B. Who can die, the founding rule and the colony kill budget (adopted, D§2.1, D§2.2, D§5)
+
+**Rules** (all apply to wild and placed predators, and to the bird):
+
+- **Prey:** a living worker on layer 0, not CARRIED. Never a queen (including the founding queen
+  on the surface), brood, a corpse or anything underground.
+- **No kill within `entranceSafeRadiusCm` (10)** of any entrance of the victim's colony. This is a
+  squared-distance test against at most 16 entrance rows.
+- While the colony's `workersAtAccrual` < `predationMinWorkersCount` (10), **every strike is a
+  miss**. Hunters still stalk, and the miss consequences of §C happen.
+
+**Budget state** lives in the ANIMALS section, which is hashed and saved. It is still version 1,
+since nothing has landed. Per colony row (8 rows, `MAX_COLONIES`), three words:
+
+- `budgetMilli` (i32, never below −2,000);
+- `carry` (0..71);
+- `workersAtAccrual` (u32).
+
+**Accrual:**
+
+- When: in the `population` phase on `tick % 100 === 0`, 72 times a game day (ADR-003 §4).
+- Worker count: the colony's living workers, from the count the colony phase already holds that
+  tick. If no such count exists, PRED-S adds an O(hwm) slot scan at this cadence (about 0.005 ms
+  per tick amortised at 45k slots).
+- Rate: `perWorkerMilli = round(killBudgetPerWorkerPerGameDay × 1000)` (garden 20, forest 20,
+  steppe 25, urban 12), converted at init.
+- Step:
+  `t = workers × perWorkerMilli + carry; budgetMilli += floor(t / 72); carry = t % 72`.
+- Cap: `budgetMilli ≤ workers × perWorkerMilli × killBudgetMaxGameDays + 1000`.
+- While `workers < 10`, nothing accrues and `workersAtAccrual` is stored anyway.
+- Everything is integer arithmetic, below 2^31 for any colony under 100k workers.
+
+**Spending** happens in the `interactions` phase, in the body's §3.1 order (hunters by ascending
+slot, then the bird):
+
+1. The strike draw must hit.
+2. The budget must allow it:
+   - wild hunters and natural birds need `budgetMilli ≥ 1000`;
+   - **placed** hunters and player-dropped birds need `budgetMilli ≥ 1000 − 1000 ×
+     killBudgetOverdrawCount`, which with 2 is `≥ −1000`.
+3. Then a kill costs 1,000.
+
+A placed predator can therefore take the budget to −2,000 (two kills of overdraw). After that,
+every predator misses until accrual has repaid it to 1,000. A failed budget check counts as a
+miss, with alarm and patch. Two extra compares per strike; no determinism or cost issue.
+
+Counters for PR6 (section words, not published): `refusedNearEntranceCum`,
+`refusedSmallColonyCum`, `refusedBudgetCum`.
+
+### C. Alarm, panic and avoidance: one mechanism (replaces §3.1 step 3 and all of §3.2)
+
+The owner said: "victims die; nearby ants lay alarm pheromone and avoid the area for a while".
+
+**The alarm** is the victim's and the escaped ant's own deposit (D§2.4):
+
+- a kill queues `killAlarmUnits` (20) at the victim's position;
+- a miss queues `missAlarmUnits` (10) at the attacked ant's position. The grabbed ant is the
+  nearby ant that lays the alarm.
+
+Both go into the victim colony's Alarm field (type 2, war shape and values; the rule test of §4.1
+stands). **The body's witness deposits are dropped.** No other ant ever deposits alarm, so it
+cannot cascade.
+
+**Panic** (D§2.4) is stateless, with no ant column:
+
+- A living forager on layer 0 whose stronger antenna reading of the own alarm is ≥ `detectUnits`
+  (0.1) turns away from the gradient by `noEntryTurnBam`. That step it skips trail following and
+  keeps its load.
+- The alarm's 8 s half-life ends the panic. `panicFleeS` (10) is the **probe target** that
+  `alarm-probe.test.ts` checks (a forager 3 cm from a kill panics for 5–20 s), not a timer.
+- The body's flee-home switch (RETURN_EMPTY) is dropped. The ant resumes its task, as the designer
+  asks.
+- **Nest hold:** once per tick, in the decision phase, an entrance flag is set if the alarm at any
+  of 8 ring points 20 cm around the entrance reads ≥ `detectUnits`. It is scratch, recomputed
+  before it is read, and not state. While the flag is set, IDLE ants do not leave
+  (`idle.ts`). `panicNestHoldS` (20) is again a probe target, not a timer.
+- The war's RESPOND and sorties never run in predator worlds (they live in toy war scenarios
+  only).
+
+**Bird panic** (D§3.4, "all workers inside panic at landing"): while `BIRD_STATE` is STRIKING, a
+forager inside the disc (a squared-distance test) turns away from the disc centre by
+`noEntryTurnBam`. This is one compare per forager step when no bird is active. There is no
+disc-wide deposit.
+
+**Avoidance** goes into the **existing no-entry field of the victim's colony (type 4)**, not a
+separate source:
+
+- At each kill and each miss, the 3 × 3 field cells around the site receive
+  `deposit = min(avoidNoEntryUnits, max(0, avoidSiteMaxUnits − current))`, which is 4, capped at
+  12. These go through the queued deposits.
+- The ants steer away with today's code (`#noEntryTurn`, `noEntryMinUnits` 0.05,
+  `noEntryTurnBam` 6,000). This costs **no ant-code change and no new field or column**. About
+  210 s is D§2.4's probe, re-measured as PR5.
+
+Why not a separate source: a new field type is a new `PheromoneType`, more chunks from the shared field pool and two more samples per forager step. Each colony owns its no-entry field, so the patches already
+belong to the colony the player controls. **The player's strokes are never lowered or erased:**
+
+- the formula only adds;
+- it stops adding at 12, where a player stroke may stand higher (field maximum 100);
+- there is no erase brush (`intents.ts`, `fields.ts`).
+
+To keep the strokes readable, the no-entry overlay shows the sum, and the client draws a fading
+kill-site marker. The marker comes from new aggregate words `PRED_LAST_KILL_X` and `PRED_LAST_KILL_Y` (§G). Together with
+`PRED_LAST_KILL_TICK` (670), these let the renderer place a marker for `avoidTargetS`. That
+renderer-only marker is how the player tells a predator patch from a stroke. The legend line is
+`overlay.noEntry.predator`, "Also marks where predators struck".
+
+### D. Bird (replaces §2.3)
+
+- **Scheduling** (D§3.4):
+  - At each game-day start in the bird's season, one Q16 draw with `p = visitsPerGameDay`
+    decides whether a visit happens that day.
+  - The start tick is uniform in `[dayStartTick + 300, dayEndTick − 300 − visit length)`.
+  - It is stored in the bird record as `nextVisitTick`, one extra word. A start that falls
+    outside daylight is dropped.
+- **Landing:**
+  - At the start tick, one pass over the surface workers of the player colony counts them into a
+    preallocated Uint16 array per 16 cm environment cell.
+  - Draw uniformly among the 4 fullest cells (ties go to the lower cell index) that are on open
+    ground (not WALL, WATER or TRUNK; in the forest, canopy shade < `maxCanopyShadeFraction` 0.5)
+    and ≥ `minEntranceDistanceCm` (30) from every entrance.
+  - The visit is skipped when fewer than `minAntsCount` (5) workers are inside the disc.
+- **Visit:**
+  - CIRCLING lasts `warningS` (3), STRIKING lasts `visitS` (45), LEAVING lasts `warningS`.
+  - Once per second (10 ticks), every eligible worker inside `radiusCm` (40) is checked with a
+    Q16 draw of `round(killProbPerAntPerS × 65536)` (1,966), keyed by the victim's id. The scan is
+    in ascending slot order.
+  - The kill cap is the biome's `maxKillsPerVisitCount`. The budget and the §B rules apply.
+  - Each kill gets the §C alarm and patch.
+- **Player bird** (D§6.2):
+  - Refused at night (`predator.refused.night`) and while a bird is active.
+  - Refused within `birdCooldownS` (120) after a player-dropped visit ends; a new section word
+    `playerBirdReadyTick` tracks this.
+  - It lands centred on the click and skips the landing rules. Otherwise it uses the biome's
+    radius, duration and cap, and it may overdraw (§B).
+  - **This replaces the body's Q4 default** ("ignoring daylight").
+
+### E. Data, final keys and values
+
+`predators.json` (D§7, renamed only where ADR-005 §3 requires a unit suffix):
+
+| Block | Keys = values |
+| --- | --- |
+| `shared` | `entranceSafeRadiusCm` 10, `predationMinWorkersCount` 10, `killBudgetMaxGameDays` 1, `killBudgetOverdrawCount` 2, `outsideHazardScaleFraction` 0.5, `killAlarmUnits` 20, `missAlarmUnits` 10, `panicFleeS` 10 (probe target), `panicNestHoldS` 20 (probe target), `avoidNoEntryUnits` 4, `avoidPatchCellsCount` 3, `avoidSiteMaxUnits` 12, `avoidTargetS` 210 (probe target), `trailAnchorFraction` 0.5, `trailAnchorSearchCm` 40, `trailAnchorMinUnits` 1, `strikeCheckPeriodTicks` 5, `activeMaxSurfaceC` 45, `hideS` 5 |
+| `shared.alarm` | `field` = `war.json` `alarm.field` (rule test), `detectUnits` 0.1 (rule test: equal to `war.json`) |
+| `shared.player` | `maxAliveCount` 3, `lifetimeGameDays` 0.5 (3,600 ticks = 360 s at 1×), `birdCooldownS` 120 |
+| `kinds[wolf_spider]` | D§3.1: `walkSpeedCmS` 1.5, `sprintSpeedCmS` 8, `detectRadiusCm` 8, `strikeReachCm` 3, `strikeSuccessFraction` 0.5, `strikeCooldownS` 5, `handlingS` 60, **`maxKillsPerGameDay`** 4, `ambushS` 20, `relocateMinCm` 10, `relocateMaxCm` 20, `homeRangeRadiusCm` 50, `light` "day", `activeMinSurfaceC` 10, `habitatKinds` as D§7 |
+| `kinds[jumping_spider]` | D§3.2: `walkSpeedCmS` 1, `strikeReachCm` 4, `detectRadiusCm` 10, `strikeSuccessFraction` 0.6, `strikeCooldownS` 8, `handlingS` 60, `maxKillsPerGameDay` 3, `homeRangeRadiusCm` 30, `light` "day", `activeMinSurfaceC` 10, `anchorNextToKinds` as D§7 |
+| `kinds[ground_beetle]` | D§3.3: `walkSpeedCmS` 2.5, `walkSpeedFedCmS` 1.25, `detectRadiusCm` 1.5, `strikeReachCm` 1.5, `strikeSuccessFraction` 0.4, `strikeCooldownS` 3, `handlingS` 40, `searchAfterKillS` 60, `maxKillsPerGameDay` 3, `homeRangeRadiusCm` 150, `light` "night", `activeMinSurfaceC` 6, `habitatKinds`, `shelterNextToKinds` as D§7 |
+| `kinds[bird]` | D§3.4: `radiusCm` 40, `warningS` 3, `visitS` 45, `killProbPerAntPerS` 0.03, `minEntranceDistanceCm` 30, `minAntsCount` 5, `landingTopCellsCount` 4 |
+
+- Each kind also carries `kindId` (1–4) and a `role` (`hunter` or `areaEvent`).
+- `Fraction` and `Prob` values become Q16 per check. Speeds use cm/s × 409.6, rounded.
+- **Schema maxima** (replace §2.6): `detectRadiusCm` and `strikeReachCm` ≤ 12,
+  `homeRangeRadiusCm` ≤ 250, bird `radiusCm` ≤ 60, `entranceSafeRadiusCm` ≤ 15.
+- **Removed body keys:** `maxLiveCount` (the live cap is the biome's spawn total, ≤ 6 by
+  validator, plus `player.maxAliveCount`), `wanderTurnBam`, `loseRadiusCm`, `scanPeriodTicks`,
+  `killsBeforeRestCount`, `restS`, `rangeCm`, the activity hours, `witness*`, `avoidAboveUnits`,
+  `avoidTurnBam`, `fleeHomeAboveUnits`, `place.*` and `spawn.minEntranceDistanceCm`. Spawn uses
+  the habitat and `entranceSafeRadiusCm`.
+
+**Biome `predators`** becomes an object (D§7), replacing the array of §4.2:
+
+```jsonc
+"predators": { "killBudgetPerWorkerPerGameDay": 0.02,
+  "animals": [ { "animal": "wolf_spider", "densityPerSquareMetreCount": 0.056,
+                 "seasonFromGameDays": 0, "seasonToGameDays": 21, "light": "night" /* optional override */ },
+               { "animal": "bird", "visitsPerGameDay": 0.333, "maxKillsPerVisitCount": 6,
+                 "seasonFromGameDays": 0, "seasonToGameDays": 21, "maxCanopyShadeFraction": 0.5 /* optional */ } ] }
+```
+
+- **Spawn count = `round(density × world area in m²)`.** A rule test pins the result to D§4.1:
+
+  | Biome | Wolf / jumping / beetle | Bird visits per game day, cap |
+  | --- | --- | --- |
+  | garden | 2 / 1 / 2 | 0.333, 6 |
+  | forest_floor | 2 / 0 / 4 | 0.167, 4 |
+  | steppe | 3 / 1 / 2 (day) | 0.5, 8, season 2.33–16.33 |
+  | urban | 0 / 2 (season 0–28) / 1 | 0.25, 4 |
+
+  Budgets: 0.020, 0.020, 0.025, 0.012. A kind with count 0 is left out of the array.
+- **Hash:** §4.5's flag-off substitution now replaces the whole `predators` value with `[]`, the
+  bytes every biome file holds today. There is still no biome `schemaVersion` bump (the block was
+  reserved). With the flag off, every hash is unchanged.
+- **Scenario switch field:** `predatorsSwitch: "on" | "off" | "hidden"` (`x-nohash`; absent means
+  hidden) replaces the boolean `predatorsDefaultFlag`.
+  - `env-garden`, `env-forest`, `env-steppe`, `env-urban`: `"on"`;
+  - every other scenario: hidden, including `env-golden`, `bench-20k-terrain` and the tools
+    scenario `env-predators`.
+  - **The owner's `trail-toy` "off" is shown as hidden-off.** The flag needs a biome, and toy ants
+    are not living workers. Owner item O1.
+- **Outside hazard:** while the flag is on, the ADR-008 §f.1 per-tick hazard is multiplied by
+  `outsideHazardScaleFraction` (0.5, as Q16, in `physiology.ts`). With the flag off, the code path
+  is unchanged.
+
+### F. Place tool (replaces §5 "at apply" and §12 Q2 to Q4)
+
+- **Kinds offered:** all four.
+- **Static refusals** (`validateIntent`):
+  - the flag is off (**the tool is disabled in the UI while the switch is off**; the orchestrator
+    kept this because a flag-off run must stay byte-identical);
+  - an unknown kind;
+  - a position outside the world.
+- **Refusals at apply**, counted in `placeRefusedCum` with a reason word `PRED_PLACE_REFUSED_WHY`
+  (aggregate 673, so the M4 reserve starts at 674):
+  - 1 ground (a blocked cell or water);
+  - 2 limit (`maxAliveCount` 3 placed walking predators);
+  - 3 bird active;
+  - 4 night (birds only);
+  - 5 bird cooldown.
+
+  The client maps these to the D§9.1 refusal strings.
+- **A dropped hunter** is active at once, ignoring hour, season and temperature. Its anchor is the
+  drop point. Its lifetime is `lifetimeGameDays` (3,600 ticks), counted with `bornTick`. Its kills
+  count from the drop, and `maxKillsPerGameDay` reached ends it early (HIDE). It obeys §B,
+  overdraw included.
+- **Inside `entranceSafeRadiusCm`** a drop is accepted, but that predator cannot strike there
+  (D§6.2).
+
+### G. Snapshot words (amends §6.1)
+
+- **Words 670..673:**
+  - 670 `PRED_LAST_KILL_TICK`;
+  - 671 `PRED_LAST_KILL_X`;
+  - 672 `PRED_LAST_KILL_Y`;
+  - 673 `PRED_PLACE_REFUSED_WHY` (the reason of the last refusal);
+  - 674..767 are reserved for M4.
+- **Small-colony hint** (`predator.colonySmall`): word 656 `PRED_ENABLED` becomes a bit field:
+  bit0 enabled, bit1 "player colony below `predationMinWorkersCount`". No extra word.
+- Row word 3's state byte uses the §A states.
+
+### H. One gate list (replaces the §7 rows "`fm predators`" and the budget step of §8)
+
+| Id | What | Where | When it gates |
+| --- | --- | --- | --- |
+| G0 | Legacy hashes unchanged (trail-toy, war-duel, m1-colony, m2-nest save, env-garden); flag-off `env-*` data hashes equal `legacy-canonical.json` | `pnpm check` | PRED-P and PRED-S, from the first commit |
+| G1 | `env-predators` golden, Node and three browsers | `pnpm check`, `@golden` e2e | PRED-S (Node), PRED-E (browsers) |
+| G2 | Save-continue `env-predators` (including during a bird STRIKING phase and with the budget overdrawn) and the pre-predator save fixture loading with the flag off | `pnpm check` | PRED-S |
+| G3 | Zero-allocation row `env-predators` | `pnpm check` | PRED-S |
+| PR5 | Avoidance probe: kill on a steady trail, then measure the time until the trail runs through the site again, **120–300 s**. Also the panic probe (5–20 s) and the nest-hold probe (10–40 s) | `pnpm check` (`alarm-probe.test.ts`, deterministic, one seed) | PRED-S |
+| PR6 | No kill of a queen or brood, underground, inside `entranceSafeRadiusCm`, or below 10 workers: 0 events (unit tests plus the refusal counters over the PR1 runs) | `pnpm check` plus `gate:predators` | PRED-S |
+| PR1–PR4, PR7 | D§8 bands: survival ≥ 16 of 20 with none lost to predation; median workers on/off ≥ 0.85; budget held and ≥ 0.3 × used; predation share bands; 10× against 1× within ± 15 %. Run by `fm predators --seeds 1-20 --game-days 28` on the four `env-*` worlds, flag on against off | `gate:predators` in `pnpm verify` and `full.yml`; **not** in `pnpm check` (about 160 runs of 201,600 ticks) | report-only while PRED-S tunes; **PRED-E turns it into a gate** once it passes. A band the designer moves needs a D§8 edit |
+| B1 | Paired bench `bench-20k-terrain`, flag off then on: target +0.3 ms mean, fails over +1.0 ms | `tools/gate-bench.sh` | PRED-S |
+| B2 | `bench-20k` and `bench-20k-nest` 25 ms gates, hash-identical | existing | unchanged |
+
+The existing emergence, living, war and disease gates stay pinned off, as in §7.
+
+### I. Lane split changes
+
+- **PRED-S** gains:
+  - `idle.ts` (nest hold) and `physiology.ts` (hazard scale), already listed;
+  - the budget in the `population` phase;
+  - `alarm-probe.test.ts`;
+  - the D§8 `fm predators` gate runner.
+
+  It no longer touches the flee-home branch in `ants.ts`. Its `ants.ts` edit is the panic turn and
+  the bird-disc turn only.
+- **PRED-P** writes the §A enums, the §G words and the refusal reasons.
+- **PRED-C:**
+  - the switch is tri-state from `predatorsSwitch`;
+  - the bird button disables itself at night (the client computes the hour from the tick and
+    `nightFraction`, which the client scenario table gains);
+  - the refusal, small-colony and bird-landed strings, the field guide entries
+    (`guide.predator.*`, `guide.behaviour.predatorAlarm.*`) and the kind names come from D§9 with
+    their `TODO(sk-review)` marks;
+  - the overlay legend line.
+- **PRED-R:**
+  - the half-faded SHELTER pose;
+  - the HIDE fade;
+  - the kill-site marker from words 670..672.
+- Order and ownership are otherwise unchanged.
+
+### J. Still for the owner (supersede §12)
+
+| # | Question | Working default |
+| --- | --- | --- |
+| O1 | `trail-toy`: the owner said switch "off" there, which assumes a visible switch | Hidden and off: the toy has no biome and no living workers (D§6.1 agrees for the other legacy worlds) |
+| O2 | The design file's Q1: tool usable with the switch off | No (orchestrator, 2026-12-21). Allowing it would need a separate "predator data loaded" flag bit, so it stays possible later without a format change (bit 1 of `worldFlags` is free) |
+| O3 | D§10.1 Q5: dropped predators limited by the budget after 2 overdraw kills | Kept as designed. A pure sandbox would mean placed kills skip the budget: one branch, no format change |
+| O4 | D§10.1 Q2: *Zodarion* in slice 2 | `AnimalKind` 5 reserved |
+| O5 | D§10.1 Q4: small colonies lose about 1 forager per 1.7 game days at 30 workers | Accepted as designed; PR3's lower bound makes it visible in the report |
+
+Body questions Q5 (tutorial), Q6 (skip stops), Q7 (switch fixed per run), Q8 (placeholder 3D art)
+and Q9 (harder garden, now settled by the 0.5 hazard scale) stand. Q1 is settled (workers only,
+D§2.1). Q2 is settled (360 s, 3 placed). Q3 is O2. Q4 is changed by §D (birds by day only).
