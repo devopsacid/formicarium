@@ -906,3 +906,93 @@ overlay toggles are inside the Layers sheet (closed by default: coach `#btn-laye
 `+`, `-` and `?` are in `#zoom-stack`. The safe rectangle is the free area between `--top-h` and
 `--dock-h` (and `--hud-left/right`); the dock grows with the brush strip and the inspect card, so
 read it live.
+
+## 7. 2026-12 pass (lane design-mobile, 2026-12-21)
+
+A second look at the phone and tablet layout on `main` at `1bebd9b` (3D default, garden world,
+nest detail view), then rebased onto the activity-dock and skip-event lanes. Same method as
+section 0: the Playwright library with `isMobile`, `hasTouch` and device scale 2 (1 on tablets),
+Chromium for the matrix and WebKit for the phone specs; no Playwright or Storybook MCP server in
+the session, and the repo has no Storybook, so the geometry e2e are the regression tests for looks.
+
+Sizes: portrait 320×568, 320×640, 360×640, 375×667, 390×844, 412×915, 430×932; landscape 568×320,
+667×375, 844×390, 932×430; tablet 768×1024, 820×1180, 1024×768, 1180×820. EN and SK, both themes
+on the core sizes. Screens: the default world (3D, founding), `stub:v4` on the surface and in the
+nest view, Brush, Colony, Layers, Menu, Help, Choose a world, Saves, the room card.
+
+### 7.1 Findings, ranked
+
+| # | Severity | Where | Finding | Measured (before) | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | broken | 568×320 and 667×375, nest view | Four tools, Layers and the time controls do not fit one dock row: "Inspect" and "Blueprint" run into each other and the clock leaves the screen | clock at x = 555 to 589 in a 568 px viewport; tool labels wider than their buttons | fixed (7.2 A) |
+| 2 | broken | every phone, 3D view | The zoom stack is nine or ten buttons: a 440 px column on a 390×844 screen (two columns with a hint card), three rows across half of a landscape screen | stack 104×440 at 390×844; 460×104 at 844×390 | fixed (7.2 B, C) |
+| 3 | unreachable | 568×320 and 667×375, nest view | Room chips hide under the zoom rows, which lie across the middle of the view | 2 of 3 chips shown at 568×320, both under `#zoom-stack` | fixed (7.2 C): 3 of 3 |
+| 4 | cramped | 320 to 390 wide, nest view | Four tools share the row in equal parts, so "Blueprint" touches its border while "Pan" has room to spare | "Blueprint" 70 px of text in a 58 px button at 360 | fixed (7.2 A) |
+| 5 | cramped | tablets with a touch screen, nest view | The work rows and the soil key of the Tools panel are 28 px and 22 px high | `#work-task-*` 212×28, `summary` 212×22 at 768×1024 | fixed (7.2 D) |
+| 6 | cramped | 320 wide, time row | "Skip to next event" is a fifth time button: five buttons of 48 px, the gaps and the clock need 324 px of the 304 px row | by arithmetic, before the lane landed | fixed (7.2 E) |
+| 7 | confusing | landscape phones, founding | The story card takes 45 % of the width and most of the free height; with the zoom rows next to it little of the world showed | card 256×183 of a 568×255 free area | better with C (the middle is clear); the card itself is unchanged, see 7.4 |
+| 8 | polish | Choose a world | The scenario tags are 11 px | `.world-tag` 11 px | open, shared component (ui-designer) |
+| 10 | unreachable | 568×320, Brush, founding | The floating brush strip lies under the story card: the pheromone chips cannot be tapped | `#brush-food` under `#founding-hint` | fixed (7.2 C2) |
+| 9 | polish | room chips on touch | A chip is 36×22: it is a marker, the tap goes to the canvas (Inspect) and the keyboard reaches it, so it is not a touch target, but it reads as one | 36×22 | open, see 7.4 |
+
+No horizontal scroll, no console or CSP message and no clipped sheet were found: Colony, Layers,
+Menu, Help, Choose a world, Saves and the room card all keep their header and Close on screen at
+every size, in both languages.
+
+### 7.2 What changed
+
+- **A. The dock never squeezes a label.** Tool buttons take content-sized shares (`flex: 1 1 auto`,
+  48 px minimum) and a label that still cannot fit ends in an ellipsis instead of crossing into its
+  neighbour. With four tools on a portrait phone the labels use `--fs-small`. In band L the dock
+  wraps: tools and time controls share one row where both fit whole (about 700 px and wider, for
+  example 844×390), and the time row drops under the tools on a narrower screen or with longer
+  words (568×320, 667×375). The clock keeps a 6ch width, so the row does not re-flow as the day
+  count grows. Section 2.4's "one row, 56 px" for band L holds from about 700 px.
+- **B. "Angle" folds rotate and tilt.** In the 3D view the stack shows `+`, `−`, Fit, 3D, Angle,
+  the nest switch and `?`. Angle (`#btn-camera`, `aria-pressed`, labelled "Camera angle") swaps
+  the four rotate and tilt buttons in for `+`, `−` and Fit; a second tap swaps back. The stack is
+  seven buttons at most instead of ten, and on a portrait phone the buttons below Angle do not
+  move. The two-finger twist and tilt still work; the buttons stay their visible alternative
+  (WCAG 2.5.1), one tap away. Phones only: tablets and desktops keep all the buttons in the view bar.
+- **C. Landscape: the zoom buttons are columns on the right edge**, under the status chip, two to
+  four per column by the free height, instead of rows across the top. The middle of the view is
+  clear, so the nest's rooms and their chips show.
+- **C2. Landscape: the tool strip is part of the dock.** The brush strip and the blueprint strip
+  (with its Confirm and Discard bar) were floating over the view above the dock, where the story
+  card covered the brush chips at 568×320 and the zoom buttons could end up under the strip. In
+  band L they are now the dock's first row, in flow: the free area shrinks by their height and the
+  zoom columns and the card re-flow above it. A war notice and the battle-end banner still float.
+- **C3. 568×320 tutorial.** With a two-row dock the tip strip reaches the top of the free area,
+  where the folded tracker pill sits. On a screen that is both narrow (below 600 px) and short the
+  pill is hidden while a tip shows and returns when the tip goes.
+- **D. Tablets with a touch screen.** In band D on a coarse pointer the work rows are 44 px high
+  and the soil key's summary is a 44 px target.
+- **E. Skip on a phone.** The Skip button keeps its icon and drops its word below 375 px of width
+  and while a skip runs ("Skipping…" is long; the note above the dock says it in full). Time
+  buttons may narrow to 44 px there. The accessible name is unchanged.
+
+### 7.3 Tests
+
+`e2e/mobile.spec.ts`: "the dock holds four tools and the time row" (six sizes, EN and SK: no cut
+label, no overlap, the clock on screen, one or two rows, 8 px gaps, 44 px targets) and "a tablet
+with a touch screen". `e2e/ui3d.spec.ts`: the phone cases open Angle, check the stack length and
+that it ends above the dock, rotate and tilt, and close it again. The first test of
+`mobile.spec.ts` now allows a two-row dock in band L below 700 px.
+
+### 7.4 Left for later
+
+- **568×320 with a tool strip.** Brush with the story card showing leaves 125 px of view above a
+  195 px dock, and the zoom buttons become one row over the card's title. Everything is reachable,
+  but it is the tightest screen of the matrix; the Blueprint strip is taller still. A compact
+  one-line strip for band L (chips and steppers behind a "More" popover) would be a structure task.
+- **Landscape story card (finding 7).** Options for the owner: (a) keep it as it is; (b) fold it to
+  its title line in band L after a few seconds, as the tutorial tracker already does, with a tap to
+  open. (b) needs behaviour, so it is a mobile-developer task.
+- **Nest framing in band L.** The renderer frames the nest in the whole free rectangle; the
+  floating corners and the card are not part of the insets, so a room can still sit under the card
+  on the left. Counting the card's width as the left inset in band L (as `coveredAtTop` does for
+  band P) is an app change for mobile-developer.
+- **Room chips as touch targets (finding 9)** and **11 px tags (finding 8)** belong to the shared
+  components.
+- Not tested: real devices, iOS Safari itself (the WebKit here is the desktop engine with touch
+  emulation), system font scaling other than through 200 % zoom, screen readers.
