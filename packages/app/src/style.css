@@ -90,9 +90,12 @@ a.button {
   justify-content: center;
   gap: 6px;
   text-wrap: balance;
+  /* a 1 px top light: the control reads as raised without a second colour */
+  box-shadow: inset 0 1px 0 var(--edge-hi);
   transition:
     background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 a.button {
   text-decoration: none;
@@ -100,6 +103,10 @@ a.button {
 button:not([aria-pressed='true'], :disabled):hover,
 a.button:hover {
   background-color: color-mix(in srgb, var(--surface-raised), var(--ink) 10%);
+}
+button:not([aria-pressed='true'], :disabled, .btn-primary, .btn-quiet):active {
+  background-color: color-mix(in srgb, var(--surface-raised), var(--surface-page) 35%);
+  box-shadow: none;
 }
 /* Selected: fill, plus an accent edge and a 3 px inset bar, so the state does not rest on the
    fill contrast alone (bar on the selected fill: 4.40:1 dark, 5.04:1 light). The second px of
@@ -126,10 +133,12 @@ button[aria-pressed='true'] {
   background: transparent;
   border-color: transparent;
   color: var(--ink-muted);
+  box-shadow: none;
 }
 .btn-quiet:not(:disabled):hover {
   color: var(--ink);
   border-color: var(--line);
+  background-color: var(--surface-hover);
 }
 /* Danger: destructive actions (delete a save, abandon a world). */
 .btn-danger {
@@ -148,12 +157,23 @@ summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex: none;
+}
 kbd {
   font: var(--fs-xs) / 1 var(--font-num);
   /* --ink, not --ink-muted: a 12 px chip on a raised or pressed button needs 4.5:1 */
   color: var(--ink);
+  /* a key cap: a faint fill and a heavier bottom edge (sides 3.3:1 or more on a pressed button) */
+  background: color-mix(in srgb, currentcolor 8%, transparent);
   border: 1px solid color-mix(in srgb, currentcolor 60%, transparent);
+  border-bottom-color: color-mix(in srgb, currentcolor 85%, transparent);
   border-radius: var(--r-sm);
+  /* the same box as before the polish: three tools still share one row in SK at 1280 px */
   padding: 1px 3px;
 }
 @media (pointer: coarse) {
@@ -221,6 +241,35 @@ button[aria-pressed='false'] > .swatch {
   background: var(--surface-panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
+}
+/* Desktop: every island over the world has the same lift, so the HUD reads as one layer above
+   the garden (the phone layout docks its bars to the screen edges and keeps them flat). */
+:root[data-band='D']
+  :is(
+    .tool-panel,
+    .debug-readout,
+    .view-bar,
+    .time-bar,
+    .hud-status,
+    .app-menu-button,
+    .colony-drawer,
+    .war-panel,
+    .inspect-card,
+    .founding-banner,
+    .mission,
+    .blueprint-bar
+  ) {
+  box-shadow: var(--shadow-panel);
+}
+/* Scrolling panels: a thin bar in the panel's own tones (it was the browser's grey). */
+.tool-panel,
+.debug-readout,
+.colony-body,
+.modal,
+.app-menu-panel,
+.hud-right > * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 .panel-head {
   display: flex;
@@ -352,17 +401,19 @@ button[aria-pressed='false'] > .swatch {
 .tool-panel .tool-row button {
   flex: 1 1 auto;
 }
+/* A group of the panel is a titled rule, not a box inside the box: the legend sits on the rule
+   at the panel's left edge and the controls get the full width. */
 .tool-panel fieldset {
-  margin: 0;
-  padding: var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-1) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
   display: grid;
   gap: 6px;
   min-width: 0;
 }
 .tool-panel legend {
-  padding: 0 4px;
+  padding: 0 var(--sp-2) 0 0;
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -457,6 +508,20 @@ button[aria-pressed='false'] > .swatch {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   min-width: 14ch; /* fixed width: the speed buttons do not move as the clock text changes */
+}
+/* The day is the caption, the time is the value (hierarchy by weight, not by colour alone). */
+#clock-day {
+  color: var(--ink-muted);
+}
+#clock-time {
+  font-weight: 600;
+}
+/* desktop: a rule sets the read-out apart from the buttons that change it */
+:root[data-band='D'] .time-bar > .clock {
+  align-self: stretch;
+  align-items: center;
+  padding-left: var(--sp-3);
+  border-left: 1px solid var(--line);
 }
 
 /* first-run card, messages and the new-world confirmation (card anatomy, ux-direction 2.4) */

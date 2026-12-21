@@ -27,7 +27,7 @@
   padding: 4px 10px;
   background: var(--surface-panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -48,23 +48,134 @@
 .app-menu-button {
   background: var(--surface-panel);
 }
+/* Desktop top bar: the status chip, the time bar and the menu button are three islands of one
+   family: the same radius, and the chip is as tall as the menu button at the other end. */
+:root[data-band='D'] .hud-status {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--sp-3);
+}
+:root[data-band='D'] .app-menu-button {
+  border-radius: var(--r-lg);
+}
 .app-menu-panel {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
   z-index: 6;
   box-sizing: border-box;
-  width: min(300px, calc(100vw - 16px));
+  width: min(352px, calc(100vw - 16px));
   max-height: calc(100dvh - 72px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: 2px;
+  padding: var(--sp-2);
   background: var(--surface-panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-float);
+}
+/* The desktop menu reads as a menu: commands are quiet rows (fill on hover), settings are
+   label-left / control-right rows with compact segments, and rules separate the three groups
+   (files and worlds, settings, help). The phone sheet (.app-menu-sheet) keeps its own look. */
+.menu-sep {
+  flex: none;
+  width: 100%;
+  height: 0;
+  margin: var(--sp-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.app-menu-sheet .menu-sep {
+  display: none;
+}
+.app-menu-panel .menu-item {
+  width: 100%;
+  padding: 0 var(--sp-2);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.app-menu-panel .menu-item:not([aria-pressed='true'], :disabled):hover {
+  background-color: var(--surface-hover);
+  border-color: var(--line);
+}
+.app-menu-panel .menu-item[aria-pressed='true'] {
+  background: var(--surface-selected);
+  border-color: var(--accent-line);
+  box-shadow:
+    inset 0 0 0 1px var(--accent-line),
+    inset 0 -3px 0 var(--accent-line);
+}
+.app-menu-panel .menu-row {
+  min-height: var(--target);
+  padding: 0 var(--sp-2);
+  gap: var(--sp-1) var(--sp-2);
+}
+.app-menu-panel .menu-row > .seg,
+.app-menu-panel .menu-row > .language {
+  flex: 1 1 100%;
+  justify-content: space-between;
+}
+/* a row that holds only commands (the tutorial) lines its text up with the other commands */
+.app-menu-panel .menu-row:has(> .menu-item:first-child) {
+  padding: 0;
+}
+/* a control ends on the panel's right edge even when a long label (SK) pushes it to its own line */
+.app-menu-panel .seg-buttons {
+  margin-left: auto;
+}
+.app-menu-panel .seg-buttons > button,
+.app-menu-panel .language button {
+  min-height: var(--target-compact);
+  min-width: var(--target-compact);
+  padding: 0 var(--sp-2);
+}
+/* four steps next to their label: tighter padding keeps the row on one line */
+.app-menu-panel [aria-labelledby='menu-scale-label'] .seg-buttons > button {
+  padding: 0 6px;
+}
+.app-menu-panel .language {
+  gap: 0;
+}
+.app-menu-panel .language-label {
+  margin-right: var(--sp-2);
+}
+/* EN | SK joined like the other segments */
+.app-menu-panel .language button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.app-menu-panel .language button:first-of-type {
+  margin-left: 0;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+.app-menu-panel .language button:last-of-type {
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.app-menu-panel .language button[aria-pressed='true'],
+.app-menu-panel .language button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.app-menu-panel #tips-setting label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--target-compact);
+  cursor: pointer;
+}
+/* "Show all tips again" is a small action next to its switch, not a command row */
+.app-menu-panel #tips-setting .menu-item {
+  width: auto;
+  min-height: var(--target-compact);
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+  box-shadow: inset 0 1px 0 var(--edge-hi);
+  font-size: var(--fs-small);
 }
 .menu-item {
   justify-content: flex-start;
@@ -100,10 +211,13 @@
 .mission-slot {
   position: absolute;
   top: 8px;
-  left: 288px;
+  /* right of the Tools panel at every width: the panel is --left-w wide (it was a fixed 288 px,
+     which put the slot 8 px under the panel from 1440 px up) */
+  --slot-left: calc(var(--left-w) + 2 * var(--gutter) + var(--sp-2));
+  left: var(--slot-left);
   z-index: 1;
   width: clamp(260px, 28vw, 360px);
-  max-width: calc(100% - 304px);
+  max-width: calc(100% - var(--slot-left) - 2 * var(--gutter));
   max-height: calc(100% - 16px);
   overflow-y: auto;
   display: flex;

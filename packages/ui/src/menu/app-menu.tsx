@@ -109,6 +109,7 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
       >
         {t('world.menu')}
       </button>
+      <hr class="menu-sep" />
       <div class="menu-row">
         <LanguageSwitch keepFocus />
       </div>
@@ -244,6 +245,7 @@ export function AppMenu(props: { state: HudState; store: HudStore; handlers: Men
           </button>
         </div>
       )}
+      <hr class="menu-sep" />
       <button
         type="button"
         id="menu-help"

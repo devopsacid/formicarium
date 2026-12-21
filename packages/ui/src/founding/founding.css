@@ -20,6 +20,12 @@
   margin: 0;
   font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
 }
+/* .mission-head (guide.css) pads its own left edge; in this card the card pads, so the phase
+   title starts on the same left edge as the hint under it */
+.founding-banner > .founding-head {
+  padding: 0;
+  min-height: var(--target-compact);
+}
 .founding-count {
   color: var(--ink-muted);
   font-size: var(--fs-sm);
@@ -41,13 +47,21 @@
 }
 /* the field-guide tag (ux-direction 2.4) */
 .guide-note .guide-tag {
-  margin-right: 6px;
+  flex: none;
+  margin-right: var(--sp-2);
   padding: 0 6px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
+  color: var(--ink);
   font: 600 var(--fs-xs) / 1.5 var(--font-label);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+/* the note opens under a rule, as a quoted page of the field guide */
+.guide-note[open] > p {
+  padding-left: var(--sp-2);
+  border-left: 2px solid var(--line);
+  color: var(--ink);
 }
 .guide-note p {
   margin: 4px 0 0;

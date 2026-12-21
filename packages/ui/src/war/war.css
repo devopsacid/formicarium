@@ -63,7 +63,7 @@
 .war-toggle-meta {
   margin-left: auto;
   color: var(--ink-muted);
-  font-size: var(--fs-xs);
+  font: 400 var(--fs-small) / var(--lh-tight) var(--font-ui);
 }
 .war-body {
   overflow-y: auto;

@@ -45,6 +45,11 @@
 .colony-drawer[data-open='true'] {
   width: var(--colony-w);
 }
+/* While the founding activity card is docked under it, the collapsed chip takes the column's
+   width: the right column then has one left and one right edge (the count ends at the right). */
+.hud-right:has(> .founding-banner) > .colony-drawer[data-open='false'] {
+  width: var(--colony-w);
+}
 .colony-toggle {
   flex: none;
   min-height: var(--target-dense);
@@ -57,7 +62,7 @@
 .colony-toggle-meta {
   margin-left: auto;
   color: var(--ink-muted);
-  font-size: var(--fs-xs);
+  font: 400 var(--fs-small) / var(--lh-tight) var(--font-ui);
 }
 .colony-toggle-title {
   font: 600 var(--fs-lg) / var(--lh-tight) var(--font-label);
