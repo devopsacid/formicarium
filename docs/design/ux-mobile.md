@@ -956,7 +956,9 @@ every size, in both languages.
   (WCAG 2.5.1), one tap away. Phones only: tablets and desktops keep all the buttons in the view bar.
 - **C. Landscape: the zoom buttons are columns on the right edge**, under the status chip, two to
   four per column by the free height, instead of rows across the top. The middle of the view is
-  clear, so the nest's rooms and their chips show.
+  clear, so the nest's rooms and their chips show. The columns come from `writing-mode: vertical-rl`
+  on a wrapping flex row (buttons stay horizontal): a `wrap-reverse` flex column was laid outside
+  the right edge by WebKit and a column-flow grid got the wrong width in Chromium.
 - **C2. Landscape: the tool strip is part of the dock.** The brush strip and the blueprint strip
   (with its Confirm and Discard bar) were floating over the view above the dock, where the story
   card covered the brush chips at 568×320 and the zoom buttons could end up under the strip. In
