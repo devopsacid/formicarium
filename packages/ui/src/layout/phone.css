@@ -255,7 +255,8 @@
   gap: var(--phone-gap);
 }
 :root:is([data-band='P'], [data-band='L']) .dock .time-controls button {
-  flex: 1 1 0;
+  /* content-sized shares: Pause and Skip need more than 1x */
+  flex: 1 1 auto;
   min-width: var(--target);
   padding: 0 var(--sp-1);
 }
@@ -713,12 +714,14 @@
 }
 
 /* ---- "Skip to next event" in the dock (2026-12 pass): five time buttons and the clock share
-   the row. On a narrow phone, and while a skip runs ("Skipping..." is long; the note above the
-   dock says it in full), the button is its icon; the accessible name stays. ---- */
+   the row. On a portrait phone the button is its icon (the Slovak word alone is 68 px), and so it
+   is in landscape while a skip runs ("Skipping..." is long; the note above the dock says it in
+   full). The accessible name stays. ---- */
 :root:is([data-band='P'], [data-band='L']) .dock .btn-skip {
   gap: var(--sp-1);
 }
-:root:is([data-band='P'], [data-band='L']) .dock .btn-skip[aria-pressed='true'] .skip-label {
+:root[data-band='P'] .dock .btn-skip .skip-label,
+:root[data-band='L'] .dock .btn-skip[aria-pressed='true'] .skip-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -726,17 +729,17 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@media (max-width: 374px) {
-  :root[data-band='P'] .dock .btn-skip .skip-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  :root[data-band='P'] .dock .time-controls button {
-    min-width: 44px;
+/* the narrowest phones (320 px): five 48 px buttons fill the row, so the clock moves to the middle
+   of the top strip, between Menu and the status chip */
+@media (max-width: 349px) {
+  :root[data-band='P'] .dock-time-row:has(.btn-skip) .clock {
+    position: fixed;
+    top: calc(var(--gutter-t) + (var(--target) - 2.4em) / 2);
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 0;
+    align-items: center;
+    pointer-events: none;
   }
 }
 

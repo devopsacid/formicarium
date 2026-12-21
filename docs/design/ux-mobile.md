@@ -967,9 +967,14 @@ every size, in both languages.
   pill is hidden while a tip shows and returns when the tip goes.
 - **D. Tablets with a touch screen.** In band D on a coarse pointer the work rows are 44 px high
   and the soil key's summary is a 44 px target.
-- **E. Skip on a phone.** The Skip button keeps its icon and drops its word below 375 px of width
-  and while a skip runs ("Skipping…" is long; the note above the dock says it in full). Time
-  buttons may narrow to 44 px there. The accessible name is unchanged.
+- **E. Skip on a phone.** Time buttons take content-sized shares (Pause and Skip need more than
+  1×). On a portrait phone the Skip button is its icon: the Slovak word alone is 68 px and does
+  not fit five buttons and the clock below about 400 px. In landscape it keeps its word and
+  drops it while a skip runs ("Skipping…" is long; the note above the dock says it in full). On
+  the narrowest phones (below 350 px) five 48 px buttons fill the row, so the clock moves to the
+  middle of the top strip, between Menu and the status chip. The accessible name is unchanged.
+  Checked with a mock of the button's markup at 320 to 932 px in both languages, idle and
+  running, before the skip-event lane landed.
 
 ### 7.3 Tests
 
