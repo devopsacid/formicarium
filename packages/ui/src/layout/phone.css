@@ -755,6 +755,16 @@
   }
 }
 
+/* the skip note floats over the map above the dock (skip.css). It must not lie on the zoom
+   buttons: in portrait the stack rises by a two-line note while one shows; in landscape, where
+   the height is short, the note keeps to the left of the zoom columns (four columns at most) */
+:root[data-band='P']:has(.dock .skip-note:not([hidden])) .zoom-stack {
+  bottom: calc(var(--phone-gap) * 2 + 2.6 * var(--fs-small) + 10px);
+}
+:root[data-band='L'] .dock .time-bar .skip-note {
+  right: calc(var(--gutter-r) + 4 * (var(--target) + var(--phone-gap)) + var(--sp-6));
+}
+
 /* ---- a tablet with a touch screen (band D, coarse pointer): the dense rows of the nest panel
    grow to the 44 px touch target (2026-12 pass) ---- */
 @media (pointer: coarse) {

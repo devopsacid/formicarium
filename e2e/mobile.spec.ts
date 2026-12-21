@@ -1026,3 +1026,52 @@ test.describe('a tablet with a touch screen (2026-12 pass)', () => {
     await ctx.close();
   });
 });
+
+test.describe('the skip note and the zoom buttons (2026-12 pass)', () => {
+  test.setTimeout(120_000);
+  for (const d of [
+    { w: 320, h: 640 },
+    { w: 390, h: 844 },
+    { w: 568, h: 320 },
+    { w: 844, h: 390 },
+  ]) {
+    for (const lang of ['en', 'sk'] as const) {
+      test(`${d.w}x${d.h} ${lang}: the note is on screen and on no button`, async ({
+        browser,
+        browserName,
+      }) => {
+        test.skip(browserName === 'firefox', 'Firefox cannot emulate a touch device');
+        const { ctx, page } = await device(browser, browserName, d, { lang });
+        await ready(page, '/?scenario=m2-founding&seed=5');
+        const skip = page.locator('#btn-skip');
+        test.skip((await skip.count()) === 0, 'this build has no Skip control');
+        await pauseSim(page); // the queen keeps waiting for a site, so the skip is blocked
+        await expect(skip).toHaveAttribute('aria-disabled', 'true');
+        await skip.click({ force: true }); // aria-disabled: Playwright would wait for "enabled"
+        await expect(page.locator('#skip-note')).toBeVisible();
+        const hits = await page.evaluate(() => {
+          const n = (document.getElementById('skip-note') as HTMLElement).getBoundingClientRect();
+          const out: string[] = [];
+          if (n.left < -0.5 || n.top < -0.5 || n.right > innerWidth + 0.5) out.push('note outside');
+          for (const b of document.querySelectorAll<HTMLElement>(
+            '.zoom-stack > button, .hud-top button, .dock-row button',
+          )) {
+            const r = b.getBoundingClientRect();
+            if (r.width === 0) continue;
+            if (
+              n.left < r.right - 0.5 &&
+              r.left < n.right - 0.5 &&
+              n.top < r.bottom - 0.5 &&
+              r.top < n.bottom - 0.5
+            )
+              out.push(b.id);
+          }
+          return out;
+        });
+        expect(hits).toEqual([]);
+        expect(await outsideViewport(page)).toEqual([]);
+        await ctx.close();
+      });
+    }
+  }
+});

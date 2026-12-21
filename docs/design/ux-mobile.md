@@ -976,7 +976,11 @@ every size, in both languages.
   the narrowest phones (below 350 px) five 48 px buttons fill the row, so the clock moves to the
   middle of the top strip, between Menu and the status chip. The accessible name is unchanged.
   Checked with a mock of the button's markup at 320 to 932 px in both languages, idle and
-  running, before the skip-event lane landed.
+  running, and then on a trial merge with the skip-event lane (the real button and note, Chromium
+  and WebKit) before that lane landed. The note floats over the map above the dock, full width,
+  which put it on the lower zoom buttons: in portrait the zoom stack now rises by a two-line
+  note while one shows, and in landscape the note keeps to the left of the zoom columns. With
+  Skip the surface dock at 568×320 (and at 667×375 in Slovak) is two rows.
 
 ### 7.3 Tests
 
