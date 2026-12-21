@@ -916,9 +916,7 @@ export function Hud(props: { store: HudStore; handlers: HudHandlers } & HudExtra
         {!fatal && (
           <div class="mission-slot" id="mission-slot">
             {props.mission?.()}
-            {phone && (
-              <FoundingBanner state={state} store={store} handlers={foundingHandlers} />
-            )}
+            {phone && <FoundingBanner state={state} store={store} handlers={foundingHandlers} />}
           </div>
         )}
         <div class="hud-right">
