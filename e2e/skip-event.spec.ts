@@ -55,6 +55,30 @@ async function skipToTenWorkers(page: Page): Promise<void> {
   expect(said).toContain('reached 10 workers');
 }
 
+/** The note is on screen, clear of the skip button, and the button is a 44 px touch target on phones. */
+async function expectNoteAndTarget(page: Page, tag: string): Promise<void> {
+  const view = page.viewportSize() as { width: number; height: number };
+  type Box = { x: number; y: number; width: number; height: number };
+  const n = (await note(page).boundingBox()) as Box;
+  const b = (await skip(page).boundingBox()) as Box;
+  expect(n.x).toBeGreaterThanOrEqual(0);
+  expect(n.x + n.width).toBeLessThanOrEqual(view.width);
+  expect(n.y).toBeGreaterThanOrEqual(0);
+  expect(n.y + n.height).toBeLessThanOrEqual(view.height);
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(view.width);
+  expect(b.y + b.height).toBeLessThanOrEqual(view.height);
+  if (tag === 'desktop') {
+    expect(n.y).toBeGreaterThanOrEqual(b.y + b.height - 1); // a row below the buttons
+  } else {
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    // portrait: the note floats above the dock; landscape: it sits left of the button in the chip
+    if (tag === 'phone') expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
+    else expect(n.x + n.width).toBeLessThanOrEqual(b.x + 1);
+  }
+}
+
 test.describe('skip to the next event', () => {
   test.setTimeout(240_000);
 
@@ -158,6 +182,7 @@ test.describe('skip to the next event', () => {
     for (const size of [
       { tag: 'desktop', width: 1280, height: 800 },
       { tag: 'phone', width: 390, height: 844 },
+      { tag: 'landscape', width: 568, height: 320 },
     ] as const) {
       test(`screenshots: ${size.tag} ${scheme}`, async ({ page }) => {
         test.skip(SHOTS === undefined, 'set SKIP_SHOTS=<dir>');
@@ -167,7 +192,7 @@ test.describe('skip to the next event', () => {
         await landed(page, true);
         await skip(page).click({ force: true }); // blocked: the note says why
         await expect(note(page)).toContainText('nest site');
-        await expectNoteAndTarget(page, size.tag === 'phone');
+        await expectNoteAndTarget(page, size.tag);
         await page.screenshot({ path: `${SHOTS}/${size.tag}-${scheme}-blocked.png` });
         await pickSite(page);
         await skipOnce(page);
