@@ -2,8 +2,10 @@
  * Food pile shapes of the 3D view (palette P2): sugar is a low dome, prey a low four-sided
  * pyramid whose footprint is a diamond (the 2D marker's rotated square). Both are unit shapes (the
  * instance matrix scales them by the pile's radius in cm), with the P2 rim baked in as vertex
- * colours: a light band round the base, then the fill colour shaded by height or by face. One
- * geometry per kind makes one draw call per kind; the colours are rewritten on a theme change.
+ * colours: a band round the base in the rim colour, then the fill colour with a baked light from
+ * the upper left. The dome reads as a drop of syrup (smooth, one glint), the pyramid as a banded
+ * shell with six legs, a dead beetle (environments-art.md section 3a). One geometry per kind makes
+ * one draw call per kind; the colours are rewritten on a theme change.
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 
@@ -11,7 +13,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 export const PYRAMID_REACH = 1.15;
 /** Dome and pyramid heights as a share of the footprint radius: both are low. */
 export const DOME_HEIGHT = 0.5;
-export const PYRAMID_HEIGHT = 0.62;
+export const PYRAMID_HEIGHT = 0.5;
 /** The skirt hangs below the base so a pile on a slope does not float. */
 const SKIRT = 0.3;
 const DOME_SEGMENTS = 24;
@@ -76,38 +78,83 @@ function sweep(n: number, corner: (j: number, s: number) => [number, number], ri
 /** Colour attribute of a dome or pyramid (kept in step with the palette by `paintPileGeometry`). */
 export type PileKind = 'dome' | 'pyramid';
 
+/** Baked light of the pile shapes: from the upper left of the map, as the terrain's sun. */
+const LIGHT: readonly [number, number, number] = [-0.42, 0.42, 0.8];
+/** The glint on the sugar drop sits where the surface faces half-way between light and eye. */
+const GLINT: readonly [number, number, number] = [-0.3, 0.3, 0.9];
+const DOME_STEPS = [28, 44, 58, 70, 80];
+
+const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+const WHITE: Rgb = [1, 1, 1];
+
 function rings(kind: PileKind, rim: number, fill: number): Ring[] {
   const rimC = linear(rim);
   const skirt = linear(fill, 0.45);
   if (kind === 'dome') {
-    // profile r = cos a, z = H sin a; the rim covers the lowest band
+    // a drop of syrup: profile r = cos a, z = H sin a; the rim covers the lowest band, the body is
+    // lit from the upper left and carries one glint
     const at = (deg: number): Pick<Ring, 's' | 'z'> => {
       const a = (deg * Math.PI) / 180;
       return { s: Math.cos(a), z: DOME_HEIGHT * Math.sin(a) };
     };
-    const body = (deg: number): Rgb => linear(fill, 0.72 + 0.28 * Math.sin((deg * Math.PI) / 180));
+    const body =
+      (deg: number) =>
+      (j: number): Rgb => {
+        const a = (deg * Math.PI) / 180;
+        const az = ((j + 0.5) / DOME_SEGMENTS) * Math.PI * 2;
+        // normal of the squashed sphere at this facet
+        let nx = Math.cos(a) * Math.cos(az) * DOME_HEIGHT;
+        let ny = Math.cos(a) * Math.sin(az) * DOME_HEIGHT;
+        let nz = Math.sin(a);
+        const l = Math.hypot(nx, ny, nz);
+        nx /= l;
+        ny /= l;
+        nz /= l;
+        const lit = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+        const g = Math.max(0, nx * GLINT[0] + ny * GLINT[1] + nz * GLINT[2]);
+        // a drop is translucent: darkest just under the glint, glowing on the side away from the
+        // light where it gathers it (the caustic), strongest low on the drop
+        const away = Math.max(0, -(nx * LIGHT[0] + ny * LIGHT[1])) * Math.cos(a);
+        const base = mixRgb(linear(fill, 0.62 + 0.36 * lit), WHITE, 0.42 * away);
+        return mixRgb(base, WHITE, g > 0.99 ? 0.85 : g > 0.972 ? 0.3 : 0);
+      };
     const rimEnd = 1 - RIM;
     const a0 = (Math.acos(rimEnd) * 180) / Math.PI;
-    const steps = [a0, 50, 70];
+    const steps = [a0, ...DOME_STEPS];
     const out: Ring[] = [
       { s: 1, z: -SKIRT, c: () => skirt },
       { ...at(0), c: () => rimC },
     ];
     steps.forEach((deg, i) => {
       const next = steps[i + 1] ?? 90;
-      const shade = body((deg + next) / 2);
-      out.push({ ...at(deg), c: () => shade });
+      out.push({ ...at(deg), c: body((deg + next) / 2) });
     });
-    out.push({ ...at(90), c: () => rimC });
+    out.push({ ...at(90), c: body(90) });
     return out;
   }
-  // pyramid: four faces shaded by direction (a fixed light from the north-west)
-  const face = [0.92, 0.78, 0.64, 0.86];
+  // prey: a diamond shell in bands, like the plates of a dead beetle or woodlouse; four faces
+  // shaded by direction (the same light), alternate bands a little darker
+  const face = [0.74, 1.0, 0.9, 0.62];
   const inner = 1 - RIM;
+  const band =
+    (k: number) =>
+    (j: number): Rgb =>
+      linear(fill, (face[j % 4] as number) * (k % 2 === 0 ? 1 : 0.8));
+  // the shell bulges: scale s and height z of each ring
+  const shell: readonly (readonly [number, number])[] = [
+    [inner, PYRAMID_HEIGHT * 0.2],
+    [0.66, PYRAMID_HEIGHT * 0.56],
+    [0.44, PYRAMID_HEIGHT * 0.8],
+    [0.22, PYRAMID_HEIGHT * 0.94],
+  ];
   return [
     { s: 1, z: -SKIRT, c: () => skirt },
     { s: 1, z: 0, c: () => rimC },
-    { s: inner, z: PYRAMID_HEIGHT * RIM, c: (j) => linear(fill, face[j % 4] as number) },
+    ...shell.map(([sc, z], k) => ({ s: sc, z, c: band(k) })),
     { s: 0, z: PYRAMID_HEIGHT, c: () => rimC },
   ];
 }
@@ -128,9 +175,70 @@ export function buildDome(rim: number, fill: number): BufferGeometry {
   return sweep(DOME_SEGMENTS, domeCorner, rings('dome', rim, fill));
 }
 
-/** A unit pyramid: diamond footprint reaching `PYRAMID_REACH`, height `PYRAMID_HEIGHT`. */
+/**
+ * Legs of the prey shape, lying just above the ground (z `LEG_Z`): three jointed legs from each
+ * side of the diamond (two thin triangles each), a small head past the east corner and two feelers.
+ * Each entry is a triangle: root a, root b and the tip, as x, y.
+ */
+export const LEG_Z = 0.03;
+/** Legs and head are the fill colour this much darker: burnt brown on paper and on night soil. */
+export const LEG_SHADE = 0.5;
+type Tri = readonly [number, number, number, number, number, number];
+const LEGS: readonly Tri[] = (() => {
+  const out: Tri[] = [];
+  const edgeY = (x: number): number => PYRAMID_REACH - Math.abs(x);
+  // a leg is two thin triangles: from the shell out to the knee, then back and out to the foot
+  for (const side of [1, -1])
+    for (const [x, kneeX, footX] of [
+      [0.66, 0.84, 1.08],
+      [0.3, 0.32, 0.22],
+      [-0.34, -0.5, -0.86],
+    ] as const) {
+      const w = 0.06;
+      const y0 = edgeY(x) * 0.94;
+      const kneeY = edgeY(x) + 0.24;
+      const footY = edgeY(x) + 0.44;
+      out.push([x - w, side * y0, x + w, side * y0, kneeX, side * kneeY]);
+      out.push([kneeX - w, side * kneeY, kneeX + w, side * kneeY, footX, side * footY]);
+    }
+  // the head: a small flat kite past the east corner, and two feelers
+  const hx = PYRAMID_REACH;
+  out.push([hx - 0.16, 0.2, hx - 0.16, -0.2, hx + 0.26, 0]);
+  for (const side of [1, -1])
+    out.push([hx + 0.12, side * 0.1, hx + 0.2, side * 0.03, hx + 0.52, side * 0.3]);
+  return out;
+})();
+
+/**
+ * A unit pyramid: diamond footprint reaching `PYRAMID_REACH`, height `PYRAMID_HEIGHT`, plus the
+ * legs and head (the fill colour darkened: the pale rim of the dark theme made them look like sparks).
+ */
 export function buildPyramid(rim: number, fill: number): BufferGeometry {
-  return sweep(4, pyramidCorner, rings('pyramid', rim, fill));
+  const body = sweep(4, pyramidCorner, rings('pyramid', rim, fill));
+  const bp = body.getAttribute('position').array as Float32Array;
+  const bc = body.getAttribute('color').array as Float32Array;
+  const pos = new Float32Array(bp.length + LEGS.length * 9);
+  const col = new Float32Array(pos.length);
+  pos.set(bp);
+  col.set(bc);
+  const c = linear(fill, LEG_SHADE);
+  let o = bp.length;
+  for (const l of LEGS)
+    for (let v = 0; v < 3; v++) {
+      pos[o] = l[v * 2] as number;
+      pos[o + 1] = l[v * 2 + 1] as number;
+      pos[o + 2] = LEG_Z;
+      col[o] = c[0];
+      col[o + 1] = c[1];
+      col[o + 2] = c[2];
+      o += 3;
+    }
+  body.dispose();
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('color', new BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** Rewrite the colours of `geo` in place for a new palette (no new buffers). */

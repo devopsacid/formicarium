@@ -8,7 +8,8 @@
 import type { TerrainObject } from '@formicarium/protocol';
 import { propColor } from '@formicarium/render/terrain-colors';
 import type { CanvasTheme } from '@formicarium/render/tokens';
-import { PROP_MESHES, keepProp, propMeshOf } from '../props.ts';
+import { PROP_MESHES, keepMesh, propMeshFor } from '../props.ts';
+import { fixtureColor } from './block-colors.ts';
 
 /** Albedo spread per object: +-this share of brightness, from the object's `variant` byte. */
 export const PROP_TINT_SPREAD = 0.09;
@@ -33,13 +34,13 @@ export function fillPropTints(
   counts.fill(0);
   for (let i = 0; i < objects.length; i++) {
     const obj = objects[i] as TerrainObject;
-    const mesh = propMeshOf(obj.kind);
-    if (mesh === null || !keepProp(i, density)) continue;
+    const mesh = propMeshFor(obj, biome);
+    if (mesh === null || !keepMesh(mesh, i, density)) continue;
     const k = PROP_MESHES.indexOf(mesh);
     const arr = out[k] as Float32Array;
     const n = counts[k] as number;
     if ((n + 1) * 3 > arr.length) continue;
-    const c = propColor(theme, biome, obj.kind);
+    const c = fixtureColor(theme, mesh) ?? propColor(theme, biome, obj.kind);
     const f = 1 + PROP_TINT_SPREAD * (((obj.variant & 255) / 255) * 2 - 1);
     arr[n * 3] = toLinear(((c >> 16) & 255) * f);
     arr[n * 3 + 1] = toLinear(((c >> 8) & 255) * f);

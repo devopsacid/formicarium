@@ -103,6 +103,8 @@ import {
   sliceFrameOf,
 } from './slice.ts';
 import { CELL_CM, TerrainPlanes } from './terrain-planes.ts';
+import { blockColors } from './art/block-colors.ts';
+import { moundViewScale } from './art/lighting.ts';
 import { TerrainLayer, makeSharedUniforms } from './terrain-layer.ts';
 
 export type FallbackReason = 'context-lost' | 'slow';
@@ -1218,9 +1220,11 @@ export class Renderer3D implements ViewRenderer {
   private updateDecor(nowMs: number): void {
     const w = this.world;
     const pxPerCm = this.pxPerCm();
-    const key = `${Math.round(Math.log2(Math.max(pxPerCm, 1e-3)) * 4)}|${w === null ? 0 : w.piles.length}|${w === null ? 0 : w.entrances.length}`;
+    const biome = this.store.info?.biomeIndex ?? 0;
+    const key = `${Math.round(Math.log2(Math.max(pxPerCm, 1e-3)) * 4)}|${w === null ? 0 : w.piles.length}|${w === null ? 0 : w.entrances.length}|${biome}`;
     if (w !== null && key !== this.decorKey) {
       this.decorKey = key;
+      this.decor.setMoundLook(blockColors(this.theme, biome).soilSub, moundViewScale(biome));
       this.decor.setWorld(
         w,
         (x, y) => this.groundZAt(x, y),

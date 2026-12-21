@@ -285,6 +285,119 @@ export function wallSoup(): PropSoup {
   return s;
 }
 
+/**
+ * Plant clump: nine broad leaves arching outwards and five shorter ones standing in the middle,
+ * each a kite of two triangles, dark at the base and light at the tip (a fern or a rosette).
+ */
+export function frondSoup(): PropSoup {
+  const s = soup();
+  const leaf = (a: number, reach: number, top: number, w: number, tone: number): void => {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const at = (r: number, side: number, z: number): V3 => [
+      ca * r - sa * side,
+      sa * r + ca * side,
+      z,
+    ];
+    const base = at(0.06, 0, 0.02);
+    const l = at(reach * 0.55, w, top);
+    const r = at(reach * 0.55, -w, top);
+    const tip = at(reach, 0, top * 0.62);
+    const up = (v: V3): V3 => {
+      const x = ca * 0.45 + v[0] * 0.1;
+      const y = sa * 0.45 + v[1] * 0.1;
+      const k = Math.hypot(x, y, 0.88);
+      return [x / k, y / k, 0.88 / k];
+    };
+    vert(s, base, up(base), 0.55 * tone);
+    vert(s, r, up(r), 0.95 * tone);
+    vert(s, l, up(l), 1.02 * tone);
+    vert(s, l, up(l), 1.02 * tone);
+    vert(s, r, up(r), 0.95 * tone);
+    vert(s, tip, up(tip), 1.22 * tone);
+  };
+  for (let i = 0; i < 9; i++)
+    leaf(
+      (i / 9) * Math.PI * 2 + rnd(i + 5) * 0.4,
+      0.78 + 0.22 * rnd(i + 61),
+      0.55 + 0.25 * rnd(i + 83),
+      0.2,
+      i % 2 === 0 ? 1 : 0.86,
+    );
+  for (let i = 0; i < 5; i++)
+    leaf((i / 5) * Math.PI * 2 + 0.3, 0.42, 0.85 + 0.15 * rnd(i + 7), 0.13, 1.08);
+  return s;
+}
+
+/** Shade factors that turn the planter's terracotta instance colour into olive leaves. */
+const LEAF_ON_POT: V3 = [0.5, 1.22, 0.7];
+
+/**
+ * Planter: a terracotta pot (tapered, with a thick rim and dark soil) holding a rounded bush. One
+ * mesh, one instance colour (the pot's); the bush carries the factors that make it olive.
+ */
+export function planterSoup(): PropSoup {
+  const s = soup();
+  const sides = 10;
+  const potTop = 0.42;
+  tube(
+    s,
+    'z',
+    [
+      [0, 0.64, 0],
+      [potTop - 0.07, 0.8, 0],
+      [potTop - 0.07, 0.88, 0],
+      [potTop, 0.88, 0],
+    ],
+    sides,
+    (_i, r) => (r >= 1 ? 1.12 : 0.82 + 0.16 * r),
+  );
+  cap(s, 'z', potTop - 0.02, 0.84, sides, 1, 0.5, 0.56);
+  const ico = new IcosahedronGeometry(1, 1);
+  const pos = ico.getAttribute('position');
+  const keyed = (i: number): V3 => {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const key = Math.round(x * 89) * 6151 + Math.round(y * 89) * 193 + Math.round(z * 89);
+    const k = 0.8 + 0.3 * rnd(key);
+    return [x * k * 0.92, y * k * 0.92, 0.7 + z * k * 0.3];
+  };
+  const tone = (v: V3): V3 => {
+    const g = 0.84 + 0.5 * (v[2] - 0.4);
+    return [LEAF_ON_POT[0] * g, LEAF_ON_POT[1] * g, LEAF_ON_POT[2] * g];
+  };
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = keyed(i);
+    const b = keyed(i + 1);
+    const c = keyed(i + 2);
+    flatTri(s, a, b, c, tone(a), tone(b), tone(c));
+  }
+  ico.dispose();
+  return s;
+}
+
+/** Drum: a round blocker (the courtyard's bin or bench): a 12-sided cylinder, lighter band, inset lid. */
+export function drumSoup(): PropSoup {
+  const s = soup();
+  const sides = 12;
+  tube(
+    s,
+    'z',
+    [
+      [0, 1, 0],
+      [0.06, 0.96, 0],
+      [0.86, 0.96, 0],
+      [0.9, 1.03, 0],
+      [1, 1.03, 0],
+    ],
+    sides,
+    (_i, r) => (r === 0 ? 0.7 : r >= 3 ? 1.15 : 0.84 + 0.1 * r),
+  );
+  cap(s, 'z', 0.97, 1, sides, 1, 0.74, 0.9);
+  return s;
+}
+
 export function propSoup(mesh: PropMesh): PropSoup {
   switch (mesh) {
     case 'stone':
@@ -299,6 +412,12 @@ export function propSoup(mesh: PropMesh): PropSoup {
       return tuftSoup();
     case 'wall':
       return wallSoup();
+    case 'frond':
+      return frondSoup();
+    case 'planter':
+      return planterSoup();
+    case 'drum':
+      return drumSoup();
   }
 }
 
@@ -316,6 +435,6 @@ export function createPropMaterial(mesh: PropMesh): MeshLambertMaterial {
   return new MeshLambertMaterial({
     side: DoubleSide,
     vertexColors: true,
-    flatShading: mesh === 'stone' || mesh === 'wall',
+    flatShading: mesh === 'stone' || mesh === 'wall' || mesh === 'planter',
   });
 }

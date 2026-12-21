@@ -72,6 +72,23 @@ describe('DecorLayer piles', () => {
     expect(scaleOf(inside(d).sugar, 0).x).toBeCloseTo(3 / 4, 4);
   });
 
+  it('draws a crater round each surface entrance: real size up close, a flat apron far out', () => {
+    const d = new DecorLayer(false);
+    const mounds = (): InstancedMesh => (d as unknown as { mounds: InstancedMesh }).mounds;
+    d.setMoundLook(0x8a6a48, 2);
+    d.setWorld(world([]), flatZ, 8, () => 1);
+    expect(mounds().count).toBe(1);
+    // 8 px per cm: the hole marker is 1.2 cm, the crater as wide, a third of that tall times the lift
+    const near = scaleOf(mounds(), 0);
+    expect(near.x).toBeCloseTo(1.2, 4);
+    expect(near.z).toBeCloseTo(1.2 * 0.34 * 2, 4);
+    // 1 px per cm: the marker is held at 7 px (7 cm); the crater keeps its size and lies flat
+    d.setWorld(world([]), flatZ, 1, () => 1);
+    const far = scaleOf(mounds(), 0);
+    expect(far.x).toBeLessThan(3);
+    expect(far.z).toBeLessThan(0.2);
+  });
+
   it('follows the palette without new draw calls or buffers', () => {
     const d = new DecorLayer(false);
     const before = (

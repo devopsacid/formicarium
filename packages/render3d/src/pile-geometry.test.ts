@@ -2,6 +2,8 @@ import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   DOME_HEIGHT,
+  LEG_SHADE,
+  LEG_Z,
   PYRAMID_HEIGHT,
   PYRAMID_REACH,
   buildDome,
@@ -13,10 +15,12 @@ import {
 const RIM = 0xd6efff;
 const FILL = 0x56b4e9;
 
+/** Bounds of the body: the prey's legs lie at `LEG_Z` and reach past the diamond. */
 function bounds(g: ReturnType<typeof buildDome>) {
   const p = g.getAttribute('position');
   const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 };
   for (let i = 0; i < p.count; i++) {
+    if (Math.abs(p.getZ(i) - LEG_Z) < 1e-6) continue;
     b.x0 = Math.min(b.x0, p.getX(i));
     b.x1 = Math.max(b.x1, p.getX(i));
     b.y0 = Math.min(b.y0, p.getY(i));
@@ -64,6 +68,53 @@ describe('pile geometry', () => {
       if (Math.abs(p.getZ(i)) < 1e-6)
         expect(Math.abs(p.getX(i)) + Math.abs(p.getY(i))).toBeCloseTo(PYRAMID_REACH, 5);
     expect(hasColor(g, RIM)).toBe(true);
+  });
+
+  it('the dome is a lit drop: darker away from the light, with one glint near the top', () => {
+    const g = buildDome(RIM, FILL);
+    const p = g.getAttribute('position');
+    const c = g.getAttribute('color');
+    const lum = (i: number): number => 0.2126 * c.getX(i) + 0.7152 * c.getY(i) + 0.0722 * c.getZ(i);
+    let lit = 0;
+    let shaded = 0;
+    let glint = 0;
+    const fill = new Color(FILL);
+    const fillLum = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
+    for (let i = 0; i < p.count; i += 3) {
+      const z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+      if (z < 0.1 || z > 0.4) {
+        if (z > 0.3 && lum(i) > fillLum * 1.6) glint++;
+        continue;
+      }
+      const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+      const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+      // the light comes from -x, +y (the upper left of the map in scene space)
+      if (-x + y > 0.5) lit += lum(i);
+      else if (-x + y < -0.5) shaded += lum(i);
+      if (lum(i) > fillLum * 1.6) glint++;
+    }
+    expect(lit).toBeGreaterThan(shaded * 1.15);
+    expect(glint).toBeGreaterThan(0);
+  });
+
+  it('the prey shell has six jointed legs, a head and two feelers on the ground, in the darkened fill', () => {
+    const g = buildPyramid(RIM, FILL);
+    const p = g.getAttribute('position');
+    const c = g.getAttribute('color');
+    const dark = new Color(FILL);
+    let legs = 0;
+    let beyond = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      if (Math.abs(p.getZ(i) - LEG_Z) > 1e-6) continue;
+      legs++;
+      expect(c.getX(i)).toBeCloseTo(dark.r * LEG_SHADE, 5);
+      // the tip (third vertex) reaches outside the diamond
+      if (Math.abs(p.getX(i + 2)) + Math.abs(p.getY(i + 2)) > PYRAMID_REACH + 0.15) beyond++;
+    }
+    // six legs of two triangles each, the head and two feelers; every tip is outside the diamond
+    expect(legs).toBe(15);
+    expect(beyond).toBe(15);
+    expect(p.count / 3).toBeLessThanOrEqual(70);
   });
 
   it('recolours in place for a new palette without new buffers', () => {

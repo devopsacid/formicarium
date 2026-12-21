@@ -18,6 +18,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   PlaneGeometry,
   RingGeometry,
 } from 'three';
@@ -25,6 +26,7 @@ import { PU_PER_CM, type FoodPile, type WorldObjects } from '@formicarium/protoc
 import { COLORS } from '@formicarium/render/tokens';
 import { StrokePreviews } from '@formicarium/render/stroke-preview';
 import type { BlueprintPreview } from '@formicarium/render/soil-view';
+import { buildMoundGeometry } from './art/mound-geometry.ts';
 import { buildDome, buildPyramid, paintPileGeometry, pileMarkerRadius } from './pile-geometry.ts';
 import type { SliceFrame } from './picking.ts';
 import { BAR_STRIDE, BLUEPRINT_KINDS, blueprintColor, rectBars } from './slice-marks.ts';
@@ -34,6 +36,9 @@ const MAX_PREVIEW_DISCS = 4096;
 const MIN_PILE_PX = 3;
 /** Bars of the slice marks: 4 + 4 for the blueprint rectangle, 4 + 4 for the cell outline. */
 const MARK_BARS = 16;
+/** The entrance crater is drawn for a hole marker up to this radius (cm) and is flat from `MOUND_FLAT_CM`. */
+const MOUND_MARKER_CM = 2.4;
+const MOUND_FLAT_CM = 4;
 const m4 = new Matrix4();
 const col = new Color();
 /** Scratch: eight outline bars, then the box of the translucent fill (read back by offset, so no float is passed boxed). */
@@ -66,6 +71,12 @@ export class DecorLayer {
   private readonly preyGeo = buildPyramid(COLORS.preyEdge, COLORS.prey);
   private readonly holeGeo = new CircleGeometry(1, 20);
   private readonly ringGeo = new RingGeometry(1, 1.5, 24);
+  private readonly moundGeo = buildMoundGeometry();
+  private mounds: InstancedMesh | null = null;
+  /** Lit like the props (the terrain layer's lights), white: the instance colour is the soil. */
+  private readonly matMound = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private moundHex = 0x8a6a48;
+  private moundLift = 1;
   private sugar: InstancedMesh | null = null;
   private prey: InstancedMesh | null = null;
   private holes: InstancedMesh | null = null;
@@ -167,6 +178,15 @@ export class DecorLayer {
   }
 
   /**
+   * The soil of the entrance craters (the biome's subsoil in the theme) and how tall they stand
+   * (`moundViewScale` of the biome, 1..3). Takes effect at the next `setWorld`.
+   */
+  setMoundLook(hex: number, lift: number): void {
+    this.moundHex = hex;
+    this.moundLift = lift;
+  }
+
+  /**
    * Rewrite the piles and entrances of the surface. The meshes and their geometry live as long as
    * the layer (only a larger world replaces a mesh): a `world` message arrives often, and
    * re-creating GPU buffers for each would churn, and would delete resources of a lost context.
@@ -190,6 +210,7 @@ export class DecorLayer {
     const prey = (this.prey = this.fit(this.prey, this.preyGeo, this.matPile, nPrey));
     this.holes = this.fit(this.holes, this.holeGeo, this.matHole, ents.length);
     this.rings = this.fit(this.rings, this.ringGeo, this.matBasic, ents.length);
+    const mounds = (this.mounds = this.fit(this.mounds, this.moundGeo, this.matMound, ents.length));
     const minR = MIN_PILE_PX / Math.max(pxPerCm, 1e-3);
     let si = 0;
     let pi = 0;
@@ -213,10 +234,21 @@ export class DecorLayer {
       const z = zAt(x, y);
       flat(this.holes as InstancedMesh, i, x, y, z + 0.16, er);
       flat(this.rings as InstancedMesh, i, x, y, z + 0.17, er);
+      // the crater sits round the marker at its real size; far out, where the marker is held at
+      // 7 px and outgrows it, the crater stays its size and flattens into an apron of spoil
+      const mr = Math.min(er, MOUND_MARKER_CM);
+      const squash = Math.min(
+        1,
+        Math.max(0.06, (MOUND_FLAT_CM - er) / (MOUND_FLAT_CM - MOUND_MARKER_CM)),
+      );
+      m4.makeScale(mr, mr, mr * 0.34 * this.moundLift * squash);
+      m4.setPosition(x, -y, z + 0.02);
+      mounds.setMatrixAt(i, m4);
+      mounds.setColorAt(i, col.setHex(this.moundHex));
       (this.holes as InstancedMesh).setColorAt(i, col.setHex(COLORS.entranceHole));
       (this.rings as InstancedMesh).setColorAt(i, col.setHex(COLORS.entranceRing));
     });
-    for (const m of [sugar, prey, this.holes, this.rings]) {
+    for (const m of [sugar, prey, this.holes, this.rings, mounds]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -226,7 +258,7 @@ export class DecorLayer {
   private fit(
     current: InstancedMesh | null,
     geo: BufferGeometry,
-    mat: MeshBasicMaterial,
+    mat: MeshBasicMaterial | MeshLambertMaterial,
     count: number,
   ): InstancedMesh {
     let m = current;
@@ -395,7 +427,7 @@ export class DecorLayer {
   }
 
   dispose(): void {
-    for (const m of [this.sugar, this.prey, this.holes, this.rings, this.previewDiscs])
+    for (const m of [this.sugar, this.prey, this.holes, this.rings, this.mounds, this.previewDiscs])
       m?.dispose();
     this.markBars.dispose();
     this.markFill.dispose();
@@ -404,6 +436,8 @@ export class DecorLayer {
     this.preyGeo.dispose();
     this.holeGeo.dispose();
     this.ringGeo.dispose();
+    this.moundGeo.dispose();
+    this.matMound.dispose();
     this.previewDiscs.geometry.dispose();
     this.cursor.geometry.dispose();
     this.site.geometry.dispose();

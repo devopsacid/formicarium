@@ -7,8 +7,22 @@
 import { FeatureKind, type TerrainObject } from '@formicarium/protocol';
 import { HQ_CM } from './picking.ts';
 
-export type PropMesh = 'stone' | 'log' | 'root' | 'trunk' | 'cards' | 'wall';
-export const PROP_MESHES: readonly PropMesh[] = ['stone', 'log', 'root', 'trunk', 'cards', 'wall'];
+export type PropMesh =
+  'stone' | 'log' | 'root' | 'trunk' | 'cards' | 'wall' | 'frond' | 'planter' | 'drum';
+export const PROP_MESHES: readonly PropMesh[] = [
+  'stone',
+  'log',
+  'root',
+  'trunk',
+  'cards',
+  'wall',
+  'frond',
+  'planter',
+  'drum',
+];
+
+/** Biome index of the urban courtyard (`BIOME_IDS`): its PLANT objects are potted. */
+export const URBAN_BIOME = 3;
 
 const PU_PER_CM = 256;
 
@@ -32,6 +46,21 @@ export function propMeshOf(kind: number): PropMesh | null {
   }
 }
 
+/**
+ * The mesh of one object. The kind alone is not enough (2026-12-21): a LOG or WALL that is a point
+ * and not a segment is a stump or a round blocker (the courtyard's bin and bench), and a PLANT is a
+ * clump of broad leaves, in a pot where the biome is the courtyard. Before, the point objects had a
+ * zero-length mesh and were not drawn at all.
+ */
+export function propMeshFor(obj: TerrainObject, biome: number): PropMesh | null {
+  const mesh = propMeshOf(obj.kind);
+  const point = obj.x === obj.x2 && obj.y === obj.y2;
+  if (mesh === 'log' && point) return 'trunk';
+  if (mesh === 'wall' && point) return 'drum';
+  if (obj.kind === FeatureKind.PLANT) return biome === URBAN_BIOME ? 'planter' : 'frond';
+  return mesh;
+}
+
 /** The feature kind whose terrain colour paints a mesh. */
 export function propColorKind(mesh: PropMesh): number {
   switch (mesh) {
@@ -44,8 +73,11 @@ export function propColorKind(mesh: PropMesh): number {
     case 'trunk':
       return FeatureKind.TRUNK;
     case 'cards':
+    case 'frond':
+    case 'planter':
       return FeatureKind.PLANT;
     case 'wall':
+    case 'drum':
       return FeatureKind.WALL;
   }
 }
@@ -56,6 +88,20 @@ export function keepProp(i: number, density: number): boolean {
   const f = (i * 0.6180339887498949) % 1;
   return f < density;
 }
+
+/**
+ * Whether the preset draws object `i`. Only the small greenery (`cards`) is thinned: stones, logs,
+ * roots, trunks and walls are also bumps in the height map, and a bump without its mesh shows as a
+ * bare stair-stepped ridge (2026-12-21). Density 0 draws no props at all.
+ */
+export function keepMesh(mesh: PropMesh, i: number, density: number): boolean {
+  if (density <= 0) return false;
+  return mesh !== 'cards' || keepProp(i, density);
+}
+
+/** The log mesh is this much wider than the sim's log, so it covers the stepped cells of its bump. */
+export const LOG_COVER = 1.06;
+const LOG_COVER_CM = 0.8;
 
 /** Floats per instance matrix. */
 export const MATRIX_FLOATS = 16;
@@ -99,7 +145,8 @@ function putBasis(
  * Write the instance matrix of `obj` into `out` at float offset `o`. `baseZ` is the terrain height
  * (cm, scene z) under the object's start point; `zEnd` under its end point. Geometry conventions:
  * `stone` is a unit sphere, `log`, `root` and `wall` run along +x over unit length with unit
- * radius or half-thickness, `trunk` and `cards` stand on +z with unit height.
+ * radius or half-thickness, `trunk`, `cards`, `frond`, `planter` and `drum` stand on +z with unit
+ * height and unit radius.
  */
 export function writePropMatrix(
   mesh: PropMesh,
@@ -121,11 +168,11 @@ export function writePropMatrix(
     putBasis(out, o, c, sn, 0, -sn, c, 0, 0, 0, h, x, y, baseZ + h * 0.2);
     return;
   }
-  if (mesh === 'trunk') {
+  if (mesh === 'trunk' || mesh === 'drum') {
     putBasis(out, o, r, 0, 0, 0, r, 0, 0, 0, h, x, y, baseZ);
     return;
   }
-  if (mesh === 'cards') {
+  if (mesh === 'cards' || mesh === 'frond' || mesh === 'planter') {
     const s = Math.max(r, 0.2);
     // variant turns the crossed cards so a field of them does not look combed
     const a = (obj.variant & 255) * (Math.PI / 128);
@@ -151,8 +198,12 @@ export function writePropMatrix(
   const ux = -ez * py;
   const uy = ez * px;
   const uz = ex * py - ey * px;
-  const t = r;
-  const up = mesh === 'wall' ? h : r;
+  // a log lies on the ground and is a ridge of its own height in the height map (the ends sample
+  // the ridge's top): the mesh is the same cylinder, a little wider, so it hides the stepped cells
+  const half = mesh === 'log' ? Math.max(r, h / 2) : r;
+  const t = mesh === 'log' ? half * LOG_COVER + LOG_COVER_CM : r;
+  const up = mesh === 'wall' ? h : mesh === 'log' ? half * LOG_COVER : r;
+  const sink = mesh === 'log' ? h / 2 : 0;
   putBasis(
     out,
     o,
@@ -167,7 +218,7 @@ export function writePropMatrix(
     uz * up,
     (x + x2) / 2,
     (y + y2) / 2,
-    (baseZ + zEnd) / 2 + (mesh === 'wall' ? h / 2 : 0),
+    (baseZ + zEnd) / 2 + (mesh === 'wall' ? h / 2 : -sink),
   );
 }
 
@@ -179,10 +230,10 @@ export interface PropSet {
 }
 
 /** How many objects of each mesh the list holds (capacity for the matrices). */
-export function countProps(objects: readonly TerrainObject[]): number[] {
+export function countProps(objects: readonly TerrainObject[], biome = 0): number[] {
   const n = PROP_MESHES.map(() => 0);
   for (const o of objects) {
-    const m = propMeshOf(o.kind);
+    const m = propMeshFor(o, biome);
     if (m !== null) n[PROP_MESHES.indexOf(m)]!++;
   }
   return n;
@@ -196,12 +247,13 @@ export function buildProps(
   density: number,
   zAt: (xCm: number, yCm: number) => number,
   set: PropSet,
+  biome = 0,
 ): void {
   set.counts.fill(0);
   for (let i = 0; i < objects.length; i++) {
     const obj = objects[i] as TerrainObject;
-    const mesh = propMeshOf(obj.kind);
-    if (mesh === null || !keepProp(i, density)) continue;
+    const mesh = propMeshFor(obj, biome);
+    if (mesh === null || !keepMesh(mesh, i, density)) continue;
     const k = PROP_MESHES.indexOf(mesh);
     const arr = set.matrices[k] as Float32Array;
     const n = set.counts[k] as number;

@@ -85,12 +85,23 @@ describe('terrain shader art', () => {
     }
   });
 
-  it('declares the uniforms the layer feeds and no texture beyond the four it binds', () => {
-    for (const u of ['uPalette[19]', 'uGrain[19]', 'uDetail', 'uDetailFar', 'uSunDir', 'uOverlay'])
+  it('declares the uniforms the layer feeds and no texture beyond the five it binds', () => {
+    for (const u of [
+      'uPalette[19]',
+      'uGrain[19]',
+      'uDetail',
+      'uDetailFar',
+      'uSunDir',
+      'uOverlay',
+      'uShade',
+      'uSoilTop',
+      'uSoilSub',
+    ])
       expect(TERRAIN_FS).toContain(u);
     for (const u of ['uWaterTint', 'uWaterDeep', 'uWaterShore', 'cameraPosition'])
       expect(WATER_FS).toContain(u);
-    expect((TERRAIN_FS.match(/sampler2D/g) ?? []).length).toBe(3);
+    // feature, overlay, density and the props' ground shade (the height is the vertex shader's)
+    expect((TERRAIN_FS.match(/sampler2D/g) ?? []).length).toBe(4);
     expect(WATER_FS).toContain('mix(0.4, 0.8, t)'); // the 2D water alpha range
   });
 });
@@ -106,6 +117,9 @@ describe('prop geometry', () => {
       trunk: 70,
       cards: 7,
       wall: 10,
+      frond: 28,
+      planter: 150,
+      drum: 110,
     };
     for (const mesh of PROP_MESHES) {
       const s = propSoup(mesh);

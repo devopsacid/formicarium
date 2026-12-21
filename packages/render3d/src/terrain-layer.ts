@@ -39,10 +39,13 @@ import type { CanvasTheme } from '@formicarium/render/tokens';
 import { applyLook } from './art/look.ts';
 import { buildPropGeometry, createPropMaterial } from './art/prop-geometry.ts';
 import { fillPropTints } from './art/prop-tints.ts';
+import { fillShadeMap } from './art/shade-map.ts';
+import { SKIRT_CM, TABLE_SHADOW_CM } from './art/terrain-shader.ts';
+import { sceneLight } from './art/lighting.ts';
 import { TILE_VERTS, type QualityPreset } from './lod.ts';
 import { HQ_CM } from './picking.ts';
 import { MATRIX_FLOATS, PROP_MESHES, buildProps, countProps, type PropSet } from './props.ts';
-import { TERRAIN_FS, TERRAIN_VS, WATER_FS, WATER_VS } from './shaders.ts';
+import { TABLE_FS, TABLE_VS, TERRAIN_FS, TERRAIN_VS, WATER_FS, WATER_VS } from './shaders.ts';
 import { buildTileGrid } from './tile-geometry.ts';
 import { createTileSet, selectTiles, type TileSet } from './tiles.ts';
 import {
@@ -108,6 +111,8 @@ export class TerrainLayer {
   private featureTex: DataTexture | null = null;
   private overlayTex: DataTexture | null = null;
   private densityTex: DataTexture | null = null;
+  private shadeTex: DataTexture | null = null;
+  private tableMesh: Mesh | null = null;
   private tileMeshes: Mesh[] = [];
   private tileSet: TileSet = createTileSet(1, 1);
   private chunksX = 1;
@@ -120,6 +125,7 @@ export class TerrainLayer {
   private objects: readonly TerrainObject[] = [];
   private readonly terrainMat: ShaderMaterial;
   private readonly waterMat: ShaderMaterial;
+  private readonly tableMat: ShaderMaterial;
   private readonly propMats: MeshLambertMaterial[];
   private readonly ambient = new AmbientLight(0xffffff, 1.4);
   private readonly sun = new DirectionalLight(0xffffff, 1.6);
@@ -150,6 +156,11 @@ export class TerrainLayer {
         uFeature: { value: null },
         uOverlay: { value: null },
         uDensity: { value: null },
+        uShade: { value: null },
+        uShadeTint: { value: new Vector3(1, 1, 1) },
+        uSoilTop: { value: new Vector3() },
+        uSoilSub: { value: new Vector3() },
+        uSkirt: { value: SKIRT_CM },
         uPalette: { value: palette },
         uGrain: { value: Array.from({ length: 19 }, () => new Vector2()) },
         uDetail: { value: 1 },
@@ -177,6 +188,19 @@ export class TerrainLayer {
         uWaterShore: { value: new Vector3() },
         uFogColor: { value: new Vector3() },
         uFogDensity: { value: 0.00025 },
+      },
+    });
+    this.tableMat = new ShaderMaterial({
+      vertexShader: TABLE_VS,
+      fragmentShader: TABLE_FS,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uWorld: shared.uWorld,
+        uClip: shared.uClip,
+        uClipOn: shared.uClipOn,
+        uShadow: { value: new Vector3() },
+        uShadowCol: { value: new Vector3() },
       },
     });
     this.propMats = PROP_MESHES.map(createPropMaterial);
@@ -213,6 +237,13 @@ export class TerrainLayer {
     f.needsUpdate = true;
     this.featureTex = f;
     this.overlayTex = rgbaTexture(tw, th, new Uint8Array(tw * th * 4), true);
+    const sh = new DataTexture(new Uint8Array(tw * th), tw, th, RedFormat, UnsignedByteType);
+    sh.minFilter = sh.magFilter = LinearFilter;
+    sh.wrapS = sh.wrapT = ClampToEdgeWrapping;
+    sh.unpackAlignment = 1;
+    sh.generateMipmaps = false;
+    sh.needsUpdate = true;
+    this.shadeTex = sh;
     this.zMax = Math.max(1, (planes.maxHq - planes.minHq) * HQ_CM);
     this.shared.uHeight.value = h;
     this.shared.uWorld.value.set(planes.worldW, planes.worldH);
@@ -220,6 +251,36 @@ export class TerrainLayer {
     const u = this.terrainMat.uniforms;
     (u['uFeature'] as { value: unknown }).value = f;
     (u['uOverlay'] as { value: unknown }).value = this.overlayTex;
+    (u['uShade'] as { value: unknown }).value = sh;
+    // the table under the block: a quad a shadow's reach wider than the world, at the block's foot
+    const m = TABLE_SHADOW_CM * 1.6;
+    const table = new BufferGeometry();
+    const z = -SKIRT_CM;
+    table.setAttribute(
+      'position',
+      new Float32BufferAttribute(
+        [
+          -m,
+          m,
+          z,
+          planes.worldW + m,
+          m,
+          z,
+          planes.worldW + m,
+          -planes.worldH - m,
+          z,
+          -m,
+          -planes.worldH - m,
+          z,
+        ],
+        3,
+      ),
+    );
+    table.setIndex([0, 2, 1, 0, 3, 2]);
+    this.tableMesh = new Mesh(table, this.tableMat);
+    this.tableMesh.frustumCulled = false;
+    this.tableMesh.renderOrder = -1;
+    this.group.add(this.tableMesh);
     (u['uCells'] as { value: Vector2 }).value.set(tw, th);
     // tiles: one per 64 x 64 cell chunk
     this.chunksX = Math.ceil(tw / TERRAIN_CHUNK_CELLS);
@@ -294,8 +355,9 @@ export class TerrainLayer {
     this.propMeshes = [];
     this.propSet = null;
     const planes = this.planes;
+    this.refreshShade();
     if (planes === null || this.objects.length === 0) return;
-    const caps = countProps(this.objects);
+    const caps = countProps(this.objects, this.biome);
     const set: PropSet = {
       counts: PROP_MESHES.map(() => 0),
       matrices: caps.map((c) => new Float32Array(Math.max(c, 0) * MATRIX_FLOATS)),
@@ -305,7 +367,7 @@ export class TerrainLayer {
       const ty = Math.min(planes.th - 1, Math.max(0, Math.floor(y / CELL_CM)));
       return planes.zAt(tx, ty);
     };
-    buildProps(this.objects, this.density, zAt, set);
+    buildProps(this.objects, this.density, zAt, set, this.biome);
     this.propSet = set;
     this.propTints = caps.map((c) => new Float32Array(Math.max(c, 0) * 3));
     PROP_MESHES.forEach((kind, k) => {
@@ -342,6 +404,24 @@ export class TerrainLayer {
     for (const m of this.propMeshes) if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
+  /** Restamp the props' ground shade for the current objects, density and sun (art/shade-map.ts). */
+  private refreshShade(): void {
+    const t = this.shadeTex;
+    const planes = this.planes;
+    if (t === null || planes === null) return;
+    fillShadeMap(
+      this.objects,
+      this.density,
+      sceneLight(this.theme, this.biome, this.preset).sunDir,
+      planes.tw,
+      planes.th,
+      CELL_CM,
+      t.image.data as Uint8Array,
+      this.biome,
+    );
+    t.needsUpdate = true;
+  }
+
   /** Prop instances drawn (all kinds). */
   get propCount(): number {
     return this.propSet === null ? 0 : this.propSet.counts.reduce((a, b) => a + b, 0);
@@ -356,6 +436,8 @@ export class TerrainLayer {
   setBiome(biome: number): void {
     if (biome === this.biome) return;
     this.biome = biome;
+    // the meshes of some objects are the biome's (potted plants), and so is the sun's height
+    this.rebuildProps();
     this.applyArt();
   }
 
@@ -371,6 +453,7 @@ export class TerrainLayer {
       {
         terrain: this.terrainMat.uniforms,
         water: this.waterMat.uniforms,
+        table: this.tableMat.uniforms,
         sunDir: this.shared.uSunDir.value,
         ambient: this.ambient,
         sun: this.sun,
@@ -449,7 +532,7 @@ export class TerrainLayer {
     this.frustum.setFromProjectionMatrix(this.pv);
     const { bmin, bmax, box, frustum, zMax } = this;
     const visible = (x0: number, y0: number, x1: number, y1: number): boolean => {
-      bmin.set(x0, -Math.min(y1, planes.worldH), -4);
+      bmin.set(x0, -Math.min(y1, planes.worldH), -SKIRT_CM - 1);
       bmax.set(Math.min(x1, planes.worldW), -y0, zMax + 4);
       box.set(bmin, bmax);
       return frustum.intersectsBox(box);
@@ -499,10 +582,16 @@ export class TerrainLayer {
       m.dispose();
     }
     this.propMeshes = [];
+    if (this.tableMesh !== null) {
+      this.group.remove(this.tableMesh);
+      this.tableMesh.geometry.dispose();
+      this.tableMesh = null;
+    }
     this.heightTex?.dispose();
     this.featureTex?.dispose();
     this.overlayTex?.dispose();
-    this.heightTex = this.featureTex = this.overlayTex = null;
+    this.shadeTex?.dispose();
+    this.heightTex = this.featureTex = this.overlayTex = this.shadeTex = null;
   }
 
   dispose(): void {
@@ -510,6 +599,7 @@ export class TerrainLayer {
     this.densityTex?.dispose();
     this.terrainMat.dispose();
     this.waterMat.dispose();
+    this.tableMat.dispose();
     for (const m of this.propMats) m.dispose();
   }
 }

@@ -51,18 +51,18 @@ type Pair = readonly [dark: number, light: number];
 // (environments-art.md section 2 has the recipe); edit the tables and the tests together.
 /** garden: [dark, light] per kind. */
 const GARDEN_PAL: readonly Pair[] = [
-  [0x271703, 0xf7debb], // BARE
-  [0x1d2104, 0xe0edb6], // SHORT_GRASS
-  [0x181900, 0xdfe4ad], // TALL_GRASS
+  [0x271703, 0xf2d6ab], // BARE
+  [0x1d2104, 0xd4eb9e], // SHORT_GRASS
+  [0x181900, 0xcfe392], // TALL_GRASS
   [0x281301, 0xffd9ad], // LEAF_LITTER
   [0x231000, 0xfcd6a9], // NEEDLE_LITTER
-  [0x1f1e01, 0xe8e8b0], // MOSS
+  [0x1f1e01, 0xdde69b], // MOSS
   [0x2d2923, 0xf5efe3], // STONE
   [0x2a2319, 0xf3e9d7], // GRAVEL
   [0x3b2b09, 0xfff0bc], // SAND
   [0x1e0d00, 0xf0d5b3], // LOG
   [0x1b0c01, 0xedd3b7], // ROOT
-  [0x0f1000, 0xd7dca5], // PLANT
+  [0x0f1000, 0xc6dc8c], // PLANT
   [0x302b25, 0xf7f0e5], // PAVING
   [0x0b0401, 0xab9b8e], // CRACK
   [0x9c917e, 0x908472], // WALL
@@ -73,18 +73,18 @@ const GARDEN_PAL: readonly Pair[] = [
 ];
 /** forest_floor: [dark, light] per kind. */
 const FOREST: readonly Pair[] = [
-  [0x201203, 0xf0d9bb], // BARE
-  [0x1f2102, 0xe6eab7], // SHORT_GRASS
-  [0x1b1a00, 0xe4e5ad], // TALL_GRASS
-  [0x2a1501, 0xffdbae], // LEAF_LITTER
-  [0x251200, 0xfed7ab], // NEEDLE_LITTER
-  [0x222203, 0xe9ecb4], // MOSS
+  [0x201203, 0xead0ae], // BARE
+  [0x1f2102, 0xdbe7a3], // SHORT_GRASS
+  [0x1b1a00, 0xd6e196], // TALL_GRASS
+  [0x2a1501, 0xfbd09c], // LEAF_LITTER
+  [0x251200, 0xf6cd9d], // NEEDLE_LITTER
+  [0x222203, 0xd9e79b], // MOSS
   [0x2a281f, 0xf1eedf], // STONE
   [0x2a2319, 0xf3e9d7], // GRAVEL
   [0x3b2b09, 0xfff0bc], // SAND
   [0x190b00, 0xead2b5], // LOG
   [0x160901, 0xe6d1b9], // ROOT
-  [0x111200, 0xd8dda7], // PLANT
+  [0x111200, 0xc9dc90], // PLANT
   [0x302b25, 0xf7f0e5], // PAVING
   [0x0b0401, 0xab9b8e], // CRACK
   [0x8d8579, 0x877f73], // WALL
@@ -95,9 +95,9 @@ const FOREST: readonly Pair[] = [
 ];
 /** steppe: [dark, light] per kind. */
 const STEPPE: readonly Pair[] = [
-  [0x2b1b01, 0xfae2b8], // BARE
-  [0x262101, 0xf1e9b5], // SHORT_GRASS
-  [0x251c00, 0xf5e3ad], // TALL_GRASS
+  [0x2b1b01, 0xf6dbac], // BARE
+  [0x262101, 0xf0e4a6], // SHORT_GRASS
+  [0x251c00, 0xf2dd9c], // TALL_GRASS
   [0x281301, 0xffd9ad], // LEAF_LITTER
   [0x231000, 0xfcd6a9], // NEEDLE_LITTER
   [0x1f1e01, 0xe8e8b0], // MOSS
@@ -106,7 +106,7 @@ const STEPPE: readonly Pair[] = [
   [0x3a2e0a, 0xfff3bd], // SAND
   [0x1e0d00, 0xf0d5b3], // LOG
   [0x1b0c01, 0xedd3b7], // ROOT
-  [0x191600, 0xe2e0b2], // PLANT
+  [0x191600, 0xdcdc9d], // PLANT
   [0x302b25, 0xf7f0e5], // PAVING
   [0x0b0401, 0xab9b8e], // CRACK
   [0xa89d8a, 0x9b917e], // WALL
@@ -118,8 +118,8 @@ const STEPPE: readonly Pair[] = [
 /** urban: [dark, light] per kind. */
 const URBAN: readonly Pair[] = [
   [0x221404, 0xf1dbbc], // BARE
-  [0x1d2104, 0xe0edb6], // SHORT_GRASS
-  [0x181900, 0xdfe4ad], // TALL_GRASS
+  [0x1d2104, 0xd4eb9e], // SHORT_GRASS
+  [0x181900, 0xcfe392], // TALL_GRASS
   [0x281301, 0xffd9ad], // LEAF_LITTER
   [0x231000, 0xfcd6a9], // NEEDLE_LITTER
   [0x1f1e01, 0xe8e8b0], // MOSS
@@ -128,7 +128,7 @@ const URBAN: readonly Pair[] = [
   [0x3b2b09, 0xfff0bc], // SAND
   [0x1e0d00, 0xf0d5b3], // LOG
   [0x1b0c01, 0xedd3b7], // ROOT
-  [0x101200, 0xd6deab], // PLANT
+  [0x101200, 0xc6dc8c], // PLANT
   [0x312b21, 0xf9f0df], // PAVING
   [0x0b0401, 0xab9b8d], // CRACK
   [0xae9b7f, 0xbda788], // WALL

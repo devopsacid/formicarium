@@ -5,7 +5,11 @@ import {
   PROP_MESHES,
   buildProps,
   countProps,
+  LOG_COVER,
+  keepMesh,
+  URBAN_BIOME,
   keepProp,
+  propMeshFor,
   propMeshOf,
   writePropMatrix,
   type PropSet,
@@ -35,6 +39,29 @@ describe('propMeshOf', () => {
   });
 });
 
+describe('propMeshFor', () => {
+  it('draws point logs as stumps, point walls as drums, and plants as fronds or potted', () => {
+    const seg = { x2: 140 * 256 };
+    expect(propMeshFor(obj(FeatureKind.LOG, seg), 0)).toBe('log');
+    expect(propMeshFor(obj(FeatureKind.LOG), 1)).toBe('trunk');
+    expect(propMeshFor(obj(FeatureKind.WALL, seg), 3)).toBe('wall');
+    expect(propMeshFor(obj(FeatureKind.WALL), 3)).toBe('drum');
+    expect(propMeshFor(obj(FeatureKind.PLANT), 1)).toBe('frond');
+    expect(propMeshFor(obj(FeatureKind.PLANT), URBAN_BIOME)).toBe('planter');
+    expect(propMeshFor(obj(FeatureKind.TALL_GRASS), URBAN_BIOME)).toBe('cards');
+    expect(propMeshFor(obj(FeatureKind.WATER), 0)).toBeNull();
+  });
+  it("stands the upright meshes on the ground at the object's radius and height", () => {
+    const m = new Float32Array(MATRIX_FLOATS);
+    for (const mesh of ['drum', 'planter', 'frond'] as const) {
+      writePropMatrix(mesh, obj(FeatureKind.PLANT, { heightHq: 800 }), 3, 3, m, 0);
+      expect(Math.hypot(m[0]!, m[1]!), mesh).toBeCloseTo(2);
+      expect(m[10], mesh).toBeCloseTo(20);
+      expect(m[14], mesh).toBe(3);
+    }
+  });
+});
+
 describe('keepProp', () => {
   it('keeps about the density share, deterministically', () => {
     for (const d of [0.25, 0.5, 1]) {
@@ -57,20 +84,25 @@ describe('writePropMatrix', () => {
   });
 
   it('log: its +x axis runs from the start to the end point, spanning the length', () => {
-    writePropMatrix('log', obj(FeatureKind.LOG, { x2: 140 * 256, y2: 50 * 256 }), 0, 0, m, 0);
+    const log = obj(FeatureKind.LOG, { x2: 140 * 256, y2: 50 * 256, heightHq: 160 });
+    writePropMatrix('log', log, 0, 0, m, 0);
     expect(m[0]).toBeCloseTo(40);
     expect(m[1]).toBeCloseTo(0);
     expect(m[12]).toBeCloseTo(120); // the midpoint
     expect(m[13]).toBeCloseTo(-50);
-    // radius scales the other two axes
-    expect(Math.hypot(m[4]!, m[5]!, m[6]!)).toBeCloseTo(2);
-    expect(Math.hypot(m[8]!, m[9]!, m[10]!)).toBeCloseTo(2);
+    // the radius (2 cm) scales the other two axes, a little over so the mesh covers its ridge
+    const side = Math.hypot(m[4]!, m[5]!, m[6]!);
+    expect(side).toBeGreaterThan(2);
+    expect(side).toBeLessThan(3.2);
+    expect(Math.hypot(m[8]!, m[9]!, m[10]!)).toBeCloseTo(2 * LOG_COVER);
   });
 
-  it('a log on a slope tilts along it', () => {
-    writePropMatrix('log', obj(FeatureKind.LOG, { x2: 140 * 256 }), 0, 10, m, 0);
+  it('a log on a slope tilts along it, and lies on the ground under its ridge', () => {
+    // the ends sample the top of the log's own ridge (4 cm tall): the axis is half of that lower
+    const log = obj(FeatureKind.LOG, { x2: 140 * 256, heightHq: 160 });
+    writePropMatrix('log', log, 0, 10, m, 0);
     expect(m[2]).toBeGreaterThan(0);
-    expect(m[14]).toBeCloseTo(5);
+    expect(m[14]).toBeCloseTo(5 - 2);
   });
 
   it('trunk stands on the ground at its height', () => {
@@ -96,9 +128,10 @@ describe('buildProps', () => {
   };
   it('counts and fills the meshes, sampling the terrain under each end', () => {
     const set = make();
-    expect(countProps(objects)).toEqual([1, 1, 0, 0, 1, 0]);
+    // stone, log, and the PLANT as a clump of broad leaves (`frond`)
+    expect(countProps(objects)).toEqual([1, 1, 0, 0, 0, 0, 1, 0, 0]);
     buildProps(objects, 1, () => 2, set);
-    expect(set.counts).toEqual([1, 1, 0, 0, 1, 0]);
+    expect(set.counts).toEqual([1, 1, 0, 0, 0, 0, 1, 0, 0]);
     expect(set.matrices[0]![14]).toBeGreaterThan(2);
   });
   it('thins with the density and never overruns', () => {
@@ -111,5 +144,25 @@ describe('buildProps', () => {
     };
     buildProps(objects, 1, () => 0, small);
     expect(small.counts.every((c) => c === 0)).toBe(true);
+  });
+  it('thins only the greenery: stones and logs are ridges of the height map and always drawn', () => {
+    const many = [
+      ...Array.from({ length: 40 }, () => obj(FeatureKind.TALL_GRASS)),
+      ...Array.from({ length: 10 }, () => obj(FeatureKind.STONE)),
+      obj(FeatureKind.LOG, { x2: 120 * 256 }),
+    ];
+    const n = countProps(many);
+    const set: PropSet = {
+      counts: PROP_MESHES.map(() => 0),
+      matrices: n.map((c) => new Float32Array(c * MATRIX_FLOATS)),
+    };
+    buildProps(many, 0.25, () => 0, set);
+    expect(set.counts[PROP_MESHES.indexOf('stone')]).toBe(10);
+    expect(set.counts[PROP_MESHES.indexOf('log')]).toBe(1);
+    const cards = set.counts[PROP_MESHES.indexOf('cards')]!;
+    expect(cards).toBeGreaterThan(4);
+    expect(cards).toBeLessThan(16);
+    expect(keepMesh('trunk', 3, 0.25)).toBe(true);
+    expect(keepMesh('trunk', 3, 0)).toBe(false);
   });
 });

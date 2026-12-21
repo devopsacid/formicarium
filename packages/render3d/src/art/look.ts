@@ -9,14 +9,17 @@ import { SRGBColorSpace } from 'three';
 import { terrainPalette, waterColors } from '@formicarium/render/terrain-colors';
 import { COLORS, type CanvasTheme } from '@formicarium/render/tokens';
 import type { QualityPreset } from '../lod.ts';
+import { blockColors } from './block-colors.ts';
 import { sceneLight, type Rgb } from './lighting.ts';
-import { TERRAIN_GRAIN } from './terrain-shader.ts';
+import { SKIRT_CM, TERRAIN_GRAIN } from './terrain-shader.ts';
 
 type Uniforms = Record<string, { value: unknown }>;
 
 export interface LookTarget {
   terrain: Uniforms;
   water: Uniforms;
+  /** The block's shadow on the table (`TABLE_FS`). */
+  table: Uniforms;
   /** The shared `uSunDir` (terrain, ants). */
   sunDir: Vector3;
   ambient: AmbientLight;
@@ -53,6 +56,19 @@ export function applyLook(
   hex(w.deep, vec(t.water, 'uWaterDeep'));
   hex(w.shore, vec(t.water, 'uWaterShore'));
   const l = sceneLight(theme, biome, preset);
+  const b = blockColors(theme, biome);
+  hex(b.soilTop, vec(t.terrain, 'uSoilTop'));
+  hex(b.soilSub, vec(t.terrain, 'uSoilSub'));
+  hex(b.shade, vec(t.terrain, 'uShadeTint'));
+  hex(b.table, vec(t.table, 'uShadowCol'));
+  // the cast shadow of the block falls away from the sun by the height of its side
+  const flat = Math.hypot(l.sunDir[0], l.sunDir[1]);
+  const reach = (SKIRT_CM * flat) / Math.max(l.sunDir[2], 0.2);
+  vec(t.table, 'uShadow').set(
+    flat > 0 ? (-l.sunDir[0] / flat) * reach : 0,
+    flat > 0 ? (l.sunDir[1] / flat) * reach : 0,
+    b.tableAlpha,
+  );
   rgb(l.ambient, vec(t.terrain, 'uAmbient'));
   rgb(l.sun, vec(t.terrain, 'uSun'));
   t.sunDir.set(l.sunDir[0], l.sunDir[1], l.sunDir[2]);

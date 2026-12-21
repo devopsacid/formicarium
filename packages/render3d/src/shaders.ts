@@ -27,26 +27,47 @@ vec3 sceneNormal(vec2 xy) {
 
 export const TERRAIN_VS = `${HEIGHT_CHUNK}
 uniform float uChunk;
+uniform float uSkirt;
+uniform vec3 uSunDir;
 attribute vec2 iOff;
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vW;
 varying float vEdge;
 varying float vDepth;
+varying float vTop;
+varying float vWall;
 void main() {
   vec2 xy = min(iOff + position.xy * uChunk, uWorld);
-  float h = heightAt(xy) - position.z * 3.0;
+  float top = heightAt(xy);
+  // skirts between tiles drop 3 cm (they close LOD cracks); at the rim of the world the skirt is
+  // the cut side of the soil block, down to its flat bottom at -uSkirt
+  vec2 lo = step(xy, vec2(0.01));
+  vec2 hi = step(uWorld - 0.01, xy);
+  float rim = step(0.5, lo.x + lo.y + hi.x + hi.y);
+  float h = top - position.z * mix(3.0, top + uSkirt, rim);
   vUv = xy / uWorld;
   vN = sceneNormal(xy);
   vW = vec3(xy, h);
-  float edge = step(xy.x, 0.01) + step(uWorld.x - 0.01, xy.x) + step(xy.y, 0.01) + step(uWorld.y - 0.01, xy.y);
-  vEdge = position.z * step(0.5, edge);
+  vEdge = position.z * rim;
+  vTop = top;
+  // outward normal of the block side (scene y is the mirrored map y)
+  vec3 wn = vec3(hi.x - lo.x, lo.y - hi.y, 0.0001);
+  vWall = max(dot(normalize(wn), uSunDir), 0.0);
   vec4 clip = projectionMatrix * viewMatrix * vec4(xy.x, -xy.y, h, 1.0);
   vDepth = clip.w;
   gl_Position = clip;
 }`;
 
-export { TERRAIN_FS, WATER_FS } from './art/terrain-shader.ts';
+/** The table under the soil block: only the block's soft shadow is drawn (alpha), nothing else. */
+export const TABLE_VS = `
+varying vec3 vW;
+void main() {
+  vW = vec3(position.x, -position.y, position.z);
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`;
+
+export { TABLE_FS, TERRAIN_FS, WATER_FS } from './art/terrain-shader.ts';
 
 export const WATER_VS = `${HEIGHT_CHUNK}
 attribute vec3 iWater;

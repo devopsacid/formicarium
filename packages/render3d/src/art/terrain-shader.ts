@@ -48,6 +48,15 @@ export const TERRAIN_GRAIN: readonly (readonly [number, number])[] = (() => {
   return g;
 })();
 
+/** Depth of the soil block under the lowest ground, cm (the cut side the world stands on). */
+export const SKIRT_CM = 16;
+/** Thickness of the dark topsoil band on the cut side, cm. */
+export const TOPSOIL_CM = 3.2;
+/** Reach of the block's soft shadow on the table, cm. */
+export const TABLE_SHADOW_CM = 46;
+
+const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+
 /** Shore line width (cm of depth) of the 3D water. */
 export const SHORE_CM = 0.18;
 
@@ -75,6 +84,10 @@ export const TERRAIN_FS = `
 uniform sampler2D uFeature;
 uniform sampler2D uOverlay;
 uniform sampler2D uDensity;
+uniform sampler2D uShade;
+uniform vec3 uShadeTint;
+uniform vec3 uSoilTop;
+uniform vec3 uSoilSub;
 uniform vec3 uPalette[19];
 uniform vec2 uGrain[19];
 uniform vec3 uEdge;
@@ -96,6 +109,8 @@ varying vec3 vN;
 varying vec3 vW;
 varying float vEdge;
 varying float vDepth;
+varying float vTop;
+varying float vWall;
 ${HASH}
 void main() {
   if (uClipOn > 0.5 && dot(uClip.xyz, vW) + uClip.w > 0.0) discard;
@@ -109,23 +124,43 @@ void main() {
   int kind = min(int(floor(texture2D(uFeature, uv).r * 255.0 + 0.5)), 18);
   vec3 col = uPalette[kind];
   vec2 cell = floor(uv * uCells);
-  col *= 0.95 + 0.1 * hash21(cell);
+  // per-cell brightness: hard 2 cm blocks far away and on low, blended into soft blotches up close
+  float cv = hash21(cell);
+  if (fade > 0.0) cv = mix(cv, vnoise(uv * uCells - 0.5), fade);
+  col *= 0.95 + 0.1 * cv;
   if (fade > 0.0) {
     vec2 g = uGrain[kind];
     col *= 1.0 + g.x * (vnoise(vW.xy * g.y) * 2.0 - 1.0) * fade;
   }
-  if (vEdge > 0.5) col = uEdge;
   float d = max(dot(normalize(vN), uSunDir), 0.0);
-  vec3 lit = col * (uAmbient + uSun * d);
-  vec4 o = texture2D(uOverlay, vUv);
+  vec3 light = uAmbient + uSun * d;
+  float shade = texture2D(uShade, vUv).r;
+  float top = 1.0;
+  if (vEdge > 0.001) {
+    // the cut side of the soil block: a turf lip, dark topsoil with a wavy lower edge, paler
+    // subsoil with faint strata and stones, darker towards the table
+    float below = vTop - vW.z;
+    float along = vW.x + vW.y;
+    float wave = vnoise(vec2(along * 0.11, 3.0));
+    float soilT = 1.0 - smoothstep(0.0, 1.6, below - ${f(TOPSOIL_CM)} - (wave - 0.5) * 3.0);
+    vec3 soil = mix(uSoilSub, uSoilTop, soilT);
+    soil *= 0.9 + 0.2 * vnoise(vec2(along * 1.3, below * 1.9));
+    soil *= 1.0 - 0.12 * smoothstep(0.62, 0.9, vnoise(vec2(along * 0.07, below * 1.1)));
+    float stone = smoothstep(0.8, 0.86, vnoise(vec2(along * 0.6, below * 0.8 + 9.0))) * (1.0 - soilT);
+    soil = mix(soil, uEdge, stone * 0.5);
+    col = mix(soil, col * 0.84, 1.0 - smoothstep(0.3, 0.7, below));
+    light = (uAmbient + uSun * vWall) * (1.0 - 0.3 * smoothstep(0.6, 1.0, vEdge));
+    shade = 0.0;
+    top = 0.0;
+  }
+  vec3 lit = col * light * mix(vec3(1.0), uShadeTint, shade);
+  vec4 o = texture2D(uOverlay, vUv) * top;
   lit = lit * (1.0 - o.a) + o.rgb;
   vec4 dn = texture2D(uDensity, vUv) * uDensityOn;
   lit = lit * (1.0 - dn.a) + dn.rgb;
   float f = 1.0 - exp(-uFogDensity * vDepth);
   gl_FragColor = vec4(mix(lit, uFogColor, clamp(f, 0.0, 1.0)), 1.0);
 }`;
-
-const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
 export const WATER_FS = `
 uniform sampler2D uHeight;
@@ -155,4 +190,27 @@ void main() {
   col = mix(col, uFogColor, pow(1.0 - facing, 3.0) * 0.35);
   float fg = 1.0 - exp(-uFogDensity * vFogDepth);
   gl_FragColor = vec4(mix(col, uFogColor, clamp(fg, 0.0, 1.0)), a);
+}`;
+
+/**
+ * The block's shadow on the table: `uShadow.xy` is the map offset of the cast shadow, `.z` the
+ * darkness. A tight contact shade all round plus the softer cast shadow away from the sun.
+ */
+export const TABLE_FS = `
+uniform vec2 uWorld;
+uniform vec3 uShadow;
+uniform vec3 uShadowCol;
+uniform vec4 uClip;
+uniform float uClipOn;
+varying vec3 vW;
+float outside(vec2 p) { return length(max(max(-p, p - uWorld), 0.0)); }
+void main() {
+  if (uClipOn > 0.5 && dot(uClip.xyz, vW) + uClip.w > 0.0) discard;
+  float far = 1.0 - smoothstep(0.0, ${f(TABLE_SHADOW_CM)}, outside(vW.xy - uShadow.xy));
+  float out0 = outside(vW.xy);
+  // under the block itself nothing is drawn (the cut-away view looks into that space)
+  if (out0 <= 0.0) discard;
+  float near = 1.0 - smoothstep(0.0, ${f(Math.round(TABLE_SHADOW_CM * 0.3))}, out0);
+  float a = uShadow.z * max(far * far, 0.8 * near * near);
+  gl_FragColor = vec4(uShadowCol, a);
 }`;
