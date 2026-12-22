@@ -13,12 +13,13 @@ import { setLocale, t } from '../i18n/index.ts';
 import {
   PLACE_KINDS,
   PredatorWatch,
-  animalView,
   isDaylight,
   pickAnimal,
   predatorToolState,
   refusalKey,
 } from './model.ts';
+import { animalView } from './animal-view.ts';
+import './predators-ui.ts';
 
 const panel = (over: Partial<PredatorPanel> = {}): PredatorPanel => ({
   enabled: true,

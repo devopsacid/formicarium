@@ -1,8 +1,11 @@
-import { en, type MessageKey } from './en.ts';
+import { en, type MessageKey as CoreKey } from './en.ts';
+import type { PredatorKey } from './predators-en.ts';
 import { sk } from './sk.ts';
 
-export type { MessageKey } from './en.ts';
-export type Catalog = Record<MessageKey, string>;
+export type { PredatorKey } from './predators-en.ts';
+/** Every message key: the core catalogs plus the lazily added sets (predators). */
+export type MessageKey = CoreKey | PredatorKey;
+export type Catalog = Record<CoreKey, string>;
 
 export type Locale = 'en' | 'sk';
 
@@ -13,6 +16,29 @@ export const LOCALES: readonly { id: Locale; label: string; name: string }[] = [
 ];
 
 const CATALOGS: Record<Locale, Catalog> = { en, sk };
+
+/**
+ * Message sets that arrive after startup (a lazy chunk registers its own, see `addMessages`).
+ * They are looked up after the core catalog, so a core key is never shadowed. A set that has not
+ * arrived yet answers with the key itself; callers only render such text once their chunk is in.
+ */
+const EXTRA: Record<Locale, Record<string, string>> = { en: {}, sk: {} };
+
+/** Register a lazily loaded message set for both languages and redraw subscribers. */
+export function addMessages(sets: Record<Locale, Readonly<Record<string, string>>>): void {
+  Object.assign(EXTRA.en, sets.en);
+  Object.assign(EXTRA.sk, sets.sk);
+  for (const l of [...listeners]) l(current);
+}
+
+function lookup(key: MessageKey): string {
+  return (
+    (catalog as Record<string, string | undefined>)[key] ??
+    EXTRA[current][key] ??
+    EXTRA.en[key] ??
+    key
+  );
+}
 
 /** The part of `Storage` the locale choice uses; `localStorage` may be missing or throw. */
 export interface LocaleStorage {
@@ -113,7 +139,7 @@ function fill(text: string, vars: Vars | undefined): string {
 }
 
 export function t(key: MessageKey, vars?: Vars): string {
-  return fill(catalog[key], vars);
+  return fill(lookup(key), vars);
 }
 
 /** True when the primary pointer is a finger (phones, tablets): copy that names a click or a key has a `.touch` twin. */
@@ -130,7 +156,7 @@ export function isCoarsePointer(): boolean {
  */
 export function tt(key: MessageKey, vars?: Vars, coarse: boolean = isCoarsePointer()): string {
   const touch = `${key}.touch` as MessageKey;
-  return coarse && touch in catalog ? fill(catalog[touch], vars) : fill(catalog[key], vars);
+  return coarse && touch in catalog ? fill(lookup(touch), vars) : fill(lookup(key), vars);
 }
 
 /**
@@ -154,7 +180,7 @@ export const PLURAL_FORMS: Record<Locale, number> = { en: 2, sk: 3 };
  * in the locale's number format. Further placeholders come from `vars`.
  */
 export function plural(key: MessageKey, n: number, vars?: Vars): string {
-  const forms = catalog[key].split('|');
+  const forms = lookup(key).split('|');
   const form = forms[Math.min(pluralIndex(current, n), forms.length - 1)] ?? '';
   return fill(form, { ...vars, n });
 }

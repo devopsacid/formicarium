@@ -2,6 +2,7 @@ import { AnimalKind, BirdState, PlaceRefusal, type PredatorPanel } from '@formic
 import { describe, expect, it } from 'vitest';
 import { setLocale } from '../i18n/index.ts';
 import { birdLine, predatorLines } from './panel-format.ts';
+import './predators-ui.ts';
 
 const panel = (over: Partial<PredatorPanel> = {}): PredatorPanel => ({
   enabled: true,

@@ -1,9 +1,9 @@
-import { PU_PER_CM } from '@formicarium/protocol';
+import { PU_PER_CM, type AnimalRow } from '@formicarium/protocol';
+import type { AnimalView as AnimalViewResult } from '../predators/animal-view.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { t } from '../i18n/index.ts';
 import { lazyModule } from '../lazy-module.ts';
-import { animalView } from '../predators/model.ts';
-import { PredatorGuide } from '../predators/guide.tsx';
+import { predatorUi } from '../predators/module.ts';
 import { cellView } from './cell-format.ts';
 import {
   groundView,
@@ -54,7 +54,10 @@ interface Shown {
 }
 
 /** What the card shows for the state: null while the first worker answer is still on its way. */
-function shownFor(state: InspectState): Shown | null {
+function shownFor(
+  state: InspectState,
+  animalView: ((row: AnimalRow) => AnimalViewResult) | null,
+): Shown | null {
   const target = state.target;
   if (target === null) return null;
   if (target.kind === 'pile') {
@@ -71,7 +74,7 @@ function shownFor(state: InspectState): Shown | null {
     return { ...zoneView(zone), kind: 'zone', alive: true, starving: false, gone: false, at: null };
   }
   if (target.kind === 'animal') {
-    if (state.animal === null) return null;
+    if (state.animal === null || animalView === null) return null;
     const v = animalView(state.animal);
     return {
       title: v.title,
@@ -133,6 +136,7 @@ export function InspectCard(props: { store: InspectStore; handlers: InspectHandl
   const state = useInspectState(props.store);
   const { handlers } = props;
   const roomCard = roomCardModule.use(state.target?.kind === 'room');
+  const predatorMod = predatorUi.use(state.target?.kind === 'animal');
   if (state.target === null) return null;
   if (state.target.kind === 'room') {
     // the room card is a view of one room and one occupancy row (nothing to show until both are known)
@@ -155,7 +159,7 @@ export function InspectCard(props: { store: InspectStore; handlers: InspectHandl
       />
     );
   }
-  const shown = shownFor(state);
+  const shown = shownFor(state, predatorMod?.animalView ?? null);
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
@@ -232,7 +236,9 @@ export function InspectCard(props: { store: InspectStore; handlers: InspectHandl
           ))}
         </dl>
       )}
-      {shown?.guide != null && <PredatorGuide id={shown.guide} />}
+      {shown?.guide != null && predatorMod !== null && (
+        <predatorMod.PredatorGuide id={shown.guide} />
+      )}
     </aside>
   );
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { en } from './en.ts';
 import { PLURAL_FORMS } from './index.ts';
+import { predatorsEn } from './predators-en.ts';
+import { predatorsSk } from './predators-sk.ts';
 import { sk } from './sk.ts';
 
 const keys = (o: object): string[] => Object.keys(o).sort();
@@ -114,5 +116,24 @@ describe('touch wording audit (TOUCH-COPY)', () => {
         /\b(press|click|wheel|Tools panel|pheromone list|F5|F9)\b/i.test(en[k as keyof typeof en]),
       );
     expect(bad).toEqual([]);
+  });
+});
+
+describe('lazy predator message set', () => {
+  it('has the same keys and placeholders in English and Slovak, and shares no key with the core', () => {
+    expect({
+      missing: keys(predatorsEn).filter((k) => !(k in predatorsSk)),
+      extra: keys(predatorsSk).filter((k) => !(k in predatorsEn)),
+    }).toEqual({ missing: [], extra: [] });
+    const bad = keys(predatorsEn).filter(
+      (k) =>
+        JSON.stringify(placeholders(predatorsEn[k as keyof typeof predatorsEn])) !==
+        JSON.stringify(placeholders(predatorsSk[k as keyof typeof predatorsSk])),
+    );
+    expect(bad).toEqual([]);
+    expect(keys(predatorsEn).filter((k) => k in en || k in sk)).toEqual([]);
+    expect(keys(predatorsEn).length).toBeGreaterThan(30);
+    for (const k of keys(predatorsSk))
+      expect(predatorsSk[k as keyof typeof predatorsSk].trim()).not.toBe('');
   });
 });

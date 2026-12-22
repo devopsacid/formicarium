@@ -19,7 +19,7 @@ import {
   taskSlices,
 } from './colony-format.ts';
 import type { ColonyState, ColonyStore } from './colony-store.ts';
-import { PredatorSection } from '../predators/predator-section.tsx';
+import { predatorUi } from '../predators/module.ts';
 import { PolicySection, type PolicyHandlers } from '../policy/policy-panel.tsx';
 import { lazyModule } from '../lazy-module.ts';
 import './colony-panel.css';
@@ -55,6 +55,7 @@ export function ColonyDrawer(props: {
   const { store } = props;
   const { panel, open, history, where, predators } = useColonyState(store);
   useLocale();
+  const predatorMod = predatorUi.use(predators !== null && predators.enabled);
   const toggle = useRef<HTMLButtonElement>(null);
   if (panel === null) return null;
   const status = queenStatus(panel);
@@ -121,8 +122,8 @@ export function ColonyDrawer(props: {
         <FoodSection panel={panel} />
         <BroodSection panel={panel} />
         <DaySection panel={panel} />
-        {predators !== null && predators.enabled && (
-          <PredatorSection panel={panel} predators={predators} />
+        {predators !== null && predators.enabled && predatorMod !== null && (
+          <predatorMod.PredatorSection panel={panel} predators={predators} />
         )}
       </div>
     </aside>

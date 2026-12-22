@@ -89,6 +89,26 @@ test.describe('World dialog switch (real sim worlds)', () => {
     expect(errors).toEqual([]);
   });
 
+  const predatorChunks = (page: Page): Promise<string[]> =>
+    page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((e) => e.name)
+        .filter((n) => /\/predators-ui-[\w-]+\.js/.test(n)),
+    );
+
+  test('the predator UI chunk is fetched once the tool is offered, not before', async ({
+    page,
+  }) => {
+    await page.goto('/?scenario=trail-toy');
+    await expect(page.locator('#btn-menu')).toBeVisible();
+    await expect(page.locator('#tool-predator')).toHaveCount(0);
+    expect(await predatorChunks(page)).toEqual([]);
+    await page.goto('/?scenario=env-garden&seed=3');
+    await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => predatorChunks(page).then((c) => c.length)).toBe(1);
+  });
+
   test('a world without the switch drops ?predators=', async ({ page }) => {
     await page.goto('/?scenario=trail-toy&predators=1');
     await expect(page.locator('#btn-menu')).toBeVisible();
