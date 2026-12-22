@@ -146,7 +146,7 @@ costs 1,000.
 | id | value | range | unit | source | conf | verify | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | anchor | a home point; the predator wanders within `homeRangeRadiusCm` of it | — | — | — | des | no | Chosen at spawn and again at the start of each active period. |
-| `trailAnchorFraction` | 0.5 | 0.3–0.7 | fraction | `nonacs1991` (predators on trails) | des | no | With this probability the new anchor is a habitat cell (§3) within `trailAnchorSearchCm` of a field cell with own-colony food trail ≥ `trailAnchorMinUnits`; otherwise a random habitat cell. Hunters find the trails, the trails then bend round them (§2.4): the core loop of the feature. |
+| `trailAnchorFraction` | 0.8 (PRED-T; was 0.5) | 0.3–0.8 | fraction | `nonacs1991` (predators on trails) | des | no | With this probability the new anchor is a habitat cell (§3) within `trailAnchorSearchCm` of a field cell with own-colony food trail ≥ `trailAnchorMinUnits`; otherwise a random habitat cell. Hunters find the trails, the trails then bend round them (§2.4): the core loop of the feature. |
 | `trailAnchorSearchCm` | 40 | 20–60 | cm | — | des | no | |
 | `trailAnchorMinUnits` | 1 | 0.5–2 | units | `tuning.ant.foodDepositUnits` | des | no | A trail some ants actually use. |
 | blocked kinds | WATER, WALL, TRUNK (and any cell ants cannot enter) | — | — | ADR-012 | des | no | Predators use the ants' walk rules; spiders also cross PAVING and STONE. |
@@ -166,7 +166,7 @@ All speeds are behaviour class (cm per real second at 1×); speed units are cm/s
 | style | sit-and-pursue: waits `ambushS`, then shifts `relocateCm` and waits again; pursues and pounces on an ant that comes into reach | — | — | `enwiki2026g` | gen | no | |
 | `walkSpeedCmS` | 1.5 | 1–3 | cm/s | — | des | yes | 614 units; half an ant's speed, so a walking spider does not run ants down. |
 | `sprintSpeedCmS` | 8 | 5–9 | cm/s | `rezac2022` | rel | yes | 3,277 units. Maximum speed of *P. lugubris*, 55–86 mm/s. Used only for the pounce. |
-| `detectRadiusCm` | 8 | 5–10 | cm | `enwiki2026g` (good eyesight) | des | yes | Vision and substrate vibration. |
+| `detectRadiusCm` | 12 (PRED-T; was 8) | 5–12 | cm | `enwiki2026g` (good eyesight) | des | yes | Vision and substrate vibration. |
 | `strikeReachCm` | 3 | 2–4 | cm | — | des | yes | Pounce distance; 0.4 s at sprint speed. |
 | `strikeSuccessFraction` | 0.5 | 0.3–0.7 | fraction | — | des | yes | Ants bite and run; a miss gives the alarm and avoidance of §2.4. |
 | `strikeCooldownS` | 5 | 3–10 | s | — | des | no | After a miss. |
@@ -184,7 +184,7 @@ All speeds are behaviour class (cm per real second at 1×); speed units are cm/s
 | style | stalker: turns to face an ant in view, creeps closer, jumps | — | — | `enwiki2026h` | gen | no | |
 | `walkSpeedCmS` | 1 | 0.5–2 | cm/s | `enwiki2026h` ("move fairly slowly") | des | yes | 410 units. Also the stalking speed. |
 | `jumpReachCm` | 4 | 2–6 | cm | — | des | yes | The strike is a jump of up to this length, resolved in one strike check. |
-| `detectRadiusCm` | 10 | 6–12 | cm | `enwiki2026h` (best vision of spiders) | des | yes | The largest reach of the slice (7 × 7 hash buckets). |
+| `detectRadiusCm` | 12 (PRED-T; was 10) | 6–12 | cm | `enwiki2026h` (best vision of spiders) | des | yes | The largest reach of the slice (7 × 7 hash buckets). |
 | `strikeSuccessFraction` | 0.6 | 0.4–0.8 | fraction | — | des | yes | Aimed jump. |
 | `strikeCooldownS` | 8 | 5–15 | s | — | des | no | |
 | `handlingS` | 60 | 30–120 | s | `pekar2005` | des | no | |
@@ -200,7 +200,7 @@ All speeds are behaviour class (cm per real second at 1×); speed units are cm/s
 | style | active searcher: walks wide loops; contact strike; after a kill searches tightly round the spot | — | — | `mols1993` | rel | no | The beetle finds ants by walking into them, so it hits trails. |
 | `walkSpeedHungryCmS` | 2.5 | 1.5–4 | cm/s | `mols1993` (ratio) | des | yes | 1,024 units. Slower than an ant, but it does not stop. |
 | `walkSpeedFedCmS` | 1.25 | 0.8–2 | cm/s | `mols1993` | rel | yes | 512 units. Half the hungry speed after the first kill of the day (the measured 2 : 1 ratio). |
-| `detectRadiusCm` | 1.5 | 1–2 | cm | — | des | yes | Touch and smell; strikes on contact. |
+| `detectRadiusCm` | 3 (PRED-T; was 1.5) | 1–3 | cm | — | des | yes | Touch and smell; strikes on contact. |
 | `strikeSuccessFraction` | 0.4 | 0.25–0.6 | fraction | `mols1993` (success depends on prey and hunger) | des | yes | |
 | `strikeCooldownS` | 3 | 2–6 | s | — | des | no | |
 | `handlingS` | 40 | 20–90 | s | — | des | no | |
@@ -286,7 +286,7 @@ outside is therefore 20–33 hazard deaths plus about 30 age deaths a game day.
 **Rule.** Predators **replace half** of the abstract hazard instead of adding to it:
 
 1. While the Predators switch is on, the outside hazard is scaled by
-   `predators.outsideHazardScaleFraction` = **0.5** (0.0326 per game day per surface worker); it
+   `predators.outsideHazardScaleFraction` = **0.25** since PRED-T (was 0.5: 0.0326 per game day per surface worker; now 0.0163); it
    stays for the risks the game does not draw (accidents, weather, unmodelled hunters). Switch
    off: unchanged.
 2. Predation adds about 0.04 per surface worker per game day in the garden (§4.2). Total outside
@@ -363,26 +363,26 @@ ADR-015 binds them.
   "shared": {
     "entranceSafeRadiusCm": 10, "predationMinWorkersCount": 10,
     "killBudgetMaxGameDays": 1, "killBudgetOverdrawCount": 2,
-    "outsideHazardScaleFraction": 0.5,
+    "outsideHazardScaleFraction": 0.25,
     "killAlarmUnits": 20, "missAlarmUnits": 10,
     "panicFleeS": 10, "panicNestHoldS": 20,
     "avoidNoEntryUnits": 4, "avoidPatchCells": 3, "avoidSiteMaxUnits": 12,
-    "trailAnchorFraction": 0.5, "trailAnchorSearchCm": 40, "trailAnchorMinUnits": 1,
+    "trailAnchorFraction": 0.8, "trailAnchorSearchCm": 60, "trailAnchorMinUnits": 1,
     "strikeCheckPeriodTicks": 5, "activeMaxSurfaceC": 45,
     "player": { "maxAliveCount": 3, "lifetimeGameDays": 0.5, "birdCooldownS": 120, "hideFadeS": 5 }
   },
   "kinds": [
-    { "id": "wolf_spider", "walkSpeedCmS": 1.5, "sprintSpeedCmS": 8, "detectRadiusCm": 8,
+    { "id": "wolf_spider", "walkSpeedCmS": 1.5, "sprintSpeedCmS": 8, "detectRadiusCm": 12,
       "strikeReachCm": 3, "strikeSuccessFraction": 0.5, "strikeCooldownS": 5, "handlingS": 60,
       "killsPerGameDayMax": 4, "ambushS": 20, "relocateMinCm": 10, "relocateMaxCm": 20,
       "homeRangeRadiusCm": 50, "light": "day", "activeMinSurfaceC": 10,
       "habitatKinds": ["SHORT_GRASS", "TALL_GRASS", "BARE", "LEAF_LITTER", "NEEDLE_LITTER", "MOSS", "SAND", "DRY_CRUST"],
       "sources": ["rezac2022", "enwiki2026g", "pekar2005"] },
-    { "id": "jumping_spider", "walkSpeedCmS": 1, "strikeReachCm": 4, "detectRadiusCm": 10,
+    { "id": "jumping_spider", "walkSpeedCmS": 1, "strikeReachCm": 5, "detectRadiusCm": 12,
       "strikeSuccessFraction": 0.6, "strikeCooldownS": 8, "handlingS": 60, "killsPerGameDayMax": 3,
       "homeRangeRadiusCm": 30, "light": "day", "activeMinSurfaceC": 10,
       "anchorNextToKinds": ["STONE", "WALL", "LOG", "TRUNK", "PLANT"], "sources": ["enwiki2026h", "enwiki2026m"] },
-    { "id": "ground_beetle", "walkSpeedCmS": 2.5, "walkSpeedFedCmS": 1.25, "detectRadiusCm": 1.5,
+    { "id": "ground_beetle", "walkSpeedCmS": 2.5, "walkSpeedFedCmS": 1.25, "detectRadiusCm": 3,
       "strikeReachCm": 1.5, "strikeSuccessFraction": 0.4, "strikeCooldownS": 3, "handlingS": 40,
       "searchAfterKillS": 60, "killsPerGameDayMax": 3, "homeRangeRadiusCm": 150,
       "light": "night", "activeMinSurfaceC": 6,
@@ -531,3 +531,22 @@ text (P1).
   Review of Entomology*: carabid activity rhythms and walking speeds (not opened).
 - Studies of green-woodpecker feeding rates at *Lasius* mounds on lawns (none found).
 - Ant responses to spider cues (vibration, silk) as opposed to alarm from a dying nestmate.
+
+---
+
+## 11. Balance as tuned by PRED-T (2026-12-22)
+
+Data values moved so that PR2 to PR4 reach their bands (numbers in the ADR-015 addendum of the same
+date): `outsideHazardScaleFraction` 0.5 to 0.25; `trailAnchorFraction` 0.5 to 0.8 and
+`trailAnchorSearchCm` 40 to 60; `detectRadiusCm` wolf spider 8 to 12, jumping spider 10 to 12 (reach
+4 to 5), ground beetle 1.5 to 3; steppe: hunter season 0 to 21 became 0 to 28, the wolf spider
+count 3 to 2 and the beetle count 2 to 1 (jumping spider stays 1); urban: jumping spider 2 to 4, ground beetle
+1 to 2 with season 0 to 28. The §3 ranges above are widened where the new value sits at their edge.
+
+**Conflict to decide (designer).** The gates PR3 and PR4 count worker-days and outside deaths over all
+28 game days, but a colony reaches 100 workers only after about game day 14 and the wild hunters of
+the seasons 0 to 21 are gone after day 21. In `env-steppe` 65 % of the worker-days of the 28-day run
+fall on days 21 to 28, so with the design season no density reaches PR3 (0.3 times the budget) and
+PR4 together with PR2; the steppe hunters were therefore given a season to game day 28 (their
+`seasonToGameDays`), which this lane did as a data change. The alternative is to judge PR3 and PR4 only
+over the days of the season; the bands stay as written.
