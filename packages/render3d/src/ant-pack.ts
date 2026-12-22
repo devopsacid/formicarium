@@ -125,7 +125,10 @@ export function packAnts(
   shade: ShadeLookup | null = null,
 ): number {
   const cap = Math.min(n, Math.floor(out.length / ANT_STRIDE));
-  const lit = shade === null || shade.tw === 0;
+  const tw = shade === null ? 0 : shade.tw;
+  const th = shade === null ? 0 : shade.th;
+  const data = shade === null ? null : shade.data;
+  const perCm = shade === null ? 0 : 1 / shade.cellCm;
   for (let i = 0; i < cap; i++) {
     const o = i * ANT_STRIDE;
     const x = cols.x[i] as number;
@@ -134,11 +137,10 @@ export function packAnts(
     out[o + 1] = y;
     out[o + 2] = cols.rot[i] as number;
     let s = 0;
-    if (!lit) {
-      const tx = Math.floor(x / shade.cellCm);
-      const ty = Math.floor(y / shade.cellCm);
-      if (tx >= 0 && ty >= 0 && tx < shade.tw && ty < shade.th)
-        s = (shade.data[ty * shade.tw + tx] as number) / 256;
+    if (data !== null && x >= 0 && y >= 0) {
+      const tx = (x * perCm) | 0;
+      const ty = (y * perCm) | 0;
+      if (tx < tw && ty < th) s = (data[ty * tw + tx] as number) / 256;
     }
     out[o + 3] =
       antStyle(cols.colony[i] as number, cols.carrying[i] as number, cols.visual[i] as number) + s;
