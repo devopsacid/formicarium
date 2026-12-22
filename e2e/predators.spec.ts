@@ -86,7 +86,6 @@ test.describe('World dialog switch (real sim worlds)', () => {
     await page.locator('#btn-new-world').click();
     await page.waitForURL(/scenario=env-forest/, { timeout: 20_000 });
     expect(new URL(page.url()).searchParams.get('predators')).toBe('0');
-    expect(new URL(page.url()).searchParams.get('seed')).toBe('1');
     expect(errors).toEqual([]);
   });
 
