@@ -68,3 +68,28 @@ describe('runReplay', () => {
     expect(r.error).toMatch(/tick/);
   });
 });
+
+describe('runReplay with predators (ADR-015)', () => {
+  const pred = new Uint8Array(readFileSync(new URL('env-predators.flg', dir)));
+  const predMeta = JSON.parse(readFileSync(new URL('env-predators.flg.json', dir), 'utf8')) as {
+    finalHash: string;
+    ticks: number;
+  };
+
+  it('rebuilds the run with the flag from the log header and reaches the sidecar hash', () => {
+    const r = runReplay(pred, () => 0);
+    expect(r.error).toBeUndefined();
+    expect(r).toMatchObject({
+      ok: true,
+      endTick: predMeta.ticks,
+      finalHash: predMeta.finalHash,
+      scenario: 'env-predators',
+    });
+  });
+
+  it('a log without the flag in its header keeps replaying as a run without predators', () => {
+    const r = runReplay(golden, () => 0);
+    expect(r.ok).toBe(true);
+    expect(r.finalHash).toBe(meta.finalHash);
+  });
+});

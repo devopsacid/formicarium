@@ -42,6 +42,8 @@ export interface SaveSnapshot {
   id: string;
   /** `SetupKind`: 0 named scenario, 1 composed setup. */
   setupKind: number;
+  /** `WorldFlag` bits of the run (the save header word at byte 62); absent means 0. */
+  worldFlags?: number;
   /** Difficulty of a composed setup; 0 for a scenario. */
   difficulty: number;
   seed: number;

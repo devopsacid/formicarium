@@ -10,6 +10,7 @@ import {
   INSPECT_WORDS,
   PHASE_COUNT,
   PROTOCOL_VERSION,
+  WorldFlag,
   SNAPSHOT_LAYOUT_VERSION,
   SOIL_NO_NEST,
   SOIL_MAX_NEST_ROWS,
@@ -264,6 +265,8 @@ export class SimHost {
         seed: header.seed,
         scenario: header.id,
         antCount: header.antCount,
+        // the flag of the saved run (header word at byte 62); an older save has none (ADR-015)
+        ...(((header.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0 ? { predators: true } : {}),
         data: message.data,
         capacity: message.capacity,
       });

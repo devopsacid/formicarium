@@ -29,6 +29,7 @@ import {
   createScenarioSim,
   restoreSave,
   writeAggregates,
+  writeAnimalRows,
   writeWarEntityBits,
   brushColonyAllowed,
   type Colony,
@@ -95,6 +96,11 @@ export class SimBackendReal implements SimBackend {
     return this.colony?.sim.nextTick ?? 0;
   }
 
+  /** The run has predators (ADR-015): the flag was set at `init` and the sim built them. */
+  get predators(): boolean {
+    return this.colony !== null && this.colony.predators !== null;
+  }
+
   private get c(): Colony {
     if (this.colony === null) throw new Error('backend not initialised');
     return this.colony;
@@ -109,6 +115,7 @@ export class SimBackendReal implements SimBackend {
       scenario: options.scenario,
       capacity: options.capacity,
       ...(antCount === undefined ? {} : { antCount }),
+      ...(options.predators === true ? { predators: true } : {}),
     });
     this.colony = colony;
     this.nest = new NestStream(colony);
@@ -123,10 +130,13 @@ export class SimBackendReal implements SimBackend {
     this.antCount = antCount ?? colony.scenario.antCount;
     this.log = new InputLogWriter({
       seed,
-      dataHash: dataHashFor(colony.scenario.id),
+      dataHash: dataHashFor(colony.scenario.id, undefined, {
+        predators: colony.predators !== null,
+      }),
       capacity: options.capacity,
       antCount: this.antCount,
       scenario: colony.scenario.id,
+      worldFlags: colony.worldFlags,
     });
     this.#logCheckpoints(this.log);
     colony.sim.phaseHook = (phase, begin): void => {
@@ -173,6 +183,7 @@ export class SimBackendReal implements SimBackend {
       widthPu: t.widthPu,
       heightPu: t.heightPu,
       colonyCount: this.c.scenario.colonyCount,
+      predators: this.c.predators !== null,
     });
     return why === null;
   }
@@ -235,6 +246,8 @@ export class SimBackendReal implements SimBackend {
     }
     // war scenarios: fighting and injured bits, guard and carry visuals, carried corpses
     writeWarEntityBits(this.c, out, visual, slot.carried, n);
+    // predators (ADR-015): the animal rows of layout 6; zero rows without the flag
+    writeAnimalRows(this.c, slot.animals);
     const h = slot.header;
     h[Hdr.TICK] = sim.nextTick;
     h[Hdr.HWM] = n;

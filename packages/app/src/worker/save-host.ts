@@ -129,6 +129,7 @@ export async function packSave(
     bodyChecksum: murmur3Bytes(snap.body, 0),
     setupKind: snap.setupKind,
     difficulty: snap.difficulty,
+    worldFlags: snap.worldFlags ?? 0,
     id: snap.id,
     meta: encodeSaveMeta(snap),
   });

@@ -1,4 +1,4 @@
-import type { ReplayReport } from '@formicarium/protocol';
+import { WorldFlag, type ReplayReport } from '@formicarium/protocol';
 import {
   dataHashFor,
   InputLogError,
@@ -41,7 +41,9 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
       }
     }
     if (scenario === '') throw new InputLogError('the log has no scenario id');
-    const expected = dataHashFor(scenario);
+    // the flag of the run is in the log header (ADR-015 section 6.4); a log without it has none
+    const predators = ((header.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0;
+    const expected = dataHashFor(scenario, undefined, { predators });
     if (header.dataHash !== expected) {
       throw new InputLogError(
         `data hash mismatch: log has ${hex8(header.dataHash)}, this build has ${hex8(expected)}`,
@@ -53,6 +55,7 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
         scenario: h.scenario,
         capacity: h.capacity,
         antCount: h.antCount,
+        ...(((h.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0 ? { predators: true } : {}),
       });
       return {
         sim: colony.sim,
@@ -60,6 +63,7 @@ export function runReplay(bytes: Uint8Array, now: () => number): ReplayReport {
           widthPu: colony.tables.widthPu,
           heightPu: colony.tables.heightPu,
           colonyCount: colony.scenario.colonyCount,
+          predators: colony.predators !== null,
         },
       };
     });
