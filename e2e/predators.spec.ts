@@ -197,6 +197,25 @@ test.describe('Predator tool (stub backend)', () => {
 });
 
 test.describe('Predators on the screen (stub backend)', () => {
+  test('the renderer draws the stub hunters, and none with the switch off', async ({ page }) => {
+    const hunters = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (
+            globalThis as unknown as {
+              __formicarium: { renderer: { info: { predators: { hunters: number } } } };
+            }
+          ).__formicarium.renderer.info.predators.hunters,
+      );
+    await openStub(page);
+    await stepTicks(page, 20);
+    await expect.poll(hunters, { timeout: 30_000 }).toBeGreaterThan(0);
+    await page.goto(STUB + '&predators=0');
+    await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
+    await stepTicks(page, 20);
+    expect(await hunters()).toBe(0);
+  });
+
   test('inspect card of a spider, with its field-guide note', async ({ page }) => {
     await openStub(page);
     await stepTicks(page, 20);
