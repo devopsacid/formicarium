@@ -401,15 +401,15 @@
     "animals": [
       {
         "animal": "jumping_spider",
-        "densityPerSquareMetreCount": 0.056,
+        "densityPerSquareMetreCount": 0.11,
         "seasonFromGameDays": 0,
         "seasonToGameDays": 28
       },
       {
         "animal": "ground_beetle",
-        "densityPerSquareMetreCount": 0.028,
+        "densityPerSquareMetreCount": 0.056,
         "seasonFromGameDays": 0,
-        "seasonToGameDays": 21,
+        "seasonToGameDays": 28,
         "light": "night"
       },
       {

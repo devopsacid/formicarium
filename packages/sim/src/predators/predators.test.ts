@@ -112,8 +112,8 @@ describe('the flag', () => {
       /biome/,
     );
   });
-  it('scales the outside hazard by outsideHazardScaleFraction (0.5) only when on', () => {
-    expect(make(true).living?.physiology.hazardScaleQ16).toBe(32768);
+  it('scales the outside hazard by outsideHazardScaleFraction (0.25) only when on', () => {
+    expect(make(true).living?.physiology.hazardScaleQ16).toBe(16384);
     expect(make(false).living?.physiology.hazardScaleQ16).toBe(65536);
   });
 });

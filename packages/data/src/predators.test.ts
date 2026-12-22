@@ -45,7 +45,7 @@ describe('predators.json', () => {
       ['ground_beetle', 3, 'hunter'],
       ['bird', 4, 'areaEvent'],
     ]);
-    expect(PREDATORS.shared.outsideHazardScaleFraction).toBe(0.5);
+    expect(PREDATORS.shared.outsideHazardScaleFraction).toBe(0.25);
     expect(PREDATORS.shared.player.maxAliveCount).toBe(3);
     expect(PREDATORS.shared.player.lifetimeGameDays).toBe(0.5);
   });
@@ -88,7 +88,7 @@ describe('predators.json', () => {
     ).toThrow(/radiusCm/);
     expect(() =>
       validatePredators(
-        mutate((p) => void ((p.kinds[0] as { strikeReachCm: number }).strikeReachCm = 9)),
+        mutate((p) => void ((p.kinds[0] as { detectRadiusCm: number }).detectRadiusCm = 2)),
         BIBLIOGRAPHY,
         WAR,
       ),
@@ -130,8 +130,8 @@ describe('biome predators block', () => {
   it('spawns the counts of the design (D 4.1)', () => {
     expect(counts('garden')).toEqual({ wolf_spider: 2, jumping_spider: 1, ground_beetle: 2 });
     expect(counts('forest_floor')).toEqual({ wolf_spider: 2, ground_beetle: 4 });
-    expect(counts('steppe')).toEqual({ wolf_spider: 3, jumping_spider: 1, ground_beetle: 2 });
-    expect(counts('urban')).toEqual({ jumping_spider: 2, ground_beetle: 1 });
+    expect(counts('steppe')).toEqual({ wolf_spider: 2, jumping_spider: 1, ground_beetle: 1 });
+    expect(counts('urban')).toEqual({ jumping_spider: 4, ground_beetle: 2 });
   });
   it('carries the budgets and bird visits of the design', () => {
     expect(BIOMES.map((b) => b.predators.killBudgetPerWorkerPerGameDay)).toEqual([
