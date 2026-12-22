@@ -1013,7 +1013,9 @@ async function boot(): Promise<void> {
       store.set({
         predators: !has ? 'hidden' : c.predators ? 'on' : 'off',
         predatorNightFraction: nightFractionOf(run),
-        ...(has ? { draftPredators: c.predators } : {}),
+        // a loaded save keeps its own flag; a new run follows the URL, so a real sim that
+        // cannot run predators yet does not flip the switch of the next world
+        ...(has && loadId !== null ? { draftPredators: c.predators } : {}),
       });
     }
     savesStore.set({ canSave: c.canSave, saveUnsupported: !c.canSave });

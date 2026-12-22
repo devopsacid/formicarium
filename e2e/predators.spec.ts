@@ -104,7 +104,8 @@ test.describe('World dialog switch (real sim worlds)', () => {
     await expect(tool).toBeVisible({ timeout: 30_000 });
     await expect(tool).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('#predator-reason')).toBeHidden();
-    await tool.click();
+    // aria-disabled: Playwright would wait for it to become enabled
+    await tool.click({ force: true });
     await expect(page.locator('#predator-reason')).toBeVisible();
     await expect(page.locator('#predator-reason')).toHaveText(
       'Predators are off in this world. Turn them on in Choose a world.',
@@ -162,7 +163,7 @@ test.describe('Predator tool (stub backend)', () => {
     const bird = page.locator('#predator-kind-bird');
     await expect(bird).toHaveAttribute('aria-disabled', 'true');
     await expect(bird).toHaveAttribute('title', 'Birds hunt only by day.');
-    await bird.click();
+    await bird.click({ force: true });
     await expect(page.locator('#predator-mode')).toHaveText('Letting loose: Wolf spider');
     // by day it can be picked
     await stepTicks(page, DAY);
@@ -211,6 +212,7 @@ test.describe('Predators on the screen (stub backend)', () => {
     await stepTicks(page, 20);
     await expect.poll(hunters, { timeout: 30_000 }).toBeGreaterThan(0);
     await page.goto(STUB + '&predators=0');
+    await hasCanvas(page);
     await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
     await stepTicks(page, 20);
     expect(await hunters()).toBe(0);
