@@ -423,3 +423,56 @@ describe('state of a predator world', () => {
     expect(seen.has(PredatorState.STALK) || seen.has(PredatorState.STRIKE)).toBe(true);
   });
 });
+
+describe('speed independence of the hunters (PRED-T, PR7)', () => {
+  /**
+   * The same worker is held at one point every tick and a spider is placed beside it. The hunters
+   * step every tick at every speed and ignore the focus (ADR-015 section 1.4), so at 10x with the
+   * worker far from the focus the spider's state trace, its kills and the budget are identical to
+   * 1x. (A whole colony is not comparable between speeds: its underground ants step on a 5 tick
+   * cadence at 10x, the colonies diverge, and so do their predation counts per seed.)
+   */
+  function trace(tenX: boolean): string {
+    const c = make(true, 3);
+    c.sim.run(10);
+    if (tenX) {
+      c.sim.applyIntent({
+        kind: 'focus',
+        layer: 0,
+        cx0: 60_000,
+        cy0: 60_000,
+        cx1: 60_001,
+        cy1: 60_001,
+        tick: c.sim.nextTick,
+        seq: ++seq,
+      });
+      c.sim.applyIntent({ kind: 'speed', level: 10, tick: c.sim.nextTick, seq: ++seq });
+    }
+    const worker = surfaceWorker(c, 0, 300, 300);
+    place(c, AnimalKind.JUMPING_SPIDER, 304, 300);
+    const a = preds(c).animals;
+    const cols = c.sim.world.ants.cols;
+    const out: number[] = [];
+    for (let t = 0; t < 600; t++) {
+      cols.posX[worker] = 300 * PU;
+      cols.posY[worker] = 300 * PU;
+      c.sim.step();
+      for (const i of hunters(c))
+        if (((a.cols.flags[i] as number) & 4) !== 0)
+          out.push(
+            a.cols.state[i] as number,
+            a.cols.cooldown[i] as number,
+            a.cols.posX[i] as number,
+          );
+    }
+    const w = preds(c).world.counters;
+    return `${out.join(',')}|${w[Counter.KILLS_HUNTER]}`;
+  }
+
+  it('a hunter beside a held worker behaves the same at 1x and at 10x (worker far from the focus)', () => {
+    const one = trace(false);
+    const ten = trace(true);
+    expect(one.split('|')[0]).toContain(String(PredatorState.STALK));
+    expect(ten).toBe(one);
+  });
+});
