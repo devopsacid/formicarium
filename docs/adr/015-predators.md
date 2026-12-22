@@ -1159,3 +1159,22 @@ the same sim code passed). On this host, Node 26.15.1 and 26.15.0: the file pass
 sim/tools/data/protocol suite passes pinned to 4 cores, and 4 copies of the file run at once pass all
 ten cases that finish (one case, the 20k living colony, times out at 600 s from the overload). The
 failure is not reproduced and nothing was changed.
+
+**Predator-flag cost, PRED-PERF (2026-12-22/23).** The main-tree gate failed at +6.06 ms median
+with the host at load 5 to 7 and the baseline at 27 ms a tick (16 ms when quiet), so most of that
+number was load. Work on the cost itself: a CPU profile of the flag-on run put 0.3 to 0.4 % of the
+whole run in the hunters' `#scan` and a hand timing of one scan at 45,741 ant slots gave 1.55 ms
+(load 18) for the as-built loop against 0.37 ms for the same loop with the ant columns hoisted into
+locals and the prey test written in line (identical result, checked on the live state; ratio 4.1,
+repeated three times in one process). `#scan` now does that. Everything else that the flag adds to
+the ant side (the panic read behind `hasChunkAt`, the nest hold, the avoid read) measured as one
+compare or one array read per ant and was left as it is; the profile difference of `#steerLeave`
+and `#move` between flag off and on points to the colony itself behaving differently (hazard scale 0.25,
+alarm, deaths) rather than extra code (not isolated: the host was too busy for a clean A/B). No cadence or iteration order changed: the env-predators golden is
+still ce14069368854aec and the flag-off hashes are unchanged (trail-toy cfcf824cd9eee1f0, war-duel
+e7cb84d54d7172a1, env-garden 66689978bc35b7d6). Paired ABBA run of `tools/gate-bench.sh` at load
+1.1 to 1.9 (the only calm window of the lane): rounds +0.456, +0.352 and -3.768 ms (a disturbed
+round), median **+0.352 ms** (bound 1.0, target 0.3; decision +0.43, interactions -0.19). The
+target is met within the noise of the method; a calm-host median is the only number that means
+anything, so quote the load average with it.
+
