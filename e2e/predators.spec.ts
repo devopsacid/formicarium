@@ -1,6 +1,6 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { SHOT, stepTicks, watchErrors, worldToScreen } from './helpers.ts';
+import { SHOT, openSaves, stepTicks, watchErrors, workerTick, worldToScreen } from './helpers.ts';
 
 // Predators (ADR-015, lane PRED-C): the World switch, the Predator tool, the animal inspect card,
 // the colony panel lines and the refusal notices, against the predator stub backend
@@ -117,7 +117,7 @@ test.describe('World dialog switch (real sim worlds)', () => {
   });
 
   test('the tool is disabled with its reason while the run has no predators', async ({ page }) => {
-    // the real sim has no predators yet: the run answers `ready.predators` false
+    // the real sim answers `ready.predators` false when the run was started without the flag
     await page.goto('/?scenario=env-garden&predators=0');
     const tool = page.locator('#tool-predator');
     await expect(tool).toBeVisible({ timeout: 30_000 });
@@ -313,5 +313,142 @@ test.describe('phone', () => {
     }
     await expect(page.locator('#predator-hint')).toContainText('tap the ground');
     await shot(page, 'phone-picker');
+  });
+});
+
+// The real sim with predators (lane PRED-W): the worker builds the run with the flag, publishes the
+// animal rows, saves and loads the flag, and replays the golden log of the flag. Dev and e2e
+// builds only: the production build does not offer predators yet (PREDATORS_REAL_ENABLED).
+type RealFm = {
+  renderer: { info: { predators: { hunters: number } } };
+  client: { predators: boolean };
+};
+const huntersOf = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { __formicarium: RealFm }).__formicarium.renderer.info.predators
+        .hunters,
+  );
+const clientPredators = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () => (globalThis as unknown as { __formicarium: RealFm }).__formicarium.client.predators,
+  );
+
+test.describe('Predators on the real sim', () => {
+  test.setTimeout(180_000);
+  const REAL = '/?scenario=env-garden&seed=3';
+
+  test('a run with the flag has predators: the tool works and a placed spider is drawn', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.goto(REAL);
+    test.skip(!(await hasCanvas(page)), 'no WebGL here: nothing is drawn');
+    await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#tool-predator')).not.toHaveAttribute('aria-disabled', 'true');
+    expect(await clientPredators(page)).toBe(true);
+    await stepTicks(page, 30);
+    // the sim seeds its own hunters at the start (the world has some before the player drops one)
+    await expect.poll(() => huntersOf(page), { timeout: 30_000 }).toBeGreaterThan(0);
+    const before = await huntersOf(page);
+    await page.locator('#tool-predator').click();
+    await page.locator('#view canvas').focus();
+    await page.keyboard.press('Enter'); // the centre of the view, a wolf spider
+    await expect.poll(() => predatorIntents(page)).toBe(1);
+    await stepTicks(page, 10);
+    await expect.poll(() => huntersOf(page), { timeout: 30_000 }).toBe(before + 1);
+    await shot(page, 'real-placed');
+    expect(errors).toEqual([]);
+  });
+
+  test('save, reload and load: the run still has predators', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(REAL);
+    test.skip(!(await hasCanvas(page)), 'no WebGL here: nothing is drawn');
+    await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#tool-predator').click();
+    await page.locator('#view canvas').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => predatorIntents(page)).toBe(1);
+    await stepTicks(page, 20);
+    const tick = await workerTick(page);
+    await openSaves(page);
+    await page.locator('#saves-new-slot').click();
+    await expect(page.locator('.saves-row[data-slot="slot-1"]')).toHaveAttribute(
+      'data-filled',
+      'true',
+    );
+    // the same world without the flag, then the save brings the flag back
+    await page.goto(REAL + '&predators=0');
+    await expect(page.locator('#tool-predator')).toHaveAttribute('aria-disabled', 'true', {
+      timeout: 30_000,
+    });
+    await openSaves(page);
+    await page.locator('.saves-row[data-slot="slot-1"] [data-action="load"]').click();
+    await page.waitForURL(/load=slot-1/);
+    await expect(page.locator('#tool-predator')).not.toHaveAttribute('aria-disabled', 'true', {
+      timeout: 30_000,
+    });
+    expect(await clientPredators(page)).toBe(true);
+    await expect.poll(() => workerTick(page)).toBeGreaterThanOrEqual(tick);
+    await expect.poll(() => huntersOf(page), { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('with ?predators=0 nothing is drawn and the tool says why it is off', async ({ page }) => {
+    await page.goto(REAL + '&predators=0');
+    test.skip(!(await hasCanvas(page)), 'no WebGL here: nothing is drawn');
+    await expect(page.locator('#tool-predator')).toHaveAttribute('aria-disabled', 'true', {
+      timeout: 30_000,
+    });
+    expect(await clientPredators(page)).toBe(false);
+    await stepTicks(page, DAY);
+    expect(await huntersOf(page)).toBe(0);
+    await page.locator('#tool-predator').click({ force: true });
+    await expect(page.locator('#predator-reason')).toHaveText(
+      'Predators are off in this world. Turn them on in Choose a world.',
+    );
+  });
+});
+
+// The predators golden (ADR-015 section 7): the committed env-predators log replays in the worker
+// of every browser to the final hash of its sidecar, which is what Node computed.
+const goldenDir = new URL('../packages/tools/fixtures/golden/', import.meta.url);
+const goldenLog = readFileSync(new URL('env-predators.flg', goldenDir));
+const goldenMeta = JSON.parse(
+  readFileSync(new URL('env-predators.flg.json', goldenDir), 'utf8'),
+) as { finalHash: string; ticks: number; seed: number; scenario: string };
+
+test.describe('predators golden replay @golden', () => {
+  test.setTimeout(240_000);
+  test('replays the committed env-predators log to the Node final hash', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.route(
+      (u) => u.pathname === '/fixtures/env-predators.flg',
+      (route) =>
+        route.fulfill({ status: 200, contentType: 'application/octet-stream', body: goldenLog }),
+    );
+    await page.goto('/?replay=/fixtures/env-predators.flg');
+    await expect(page.locator('#replay-status')).toHaveAttribute('data-value', /ok|failed/, {
+      timeout: 200_000,
+    });
+    const report = await page.evaluate(
+      () => (globalThis as unknown as { __formicariumReplay: unknown }).__formicariumReplay,
+    );
+    const line = `predators golden replay ${browserName}: ${JSON.stringify(report)}`;
+    console.log(line);
+    testInfo.annotations.push({ type: 'golden-replay', description: line });
+    expect(report).toMatchObject({
+      ok: true,
+      endTick: goldenMeta.ticks,
+      finalHash: goldenMeta.finalHash,
+      scenario: goldenMeta.scenario,
+      seed: goldenMeta.seed,
+    });
+    await expect(page.locator('#replay-hash')).toHaveAttribute('data-value', goldenMeta.finalHash);
+    expect(errors).toEqual([]);
   });
 });

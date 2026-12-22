@@ -115,11 +115,8 @@ describe('scenario table (main thread copy of data facts)', () => {
   });
 
   it('gives each scenario the switch the data says (predatorsSwitch, absent = hidden)', () => {
-    // PRED-S adds the field to the data; until then the data package has no scenario with it
-    const withField = ENV_SCENARIOS.some((s) => 'predatorsSwitch' in s);
     for (const s of ALL_SCENARIOS) {
       const dataSwitch = (s as { predatorsSwitch?: string }).predatorsSwitch ?? 'hidden';
-      if (!withField && dataSwitch === 'hidden' && predatorsSwitchOf(s.id) !== 'hidden') continue;
       expect(predatorsSwitchOf(s.id), s.id).toBe(dataSwitch);
     }
   });
