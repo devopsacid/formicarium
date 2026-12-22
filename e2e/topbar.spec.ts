@@ -28,7 +28,13 @@ const WIDTHS = [
   { w: 1920, h: 1080 },
 ] as const;
 
-async function ready(page: Page, url = '/?scenario=trail-toy'): Promise<void> {
+// The top bar, the menu and the fit do not depend on the simulation, so they run on the v2 stub
+// (fixture colony, no data parse, no engine bundle in the worker): the real worker needs several
+// seconds more to reach tick 1 on a loaded host. Only the tests that start another world and
+// reload (the autosave before it is the real sim's) name the real scenario.
+const REAL = '/?scenario=trail-toy';
+
+async function ready(page: Page, url: string = V2): Promise<void> {
   await page.goto(url);
   await expect.poll(() => tickOf(page), { timeout: 15_000 }).toBeGreaterThan(1);
 }
@@ -46,6 +52,25 @@ const boxOf = async (page: Page, sel: string): Promise<Box | null> => {
   const b = await loc.boundingBox();
   return b === null ? null : { x: b.x, y: b.y, w: b.width, h: b.height };
 };
+
+/**
+ * The boxes of the first element of each selector (null: absent or not visible) in ONE round trip.
+ * `boxOf` costs two: a call to the page waits for a turn of its main thread, and at 1920x1080 on
+ * software GL a turn is a whole frame (0.5 s and more on a loaded host), so the geometry test below
+ * with its 130 calls ran past its 90 s. Visible is what Playwright means: a box with an area and
+ * not `visibility: hidden`.
+ */
+const boxesOf = (page: Page, sels: readonly string[]): Promise<(Box | null)[]> =>
+  page.evaluate((list) => {
+    return list.map((sel) => {
+      const el = document.querySelector(sel);
+      if (el === null) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden')
+        return null;
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+  }, sels);
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
@@ -196,7 +221,7 @@ test.describe('World dialog', () => {
     page,
   }) => {
     const toasts = await recordToasts(page);
-    await ready(page);
+    await ready(page, REAL);
     await fillWorld(page, { scenario: 'two-sources', seed: '42', ants: '20001' });
     await expect(page.locator('#btn-new-world')).toBeDisabled();
     await expect(page.locator('#world-invalid')).toBeVisible();
@@ -356,7 +381,7 @@ test.describe('developer panel', () => {
     await ready(page);
     await expect(page.locator('#debug-readout')).toBeHidden();
     await expect(page.locator('#btn-debug-toggle')).toBeHidden();
-    await ready(page, '/?debug=1');
+    await ready(page, `${V2}&debug=1`);
     await expect(page.locator('#debug-readout')).toBeVisible();
     await expect(page.locator('#debug-body')).toBeVisible();
     await expect(page.locator('#hud-tick')).toBeVisible();
@@ -384,15 +409,19 @@ test.describe('top bar geometry', () => {
       await page.setViewportSize({ width: vp.w, height: vp.h });
       await ready(page, V2);
       await expect(page.locator('#btn-colony-toggle')).toBeVisible({ timeout: 15_000 });
-      const bar = (await boxOf(page, '#hud-topbar')) as Box;
+      const partSels = ['.time-bar', '#btn-menu', '.hud-status'];
+      const [bar, ...partBoxes] = (await boxesOf(page, ['#hud-topbar', ...partSels])) as [
+        Box,
+        ...(Box | null)[],
+      ];
       expect(bar).not.toBeNull();
       expect(bar.y).toBeLessThanOrEqual(2);
       expect(bar.x).toBeGreaterThanOrEqual(0);
       expect(bar.x + bar.w).toBeLessThanOrEqual(vp.w + 1);
       // the controls inside the bar are on screen and do not overlap each other
       const parts: Box[] = [];
-      for (const sel of ['.time-bar', '#btn-menu', '.hud-status']) {
-        const b = await boxOf(page, sel);
+      for (const [i, sel] of partSels.entries()) {
+        const b = partBoxes[i] ?? null;
         if (b === null) continue;
         expect(b.x, sel).toBeGreaterThanOrEqual(-1);
         expect(b.x + b.w, sel).toBeLessThanOrEqual(vp.w + 1);
@@ -404,33 +433,46 @@ test.describe('top bar geometry', () => {
           expect(overlaps(parts[i] as Box, parts[j] as Box), `bar parts ${i} and ${j}`).toBe(false);
       // panels and cards start under it
       await page.locator('#btn-colony-toggle').click();
-      for (const sel of [
+      const under = [
         '.tool-panel',
         '#colony-drawer',
         '.mission-slot > *',
         '#problem',
         '#intro-card',
         '.dock',
-      ]) {
-        const b = await boxOf(page, sel);
+      ];
+      for (const [i, b] of (await boxesOf(page, under)).entries()) {
         if (b === null) continue;
-        expect(overlaps(bar, b), `${sel} overlaps the top bar`).toBe(false);
+        expect(overlaps(bar, b), `${under[i]} overlaps the top bar`).toBe(false);
       }
       // the menu opens downward from the bar, over nothing the bar owns
       await openMenu(page);
-      const panel = (await boxOf(page, '#app-menu-panel')) as Box;
-      const trigger = (await boxOf(page, '#btn-menu')) as Box;
+      const [panel, trigger] = (await boxesOf(page, ['#app-menu-panel', '#btn-menu'])) as [
+        Box,
+        Box,
+      ];
       expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.h);
       expect(panel.x + panel.w).toBeLessThanOrEqual(vp.w + 1);
       expect(panel.y + panel.h).toBeLessThanOrEqual(vp.h + 1);
       await closeMenu(page);
       // Tab order: top bar (left to right), tools, colony, then the dock
       await page.locator('#view canvas').focus();
-      const order: string[] = [];
+      // the page records the focus order itself: one call per key, not two
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { __tabOrder: string[] }).__tabOrder = seen;
+        document.addEventListener('focusin', () => seen.push(document.activeElement?.id ?? ''));
+      });
+      const tabOrder = (): Promise<string[]> =>
+        page.evaluate(() => (window as unknown as { __tabOrder: string[] }).__tabOrder.slice());
+      let order: string[] = [];
       for (let i = 0; i < 40 && !order.includes('btn-reset-view'); i++) {
         await page.keyboard.press('Tab');
-        order.push(await page.evaluate(() => document.activeElement?.id ?? ''));
+        // the record is read every 8 keys; the keys after the target are cut off below
+        if (i % 8 === 7) order = await tabOrder();
       }
+      order = await tabOrder();
+      order = order.slice(0, order.indexOf('btn-reset-view') + 1 || order.length);
       const ix = (id: string): number => order.indexOf(id);
       expect(ix('btn-pause')).toBeGreaterThanOrEqual(0);
       expect(ix('btn-pause')).toBeLessThan(ix('btn-speed-10'));
@@ -439,11 +481,13 @@ test.describe('top bar geometry', () => {
       expect(ix('btn-tools-toggle')).toBeLessThan(ix('btn-colony-toggle'));
       expect(ix('btn-colony-toggle')).toBeLessThan(ix('overlay-0'));
       // top bar controls read left to right
+      const barIds = order.slice(ix('btn-pause'), ix('btn-menu') + 1);
       const xs: number[] = [];
-      for (const id of order.slice(ix('btn-pause'), ix('btn-menu') + 1)) {
-        const b = await boxOf(page, `#${id}`);
+      for (const b of await boxesOf(
+        page,
+        barIds.map((id) => `#${id}`),
+      ))
         if (b !== null) xs.push(b.x);
-      }
       for (let i = 1; i < xs.length; i++)
         expect(xs[i] as number, `bar control ${i} is right of ${i - 1}`).toBeGreaterThanOrEqual(
           (xs[i - 1] as number) - 1,
