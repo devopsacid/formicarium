@@ -103,6 +103,14 @@ The README has the URL parameters, the input-log format and what each gate prove
 - **WebKit** needs `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`. Two system libraries are
   copied into the Playwright cache because there is no sudo here.
   `sudo pnpm exec playwright install-deps webkit` would fix it properly.
+- **Playwright browsers are shared with other projects.** `~/.cache/ms-playwright` is one cache for
+  the whole host, and a `playwright install` in another project can delete the builds this repo
+  needs (it happened on 2026-12-21: Firefox and WebKit were gone, so every test in those browsers
+  failed with "Executable doesn't exist"). Repair: `pnpm exec playwright install firefox webkit`
+  here, then copy the WebKit libraries again into `webkit-<build>/minibrowser-{wpe,gtk}/sys/lib/`
+  (`libavif.so.16`, `libgav1.so.1` and `libabsl_*.so.20220623` from the `kf6-core24` snap,
+  `libmanette-0.2.so.0` from the `gnome-42-2204` snap). Check that all three browsers launch
+  before a long `pnpm verify`.
 - **Firefox** on this host has no WebGL. Ant and overlay drawing can only be judged in Chromium
   and WebKit here, but the dispatched Full run on GitHub runs all three browsers (and `pnpm verify` runs them here, with Firefox 3D tests skipped).
 - **Rendering and benchmarks.** Rendering is software GL, so fps is meaningless here; judge render
