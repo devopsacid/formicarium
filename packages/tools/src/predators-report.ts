@@ -249,6 +249,22 @@ export function buildPredatorWorld(
       band: '<= 0.15',
       pass: worst <= 0.15,
     });
+    // Info only (lane PRED-T): a colony at 10x is a different trajectory from the same seed at 1x
+    // (flag off too), so the per-seed counts of a handful of kills cannot agree; the pooled
+    // rate per worker-day is what a speed-independent hunter can promise.
+    const rate = (v: readonly PredatorSeed[]): number => {
+      const wd = v.reduce((a, s) => a + s.workerDays, 0);
+      return wd > 0 ? v.reduce((a, s) => a + s.predDeaths, 0) / wd : 0;
+    };
+    const r1 = rate(baseOneX);
+    const r10 = rate(tenX);
+    rows.push({
+      id: 'PR7r',
+      label: 'predation deaths per worker-day pooled over the seeds, 10x against 1x',
+      value: r1 > 0 ? round3(r10 / r1) : 'n/a',
+      band: 'info (within 0.85 to 1.15)',
+      pass: null,
+    });
   }
   return {
     scenario,
