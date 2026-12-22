@@ -1031,9 +1031,19 @@ one bird catch (asserted by `env-predators-golden.test.ts`). Where this differs 
 - **The bird's scans** walk the entity columns in ascending slot order (landing count per 16 cm cell
   and the per-second kill check), not the spatial hash, so the visit does not depend on a bucket cap.
   Hunters scan the ant columns linearly too (a box test first, ties to the lower slot). The
-  `collectInBox` of §2.6 was written and dropped: the spatial hash is ordered lazily and, with a
-  hunter querying it, the counting sort ran every tick and cost +0.95 ms at 20,000 ants (the first
-  paired bench measured +1.21 ms against the +1.0 ms bound).
+  `collectInBox` of §2.6 was written and dropped: the spatial hash is ordered lazily, and a linear
+  pass over the columns keeps the cost out of the hash's counting sort.
+- **Bench, as measured (bench-20k-terrain, flag off then on, ABBA, 2026-12-22).** The first paired
+  run gave a median +1.21 ms (3 rounds, load 13.7 before, 1.4 after), almost all in the decision
+  phase. A CPU profile showed `ants.ts #sense` at twice its flag-off time: the panic read sensed the
+  alarm field for every forager whenever the colony had any alarm chunk. It now senses only when a
+  chunk lies under the ant (`FieldStore.hasChunkAt`, additive). The paired run after that gave +0.93
+  ms (5 rounds, load 13.8 before, 2.3 after, two rounds disturbed by other jobs; decision +0.87),
+  and single-process CPU time per tick on a calmer host gave +0.8 to +1.3 ms (15.6 flag off, 16.5 to
+  16.9 on). **The +0.3 ms target is not met; the result sits at the +1.0 ms fail bound.** No single
+  part dominates (switching off the panic read, the nest hold, the sensing or the decision phase
+  each removes 0.3 to 0.9 ms, within the noise). Left as an open item for the owner rather than
+  cutting a behaviour.
 - **Terrain.** `TerrainSim.blockedAt(x, y)` is new (additive): a blocking kind or water over
   `waterBlockDepthHq`.
 - **Placing.** `WorldBounds.predators` (false refuses `placePredator`, undefined checks the shape
