@@ -1148,8 +1148,8 @@ other days. In-season rates of the PRED-S build were garden 0.0123, forest 0.009
 inside PR3. Options: (a) as done here, a season to day 28 for the steppe and urban hunters; (b) keep the
 design season and count the gate over the days of the season; the bands stay as written.
 
-**Predator-flag cost (item 3).** No clear single cause was found in the decision phase; nothing was
-changed for speed.
+**Predator-flag cost (item 3).** Not done: the host load stayed at 12 to 36 for the whole lane, so
+no bench pair was meaningful; nothing was changed for speed.
 
 **env-predators golden:** 061e9b9e50d1726c to ce14069368854aec (data change only; flag-off goldens
 unchanged: trail-toy cfcf824cd9eee1f0, war-duel e7cb84d54d7172a1, env-garden 66689978bc35b7d6).
