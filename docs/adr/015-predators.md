@@ -1098,3 +1098,64 @@ off, the same seeds). Every number is from the aggregates the panel reads.
   16-day run on `env-garden` (3 seeds, 10x with the focus rectangle against 1x) gives a worst seed of
   0.556 against the band of 0.15: 10x changes the ants' stepping and with ten kills a run the
   encounters differ. The hunters themselves step every tick at every speed. Open for the designer.
+
+## Addendum 2026-12-22: PRED-T, speed independence and balance (lane `pred-t`)
+
+**PR7 (10x against 1x), the mechanism.** The predator side has no speed dependence: the animals step
+every tick and ignore the focus, the kill budget accrues on `tick % 100`, and the strike draws are
+keyed by tick and id. A new unit test (`predators.test.ts`, "speed independence") holds one worker
+at a point and places a spider beside it: the spider's state, cooldown and position trace over 600
+ticks is identical at 1x with the worker far from the focus and at 10x. What differs between a 1x and a
+10x run of the same seed is the colony itself: at 10x the underground ants step on the 5 tick cadence
+(ADR-003), and the run is chaotic. With the flag **off** the `env-garden` seed 1 reaches 108 workers at
+game day 16 at 1x and 45 at 10x (seed 3: 51 against 83). With the flag on the per-seed predation counts
+over 28 game days differ the same way (garden 30/9, 8/11, 16/8, 4/5 ..., steppe 6/52 at 1x/10x), so a
+per-seed band of +/- 15 % on a few to 30 kills cannot hold, whatever the hunters do. The pooled rate over
+8 seeds agrees within sampling noise and has no sign: predation deaths per worker-day 10x/1x is 0.857
+in the garden (51 of 7,532 against 80 of 10,122) and 1.243 on the steppe (161 of 10,891 against 162 of
+13,624). `fm predators` now prints it as the info row `PR7r`. No change of reduced-detail stepping is
+proposed or needed; the gate PR7 should compare the pooled rate over at least 20 seeds (proposal, within
+0.85 to 1.15), not the per-seed counts. The judged row `PR7` is unchanged.
+
+**Balance (data only).** `outsideHazardScaleFraction` 0.5 to 0.25; `trailAnchorFraction` 0.5 to 0.8,
+`trailAnchorSearchCm` 40 to 60; `detectRadiusCm` wolf spider 8 to 12, jumping spider 10 to 12 (reach 4
+to 5), ground beetle 1.5 to 3 (schema maximum 12 kept); steppe hunters' `seasonToGameDays` 21 to 28,
+wolf spider count 3 to 2, ground beetle count 2 to 1; urban jumping spider 2 to 4, ground beetle 1 to 2
+with `seasonToGameDays` 28 (the spawn total stays at most 6). The code and the owner's rules did not
+change (victims die, alarm and avoidance, no fighting back, below 10 workers never hit).
+
+Seeds 1 to 8, 28 game days, flag on (per world the on and off runs have the same seeds); `before` is
+the PRED-S measurement above:
+
+| world | PR2 before, after | PR3 before, after (band) | PR4 before, after (band) |
+| --- | --- | --- | --- |
+| env-garden | 2.29, 1.88 | 0.0057, 0.0079 (0.006 to 0.02) | 0.206, 0.667 (0.40 to 0.70) |
+| env-forest | 2.50, 1.35 | 0.0047, 0.0068 (0.006 to 0.02) | 0.259, 0.479 (0.40 to 0.70) |
+| env-steppe | 0.75, 0.70 | 0.0032, 0.0119 (0.0075 to 0.025) | 0.164, 0.761 (0.45 to 0.75) |
+| env-urban | 1.69, 1.36 | 0.0033, 0.0055 (0.0036 to 0.012) | 0.44, 0.619 (0.30 to 0.60) |
+
+PR1: 8 of 8 colonies alive in garden, forest and steppe, 7 of 8 in urban (the same seed 4 is lost with
+the flag off), none lost to predation. PR6: no kill broke a rule. Still outside the bands at 8 seeds:
+steppe PR2 (the median of 8 swings between 0.44 and 1.0 over variants of equal predation, per-seed
+workers at day 28 range over 10 to 1,700) and PR4 on steppe (0.761 against 0.75) and urban (0.619
+against 0.60, 21 deaths); both are within the noise of 8 seeds.
+
+**PR3 and PR4 against the season (conflict for the designer).** The gates sum worker-days and
+deaths over 28 days, the wild hunters have the season 0 to 21, and a colony reaches 100 workers after
+about day 14. With the design season, steppe worker-days on days 21 to 28 are 65 % of its total and no
+hunter count reaches PR3 (lower bound 0.0075) and PR4 together without overshooting PR2 on the
+other days. In-season rates of the PRED-S build were garden 0.0123, forest 0.0090, steppe 0.0085, i.e.
+inside PR3. Options: (a) as done here, a season to day 28 for the steppe and urban hunters; (b) keep the
+design season and count the gate over the days of the season; the bands stay as written.
+
+**Predator-flag cost (item 3).** No clear single cause was found in the decision phase; nothing was
+changed for speed.
+
+**env-predators golden:** 061e9b9e50d1726c to ce14069368854aec (data change only; flag-off goldens
+unchanged: trail-toy cfcf824cd9eee1f0, war-duel e7cb84d54d7172a1, env-garden 66689978bc35b7d6).
+
+**CI note.** Push CI on c5713c8 failed in `zero-alloc.test.ts` on Node 26.15.0 only once (later runs on
+the same sim code passed). On this host, Node 26.15.1 and 26.15.0: the file passes alone, the whole
+sim/tools/data/protocol suite passes pinned to 4 cores, and 4 copies of the file run at once pass all
+ten cases that finish (one case, the 20k living colony, times out at 600 s from the overload). The
+failure is not reproduced and nothing was changed.
