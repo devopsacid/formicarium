@@ -1175,6 +1175,6 @@ still ce14069368854aec and the flag-off hashes are unchanged (trail-toy cfcf824c
 e7cb84d54d7172a1, env-garden 66689978bc35b7d6). Paired ABBA run of `tools/gate-bench.sh` at load
 1.1 to 1.9 (the only calm window of the lane): rounds +0.456, +0.352 and -3.768 ms (a disturbed
 round), median **+0.352 ms** (bound 1.0, target 0.3; decision +0.43, interactions -0.19). The
-target is met within the noise of the method; a calm-host median is the only number that means
+same pair on the unchanged main (f17f3fe) in the next quiet stretch (load average 18 before but baseline 15.5 ms a tick, so the host was idle during the rounds): rounds +0.523, +1.096, +0.094, median +0.523 ms (decision +0.59). So the +6 ms of the failed gate was load; the true cost on main was about +0.5 ms and the scan change takes off about 0.1 to 0.2 ms of it. The target is met within the noise of the method; a calm-host median is the only number that means
 anything, so quote the load average with it.
 
