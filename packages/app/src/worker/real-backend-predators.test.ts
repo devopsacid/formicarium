@@ -114,7 +114,11 @@ describe('SimBackendReal predators', () => {
     place(first, 1);
     run(first, 170);
     const { header, body } = await unpackSave(await packSave(first.saveState()));
-    const second = make((header.worldFlags & WorldFlag.PREDATORS) !== 0, header.id, header.seed);
+    const second = make(
+      ((header.worldFlags ?? 0) & WorldFlag.PREDATORS) !== 0,
+      header.id,
+      header.seed,
+    );
     expect(second.loadState({ header, body }).hashA).toBe(header.hashA);
     run(second, 400 - 170);
     expect(second.predators).toBe(true);
