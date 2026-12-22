@@ -37,7 +37,8 @@ import { BirdWord, Counter, NO_VISIT, type PredatorWorld } from './world.ts';
 
 const TICKS_PER_DAY = 7200;
 const TICKS_PER_YEAR = TICKS_PER_DAY * 28;
-const BUCKET_SCAN_MAX = 256;
+/** Most landing cells the bird keeps (`landingTopCellsCount` is at most this). */
+const TOP_CELLS_MAX = 256;
 /** Field cells are 2 cm (`CELL_SHIFT` 9): the avoidance patch is a square of them. */
 const FIELD_CELL_PU = 512;
 const TERRAIN_CELL_PU = 512;
@@ -70,7 +71,7 @@ export class PredatorSystem {
   readonly #kHunt = systemKey(SystemId.PREDATOR, 1);
   readonly #kSpawn = systemKey(SystemId.PREDATOR_SPAWN, 1);
   readonly #kBird = systemKey(SystemId.BIRD, 1);
-  readonly #buf = new Int32Array(BUCKET_SCAN_MAX);
+  readonly #buf = new Int32Array(TOP_CELLS_MAX);
   readonly #pt = new Int32Array(2);
   /** Surface workers of the player colony per 16 cm environment cell (the bird's landing scan). */
   readonly #cellCount: Uint16Array;
@@ -462,30 +463,32 @@ export class PredatorSystem {
     );
   }
 
-  /** Nearest eligible prey within `p.detectPu` of the animal: slot in `#pt[0]`, d2 in `#pt[1]`. */
+  /**
+   * Nearest eligible prey within `p.detectPu` of the animal: slot in the return value (-1 = none),
+   * squared distance in `#pt[1]`. A linear pass over the ant columns in ascending slot order (a tie
+   * goes to the lower slot): the spatial hash is ordered lazily and nothing else asks it in a
+   * colony without foragers' queries, so using it here cost +0.95 ms a tick at 20,000 ants.
+   */
   #scan(p: RuntimeKind, x: number, y: number): number {
     const c = this.#c;
     const d = p.detectPu;
-    const n = this.#o.hash.collectInBox(0, x - d, y - d, x + d, y + d, this.#buf, BUCKET_SCAN_MAX);
+    const x0 = x - d;
+    const x1 = x + d;
+    const y0 = y - d;
+    const y1 = y + d;
     let best = -1;
     let bestD2 = d * d + 1;
     const safe2 = this.#rt.entranceSafe2;
-    for (let k = 0; k < n; k++) {
-      const i = this.#buf[k] as number;
-      if (!this.#preyOk(i)) continue;
-      const dx = (c.posX[i] as number) - x;
-      const dy = (c.posY[i] as number) - y;
+    for (let i = 0, n = this.#o.ants.hwm; i < n; i++) {
+      const px = c.posX[i] as number;
+      if (px < x0 || px > x1) continue;
+      const py = c.posY[i] as number;
+      if (py < y0 || py > y1 || !this.#preyOk(i)) continue;
+      const dx = px - x;
+      const dy = py - y;
       const d2 = dx * dx + dy * dy;
       if (d2 >= bestD2) continue;
-      if (
-        this.#nearAnyEntrance(
-          c.posX[i] as number,
-          c.posY[i] as number,
-          safe2,
-          c.colony[i] as number,
-        )
-      )
-        continue;
+      if (this.#nearAnyEntrance(px, py, safe2, c.colony[i] as number)) continue;
       best = i;
       bestD2 = d2;
     }

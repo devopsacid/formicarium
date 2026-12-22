@@ -1030,7 +1030,10 @@ one bird catch (asserted by `env-predators-golden.test.ts`). Where this differs 
   already calls both at publish. Words 656..673 are written only when the flag is on.
 - **The bird's scans** walk the entity columns in ascending slot order (landing count per 16 cm cell
   and the per-second kill check), not the spatial hash, so the visit does not depend on a bucket cap.
-  Hunters scan with the new `LayeredSpatialHash.collectInBox` (row-major buckets, ascending slot).
+  Hunters scan the ant columns linearly too (a box test first, ties to the lower slot). The
+  `collectInBox` of §2.6 was written and dropped: the spatial hash is ordered lazily and, with a
+  hunter querying it, the counting sort ran every tick and cost +0.95 ms at 20,000 ants (the first
+  paired bench measured +1.21 ms against the +1.0 ms bound).
 - **Terrain.** `TerrainSim.blockedAt(x, y)` is new (additive): a blocking kind or water over
   `waterBlockDepthHq`.
 - **Placing.** `WorldBounds.predators` (false refuses `placePredator`, undefined checks the shape

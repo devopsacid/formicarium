@@ -649,8 +649,10 @@ export class AllocationSystem implements System<World> {
     if (task === TaskId.IDLE) {
       // alarm at the entrance holds idle ants inside (ADR-015 addendum C); null without predators
       const hold = this.nestHold;
-      const nest = this.#nests.nestOfLayer(c.layer[i] as number);
-      if ((hold !== null && hold[nest] === 1) || !this.#engage(i, id, col, ctx))
+      if (
+        (hold !== null && hold[this.#nests.nestOfLayer(c.layer[i] as number)] === 1) ||
+        !this.#engage(i, id, col, ctx)
+      )
         this.idle?.settle(i, ctx);
       return;
     }
