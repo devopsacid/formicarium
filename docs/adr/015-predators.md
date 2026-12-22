@@ -974,3 +974,114 @@ from the text above:
   every hunter state of slice 1 across the two slots.
 - **Save @62 mismatch rule:** `checkSaveWorldFlags` is provided; the call after reading the LOG
   record is part of PRED-S's restore work.
+
+## Addendum 2026-12-22: PRED-S as built (lane `pred-s`)
+
+The predator simulation landed behind the per-run flag. With the flag off every existing hash is
+byte-identical: `trail-toy` `cfcf824cd9eee1f0`, `war-duel` `e7cb84d54d7172a1`, `env-garden`
+`66689978bc35b7d6`, the M1/M2 legacy hashes and the pre-predator save fixture are pinned by
+`golden-compat.test.ts`, `legacy-hashes.test.ts`, `env-golden.test.ts` and
+`pre-predator-save.test.ts`, and all of them pass unchanged. The new golden is `env-predators`
+(seed 7, 6,000 ticks, 60 workers, the flag on): final hash **`061e9b9e50d1726c`**, with a placed wolf
+spider, a placed bird and a placed jumping spider, spans at 3x and 10x, at least one hunter kill and
+one bird catch (asserted by `env-predators-golden.test.ts`). Where this differs from the text above:
+
+- **Where the code is.** `packages/sim/src/predators/` has `store.ts` (the animal `ColumnStore`,
+  capacity 64, storeId 1), `world.ts` (bird record, counters, per-colony budget words, and the ANIMALS
+  section, tag 14, version 1), `runtime.ts` (the data converted once at load), `system.ts` (all
+  phases in one class: env/bird, sensing/nest hold, decision, movement, interactions, physiology,
+  population, commit), `panic.ts`, `install.ts` (create, register, `writeAnimalRows`,
+  `writePredatorAggregates`) and `validate.ts` (the `validateState` rows). §9's separate
+  `hunter.ts`, `bird.ts`, `kill.ts` and `anchor.ts` are methods of `PredatorSystem`; the split did
+  not pay for itself because every phase shares the same scan buffers and counters.
+- **Animal columns.** Two columns more than §1.2: `siteX`, `siteY` (the wolf spider's relocation
+  target and the beetle's kill site). `nextStepTick`, `colony` and `nest` exist as scratch columns
+  (not hashed, not saved) only because `ColumnStore` requires its core columns.
+- **`env-predators`** is listed in `PREDATOR_SCENARIOS` and not in `ENV_SCENARIOS`, because the app's
+  scenario-table tests mirror `ENV_SCENARIOS` exactly. `getScenario` and `dataFilesFor` know it.
+  `predatorsSwitch` is `x-nohash`; the flag-off data hash of an `env-*` world is the old hash (the
+  biome `predators` block is hashed as `[]`), and the flag-on hash adds the block and `predators.json`.
+- **A predator with no budget left does not strike (deviation from §B "a failed budget check counts
+  as a miss, with alarm and patch").** With the ADR rule, every strike after the budget was spent
+  was a miss that laid 10 units of alarm and a no-entry patch. Strikes outnumber kills several to
+  one, so alarm and avoidance alone stalled the colony: on seed 1 of `env-garden` the flag-on run
+  had 50 workers at game day 28 against 889 with the flag off (6 % with the ADR rule). A strike whose
+  colony budget (placed: overdraw) is below the cost is now not made: no alarm, no patch, counted in
+  `REFUSED_BUDGET`, the cooldown is taken. The same rule as the entrance refusal. Misses of a strike
+  that was allowed (the 50 % draw, and the colony below 10 workers) still lay alarm and the patch.
+  This is still tuning ground for the designer: the same seed gives 163 workers with the change and
+  817 when no miss lays anything.
+- **`avoidNoEntryUnits` 4 becomes 2** (the design file's range is 2 to 8). PR5 re-measured with the
+  real field code after a real kill (`alarm-probe.test.ts`): with 4 the no-entry patch at the site
+  stays at or above `noEntryMinUnits` for about 360 s (target 210, band 120 to 300), with 2 for
+  **267 s**. The alarm at the site stays at or above `detectUnits` for **14.9 s** (band 5 to 20) and
+  the nest hold of an entrance 20 cm from a kill lasts **15 s** (band 10 to 40). The design file's
+  210 s came from a stencil probe without the real diffusion step.
+- **Nest hold** is a gate in `allocation.ts` (the IDLE branch before `#engage`), not in `idle.ts`:
+  that is where the decision to leave is made. It is a per-nest scratch byte array in `PanicState`,
+  recomputed every tick in the sensing phase (ring of 8 points at 20 cm), never saved or hashed.
+- **Panic and the bird disc** are in `ants.ts` `#noEntryTurn`: no-entry keeps precedence, then the bird
+  disc (one compare when no bird strikes), then the colony's own alarm. `AntSystem` takes the
+  `PanicState` through `LivingOptions.panic`; null without the flag, so flag-off ants run the old
+  branch. `PhysiologySystem.hazardScaleQ16` is 65,536 by default and keeps the original comparison;
+  with the flag on it is `round(0.5 x 65,536)`.
+- **Snapshot rows and aggregates** are written by `writeAnimalRows(colony, rows)` and by
+  `writeAggregates` (which calls `writePredatorAggregates`), not by a phase-11 system; the worker
+  already calls both at publish. Words 656..673 are written only when the flag is on.
+- **The bird's scans** walk the entity columns in ascending slot order (landing count per 16 cm cell
+  and the per-second kill check), not the spatial hash, so the visit does not depend on a bucket cap.
+  Hunters scan with the new `LayeredSpatialHash.collectInBox` (row-major buckets, ascending slot).
+- **Terrain.** `TerrainSim.blockedAt(x, y)` is new (additive): a blocking kind or water over
+  `waterBlockDepthHq`.
+- **Placing.** `WorldBounds.predators` (false refuses `placePredator`, undefined checks the shape
+  only, as when a log is read without its scenario). Animal 0 or above 4 is refused always. Refusals
+  and their reason are counted (`PLACE_REFUSED`, `REFUSED_WHY`) and published.
+- **Logs and saves.** `InputLogWriter.appendIntent` writes record kind 8 (the PRED-P throw is gone) and
+  `readInputLog` reads it, a non-zero pad byte is an `InputLogError`. `RecordOptions.worldFlags`,
+  `Colony.worldFlags` and `SaveCapture.worldFlags` carry the flag; `restoreSave` refuses a save whose
+  header flags differ from the log header's or from the run it is loaded into (`corrupt`, by
+  `checkSaveWorldFlags`), and a flag-off colony cannot load an ANIMALS section.
+- **Tools.** `--predators on|off` on `fm run`, `fm save` and `fm bench`; `fm replay` and `fm load`
+  take the flag from the log or save header. `fm predators` (PR1 to PR4, PR6, PR7 as a report, with
+  `--seeds`, `--game-days`, `--jobs`, `--pr7-seeds`, `--pr7-days`, `--json`, `--gate`) and
+  `pnpm gate:predators` (replay of the golden, its test, the sim predator tests, then the report;
+  report-only, no `--gate`). PR3 counts worker-days only while the colony has 10 or more workers,
+  because the budget accrues only then. `bench-pair ... --predators on` and the last block of
+  `tools/gate-bench.sh` (target +0.3 ms, fails over +1.0 ms).
+- **Tests.** `predators.test.ts`, `predators-io.test.ts`, `alarm-probe.test.ts` (PR5, and the skip rule
+  seeing a bird through the aggregates), `env-predators-golden.test.ts`, the `env-predators` row of
+  `save-continue.test.ts` (saves before the first drop, during the bird's circling and striking,
+  during and after a kill's handling, and inside the 10x span) and `predators-alloc.test.ts` (the
+  typed-array total does not move over a span with spiders and a bird).
+- **What PRED-C must do** to use the real sim: pass `init.predators` to `createScenarioSim({ predators })`
+  and give `validateIntent` `bounds.predators` (`colony.predators !== null`); call
+  `writeAnimalRows(colony, slot.animals)` next to `writeAggregates` at publish; put `colony.worldFlags`
+  in `SaveCapture`-based save headers and the log header (`InputLogWriter({ worldFlags })`);
+  pass `predators` when a save is rebuilt (`header.worldFlags`) and when a log is replayed.
+  `SkipWatch` needs nothing more: it reads words 656..673, which the sim writes.
+
+### PRED-S measurements (report-only, 2026-12-22)
+
+`fm predators --seeds 8 --game-days 28 --jobs 4 --pr7-seeds 3 --pr7-days 7` on the four `env-*` worlds
+(8 seeds, not 20: each run is 201,600 ticks and the host was shared; seeds 1 to 8, flag on against
+off, the same seeds). Every number is from the aggregates the panel reads.
+
+| world | colonies alive on / off | median workers on / off | kills per seed per game day (hunter, bird) | PR3 per worker-day (band) | PR4 predation share (band) |
+| --- | --- | --- | --- | --- | --- |
+| env-garden | 8/8, 8/8 | 78 / 34 | 0.246 (47, 8) | 0.006 (0.006 to 0.02) | 0.206 (0.40 to 0.70) |
+| env-forest | 8/8, 8/8 | 100 / 40 | 0.201 (39, 6) | 0.005 (0.006 to 0.02) | 0.259 (0.40 to 0.70) |
+| env-steppe | 8/8, 8/8 | 170 / 228 | 0.228 (51, 0) | 0.003 (0.008 to 0.025) | 0.164 (0.45 to 0.75) |
+| env-urban | 7/8, 7/8 | 98 / 58 | 0.121 (25, 2) | 0.003 (0.004 to 0.012) | 0.44 (0.30 to 0.60) |
+
+- PR1 passes everywhere (no seed lost to predation; the one lost urban seed is also lost with the flag
+  off). PR2 passes except steppe (0.746; the medians swing a lot with 8 seeds, off is 228 and on 170).
+- PR3 and PR4 fail on 3 and 3 worlds: predators are real but take less than the budget (the budget is
+  mostly unspent: the strikes happen at the trails' edge, and the founding colony has few foragers),
+  and the outside hazard (halved by `outsideHazardScaleFraction`) still dominates outside deaths. These
+  are the designer's numbers to move; PRED-E decides what turns into a gate.
+- PR6: no kill broke a rule (the unit tests prove each rule; the counters show refusals: entrance,
+  small colony, budget). PR5: see above (267 s, 14.9 s, 15 s).
+- PR7 over 7 game days has no predation deaths in the founding phase, so it is empty there. A
+  16-day run on `env-garden` (3 seeds, 10x with the focus rectangle against 1x) gives a worst seed of
+  0.556 against the band of 0.15: 10x changes the ants' stepping and with ten kills a run the
+  encounters differ. The hunters themselves step every tick at every speed. Open for the designer.
