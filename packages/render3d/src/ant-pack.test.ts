@@ -66,7 +66,13 @@ describe('packAnts', () => {
   });
 
   it('allocates nothing per frame (heap counter)', () => {
-    const n = 20000;
+    // 2,000 ants, 20% of them carrying and a quarter in the second colony, so every branch of the
+    // pack runs: a leak per ant (a boxed number, an object) is 100 frames x 2,000 ants x 8 bytes or
+    // more, 1.6 MB against the 100,000 limit, and a constant leak per frame is as visible as before.
+    // The snapshot is built once; the cost of the test is its 950 frames, which grows with the ant
+    // count (20,000 ants took 12 s here, 56 s with one busy loop per core, and 24 s plus a timeout
+    // on the loaded host of the failed gate).
+    const n = 2000;
     const snap = makeSyntheticSnapshot(n, 600, 5);
     snap.step();
     const c = cols(n);
