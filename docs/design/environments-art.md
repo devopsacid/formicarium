@@ -417,6 +417,9 @@ Slate (garden, urban) or peaty and muddy grey-brown (forest, steppe), **never sk
   both of two alternated runs. The shade now rides in the ant's style word, looked up on the CPU
   when the ants are packed (one byte read per ant, no allocation).
 
+  Bundle (gzip -9, `pnpm build`, before = `5907ebb`): the lazy 3D chunk 167,375 to 168,954 bytes
+  (+1.6 KB of the 8 KB allowed), the main bundle 245,877 to 245,878 bytes.
+
   Budget 8 ms CPU, about 15 draw calls, 1.5 M triangles at high: met. The grain and the water
   shader cost fragment work on the GPU, which this host does not measure; `low` turns the grain off.
 
