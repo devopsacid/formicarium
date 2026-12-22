@@ -314,7 +314,9 @@ export class AntSystem {
         return headingDiff(h, atan2Bam(dy, dx)) >= 0 ? turn : -turn;
     }
     const field = panic.alarmField[colony] as number;
-    if (field < 0 || this.#fields.fieldChunkCount(field) === 0) return 0;
+    // an alarm chunk under the ant, else nothing can read at the detection level (the chunk is
+    // 128 cm, the antennas reach a few cm): without this every forager sensed every tick
+    if (field < 0 || !this.#fields.hasChunkAt(field, x, y)) return 0;
     this.#sense(field, x, y, h, tick);
     const l = this.#sense2[0] as number;
     const r = this.#sense2[1] as number;

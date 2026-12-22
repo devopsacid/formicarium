@@ -202,6 +202,20 @@ export class FieldSet {
     return this.#fieldChunks[field] as number;
   }
 
+  /**
+   * True when the 128 cm chunk under the point is allocated in `field`: a cheaper test than a
+   * sample for a point that is almost always far from any deposit (ADR-015 panic gate). A pure
+   * function of the field state, so a loaded save answers as the live run does.
+   */
+  hasChunkAt(field: number, xPu: number, yPu: number): boolean {
+    if (xPu < 0 || yPu < 0 || xPu >= this.widthPu || yPu >= this.heightPu) return false;
+    return (
+      (this.#grid[
+        (field * this.#gh + (yPu >> CHUNK_SHIFT)) * this.#gw + (xPu >> CHUNK_SHIFT)
+      ] as number) >= 0
+    );
+  }
+
   // ---- allocation -------------------------------------------------------------------------
 
   #lookup(field: number, cx: number, cy: number): number {
