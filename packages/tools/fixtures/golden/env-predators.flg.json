@@ -2,7 +2,7 @@
   "scenario": "env-predators",
   "seed": 7,
   "ticks": 6000,
-  "finalHash": "061e9b9e50d1726c",
+  "finalHash": "ce14069368854aec",
   "predators": true,
   "capacity": 4096,
   "antCount": 60
