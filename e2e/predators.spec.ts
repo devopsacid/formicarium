@@ -7,7 +7,10 @@ import { SHOT, openSaves, stepTicks, watchErrors, workerTick, worldToScreen } fr
 // (`stub:predators`: dev and e2e builds only) and against the real sim, which does not have
 // predators yet (the switch is shown, the tool says so). SHOTS=<dir> also writes screenshots.
 
-const STUB = '/?scenario=stub:predators';
+// The paused variant starts at tick 0 and stays there until the test steps it, so a phase of the
+// script (a bird event every 300 ticks, a hunter phase every 200) is asserted at the tick the test
+// names whatever the host load; the free-running stub makes the tick depend on the page load time.
+const STUB = '/?scenario=stub:predators-paused';
 const SHOTS = process.env['SHOTS'];
 /** First tick of the day: the bird may be let loose from here (tick 1,764 of 7,200). */
 const DAY = 1800;

@@ -102,8 +102,13 @@ export const ENV_SCENARIO_TABLE = [
 export type PredatorsSwitch = 'on' | 'off' | 'hidden';
 const SWITCH_ON: readonly string[] = ['env-garden', 'env-forest', 'env-steppe', 'env-urban'];
 export const PREDATORS_STUB_SCENARIO = 'stub:predators';
+export const PREDATORS_STUB_PAUSED_SCENARIO = 'stub:predators-paused';
 export function predatorsSwitchOf(scenario: string): PredatorsSwitch {
-  return SWITCH_ON.includes(scenario) || scenario === PREDATORS_STUB_SCENARIO ? 'on' : 'hidden';
+  return SWITCH_ON.includes(scenario) ||
+    scenario === PREDATORS_STUB_SCENARIO ||
+    scenario === PREDATORS_STUB_PAUSED_SCENARIO
+    ? 'on'
+    : 'hidden';
 }
 
 /**

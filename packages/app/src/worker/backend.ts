@@ -92,6 +92,8 @@ export interface SimBackend {
    * a backend without the field has none.
    */
   readonly predators?: boolean;
+  /** The run starts paused (a loaded run always does; a test stub may ask for it). */
+  readonly startsPaused?: boolean;
   init(options: SimInitOptions): void;
   /**
    * Queue a stamped intent. It is applied in phase 1 of tick `intent.tick`, in `seq` order.

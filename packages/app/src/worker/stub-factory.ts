@@ -1,6 +1,10 @@
 import type { SimBackend } from './backend.ts';
 import { StubBackend } from './stub-backend.ts';
-import { STUB_PREDATORS_SCENARIO, StubPredatorsBackend } from './stub-predators-backend.ts';
+import {
+  STUB_PREDATORS_PAUSED_SCENARIO,
+  STUB_PREDATORS_SCENARIO,
+  StubPredatorsBackend,
+} from './stub-predators-backend.ts';
 import { STUB_WAR_SCENARIOS, StubWarBackend } from './stub-war-backend.ts';
 import {
   STUB_V4_ENDED_SCENARIO,
@@ -24,5 +28,6 @@ export function createStubBackend(scenario: string): SimBackend {
   if (scenario === STUB_V4_ENDED_SCENARIO) return new StubV2Backend(4, 'ended');
   if (STUB_WAR_SCENARIOS.includes(scenario)) return new StubWarBackend();
   if (scenario === STUB_PREDATORS_SCENARIO) return new StubPredatorsBackend();
+  if (scenario === STUB_PREDATORS_PAUSED_SCENARIO) return new StubPredatorsBackend(true);
   return new StubBackend();
 }

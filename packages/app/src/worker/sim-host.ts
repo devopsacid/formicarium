@@ -343,8 +343,9 @@ export class SimHost {
       this.writer = copy;
     }
     // a loaded run starts paused
-    this.pacer.setPaused(isLoad, this.io.now());
-    this.writer?.setPaused(isLoad);
+    const startPaused = isLoad || backend.startsPaused === true;
+    this.pacer.setPaused(startPaused, this.io.now());
+    this.writer?.setPaused(startPaused);
     this.io.post({
       type: 'ready',
       protocolVersion: PROTOCOL_VERSION,

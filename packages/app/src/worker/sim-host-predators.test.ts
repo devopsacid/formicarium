@@ -8,6 +8,7 @@ import {
 } from '@formicarium/protocol';
 import { describe, expect, it } from 'vitest';
 import { SimClient, type WorkerLike } from '../client/sim-client.ts';
+import { createStubBackend } from './stub-factory.ts';
 import { StubBackend } from './stub-backend.ts';
 import { StubPredatorsBackend } from './stub-predators-backend.ts';
 import { validateIntentPayload } from './intent-validate.ts';
@@ -67,6 +68,30 @@ describe('validateIntentPayload placePredator', () => {
     expect(bad({ x: -1 })).not.toBeNull();
     expect(bad({ y: world.heightPu + 1 })).not.toBeNull();
     expect(bad({ x: 1.5 })).not.toBeNull();
+  });
+});
+
+describe('stub:predators-paused', () => {
+  it('starts paused at tick 0 and does not tick until resumed; stub:predators runs on its own', async () => {
+    const mk = async (scenario: string) => {
+      const l = loop(() => createStubBackend(scenario));
+      const c = await SimClient.create({
+        worker: l.worker,
+        mode: 'copy',
+        capacity: CAP,
+        scenario,
+        predators: true,
+      });
+      l.advance(2000);
+      return { l, c };
+    };
+    const held = await mk('stub:predators-paused');
+    expect(held.c.status?.tick ?? 0).toBe(0);
+    held.c.setPaused(false);
+    held.l.advance(2000);
+    expect(held.c.status?.tick ?? 0).toBeGreaterThan(0);
+    const free = await mk('stub:predators');
+    expect(free.c.status?.tick ?? 0).toBeGreaterThan(0);
   });
 });
 

@@ -52,7 +52,8 @@ export function isSafeReplayPath(path: string): boolean {
 }
 
 /** Stub scenarios (dev and e2e builds): N dots, the v2 to v4 fixtures, the scripted wars. */
-const STUB_ID = 'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw|predators)';
+const STUB_ID =
+  'stub:(?:\\d{1,6}|v[234]|v4-founding|v4-ended|war|war-watch|war-draw|predators|predators-paused)';
 const SCENARIO_RE = new RegExp(`^(?:[a-z0-9][a-z0-9-]{0,40}|${STUB_ID})$`);
 const STUB_RE = new RegExp(`^${STUB_ID}$`);
 /** Tools-only scenarios the e2e budget specs start by URL (dev and e2e builds only, like the stubs). */

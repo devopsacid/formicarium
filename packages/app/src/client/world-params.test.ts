@@ -198,6 +198,11 @@ describe('predators parameter (ADR-015 section 6.4)', () => {
     expect(parseWorldParams('?scenario=trail-toy&predators=1', true).predators).toBe(false);
     expect(parseWorldParams('?scenario=m1-colony&predators=1', true).predators).toBe(false);
   });
+  it('the paused predator stub is a known stub with the switch on', () => {
+    const p = parseWorldParams('?scenario=stub:predators-paused', true);
+    expect(p.scenario).toBe('stub:predators-paused');
+    expect(p.predators).toBe(true);
+  });
   it('the predator stub has the switch on', () => {
     expect(parseWorldParams('?scenario=stub:predators', true).scenario).toBe('stub:predators');
     expect(parseWorldParams('?scenario=stub:predators', true).predators).toBe(true);

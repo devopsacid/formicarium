@@ -18,6 +18,13 @@ import { StubV2Backend } from './stub-v2-backend.ts';
 
 /** The predator stub's scenario id (ADR-015 section 9, "stub plan"). Dev and e2e builds only. */
 export const STUB_PREDATORS_SCENARIO = 'stub:predators';
+/**
+ * The same stub, but the run starts paused at tick 0 (like a loaded run). The e2e tests that name
+ * a tick of the script (a bird phase, the first kill) use it: with the free-running stub the tick
+ * at which the page is ready depends on how long the page took to load, so a loaded host passed
+ * the asserted phase before the test looked.
+ */
+export const STUB_PREDATORS_PAUSED_SCENARIO = 'stub:predators-paused';
 
 /** Hunter phase length: SEARCH, STALK, HANDLE, SHELTER, 200 ticks each. */
 export const STUB_PHASE_TICKS = 200;
@@ -78,8 +85,12 @@ export class StubPredatorsBackend extends StubV2Backend {
   private refusedWhy: number = PlaceRefusal.NONE;
   private placeGen = 0;
 
-  constructor() {
+  /** The run starts paused (`stub:predators-paused`). */
+  readonly startsPaused: boolean;
+
+  constructor(startsPaused = false) {
     super(4);
+    this.startsPaused = startsPaused;
   }
 
   override init(options: SimInitOptions): void {
