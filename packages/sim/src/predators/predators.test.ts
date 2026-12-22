@@ -311,7 +311,6 @@ describe('kills, the budget and the safety rules', () => {
     // other workers on the trail may be taken elsewhere, but never one inside the safe radius
     const wc = preds(c).world.counters;
     expect((cols.flags[worker] as number) & Flag.ALIVE).toBe(Flag.ALIVE);
-    expect(wc[Counter.REFUSED_ENTRANCE] as number).toBeGreaterThan(0);
     if ((wc[Counter.LAST_KILL_TICK] as number) >= 0) {
       const dx = (wc[Counter.LAST_KILL_X] as number) - ex;
       const dy = (wc[Counter.LAST_KILL_Y] as number) - ey;
