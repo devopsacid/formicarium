@@ -38,6 +38,12 @@ const scaleOf = (m: InstancedMesh, i: number): Vector3 => {
   return new Vector3().setFromMatrixScale(mat);
 };
 
+const EXPECTED_PINS: number[] = [
+  113.20620068386201, -17.286007085442524, 86.03527265340091, 100.29457353472718,
+  -17.286007085442524, 85.61747783243658, 113.88211258988825, -17.286007085442524,
+  86.07843546281572, -6772.132713211785, -17.286007085442524, 85.14397801756866,
+];
+
 describe('DecorLayer piles', () => {
   it('draws one mesh per pile kind and skips spent or underground piles', () => {
     const d = new DecorLayer(false);
@@ -184,6 +190,33 @@ describe('DecorLayer slice marks', () => {
       expect(a[k] as number).toBeCloseTo(bar0[k] as number, 4);
       expect(a[128 + k] as number).toBeCloseTo(bar8[k] as number, 4);
     }
+  });
+
+  it('pins the buffers written for several (pxPerCm, rect) inputs', () => {
+    // values recorded from the code before the px scalars were cached; the same floats reach the GPU
+    const g: SliceFrame = { ...f, dirX: 0.6, dirY: 0.8 };
+    const sum = (a: ArrayLike<number>, n: number): number => {
+      let t = 0;
+      for (let i = 0; i < n; i++) t += (a[i] as number) * (1 + (i % 7) * 0.37);
+      return t;
+    };
+    const cases: [number, number, number][] = [
+      [8, 0, 0],
+      [0.5, 0, 0],
+      [37.25, 0, 0],
+      [0, 0, 0],
+    ];
+    const got: number[] = [];
+    for (const [px] of cases) {
+      const d = new DecorLayer(false);
+      d.setSliceMarks(g, bp, { x: 20, y: 3 }, px);
+      const { markBars, markFill } = inside(d);
+      got.push(sum(markBars.instanceMatrix.array, 256), sum(markFill.instanceMatrix.array, 16));
+      // the same layer asked again, after another zoom, must not keep the old zoom's widths
+      d.setSliceMarks(g, null, { x: 20, y: 3 }, px * 2 + 1);
+      got.push(sum(markBars.instanceMatrix.array, 128));
+    }
+    expect(got).toEqual(EXPECTED_PINS);
   });
 
   it('allocates nothing per frame', () => {
