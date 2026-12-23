@@ -18,13 +18,6 @@ export function blueprintColor(kind: 'dig' | 'unmark' | 'tag' | 'room' | 'seal')
         : 0x56b4e9;
 }
 
-function setBar(out: Float32Array, o: number, x: number, y: number, w: number, h: number): void {
-  out[o] = x;
-  out[o + 1] = y;
-  out[o + 2] = w;
-  out[o + 3] = h;
-}
-
 /** Index of a blueprint kind in `BLUEPRINT_KINDS`. */
 export const BLUEPRINT_KINDS = ['dig', 'unmark', 'tag', 'room', 'seal'] as const;
 
@@ -43,8 +36,32 @@ export function rectBars(rect: Float32Array, out: Float32Array, at = 0): void {
   const h = y1 - y0;
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  setBar(out, at, cx, y0, w + t, t); // top
-  setBar(out, at + BAR_STRIDE, cx, y1, w + t, t); // bottom
-  setBar(out, at + 2 * BAR_STRIDE, x0, cy, t, h - t); // left (the corners belong to the top and bottom bars)
-  setBar(out, at + 3 * BAR_STRIDE, x1, cy, t, h - t); // right
+  // stored in place, not through a helper: a call that is not inlined boxes each double it is given
+  out[at] = cx; // top
+  out[at + 1] = y0;
+  out[at + 2] = w + t;
+  out[at + 3] = t;
+  out[at + BAR_STRIDE] = cx; // bottom
+  out[at + BAR_STRIDE + 1] = y1;
+  out[at + BAR_STRIDE + 2] = w + t;
+  out[at + BAR_STRIDE + 3] = t;
+  out[at + 2 * BAR_STRIDE] = x0; // left (the corners belong to the top and bottom bars)
+  out[at + 2 * BAR_STRIDE + 1] = cy;
+  out[at + 2 * BAR_STRIDE + 2] = t;
+  out[at + 2 * BAR_STRIDE + 3] = h - t;
+  out[at + 3 * BAR_STRIDE] = x1; // right
+  out[at + 3 * BAR_STRIDE + 1] = cy;
+  out[at + 3 * BAR_STRIDE + 2] = t;
+  out[at + 3 * BAR_STRIDE + 3] = h - t;
+}
+
+/**
+ * The filled rectangle of `rect` (`x0, y0, x1, y1, ...`) as one bar, centre and size, written to
+ * `out` at `at`. Done from the typed array, for the same reason as `rectBars`: nothing is boxed.
+ */
+export function fillBar(rect: Float32Array, out: Float32Array, at = 0): void {
+  out[at] = ((rect[0] as number) + (rect[2] as number)) / 2;
+  out[at + 1] = ((rect[1] as number) + (rect[3] as number)) / 2;
+  out[at + 2] = (rect[2] as number) - (rect[0] as number);
+  out[at + 3] = (rect[3] as number) - (rect[1] as number);
 }

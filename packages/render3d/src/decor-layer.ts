@@ -36,7 +36,7 @@ import {
   pileMarkerRadius,
 } from './pile-geometry.ts';
 import type { SliceFrame } from './picking.ts';
-import { BAR_STRIDE, BLUEPRINT_KINDS, blueprintColor, rectBars } from './slice-marks.ts';
+import { BAR_STRIDE, BLUEPRINT_KINDS, blueprintColor, fillBar, rectBars } from './slice-marks.ts';
 
 const MAX_PREVIEW_DISCS = 4096;
 /** A pile never draws smaller than this many px (the 2D marker's floor). */
@@ -51,13 +51,25 @@ const col = new Color();
 /** Scratch: eight outline bars, then the box of the translucent fill (read back by offset, so no float is passed boxed). */
 const bars = new Float32Array(9 * BAR_STRIDE);
 const FILL_BAR = 8;
-const rectScratch = new Float32Array(5);
 /**
- * The px-derived widths of the marks for the zoom last seen: [pxPerCm, 3.5 px, 2 px, 1.8 px], in
- * doubles. They live in a typed array, so that no double local is held across the calls below (in
- * the interpreter and baseline tiers every such local is a heap number, 16 B per call).
+ * Rectangle scratch for `rectBars`: x0, y0, x1, y1, t, then the px-derived thicknesses of the
+ * zoom last seen (3.5 px, 2 px, 1.8 px) as floats. A frame copies one of them into `t` with
+ * `copyWithin`, so no double is loaded, held or boxed (V8's Maglev tier boxes every float read from
+ * a typed array and every double local, 16 B each per frame; see the heap test in decor-layer.test.ts).
  */
-const pxWidths = new Float64Array(4).fill(Number.NaN);
+const rectScratch = new Float32Array(8);
+const T_CASING = 5;
+const T_FILL = 6;
+const T_CELL = 7;
+/**
+ * The zoom the thicknesses were made for, as 64-bit float slot 0 (slot 1 takes the zoom of the call).
+ * They are compared as the four 32-bit halves, because comparing two doubles read from a typed array
+ * boxes them in Maglev. Slot 0 starts as a NaN pattern that no zoom has, so the first call fills it.
+ */
+const pxKey = new Float64Array(2);
+const pxKey32 = new Uint32Array(pxKey.buffer);
+pxKey32[0] = 0xffffffff;
+pxKey32[1] = 0xffffffff;
 /** Linear rgb of the mark colours (the blueprint kinds, then black and white), so a frame sets none through `Color`. */
 const MARK_BLACK = BLUEPRINT_KINDS.length;
 const MARK_WHITE = MARK_BLACK + 1;
@@ -362,28 +374,26 @@ export class DecorLayer {
       this.markFill.count = 0;
       return;
     }
-    if (pxWidths[0] !== pxPerCm) this.setPxWidths(pxPerCm);
+    pxKey[1] = pxPerCm;
+    if (pxKey32[0] !== pxKey32[2] || pxKey32[1] !== pxKey32[3]) this.setPxWidths(pxPerCm);
     let n = 0;
     if (bp !== null) {
       const { x0, y0, x1, y1 } = bp.rect;
       const color = BLUEPRINT_KINDS.indexOf(bp.kind);
       this.markFill.count = 1;
       const fo = FILL_BAR * BAR_STRIDE;
-      bars[fo] = (x0 + x1) / 2;
-      bars[fo + 1] = (y0 + y1) / 2;
-      bars[fo + 2] = x1 - x0;
-      bars[fo + 3] = y1 - y0;
-      this.placeBar(this.markFill, 0, f, FILL_BAR);
-      this.setRgb(this.markFill, 0, color);
-      (this.markFill.instanceColor as InstancedBufferAttribute).needsUpdate = true;
-      this.markFill.instanceMatrix.needsUpdate = true;
       rectScratch[0] = x0;
       rectScratch[1] = y0;
       rectScratch[2] = x1;
       rectScratch[3] = y1;
-      rectScratch[4] = pxWidths[1] as number;
+      fillBar(rectScratch, bars, fo);
+      this.placeBar(this.markFill, 0, f, FILL_BAR);
+      this.setRgb(this.markFill, 0, color);
+      (this.markFill.instanceColor as InstancedBufferAttribute).needsUpdate = true;
+      this.markFill.instanceMatrix.needsUpdate = true;
+      rectScratch.copyWithin(4, T_CASING, T_CASING + 1);
       rectBars(rectScratch, bars, 0);
-      rectScratch[4] = pxWidths[2] as number;
+      rectScratch.copyWithin(4, T_FILL, T_FILL + 1);
       rectBars(rectScratch, bars, 4 * BAR_STRIDE);
       for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : color);
     } else this.markFill.count = 0;
@@ -392,9 +402,9 @@ export class DecorLayer {
       rectScratch[1] = cell.y;
       rectScratch[2] = cell.x + 1;
       rectScratch[3] = cell.y + 1;
-      rectScratch[4] = pxWidths[1] as number;
+      rectScratch.copyWithin(4, T_CASING, T_CASING + 1);
       rectBars(rectScratch, bars, 0);
-      rectScratch[4] = pxWidths[3] as number;
+      rectScratch.copyWithin(4, T_CELL, T_CELL + 1);
       rectBars(rectScratch, bars, 4 * BAR_STRIDE);
       for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : MARK_WHITE);
     }
@@ -403,13 +413,13 @@ export class DecorLayer {
     (this.markBars.instanceColor as InstancedBufferAttribute).needsUpdate = true;
   }
 
-  /** Recompute the cached mark widths for a new zoom (rare: only when the zoom changes). */
+  /** Recompute the cached mark thicknesses for a new zoom (rare: only when the zoom changes). */
   private setPxWidths(pxPerCm: number): void {
     const px = 1 / Math.max(pxPerCm, 1e-3);
-    pxWidths[0] = pxPerCm;
-    pxWidths[1] = 3.5 * px;
-    pxWidths[2] = 2 * px;
-    pxWidths[3] = 1.8 * px;
+    pxKey[0] = pxPerCm;
+    rectScratch[T_CASING] = 3.5 * px;
+    rectScratch[T_FILL] = 2 * px;
+    rectScratch[T_CELL] = 1.8 * px;
   }
 
   private markBar(i: number, f: SliceFrame, k: number, color: number): void {
