@@ -52,6 +52,12 @@ const col = new Color();
 const bars = new Float32Array(9 * BAR_STRIDE);
 const FILL_BAR = 8;
 const rectScratch = new Float32Array(5);
+/**
+ * The px-derived widths of the marks for the zoom last seen: [pxPerCm, 3.5 px, 2 px, 1.8 px], in
+ * doubles. They live in a typed array, so that no double local is held across the calls below (in
+ * the interpreter and baseline tiers every such local is a heap number, 16 B per call).
+ */
+const pxWidths = new Float64Array(4).fill(Number.NaN);
 /** Linear rgb of the mark colours (the blueprint kinds, then black and white), so a frame sets none through `Color`. */
 const MARK_BLACK = BLUEPRINT_KINDS.length;
 const MARK_WHITE = MARK_BLACK + 1;
@@ -356,7 +362,7 @@ export class DecorLayer {
       this.markFill.count = 0;
       return;
     }
-    const px = 1 / Math.max(pxPerCm, 1e-3);
+    if (pxWidths[0] !== pxPerCm) this.setPxWidths(pxPerCm);
     let n = 0;
     if (bp !== null) {
       const { x0, y0, x1, y1 } = bp.rect;
@@ -375,9 +381,9 @@ export class DecorLayer {
       rectScratch[1] = y0;
       rectScratch[2] = x1;
       rectScratch[3] = y1;
-      rectScratch[4] = 3.5 * px;
+      rectScratch[4] = pxWidths[1] as number;
       rectBars(rectScratch, bars, 0);
-      rectScratch[4] = 2 * px;
+      rectScratch[4] = pxWidths[2] as number;
       rectBars(rectScratch, bars, 4 * BAR_STRIDE);
       for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : color);
     } else this.markFill.count = 0;
@@ -386,15 +392,24 @@ export class DecorLayer {
       rectScratch[1] = cell.y;
       rectScratch[2] = cell.x + 1;
       rectScratch[3] = cell.y + 1;
-      rectScratch[4] = 3.5 * px;
+      rectScratch[4] = pxWidths[1] as number;
       rectBars(rectScratch, bars, 0);
-      rectScratch[4] = 1.8 * px;
+      rectScratch[4] = pxWidths[3] as number;
       rectBars(rectScratch, bars, 4 * BAR_STRIDE);
       for (let k = 0; k < 8; k++) this.markBar(n++, f, k, k < 4 ? MARK_BLACK : MARK_WHITE);
     }
     this.markBars.count = n;
     this.markBars.instanceMatrix.needsUpdate = true;
     (this.markBars.instanceColor as InstancedBufferAttribute).needsUpdate = true;
+  }
+
+  /** Recompute the cached mark widths for a new zoom (rare: only when the zoom changes). */
+  private setPxWidths(pxPerCm: number): void {
+    const px = 1 / Math.max(pxPerCm, 1e-3);
+    pxWidths[0] = pxPerCm;
+    pxWidths[1] = 3.5 * px;
+    pxWidths[2] = 2 * px;
+    pxWidths[3] = 1.8 * px;
   }
 
   private markBar(i: number, f: SliceFrame, k: number, color: number): void {
