@@ -389,6 +389,9 @@ test.describe('Predators on the real sim', () => {
     await openSaves(page);
     await page.locator('.saves-row[data-slot="slot-1"] [data-action="load"]').click();
     await page.waitForURL(/load=slot-1/);
+    // visible first: a negated attribute check passes at once while the new page has not drawn the
+    // tool (the old page is gone, the new one is booting), and the next line reads the booted app
+    await expect(page.locator('#tool-predator')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#tool-predator')).not.toHaveAttribute('aria-disabled', 'true', {
       timeout: 30_000,
     });
